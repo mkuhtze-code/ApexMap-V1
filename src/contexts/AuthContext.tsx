@@ -35,6 +35,7 @@ interface AuthContextValue {
   activeRole: AppRoleName;
   isAuthReady: boolean;
   isLocalFallbackMode: boolean;
+  setDemoRole: (role: AppRoleName) => void;
   connectSupabaseGoogle: () => Promise<{ error: string | null }>;
   signOutAll: () => Promise<void>;
 }
@@ -67,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<ProfileRow | null>(
     isSupabaseConfigured ? null : LOCAL_FALLBACK_PROFILE
   );
+  const [demoRole, setDemoRoleState] = useState<AppRoleName>('admin');
   const [isAuthReady, setIsAuthReady] = useState<boolean>(!isSupabaseConfigured);
 
   // Initialize Firebase Google Drive auth listener
@@ -177,7 +179,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const isLocalFallbackMode = !isSupabaseConfigured || !supabaseUser;
-  const activeRole: AppRoleName = profile?.role_default || (isLocalFallbackMode ? 'admin' : 'client');
+  const activeRole: AppRoleName = isLocalFallbackMode
+    ? demoRole
+    : profile?.role_default || 'client';
+
+  const setDemoRole = (role: AppRoleName) => {
+    if (isLocalFallbackMode) {
+      setDemoRoleState(role);
+    }
+  };
 
   return (
     <AuthContext.Provider
@@ -192,10 +202,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markDriveAuthNeeded,
         supabaseConfigured: isSupabaseConfigured,
         supabaseUser,
-        profile: profile || (isLocalFallbackMode ? LOCAL_FALLBACK_PROFILE : null),
+        profile: profile || (isLocalFallbackMode ? { ...LOCAL_FALLBACK_PROFILE, role_default: demoRole } : null),
         activeRole,
         isAuthReady,
         isLocalFallbackMode,
+        setDemoRole,
         connectSupabaseGoogle,
         signOutAll
       }}

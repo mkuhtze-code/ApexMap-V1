@@ -30,14 +30,24 @@ import {
 } from './diagnoseWithGemini';
 import { PlanTriageOverlayEditor } from './PlanTriageOverlayEditor';
 import type { EnvelopeIntent, TriageEdgeType, TriageWindZone } from './types';
+import type { Project } from '../types/crm';
+import { getGoogleDriveAccessToken } from '../lib/googleAuth';
+import { uploadJobFile } from '../lib/googleDrive';
 
 interface PlanTriageModalProps {
   isOpen: boolean;
   onClose: () => void;
+  project?: Project;
   onConfirmImport: (
     imported: ImportedEnvelopeModel,
     intent: EnvelopeIntent,
-    options?: { runTakeoff?: boolean }
+    options?: {
+      runTakeoff?: boolean;
+      sourceName?: string;
+      driveFileId?: string;
+      driveWebViewLink?: string;
+      driveUploadWarning?: string;
+    }
   ) => void;
 }
 
@@ -204,6 +214,7 @@ async function renderPdfPageSnapshotDataUrl(
 export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   isOpen,
   onClose,
+  project,
   onConfirmImport
 }) => {
   const [sourceName, setSourceName] = useState<string | null>(null);
@@ -216,6 +227,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   const [activeBodyIndex, setActiveBodyIndex] = useState<number>(0);
   const [selectedEdgeIdx, setSelectedEdgeIdx] = useState<number | null>(null);
   const [isReading, setIsReading] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<TriageDiagnosis | null>(null);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
@@ -438,11 +450,41 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     });
   };
 
-  const handleConfirm = (runTakeoff: boolean) => {
-    if (!intent || intent.blockers.length > 0 || intent.bodies.length === 0) return;
-    const imported = importEnvelopeIntent(intent);
-    onConfirmImport(imported, intent, { runTakeoff });
-    onClose();
+  const handleConfirm = async (runTakeoff: boolean) => {
+    if (!intent || intent.blockers.length > 0 || intent.bodies.length === 0 || isImporting) return;
+    setIsImporting(true);
+    try {
+      let driveFileId: string | undefined;
+      let driveWebViewLink: string | undefined;
+      let driveUploadWarning: string | undefined;
+
+      if (pdfBytes && project?.driveFolderId && getGoogleDriveAccessToken()) {
+        try {
+          const uploadName = (sourceName || 'plan-triage.pdf').trim() || 'plan-triage.pdf';
+          const pdfFile = new File([new Uint8Array(pdfBytes)], uploadName, {
+            type: 'application/pdf'
+          });
+          const uploaded = await uploadJobFile(project.driveFolderId, pdfFile);
+          driveFileId = uploaded.id;
+          driveWebViewLink = uploaded.webViewLink;
+        } catch (err) {
+          driveUploadWarning =
+            err instanceof Error ? err.message : 'Unable to upload plan PDF to Google Drive.';
+        }
+      }
+
+      const imported = importEnvelopeIntent(intent);
+      onConfirmImport(imported, intent, {
+        runTakeoff,
+        sourceName: sourceName ?? undefined,
+        driveFileId,
+        driveWebViewLink,
+        driveUploadWarning
+      });
+      onClose();
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const handleClearSkeleton = () => {
@@ -1282,36 +1324,42 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-            {intent?.bodies.length
-              ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} ready`
-              : 'Waiting for valid roof outline'}
+          <div className="text-[11px] text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-2">
+            <span>
+              {intent?.bodies.length
+                ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} ready`
+                : 'Waiting for valid roof outline'}
+            </span>
+            {project?.driveFolderId && getGoogleDriveAccessToken() && intent?.bodies.length ? (
+              <span className="text-sky-400">· PDF saves to project Drive</span>
+            ) : null}
           </div>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              disabled={isImporting}
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={!canConfirm}
-              onClick={() => handleConfirm(false)}
+              disabled={!canConfirm || isImporting}
+              onClick={() => void handleConfirm(false)}
               className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-600/60 disabled:border-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>Confirm &amp; Import</span>
+              <span>{isImporting ? 'Saving...' : 'Confirm & Import'}</span>
             </button>
             <button
               type="button"
-              disabled={!canConfirm}
-              onClick={() => handleConfirm(true)}
+              disabled={!canConfirm || isImporting}
+              onClick={() => void handleConfirm(true)}
               className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>Import &amp; Run Takeoff</span>
+              <span>{isImporting ? 'Importing...' : 'Import & Run Takeoff'}</span>
             </button>
           </div>
         </div>

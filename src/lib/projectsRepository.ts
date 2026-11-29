@@ -8,8 +8,15 @@ import {
   ProjectEventRow,
   ProjectMemberRow,
   ProjectRow,
+  QuoteMetaRow,
   RoleRow
 } from '../types/database';
+import {
+  canApproveItem,
+  canRequestApproval,
+  evaluateStageTransition,
+  STAGE_META
+} from './authority';
 import { getGoogleDriveAccessToken } from './googleAuth';
 import {
   ensureHierarchyAndCreateProjectFolder,
@@ -24,6 +31,12 @@ export interface CreateProjectFoundationResult {
   driveError?: string;
   dbError?: string;
 }
+
+// Local fallback stores used when Supabase is not configured / unauthenticated.
+const localEventsStore = new Map<string, ProjectEventRow[]>();
+const localApprovalsStore = new Map<string, ApprovalRow[]>();
+const localQuotesMetaStore = new Map<string, QuoteMetaRow[]>();
+const localMembersStore = new Map<string, ProjectMemberRow[]>();
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -182,6 +195,7 @@ export async function fetchRolesMap(): Promise<Map<AppRoleName, RoleRow>> {
 export async function createProjectWithFoundation(opts: {
   project: Project;
   actorId?: string | null;
+  actorName?: string | null;
   actorRole?: AppRoleName;
   createDriveFolder?: boolean;
 }): Promise<CreateProjectFoundationResult> {
@@ -211,6 +225,21 @@ export async function createProjectWithFoundation(opts: {
   }
 
   if (!isSupabaseConfigured || !supabase || !opts.actorId) {
+    await logProjectEvent({
+      projectId: normalizedProject.id,
+      actorId: opts.actorId || 'local-operator',
+      actorName: opts.actorName || 'Marcus Kuhtze',
+      type: 'project_created',
+      title: 'Project created',
+      details: {
+        project_number: normalizedProject.projectNumber,
+        stage: normalizedProject.jobStage,
+        drive_folder_id: normalizedProject.driveFolderId || null
+      },
+      relatedFileId: normalizedProject.driveFolderId || null,
+      isClientVisible: true
+    });
+
     return {
       project: normalizedProject,
       dbSaved: false,
@@ -270,6 +299,7 @@ export async function createProjectWithFoundation(opts: {
   await logProjectEvent({
     projectId: savedProject.id,
     actorId: opts.actorId,
+    actorName: opts.actorName,
     type: 'project_created',
     title: 'Project created',
     details: {
@@ -293,13 +323,48 @@ export async function updateProjectWithEvents(opts: {
   previous?: Project;
   updated: Project;
   actorId?: string | null;
-}): Promise<{ project: Project; dbSaved: boolean; dbError?: string }> {
-  if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.updated.id)) {
-    return { project: opts.updated, dbSaved: false };
-  }
-
+  actorName?: string | null;
+  actorRole?: AppRoleName;
+  enforceStrictSequence?: boolean;
+}): Promise<{
+  project: Project;
+  dbSaved: boolean;
+  dbError?: string;
+  transitionError?: string;
+}> {
   const nextStage: JobWorkflowStage = opts.updated.jobStage || 'enquiry_measure';
   const prevStage: JobWorkflowStage | undefined = opts.previous?.jobStage;
+
+  if (prevStage && prevStage !== nextStage && opts.actorRole) {
+    const check = evaluateStageTransition({
+      fromStage: prevStage,
+      toStage: nextStage,
+      role: opts.actorRole,
+      enforceStrictSequence: opts.enforceStrictSequence ?? true
+    });
+    if (!check.allowed) {
+      return {
+        project: opts.previous || opts.updated,
+        dbSaved: false,
+        transitionError: check.reason
+      };
+    }
+  }
+
+  if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.updated.id)) {
+    if (prevStage && prevStage !== nextStage) {
+      await logProjectEvent({
+        projectId: opts.updated.id,
+        actorId: opts.actorId || 'local-operator',
+        actorName: opts.actorName || 'Marcus Kuhtze',
+        type: 'stage_changed',
+        title: `Stage changed to ${STAGE_META[nextStage]?.shortLabel || nextStage}`,
+        details: { from_stage: prevStage, to_stage: nextStage },
+        isClientVisible: true
+      });
+    }
+    return { project: opts.updated, dbSaved: false };
+  }
 
   const { data: updatedRow, error } = await supabase
     .from('projects')
@@ -325,8 +390,9 @@ export async function updateProjectWithEvents(opts: {
     await logProjectEvent({
       projectId: opts.updated.id,
       actorId: opts.actorId,
+      actorName: opts.actorName,
       type: 'stage_changed',
-      title: `Stage changed to ${nextStage}`,
+      title: `Stage changed to ${STAGE_META[nextStage]?.shortLabel || nextStage}`,
       details: { from_stage: prevStage, to_stage: nextStage },
       isClientVisible: true
     });
@@ -341,6 +407,7 @@ export async function updateProjectWithEvents(opts: {
 export async function logProjectEvent(opts: {
   projectId: string;
   actorId?: string | null;
+  actorName?: string | null;
   type: OperationalEventType | string;
   title: string;
   details?: Record<string, unknown>;
@@ -348,7 +415,25 @@ export async function logProjectEvent(opts: {
   isClientVisible?: boolean;
 }): Promise<ProjectEventRow | null> {
   if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.projectId)) {
-    return null;
+    const localEv: ProjectEventRow = {
+      id: generateProjectUuid(),
+      project_id: opts.projectId,
+      actor_id: opts.actorId || 'local-operator',
+      type: opts.type,
+      title: opts.title,
+      details: opts.details || {},
+      related_file_id: opts.relatedFileId ?? null,
+      is_client_visible: Boolean(opts.isClientVisible),
+      created_at: new Date().toISOString(),
+      actor: {
+        id: opts.actorId || 'local-operator',
+        full_name: opts.actorName || 'Marcus Kuhtze',
+        email: ''
+      }
+    };
+    const existing = localEventsStore.get(opts.projectId) || [];
+    localEventsStore.set(opts.projectId, [localEv, ...existing].slice(0, 60));
+    return localEv;
   }
 
   const { data, error } = await supabase
@@ -362,15 +447,21 @@ export async function logProjectEvent(opts: {
       related_file_id: opts.relatedFileId ?? null,
       is_client_visible: Boolean(opts.isClientVisible)
     })
-    .select('*')
+    .select('*, actor:profiles(id, full_name, email)')
     .single();
 
   if (error) return null;
   return data as ProjectEventRow;
 }
 
-export async function fetchProjectEvents(projectId: string): Promise<ProjectEventRow[]> {
-  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) return [];
+export async function fetchProjectEvents(
+  projectId: string,
+  opts?: { isClient?: boolean }
+): Promise<ProjectEventRow[]> {
+  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) {
+    const localRows = localEventsStore.get(projectId) || [];
+    return opts?.isClient ? localRows.filter((ev) => ev.is_client_visible) : localRows;
+  }
 
   const { data, error } = await supabase
     .from('events')
@@ -379,12 +470,14 @@ export async function fetchProjectEvents(projectId: string): Promise<ProjectEven
     .order('created_at', { ascending: false })
     .limit(50);
 
-  if (error) return [];
+  if (error) return localEventsStore.get(projectId) || [];
   return (data ?? []) as ProjectEventRow[];
 }
 
 export async function fetchProjectMembers(projectId: string): Promise<ProjectMemberRow[]> {
-  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) return [];
+  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) {
+    return localMembersStore.get(projectId) || [];
+  }
 
   const { data, error } = await supabase
     .from('project_members')
@@ -394,7 +487,7 @@ export async function fetchProjectMembers(projectId: string): Promise<ProjectMem
     .eq('project_id', projectId)
     .order('added_at', { ascending: true });
 
-  if (error) return [];
+  if (error) return localMembersStore.get(projectId) || [];
   return (data ?? []) as ProjectMemberRow[];
 }
 
@@ -403,13 +496,42 @@ export async function addProjectMemberByEmail(opts: {
   email: string;
   roleName: AppRoleName;
   actorId?: string | null;
+  actorName?: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
-  if (!isSupabaseConfigured || !supabase || !isUuid(opts.projectId)) {
-    return { ok: false, error: 'Supabase is not active for this project.' };
-  }
-
   const cleanEmail = opts.email.trim().toLowerCase();
   if (!cleanEmail) return { ok: false, error: 'Email is required.' };
+
+  if (!isSupabaseConfigured || !supabase || !isUuid(opts.projectId)) {
+    const existing = localMembersStore.get(opts.projectId) || [];
+    if (existing.some((m) => m.profile?.email.toLowerCase() === cleanEmail)) {
+      return { ok: false, error: 'Member is already assigned to this project.' };
+    }
+    const localMember: ProjectMemberRow = {
+      id: generateProjectUuid(),
+      project_id: opts.projectId,
+      user_id: generateProjectUuid(),
+      role_id: opts.roleName,
+      added_at: new Date().toISOString(),
+      profile: {
+        id: cleanEmail,
+        full_name: cleanEmail.split('@')[0],
+        email: cleanEmail,
+        avatar_url: null,
+        role_default: opts.roleName
+      },
+      role: { id: opts.roleName, name: opts.roleName }
+    };
+    localMembersStore.set(opts.projectId, [...existing, localMember]);
+    await logProjectEvent({
+      projectId: opts.projectId,
+      actorId: opts.actorId || 'local-operator',
+      actorName: opts.actorName,
+      type: 'member_added',
+      title: `Added ${cleanEmail} (${opts.roleName})`,
+      details: { email: cleanEmail, role: opts.roleName }
+    });
+    return { ok: true };
+  }
 
   const { data: targetProfile, error: profileErr } = await supabase
     .from('profiles')
@@ -446,6 +568,7 @@ export async function addProjectMemberByEmail(opts: {
   await logProjectEvent({
     projectId: opts.projectId,
     actorId: opts.actorId,
+    actorName: opts.actorName,
     type: 'member_added',
     title: `Added ${targetProfile.full_name || targetProfile.email} (${opts.roleName})`,
     details: { email: targetProfile.email, role: opts.roleName }
@@ -455,13 +578,256 @@ export async function addProjectMemberByEmail(opts: {
 }
 
 export async function fetchProjectApprovals(projectId: string): Promise<ApprovalRow[]> {
-  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) return [];
+  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) {
+    return localApprovalsStore.get(projectId) || [];
+  }
   const { data, error } = await supabase
     .from('approvals')
     .select('*')
     .eq('project_id', projectId)
     .order('created_at', { ascending: false });
 
-  if (error) return [];
+  if (error) return localApprovalsStore.get(projectId) || [];
   return (data ?? []) as ApprovalRow[];
+}
+
+export async function requestProjectApproval(opts: {
+  projectId: string;
+  type: string;
+  notes?: string;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole: AppRoleName;
+}): Promise<{ ok: boolean; approval?: ApprovalRow; error?: string }> {
+  if (!canRequestApproval(opts.actorRole)) {
+    return { ok: false, error: 'Your current role cannot request operational approvals.' };
+  }
+
+  const cleanType = opts.type.trim();
+  if (!cleanType) return { ok: false, error: 'Approval type is required.' };
+
+  if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.projectId)) {
+    const now = new Date().toISOString();
+    const localRow: ApprovalRow = {
+      id: generateProjectUuid(),
+      project_id: opts.projectId,
+      type: cleanType,
+      status: 'pending',
+      requested_by: opts.actorId || 'local-operator',
+      decided_by: null,
+      decided_at: null,
+      notes: opts.notes?.trim() || null,
+      created_at: now,
+      updated_at: now
+    };
+    const existing = localApprovalsStore.get(opts.projectId) || [];
+    localApprovalsStore.set(opts.projectId, [localRow, ...existing]);
+
+    await logProjectEvent({
+      projectId: opts.projectId,
+      actorId: opts.actorId || 'local-operator',
+      actorName: opts.actorName,
+      type: 'approval_requested',
+      title: `Approval requested: ${cleanType}`,
+      details: { approval_id: localRow.id, notes: localRow.notes }
+    });
+    return { ok: true, approval: localRow };
+  }
+
+  const { data, error } = await supabase
+    .from('approvals')
+    .insert({
+      project_id: opts.projectId,
+      type: cleanType,
+      status: 'pending',
+      requested_by: opts.actorId,
+      notes: opts.notes?.trim() || null
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return { ok: false, error: error?.message || 'Unable to request approval.' };
+  }
+
+  const saved = data as ApprovalRow;
+  await logProjectEvent({
+    projectId: opts.projectId,
+    actorId: opts.actorId,
+    actorName: opts.actorName,
+    type: 'approval_requested',
+    title: `Approval requested: ${cleanType}`,
+    details: { approval_id: saved.id, notes: saved.notes }
+  });
+
+  return { ok: true, approval: saved };
+}
+
+export async function decideProjectApproval(opts: {
+  approvalId: string;
+  projectId: string;
+  approvalType: string;
+  decision: 'approved' | 'declined';
+  notes?: string;
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole: AppRoleName;
+}): Promise<{ ok: boolean; approval?: ApprovalRow; error?: string }> {
+  if (!canApproveItem(opts.actorRole)) {
+    return {
+      ok: false,
+      error: 'Only Admin, Project Manager, or LBP can approve or decline items.'
+    };
+  }
+
+  const decidedAt = new Date().toISOString();
+
+  if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.projectId)) {
+    const existing = localApprovalsStore.get(opts.projectId) || [];
+    let updatedRow: ApprovalRow | undefined;
+    const next = existing.map((row) => {
+      if (row.id === opts.approvalId) {
+        updatedRow = {
+          ...row,
+          status: opts.decision,
+          decided_by: opts.actorId || 'local-operator',
+          decided_at: decidedAt,
+          notes: opts.notes?.trim() || row.notes,
+          updated_at: decidedAt
+        };
+        return updatedRow;
+      }
+      return row;
+    });
+    localApprovalsStore.set(opts.projectId, next);
+    await logProjectEvent({
+      projectId: opts.projectId,
+      actorId: opts.actorId || 'local-operator',
+      actorName: opts.actorName,
+      type: 'approval_decided',
+      title: `${opts.approvalType}: ${opts.decision}`,
+      details: { approval_id: opts.approvalId, decision: opts.decision, notes: opts.notes || null },
+      isClientVisible: opts.decision === 'approved'
+    });
+    return { ok: true, approval: updatedRow };
+  }
+
+  const { data, error } = await supabase
+    .from('approvals')
+    .update({
+      status: opts.decision,
+      decided_by: opts.actorId,
+      decided_at: decidedAt,
+      ...(opts.notes?.trim() ? { notes: opts.notes.trim() } : {})
+    })
+    .eq('id', opts.approvalId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    return { ok: false, error: error?.message || 'Unable to record approval decision.' };
+  }
+
+  const saved = data as ApprovalRow;
+  await logProjectEvent({
+    projectId: opts.projectId,
+    actorId: opts.actorId,
+    actorName: opts.actorName,
+    type: 'approval_decided',
+    title: `${opts.approvalType}: ${opts.decision}`,
+    details: { approval_id: saved.id, decision: opts.decision, notes: saved.notes },
+    isClientVisible: opts.decision === 'approved'
+  });
+
+  return { ok: true, approval: saved };
+}
+
+export async function fetchProjectQuotesMeta(projectId: string): Promise<QuoteMetaRow[]> {
+  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) {
+    return localQuotesMetaStore.get(projectId) || [];
+  }
+
+  const { data, error } = await supabase
+    .from('quotes_meta')
+    .select('*')
+    .eq('project_id', projectId)
+    .order('updated_at', { ascending: false });
+
+  if (error) return localQuotesMetaStore.get(projectId) || [];
+  return (data ?? []) as QuoteMetaRow[];
+}
+
+export async function upsertQuoteMeta(opts: {
+  projectId: string;
+  quoteNumber: string;
+  status: string;
+  version: number;
+  total: number;
+  drivePdfId?: string | null;
+  actorId?: string | null;
+  actorName?: string | null;
+}): Promise<QuoteMetaRow | null> {
+  const now = new Date().toISOString();
+
+  if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.projectId)) {
+    const existing = localQuotesMetaStore.get(opts.projectId) || [];
+    const matchIdx = existing.findIndex((q) => q.quote_number === opts.quoteNumber);
+    const row: QuoteMetaRow = {
+      id: matchIdx >= 0 ? existing[matchIdx].id : generateProjectUuid(),
+      project_id: opts.projectId,
+      quote_number: opts.quoteNumber,
+      status: opts.status,
+      version: opts.version,
+      total: Number(opts.total) || 0,
+      drive_pdf_id: opts.drivePdfId ?? (matchIdx >= 0 ? existing[matchIdx].drive_pdf_id : null),
+      created_at: matchIdx >= 0 ? existing[matchIdx].created_at : now,
+      updated_at: now
+    };
+    const next =
+      matchIdx >= 0
+        ? existing.map((q, i) => (i === matchIdx ? row : q))
+        : [row, ...existing];
+    localQuotesMetaStore.set(opts.projectId, next);
+    return row;
+  }
+
+  const { data: existingRow } = await supabase
+    .from('quotes_meta')
+    .select('*')
+    .eq('project_id', opts.projectId)
+    .eq('quote_number', opts.quoteNumber)
+    .maybeSingle();
+
+  if (existingRow) {
+    const { data: updated, error } = await supabase
+      .from('quotes_meta')
+      .update({
+        status: opts.status,
+        version: opts.version,
+        total: Number(opts.total) || 0,
+        ...(opts.drivePdfId !== undefined ? { drive_pdf_id: opts.drivePdfId } : {})
+      })
+      .eq('id', existingRow.id)
+      .select('*')
+      .single();
+
+    if (error) return null;
+    return updated as QuoteMetaRow;
+  }
+
+  const { data: inserted, error } = await supabase
+    .from('quotes_meta')
+    .insert({
+      project_id: opts.projectId,
+      quote_number: opts.quoteNumber,
+      status: opts.status,
+      version: opts.version,
+      total: Number(opts.total) || 0,
+      drive_pdf_id: opts.drivePdfId ?? null
+    })
+    .select('*')
+    .single();
+
+  if (error) return null;
+  return inserted as QuoteMetaRow;
 }

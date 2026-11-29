@@ -49,6 +49,10 @@ import {
   MODULAR_TRAY_PROFILES
 } from '../../utils/pricingMatrix';
 import { formatNZDWithDecimals } from '../../utils/formatters';
+import { useAuth } from '../../contexts/AuthContext';
+import { getGoogleDriveAccessToken } from '../../lib/googleAuth';
+import { uploadJobFile } from '../../lib/googleDrive';
+import { logProjectEvent } from '../../lib/projectsRepository';
 import {
   AlertTriangle,
   Check,
@@ -58,6 +62,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  FolderUp,
   Lock,
   PenTool,
   Send,
@@ -158,6 +163,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   onPushBomToQuote,
   onOpenFlashingOrders
 }) => {
+  const { supabaseUser, profile } = useAuth();
+  const [isSavingPackToDrive, setIsSavingPackToDrive] = useState(false);
   const [modalTab, setModalTab] = useState<'orders' | 'order_pack' | 'quote'>(
     initialModalTab ||
       (measureLocked || lifecycleStage === 'installing'
@@ -338,6 +345,50 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const persistOrderPackExport = async (
+    content: string,
+    filename: string,
+    mime: string,
+    format: 'csv' | 'json'
+  ): Promise<{ savedToDrive: boolean; fileId?: string; driveError?: string }> => {
+    let fileId: string | undefined;
+    let savedToDrive = false;
+    let driveError: string | undefined;
+
+    if (project?.driveFolderId && getGoogleDriveAccessToken()) {
+      try {
+        const file = new File([content], filename, { type: mime });
+        const uploaded = await uploadJobFile(project.driveFolderId, file);
+        fileId = uploaded.id;
+        savedToDrive = true;
+      } catch (err) {
+        driveError =
+          err instanceof Error ? err.message : 'Unable to upload Order Pack to Google Drive.';
+      }
+    }
+
+    if (project?.id) {
+      await logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name || activeMemberName,
+        type: 'order_pack_exported',
+        title: `Exported Order Pack (${format.toUpperCase()})`,
+        relatedFileId: fileId ?? null,
+        details: {
+          filename,
+          format,
+          total_sheets: resolvedOrderPack.totals.totalSheets,
+          total_ordered_lm: resolvedOrderPack.totals.totalOrderedLm,
+          sheet_order_mode: resolvedOrderPack.assumptions.sheetOrderMode,
+          saved_to_drive: savedToDrive
+        }
+      });
+    }
+
+    return { savedToDrive, fileId, driveError };
+  };
+
   const handleDownloadBomCsv = () => {
     const csv = exportRoofBomToCsv({
       bom,
@@ -352,24 +403,58 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     setDispatchedNotice('Exported Bill of Materials & Pack Schedule to CSV.');
   };
 
-  const handleDownloadOrderPackCsv = () => {
+  const handleDownloadOrderPackCsv = async () => {
     const csv = exportOrderPackToCsv(resolvedOrderPack);
-    triggerDownload(
-      csv,
-      `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date().toISOString().slice(0, 10)}.csv`,
-      'text/csv;charset=utf-8;'
-    );
+    const filename = `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+    triggerDownload(csv, filename, 'text/csv;charset=utf-8;');
     setDispatchedNotice('Exported commercial-neutral Order Pack CSV.');
+    const sync = await persistOrderPackExport(csv, filename, 'text/csv;charset=utf-8;', 'csv');
+    if (sync.savedToDrive) {
+      setDispatchedNotice('Exported Order Pack CSV and saved copy to project Google Drive folder.');
+    } else if (sync.driveError) {
+      setDispatchedNotice(`Exported CSV locally (Drive upload skipped: ${sync.driveError})`);
+    }
   };
 
-  const handleDownloadOrderPackJson = () => {
+  const handleDownloadOrderPackJson = async () => {
     const json = exportOrderPackToJson(resolvedOrderPack);
-    triggerDownload(
-      json,
-      `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date().toISOString().slice(0, 10)}.json`,
-      'application/json;charset=utf-8;'
-    );
+    const filename = `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`;
+    triggerDownload(json, filename, 'application/json;charset=utf-8;');
     setDispatchedNotice('Exported structured Order Pack JSON.');
+    const sync = await persistOrderPackExport(
+      json,
+      filename,
+      'application/json;charset=utf-8;',
+      'json'
+    );
+    if (sync.savedToDrive) {
+      setDispatchedNotice('Exported Order Pack JSON and saved copy to project Google Drive folder.');
+    } else if (sync.driveError) {
+      setDispatchedNotice(`Exported JSON locally (Drive upload skipped: ${sync.driveError})`);
+    }
+  };
+
+  const handleSaveOrderPackToDriveOnly = async () => {
+    if (!project?.driveFolderId || !getGoogleDriveAccessToken() || isSavingPackToDrive) return;
+    setIsSavingPackToDrive(true);
+    try {
+      const csv = exportOrderPackToCsv(resolvedOrderPack);
+      const filename = `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date()
+        .toISOString()
+        .slice(0, 10)}.csv`;
+      const sync = await persistOrderPackExport(csv, filename, 'text/csv;charset=utf-8;', 'csv');
+      if (sync.savedToDrive) {
+        setDispatchedNotice(`Saved ${filename} directly to project Google Drive folder.`);
+      } else {
+        setDispatchedNotice(sync.driveError || 'Unable to save Order Pack to Drive.');
+      }
+    } finally {
+      setIsSavingPackToDrive(false);
+    }
   };
 
   const handleSendToWorkshop = () => {
@@ -884,7 +969,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={handleDownloadOrderPackCsv}
+                      onClick={() => void handleDownloadOrderPackCsv()}
                       className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -892,12 +977,28 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={handleDownloadOrderPackJson}
+                      onClick={() => void handleDownloadOrderPackJson()}
                       className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Export JSON</span>
                     </button>
+                    {project?.driveFolderId && (
+                      <button
+                        type="button"
+                        disabled={!getGoogleDriveAccessToken() || isSavingPackToDrive}
+                        onClick={() => void handleSaveOrderPackToDriveOnly()}
+                        title={
+                          getGoogleDriveAccessToken()
+                            ? 'Upload Order Pack CSV directly to the linked Google Drive folder'
+                            : 'Connect Google Drive on the project folder panel to enable direct Drive saves'
+                        }
+                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-700 text-sky-300 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <FolderUp className="w-3.5 h-3.5" />
+                        <span>{isSavingPackToDrive ? 'Saving...' : 'Save to Drive'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1.5 border-t border-slate-800/80">

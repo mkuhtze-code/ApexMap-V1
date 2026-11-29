@@ -151,6 +151,8 @@ import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriag
 import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
+import { useAuth } from '../../contexts/AuthContext';
+import { logProjectEvent } from '../../lib/projectsRepository';
 import {
   Box,
   Building2,
@@ -178,7 +180,8 @@ import {
   Play,
   Undo2,
   PanelLeft,
-  AlertTriangle
+  AlertTriangle,
+  ArrowLeft
 } from 'lucide-react';
 
 export type ExactRoofingHubTab =
@@ -226,6 +229,7 @@ interface Props {
   }) => void;
   onOpenFlashingOrders?: () => void;
   onOpenMobileMenu?: () => void;
+  onBackToJob?: (projectId: string) => void;
 }
 
 const STORAGE_KEY = 'archtech_exact_roofing_state_v1';
@@ -354,9 +358,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
   onUpdateProject,
   onPushBomToQuote,
   onOpenFlashingOrders,
-  onOpenMobileMenu
+  onOpenMobileMenu,
+  onBackToJob
 }) => {
   const { isMobile } = useDeviceDetection();
+  const { supabaseUser, profile } = useAuth();
   const [initialState] = useState<SavedRoofState>(getInitialRoofState);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -2090,11 +2096,64 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const handleConfirmPlanTriageImport = (
     imported: ImportedEnvelopeModel,
     _intent?: EnvelopeIntent,
-    options?: { runTakeoff?: boolean }
+    options?: {
+      runTakeoff?: boolean;
+      sourceName?: string;
+      driveFileId?: string;
+      driveWebViewLink?: string;
+      driveUploadWarning?: string;
+    }
   ) => {
     setSelectedPreset('custom');
     setIsTemplateDropdownOpen(false);
     setIsPlanTriageOpen(false);
+
+    const recordPlanTriagePersistence = (areaOverrideM2?: number) => {
+      const triageMeta = {
+        sourceName: options?.sourceName || null,
+        importedAt: new Date().toISOString(),
+        selectedPage: _intent?.selectedPage ?? null,
+        scale: _intent?.scale ?? null,
+        bodyCount: _intent?.bodies.length ?? 1,
+        roofProfileFamily: imported.roofProfileFamily,
+        windZone: imported.windZone,
+        driveFileId: options?.driveFileId ?? null,
+        driveWebViewLink: options?.driveWebViewLink ?? null
+      };
+
+      if (project && onUpdateProject) {
+        onUpdateProject({
+          ...project,
+          ...(areaOverrideM2 && areaOverrideM2 > 0
+            ? { roofAreaM2: +areaOverrideM2.toFixed(1) }
+            : {}),
+          roofPlanModel: {
+            ...(project.roofPlanModel || {}),
+            planTriageImport: triageMeta
+          }
+        });
+      }
+
+      if (project?.id) {
+        void logProjectEvent({
+          projectId: project.id,
+          actorId: supabaseUser?.id || profile?.id,
+          actorName: profile?.full_name || activeMemberName,
+          type: 'plan_imported',
+          title: `Plan Triage imported${options?.sourceName ? ` (${options.sourceName})` : ''}`,
+          relatedFileId: options?.driveFileId ?? null,
+          details: {
+            source_name: options?.sourceName ?? null,
+            selected_page: _intent?.selectedPage ?? null,
+            scale: _intent?.scale ?? null,
+            body_count: _intent?.bodies.length ?? 1,
+            pitch_deg: imported.defaultPitchDeg,
+            run_takeoff: Boolean(options?.runTakeoff),
+            drive_file_id: options?.driveFileId ?? null
+          }
+        });
+      }
+    };
 
     // Offset any detached secondary bodies cleanly to the right of the primary roof footprint
     const primaryXs = imported.level.outline.points.map((p) => p.x);
@@ -2229,14 +2288,16 @@ export const ExactRoofingHub: React.FC<Props> = ({
           setFlashingAssignments(res.assignments);
           setActiveTab('layout_results');
           const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
+          recordPlanTriagePersistence(truthfulAreaM2);
           triggerNotice(
             `✓ Imported & built takeoff: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m²${
               mappedAssets.length > 0 ? ` · ${mappedAssets.length} openings` : ''
-            }`
+            }${options?.driveFileId ? ' · Saved to Drive' : ''}`
           );
           return;
         }
       } catch (err) {
+        recordPlanTriagePersistence();
         triggerNotice(
           `✓ Imported envelope (${imported.level.outline.points.length} corners); takeoff paused: ${
             err instanceof Error ? err.message : 'check geometry'
@@ -2247,12 +2308,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }
     }
 
+    recordPlanTriagePersistence();
     setActiveTab('canvas_plan');
     const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} bodies` : '';
     const openingSuffix =
       imported.openings.length > 0 ? `, ${imported.openings.length} openings detected` : '';
     triggerNotice(
-      `✓ Imported Plan Triage envelope (${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})`
+      `✓ Imported Plan Triage envelope (${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})${
+        options?.driveFileId ? ' · Saved to Drive' : ''
+      }`
     );
   };
 
@@ -3494,6 +3558,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const handleSaveToProject = () => {
     const snap = buildCurrentSnapshot();
     persistSnapshotToProject(snap);
+    if (project?.id) {
+      void logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name || activeMemberName,
+        type: 'model_saved',
+        title: `ExactRoofing model saved (${lifecycleStage})`,
+        details: {
+          lifecycle_stage: lifecycleStage,
+          roof_area_m2: snap.bom?.totalRoofAreaM2 ?? roofBom.totalRoofAreaM2,
+          plane_count: snap.planes?.length || planes.length
+        }
+      });
+    }
     triggerNotice(project ? `✓ Saved stage (${lifecycleStage}) & BOM to ${project.projectNumber}` : '✓ Saved roof plan');
   };
 
@@ -3852,6 +3930,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setEnvelopeSnapshot(emittedEnvelope);
     setEnvelopeHistory(nextHistory);
     persistSnapshotToProject(persistedSnap);
+    if (project?.id) {
+      void logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name || activeMemberName,
+        type: 'bom_pushed_to_quote',
+        title: `ExactRoofing BOM pushed to quote`,
+        details: {
+          target_quote_id: opts.targetQuoteId,
+          area_m2: emittedEnvelope.areaM2,
+          total_sheets: emittedEnvelope.totalSheets,
+          revision: emittedEnvelope.revision,
+          kind: emittedEnvelope.kind
+        }
+      });
+    }
     onPushBomToQuote({
       ...opts,
       replaceExistingSections: opts.replaceExistingSections ?? true,
@@ -4348,6 +4442,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              {onBackToJob && project && !embedded && (
+                <button
+                  type="button"
+                  onClick={() => onBackToJob(project.id)}
+                  className="h-10 px-2.5 flex items-center justify-center gap-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                  title="Back to Job Home"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Job</span>
+                </button>
+              )}
+
               {onOpenMobileMenu && !embedded && (
                 <button
                   onClick={onOpenMobileMenu}
@@ -5709,6 +5815,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         <PlanTriageModal
           isOpen={isPlanTriageOpen}
           onClose={() => setIsPlanTriageOpen(false)}
+          project={project}
           onConfirmImport={(imported, intent, opts) =>
             handleConfirmPlanTriageImport(imported, intent, opts)
           }
@@ -6240,8 +6347,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
       {/* 1. FULL-WIDTH TOP WORKSPACE BAR */}
       <div className="bg-[#0b101d] border border-slate-800 rounded-xl px-3 py-2 text-white shadow-xl shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Zone 1: Tools Dock Toggle (lg+) + 3 Primary Modes (Quote | Measure | Install) + Project */}
+          {/* Zone 1: Back to Job (if opened from Job) + Tools Dock Toggle (lg+) + 3 Primary Modes + Project */}
           <div className="flex flex-wrap items-center gap-2">
+            {onBackToJob && project && !embedded && (
+              <button
+                type="button"
+                onClick={() => onBackToJob(project.id)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                title={`Back to ${project.projectNumber} · ${project.title}`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Job</span>
+              </button>
+            )}
+
             {lifecycleStage !== 'installing' && (
               <button
                 type="button"
@@ -7632,6 +7751,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       <PlanTriageModal
         isOpen={isPlanTriageOpen}
         onClose={() => setIsPlanTriageOpen(false)}
+        project={project}
         onConfirmImport={(imported, intent, opts) =>
           handleConfirmPlanTriageImport(imported, intent, opts)
         }

@@ -1,24 +1,37 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
+  Clock,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   FolderPlus,
   Loader2,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   Upload,
   UserPlus,
   Users,
-  Clock
+  XCircle
 } from 'lucide-react';
 import { Project } from '../types/crm';
-import { AppRoleName, ProjectEventRow, ProjectMemberRow } from '../types/database';
+import {
+  AppRoleName,
+  ApprovalRow,
+  ProjectEventRow,
+  ProjectMemberRow,
+  QuoteMetaRow
+} from '../types/database';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  canApproveItem,
   canManageMembers,
+  canRequestApproval,
   canUploadDriveFiles,
+  isClientRole,
   ROLE_LABELS,
   sanitizeExternalUrl
 } from '../lib/authority';
@@ -35,16 +48,28 @@ import {
 } from '../lib/googleDrive';
 import {
   addProjectMemberByEmail,
+  decideProjectApproval,
+  fetchProjectApprovals,
   fetchProjectEvents,
   fetchProjectMembers,
-  logProjectEvent
+  fetchProjectQuotesMeta,
+  logProjectEvent,
+  requestProjectApproval
 } from '../lib/projectsRepository';
+import { formatNZD } from '../utils/formatters';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface ProjectDrivePanelProps {
   project: Project;
   onUpdateProject: (updated: Project) => void;
 }
+
+const APPROVAL_PRESETS = [
+  'Quote ready for client',
+  'Ready for manufacture',
+  'Substrate & pre-start sign-off',
+  'Practical completion & PS3'
+];
 
 function formatBytes(raw?: string): string {
   const bytes = Number(raw);
@@ -84,13 +109,24 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
 
   const [members, setMembers] = useState<ProjectMemberRow[]>([]);
   const [events, setEvents] = useState<ProjectEventRow[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRow[]>([]);
+  const [quotesMeta, setQuotesMeta] = useState<QuoteMetaRow[]>([]);
+
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState<AppRoleName>('estimator');
   const [memberError, setMemberError] = useState<string | null>(null);
   const [isAddingMember, setIsAddingMember] = useState(false);
 
+  const [approvalType, setApprovalType] = useState(APPROVAL_PRESETS[0]);
+  const [approvalNotes, setApprovalNotes] = useState('');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [decidingApprovalId, setDecidingApprovalId] = useState<string | null>(null);
+
   const canUpload = canUploadDriveFiles(activeRole);
   const canAddMember = canManageMembers(activeRole);
+  const canReqApproval = canRequestApproval(activeRole);
+  const canDecideApproval = canApproveItem(activeRole);
 
   const refreshDriveFiles = useCallback(async () => {
     if (!project.driveFolderId || !driveConnected) {
@@ -113,18 +149,17 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
   }, [project.driveFolderId, driveConnected, markDriveAuthNeeded]);
 
   const refreshFoundationData = useCallback(async () => {
-    if (!supabaseConfigured || !supabaseUser) {
-      setMembers([]);
-      setEvents([]);
-      return;
-    }
-    const [mRows, eRows] = await Promise.all([
+    const [mRows, eRows, aRows, qRows] = await Promise.all([
       fetchProjectMembers(project.id),
-      fetchProjectEvents(project.id)
+      fetchProjectEvents(project.id, { isClient: isClientRole(activeRole) }),
+      fetchProjectApprovals(project.id),
+      fetchProjectQuotesMeta(project.id)
     ]);
     setMembers(mRows);
     setEvents(eRows);
-  }, [project.id, supabaseConfigured, supabaseUser]);
+    setApprovals(aRows);
+    setQuotesMeta(qRows);
+  }, [project.id, activeRole]);
 
   useEffect(() => {
     refreshDriveFiles();
@@ -132,7 +167,7 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
 
   useEffect(() => {
     refreshFoundationData();
-  }, [refreshFoundationData]);
+  }, [refreshFoundationData, project.jobStage, project.roofAreaM2]);
 
   const handleLinkOrCreateFolder = async () => {
     setDriveError(null);
@@ -170,18 +205,17 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
       };
       onUpdateProject(updated);
 
-      if (supabaseUser) {
-        await logProjectEvent({
-          projectId: project.id,
-          actorId: supabaseUser.id,
-          type: 'drive_folder_linked',
-          title: `Linked Google Drive folder: ${folder.folderName}`,
-          details: { folder_path: folder.folderPath },
-          relatedFileId: folder.folderId,
-          isClientVisible: false
-        });
-        refreshFoundationData();
-      }
+      await logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name,
+        type: 'drive_folder_linked',
+        title: `Linked Google Drive folder: ${folder.folderName}`,
+        details: { folder_path: folder.folderPath },
+        relatedFileId: folder.folderId,
+        isClientVisible: false
+      });
+      await refreshFoundationData();
 
       setDriveStatusMsg(`Linked folder: ${folder.folderPath}`);
     } catch (err) {
@@ -197,7 +231,7 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
   const handleUploadChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !project.driveFolderId) return;
+    if (!file || !project.driveFolderId || !canUpload) return;
 
     setIsUploading(true);
     setDriveError(null);
@@ -206,19 +240,17 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
       const uploaded = await uploadJobFile(project.driveFolderId, file);
       setDriveStatusMsg(`Uploaded "${uploaded.name}" to Google Drive.`);
 
-      if (supabaseUser) {
-        await logProjectEvent({
-          projectId: project.id,
-          actorId: supabaseUser.id,
-          type: 'file_uploaded',
-          title: `Uploaded file: ${uploaded.name}`,
-          details: { mime_type: uploaded.mimeType, size: uploaded.size || file.size },
-          relatedFileId: uploaded.id,
-          isClientVisible: false
-        });
-        refreshFoundationData();
-      }
-
+      await logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name,
+        type: 'file_uploaded',
+        title: `Uploaded file: ${uploaded.name}`,
+        details: { mime_type: uploaded.mimeType, size: uploaded.size || file.size },
+        relatedFileId: uploaded.id,
+        isClientVisible: false
+      });
+      await refreshFoundationData();
       await refreshDriveFiles();
     } catch (err) {
       if (err instanceof DriveAuthRequiredError) {
@@ -243,22 +275,21 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
   };
 
   const handleConfirmDelete = async () => {
-    if (!pendingDeleteFile) return;
+    if (!pendingDeleteFile || !canUpload) return;
     setIsDeleting(true);
     setDriveError(null);
     try {
       await deleteJobFile(pendingDeleteFile.id);
-      if (supabaseUser) {
-        await logProjectEvent({
-          projectId: project.id,
-          actorId: supabaseUser.id,
-          type: 'file_deleted',
-          title: `Removed Drive file: ${pendingDeleteFile.name}`,
-          relatedFileId: pendingDeleteFile.id,
-          isClientVisible: false
-        });
-        refreshFoundationData();
-      }
+      await logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name,
+        type: 'file_deleted',
+        title: `Removed Drive file: ${pendingDeleteFile.name}`,
+        relatedFileId: pendingDeleteFile.id,
+        isClientVisible: false
+      });
+      await refreshFoundationData();
       setDriveStatusMsg(`Removed "${pendingDeleteFile.name}" from Google Drive.`);
       setPendingDeleteFile(null);
       await refreshDriveFiles();
@@ -274,14 +305,15 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!memberEmail.trim()) return;
+    if (!memberEmail.trim() || !canAddMember) return;
     setIsAddingMember(true);
     setMemberError(null);
     const res = await addProjectMemberByEmail({
       projectId: project.id,
       email: memberEmail,
       roleName: memberRole,
-      actorId: supabaseUser?.id
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name
     });
     setIsAddingMember(false);
     if (!res.ok) {
@@ -289,6 +321,55 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
       return;
     }
     setMemberEmail('');
+    await refreshFoundationData();
+  };
+
+  const handleRequestApproval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canReqApproval) return;
+    setIsSubmittingApproval(true);
+    setApprovalError(null);
+    const res = await requestProjectApproval({
+      projectId: project.id,
+      type: approvalType,
+      notes: approvalNotes,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name,
+      actorRole: activeRole
+    });
+    setIsSubmittingApproval(false);
+    if (!res.ok) {
+      setApprovalError(res.error || 'Could not request approval.');
+      return;
+    }
+    setApprovalNotes('');
+    await refreshFoundationData();
+  };
+
+  const handleDecideApproval = async (
+    approval: ApprovalRow,
+    decision: 'approved' | 'declined'
+  ) => {
+    if (!canDecideApproval) {
+      setApprovalError('Only Admin, Project Manager, or LBP can approve or decline items.');
+      return;
+    }
+    setDecidingApprovalId(approval.id);
+    setApprovalError(null);
+    const res = await decideProjectApproval({
+      approvalId: approval.id,
+      projectId: project.id,
+      approvalType: approval.type,
+      decision,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name,
+      actorRole: activeRole
+    });
+    setDecidingApprovalId(null);
+    if (!res.ok) {
+      setApprovalError(res.error || 'Could not record decision.');
+      return;
+    }
     await refreshFoundationData();
   };
 
@@ -332,8 +413,13 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
                   <button
                     type="button"
                     onClick={handleLinkOrCreateFolder}
-                    disabled={isCreatingFolder}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                    disabled={isCreatingFolder || !canUpload}
+                    title={
+                      canUpload
+                        ? 'Create or link Google Drive folder'
+                        : `Role "${ROLE_LABELS[activeRole]}" cannot create Drive folders`
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {isCreatingFolder ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -364,7 +450,7 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
                       <RefreshCw className={`w-3.5 h-3.5 ${isLoadingFiles ? 'animate-spin' : ''}`} />
                       <span>Refresh</span>
                     </button>
-                    {canUpload && (
+                    {canUpload ? (
                       <>
                         <input
                           ref={fileInputRef}
@@ -386,6 +472,13 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
                           <span>{isUploading ? 'Uploading...' : 'Upload File'}</span>
                         </button>
                       </>
+                    ) : (
+                      <span
+                        className="px-2.5 py-1 text-[11px] font-medium text-slate-400 bg-slate-100 rounded-lg"
+                        title={`Role "${ROLE_LABELS[activeRole]}" has read-only file access`}
+                      >
+                        Upload locked ({ROLE_LABELS[activeRole]})
+                      </span>
                     )}
                   </>
                 )}
@@ -487,80 +580,258 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
         )}
       </div>
 
-      {/* Team Members & Operational Events (Supabase-backed when configured) */}
+      {/* Team Members & Operational Approvals */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-slate-600" />
-              <h3 className="font-bold text-slate-900 text-sm">Project Team & Access</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Who Is On This Job</h3>
             </div>
             <span className="text-[11px] text-slate-500 font-medium">
               Your role: {ROLE_LABELS[activeRole]}
             </span>
           </div>
 
-          {!supabaseConfigured || !supabaseUser ? (
-            <p className="text-xs text-slate-500">
-              Sign in with Supabase configured to manage per-project memberships (`admin`, `pm`, `estimator`, `site_lead`, `lbp`, `client`).
+          {(!supabaseConfigured || !supabaseUser) && (
+            <p className="text-[11px] text-slate-400">
+              Local preview mode: additions stay in session memory until Supabase auth is active.
             </p>
+          )}
+
+          <div className="divide-y divide-slate-100 text-xs">
+            {members.map((m) => (
+              <div key={m.id} className="py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-slate-900 block truncate">
+                    {m.profile?.full_name || m.profile?.email || m.user_id}
+                  </span>
+                  <span className="text-[11px] text-slate-400 block truncate">
+                    {m.profile?.email}
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold uppercase">
+                  {m.role?.name || 'member'}
+                </span>
+              </div>
+            ))}
+            {members.length === 0 && (
+              <p className="text-slate-400 py-2">No additional members assigned to this job yet.</p>
+            )}
+          </div>
+
+          {canAddMember ? (
+            <form onSubmit={handleAddMember} className="pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-xs">
+              <input
+                type="email"
+                required
+                placeholder="Staff or client email..."
+                value={memberEmail}
+                onChange={(e) => setMemberEmail(e.target.value)}
+                className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900"
+              />
+              <select
+                value={memberRole}
+                onChange={(e) => setMemberRole(e.target.value as AppRoleName)}
+                className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900"
+              >
+                <option value="pm">PM</option>
+                <option value="estimator">Estimator</option>
+                <option value="site_lead">Site Lead</option>
+                <option value="lbp">LBP</option>
+                <option value="client">Client</option>
+              </select>
+              <button
+                type="submit"
+                disabled={isAddingMember}
+                className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-60"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </button>
+            </form>
           ) : (
-            <>
-              <div className="divide-y divide-slate-100 text-xs">
-                {members.map((m) => (
-                  <div key={m.id} className="py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-slate-900 block truncate">
-                        {m.profile?.full_name || m.profile?.email || m.user_id}
-                      </span>
-                      <span className="text-[11px] text-slate-400 block truncate">
-                        {m.profile?.email}
-                      </span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold uppercase">
-                      {m.role?.name || 'member'}
+            <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+              Only Admin or Project Manager can manage project team members.
+            </p>
+          )}
+          {memberError && <p className="text-xs text-rose-600">{memberError}</p>}
+        </div>
+
+        {/* Operational Approvals */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <h3 className="font-bold text-slate-900 text-sm">Workflow Approvals</h3>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {canDecideApproval ? 'Can approve' : 'Approval gated'}
+            </span>
+          </div>
+
+          {canReqApproval && (
+            <form onSubmit={handleRequestApproval} className="space-y-2 pb-3 border-b border-slate-100 text-xs">
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={approvalType}
+                  onChange={(e) => setApprovalType(e.target.value)}
+                  className="flex-1 min-w-[180px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 font-medium"
+                >
+                  {APPROVAL_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={isSubmittingApproval}
+                  className="px-3 py-1.5 font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {isSubmittingApproval ? 'Requesting...' : 'Request Approval'}
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Optional note (e.g. sheet count, flashing spec checked)..."
+                value={approvalNotes}
+                onChange={(e) => setApprovalNotes(e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900"
+              />
+            </form>
+          )}
+
+          {approvalError && (
+            <p className="text-xs text-rose-600">{approvalError}</p>
+          )}
+
+          <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto text-xs">
+            {approvals.map((ap) => (
+              <div key={ap.id} className="py-2.5 flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-900">{ap.type}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase ${
+                        ap.status === 'approved'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : ap.status === 'declined'
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {ap.status}
                     </span>
                   </div>
-                ))}
-                {members.length === 0 && (
-                  <p className="text-slate-400 py-2">No project members loaded yet.</p>
+                  {ap.notes && <p className="text-[11px] text-slate-500 mt-0.5">{ap.notes}</p>}
+                  <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
+                    {ap.created_at.slice(0, 16).replace('T', ' ')}
+                  </span>
+                </div>
+
+                {ap.status === 'pending' && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!canDecideApproval || decidingApprovalId === ap.id}
+                      onClick={() => handleDecideApproval(ap, 'approved')}
+                      title={
+                        canDecideApproval
+                          ? 'Approve'
+                          : `Role "${ROLE_LABELS[activeRole]}" cannot approve items`
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold ${
+                        canDecideApproval
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Approve</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canDecideApproval || decidingApprovalId === ap.id}
+                      onClick={() => handleDecideApproval(ap, 'declined')}
+                      title={
+                        canDecideApproval
+                          ? 'Decline'
+                          : `Role "${ROLE_LABELS[activeRole]}" cannot decline items`
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold ${
+                        canDecideApproval
+                          ? 'bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 cursor-pointer'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <XCircle className="w-3 h-3" />
+                      <span>Decline</span>
+                    </button>
+                  </div>
                 )}
               </div>
+            ))}
+            {approvals.length === 0 && (
+              <p className="text-slate-400 py-2">No approval gates requested for this project yet.</p>
+            )}
+          </div>
+        </div>
+      </div>
 
-              {canAddMember && (
-                <form onSubmit={handleAddMember} className="pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-xs">
-                  <input
-                    type="email"
-                    required
-                    placeholder="Staff or client email..."
-                    value={memberEmail}
-                    onChange={(e) => setMemberEmail(e.target.value)}
-                    className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900"
-                  />
-                  <select
-                    value={memberRole}
-                    onChange={(e) => setMemberRole(e.target.value as AppRoleName)}
-                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-slate-900"
-                  >
-                    <option value="pm">PM</option>
-                    <option value="estimator">Estimator</option>
-                    <option value="site_lead">Site Lead</option>
-                    <option value="lbp">LBP</option>
-                    <option value="client">Client</option>
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={isAddingMember}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-60"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Add</span>
-                  </button>
-                </form>
-              )}
-              {memberError && <p className="text-xs text-rose-600">{memberError}</p>}
-            </>
-          )}
+      {/* Quotes Metadata & Operational Events */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4 text-slate-600" />
+            <h3 className="font-bold text-slate-900 text-sm">Linked Quote Metadata</h3>
+          </div>
+          <div className="divide-y divide-slate-100 text-xs">
+            {quotesMeta.map((qm) => {
+              const safePdfUrl = sanitizeExternalUrl(
+                qm.drive_pdf_id ? `https://drive.google.com/file/d/${encodeURIComponent(qm.drive_pdf_id)}/view` : null
+              );
+              return (
+                <div key={qm.id} className="py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-slate-900">{qm.quote_number}</span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                        v{qm.version}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">
+                        {qm.status}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      Updated {qm.updated_at.slice(0, 16).replace('T', ' ')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono font-bold text-slate-900 tabular-nums">
+                      {formatNZD(qm.total)}
+                    </span>
+                    {safePdfUrl && (
+                      <a
+                        href={safePdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-700 hover:text-sky-900"
+                        title="Open Drive file"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {quotesMeta.length === 0 && (
+              <p className="text-slate-400 py-2">
+                No quotes synced to this project yet. Push BOM or save a quote to record metadata.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
@@ -569,31 +840,25 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
             <h3 className="font-bold text-slate-900 text-sm">Durable Operational Events</h3>
           </div>
 
-          {!supabaseConfigured || !supabaseUser ? (
-            <p className="text-xs text-slate-500">
-              Events (`project_created`, `stage_changed`, `file_uploaded`) are persisted to Supabase once configured and signed in.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
-              {events.map((ev) => (
-                <div key={ev.id} className="py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-800">{ev.title}</span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      {ev.created_at.slice(0, 16).replace('T', ' ')}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                    <span className="font-mono uppercase text-[10px] text-sky-700">{ev.type}</span>
-                    {ev.actor?.full_name && <span>· by {ev.actor.full_name}</span>}
-                  </div>
+          <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto text-xs">
+            {events.map((ev) => (
+              <div key={ev.id} className="py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">{ev.title}</span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {ev.created_at.slice(0, 16).replace('T', ' ')}
+                  </span>
                 </div>
-              ))}
-              {events.length === 0 && (
-                <p className="text-slate-400 py-2">No Supabase events recorded for this project yet.</p>
-              )}
-            </div>
-          )}
+                <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                  <span className="font-mono uppercase text-[10px] text-sky-700">{ev.type}</span>
+                  {ev.actor?.full_name && <span>· by {ev.actor.full_name}</span>}
+                </div>
+              </div>
+            ))}
+            {events.length === 0 && (
+              <p className="text-slate-400 py-2">No operational events recorded for this project yet.</p>
+            )}
+          </div>
         </div>
       </div>
 

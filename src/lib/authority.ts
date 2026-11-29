@@ -91,13 +91,39 @@ export function canApproveItem(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).approve_items;
 }
 
+export function canRequestApproval(role: AppRoleName): boolean {
+  return role !== 'client';
+}
+
 export function isClientRole(role: AppRoleName): boolean {
   return role === 'client';
 }
 
+export const STAGE_ORDER: JobWorkflowStage[] = [
+  'enquiry_measure',
+  'quoting',
+  'quote_sent',
+  'pre_start',
+  'active_onsite',
+  'qa_snagging',
+  'completed'
+];
+
+export const STAGE_META: Record<
+  JobWorkflowStage,
+  { label: string; shortLabel: string }
+> = {
+  enquiry_measure: { label: '1. Enquiry & Measure', shortLabel: '1. Measure' },
+  quoting: { label: '2. Quoting & Scope', shortLabel: '2. Quoting' },
+  quote_sent: { label: '3. Quote Sent', shortLabel: '3. Quote Sent' },
+  pre_start: { label: '4. Pre-Start Prep', shortLabel: '4. Pre-Start' },
+  active_onsite: { label: '5. Active On-Site', shortLabel: '5. On-Site' },
+  qa_snagging: { label: '6. QA & Handover', shortLabel: '6. QA Handover' },
+  completed: { label: '7. Completed', shortLabel: '7. Complete' }
+};
+
 /**
  * Prepared Phase 2 stage transition graph.
- * Kept permissive in Phase 1 unless `enforceStrictSequence` is enabled.
  */
 export const ALLOWED_STAGE_TRANSITIONS: Record<JobWorkflowStage, JobWorkflowStage[]> = {
   enquiry_measure: ['quoting', 'quote_sent'],
@@ -117,6 +143,16 @@ export function isValidStageTransition(
   return (ALLOWED_STAGE_TRANSITIONS[fromStage] || []).includes(toStage);
 }
 
+export function getAllowedNextStages(
+  currentStage: JobWorkflowStage,
+  opts?: { enforceStrictSequence?: boolean }
+): JobWorkflowStage[] {
+  if (opts?.enforceStrictSequence === false) {
+    return STAGE_ORDER.filter((s) => s !== currentStage);
+  }
+  return ALLOWED_STAGE_TRANSITIONS[currentStage] || [];
+}
+
 export function evaluateStageTransition(opts: {
   fromStage: JobWorkflowStage;
   toStage: JobWorkflowStage;
@@ -132,16 +168,19 @@ export function evaluateStageTransition(opts: {
 
   const sequentialOk = isValidStageTransition(opts.fromStage, opts.toStage);
   if (!sequentialOk && opts.enforceStrictSequence) {
+    const allowedLabels = (ALLOWED_STAGE_TRANSITIONS[opts.fromStage] || [])
+      .map((s) => STAGE_META[s]?.shortLabel || s)
+      .join(', ');
     return {
       allowed: false,
-      reason: `Stage jump from ${opts.fromStage} to ${opts.toStage} is blocked by workflow rules.`
+      reason: `Cannot jump from ${STAGE_META[opts.fromStage]?.shortLabel || opts.fromStage} to ${STAGE_META[opts.toStage]?.shortLabel || opts.toStage}. Allowed next: ${allowedLabels || 'None'}.`
     };
   }
 
   if (!sequentialOk) {
     return {
       allowed: true,
-      warning: `Out-of-order transition (${opts.fromStage} -> ${opts.toStage}) permitted in Phase 1.`
+      warning: `Out-of-order transition (${opts.fromStage} -> ${opts.toStage}) permitted.`
     };
   }
 

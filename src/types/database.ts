@@ -65,6 +65,11 @@ export type ProjectMemberRow = {
 export type OperationalEventType =
   | 'project_created'
   | 'stage_changed'
+  | 'plan_imported'
+  | 'model_saved'
+  | 'bom_pushed_to_quote'
+  | 'order_pack_exported'
+  | 'quote_meta_upserted'
   | 'file_uploaded'
   | 'file_deleted'
   | 'drive_folder_linked'

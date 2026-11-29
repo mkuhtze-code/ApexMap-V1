@@ -35,17 +35,14 @@ import { TopBar } from './components/TopBar';
 import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { ProjectProgress } from './components/ProjectProgress';
-import { InventoryManager } from './components/InventoryManager';
 import { QuoteBuilder } from './components/QuoteBuilder';
-import { PricingCatalogueManager } from './components/PricingCatalogueManager';
-import { EmailAutomations } from './components/EmailAutomations';
 import { ClientPortal } from './components/ClientPortal';
 import { OnsiteJobHub } from './components/OnsiteJobHub';
-import { ScheduleCalendar } from './components/ScheduleCalendar';
+import { ScheduleSiteHub } from './components/ScheduleSiteHub';
+import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
 import { OneDriveSyncModal } from './components/OneDriveSyncModal';
-import { FlashingWorkshop } from './components/FlashingWorkshop';
 import { SiteApprovalQueueModal } from './components/SiteApprovalQueueModal';
 import { ApprovalQueueView } from './components/ApprovalQueueView';
 import { SmartCommandPalette } from './components/SmartCommandPalette';
@@ -64,12 +61,13 @@ import { useAuth } from './contexts/AuthContext';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
-  updateProjectWithEvents
+  updateProjectWithEvents,
+  upsertQuoteMeta
 } from './lib/projectsRepository';
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
-  const { supabaseConfigured, supabaseUser, activeRole, isAuthReady } = useAuth();
+  const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady } = useAuth();
   // State with LocalStorage persistence (non-project modules retained in Phase 1)
   const [leads, setLeads] = useState<Lead[]>(() => {
     const saved = localStorage.getItem('archtech_leads');
@@ -136,6 +134,7 @@ export default function App() {
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
   const [activePortalQuoteId, setActivePortalQuoteId] = useState<string | undefined>(undefined);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
@@ -288,30 +287,31 @@ export default function App() {
 
   // Project Handlers
   const handleUpdateProject = (updated: Project) => {
-    let previousProject: Project | undefined;
+    const previousProject = projects.find((p) => p.id === updated.id);
     setProjects((prev) =>
-      prev.map((p) => {
-        if (p.id === updated.id) {
-          previousProject = p;
-          return updated;
-        }
-        return p;
-      })
+      prev.map((p) => (p.id === updated.id ? updated : p))
     );
 
-    if (supabaseConfigured && supabaseUser) {
-      updateProjectWithEvents({
-        previous: previousProject,
-        updated,
-        actorId: supabaseUser.id
-      }).then((res) => {
-        if (res.dbSaved) {
-          setProjects((prev) =>
-            prev.map((p) => (p.id === res.project.id ? res.project : p))
-          );
-        }
-      });
-    }
+    void updateProjectWithEvents({
+      previous: previousProject,
+      updated,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name,
+      actorRole: activeRole,
+      enforceStrictSequence: true
+    }).then((res) => {
+      if (res.transitionError && previousProject) {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === updated.id ? previousProject : p))
+        );
+        return;
+      }
+      if (res.dbSaved) {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === res.project.id ? res.project : p))
+        );
+      }
+    });
   };
 
   const handleAddProject = async (
@@ -320,7 +320,8 @@ export default function App() {
   ) => {
     const result = await createProjectWithFoundation({
       project: newProject,
-      actorId: supabaseUser?.id,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name,
       actorRole: activeRole,
       createDriveFolder: options?.createDriveFolder
     });
@@ -410,12 +411,27 @@ export default function App() {
   };
 
   // Quote Handlers
+  const syncQuoteMetadata = (quote: Quote) => {
+    if (!quote.projectId) return;
+    void upsertQuoteMeta({
+      projectId: quote.projectId,
+      quoteNumber: quote.quoteNumber,
+      status: quote.status,
+      version: quote.version || 1,
+      total: Number(quote.totalNZD) || 0,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name
+    });
+  };
+
   const handleUpdateQuote = (updated: Quote) => {
     setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    syncQuoteMetadata(updated);
   };
 
   const handleAddQuote = (newQuote: Quote) => {
     setQuotes((prev) => [newQuote, ...prev]);
+    syncQuoteMetadata(newQuote);
   };
 
   const handlePushBomToQuoteFromStudio = (opts: {
@@ -694,6 +710,7 @@ export default function App() {
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             projects={projects}
+            selectedProjectId={selectedProjectId}
             quotes={quotes}
             leads={leads}
             isClientPortalMode={isClientPortalMode}
@@ -703,6 +720,7 @@ export default function App() {
               setActiveTab('projects');
             }}
             onSelectQuote={(id) => {
+              setSelectedQuoteId(id);
               setActiveTab('quotes');
             }}
             onQuickNewJob={() => setIsNewJobModalOpen(true)}
@@ -745,14 +763,25 @@ export default function App() {
             />
           ) : (
             <>
-              {activeTab === 'status_board' && (
+              {(activeTab === 'status_board' || activeTab === 'leads') && (
                 <JobStatusBoard
                   projects={projects}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onAddNewProject={() => setIsNewJobModalOpen(true)}
+                  leadsCount={leads.length}
+                  initialView={activeTab === 'leads' ? 'enquiries' : 'list'}
+                  leadsContent={
+                    <LeadPipeline
+                      leads={leads}
+                      onUpdateLead={handleUpdateLead}
+                      onAddLead={handleAddLead}
+                      onCreateQuoteFromLead={handleCreateQuoteFromLead}
+                    />
+                  }
                 />
               )}
+
               {activeTab === 'exact_roofing' && (
                 <ExactRoofingHub
                   project={projects.find((p) => p.id === selectedProjectId) || projects[0]}
@@ -762,6 +791,10 @@ export default function App() {
                   onSelectProject={setSelectedProjectId}
                   activeMemberName={teamMembers[0]?.name || 'Archtech team'}
                   onOpenMobileMenu={() => setIsMobileNavOpen(true)}
+                  onBackToJob={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    setActiveTab('projects');
+                  }}
                   onUpdateProject={handleUpdateProject}
                   onPushBomToQuote={handlePushBomToQuoteFromStudio}
                   onOpenFlashingOrders={() => setActiveTab('flashing_orders')}
@@ -786,31 +819,39 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'schedule' && (
-                <ScheduleCalendar
+              {(activeTab === 'schedule' || activeTab === 'site_visit') && (
+                <ScheduleSiteHub
+                  initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
                   projects={projects}
                   teamMembers={teamMembers}
+                  selectedProjectId={selectedProjectId}
+                  inspections={inspections}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
-                />
-              )}
-
-              {activeTab === 'leads' && (
-                <LeadPipeline
-                  leads={leads}
-                  onUpdateLead={handleUpdateLead}
-                  onAddLead={handleAddLead}
-                  onCreateQuoteFromLead={handleCreateQuoteFromLead}
+                  onAddInspection={handleAddInspection}
                 />
               )}
 
               {activeTab === 'projects' && (
                 <ProjectProgress
                   projects={projects}
+                  quotes={quotes}
                   onUpdateProject={handleUpdateProject}
                   onOpenClientPortal={handleOpenClientPortal}
                   selectedProjectId={selectedProjectId}
                   onSelectProject={setSelectedProjectId}
+                  teamMembers={teamMembers}
+                  onBackToJobs={() => setActiveTab('status_board')}
+                  onOpenExactRoofing={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    setActiveTab('exact_roofing');
+                  }}
+                  onOpenQuoteSummary={(quoteId, projectId) => {
+                    if (projectId) setSelectedProjectId(projectId);
+                    setSelectedQuoteId(quoteId);
+                    setActiveTab('quotes');
+                  }}
+                  onOpenApprovals={() => setActiveTab('approvals')}
                 />
               )}
 
@@ -826,6 +867,12 @@ export default function App() {
                   prefillLead={prefillQuoteLead}
                   onNavigateToCatalogue={() => setActiveTab('catalogue')}
                   onOpenClientPortalQuote={handleOpenQuoteInPortal}
+                  initialQuoteId={selectedQuoteId}
+                  initialProjectId={selectedProjectId}
+                  onBackToJob={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    setActiveTab('projects');
+                  }}
                 />
               )}
 
@@ -837,51 +884,29 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'catalogue' && (
-                <PricingCatalogueManager
+              {(activeTab === 'catalogue' ||
+                activeTab === 'flashing_library' ||
+                activeTab === 'flashing_orders' ||
+                activeTab === 'inventory' ||
+                activeTab === 'automations') && (
+                <LibraryHub
+                  initialSection={activeTab as LibrarySubTab}
                   catalogue={catalogue}
                   onUpdateCatalogue={handleUpdateCatalogue}
-                />
-              )}
-
-              {(activeTab === 'flashing_library' || activeTab === 'flashing_orders') && (
-                <FlashingWorkshop
-                  view={activeTab === 'flashing_orders' ? 'orders' : 'library'}
-                  onChangeView={(view) => setActiveTab(view === 'orders' ? 'flashing_orders' : 'flashing_library')}
                   projects={projects}
                   activeMemberName={teamMembers[0]?.name || 'Archtech team'}
-                />
-              )}
-
-              {activeTab === 'inventory' && (
-                <InventoryManager
                   coils={coils}
                   accessories={accessories}
-                  projects={projects}
                   onUpdateCoil={handleUpdateCoil}
                   onAddCoil={handleAddCoil}
                   onUpdateAccessory={handleUpdateAccessory}
-                />
-              )}
-
-              {activeTab === 'site_visit' && (
-                <OnsiteJobHub
-                  projects={projects}
-                  onUpdateProject={handleUpdateProject}
-                  initialProjectId={selectedProjectId}
-                  teamMembers={teamMembers}
-                  inspections={inspections}
-                  onAddInspection={handleAddInspection}
-                />
-              )}
-
-              {activeTab === 'automations' && (
-                <EmailAutomations
-                  rules={emailRules}
+                  emailRules={emailRules}
                   outbox={outbox}
                   leads={leads}
                   onUpdateRule={handleUpdateRule}
                   onSendManualEmail={handleSendManualEmail}
+                  onSectionChange={(section) => setActiveTab(section)}
+                  onBackToJob={selectedProjectId ? () => setActiveTab('projects') : undefined}
                 />
               )}
             </>
@@ -952,6 +977,7 @@ export default function App() {
         projects={projects}
         leads={leads}
         onSelectQuote={(id) => {
+          setSelectedQuoteId(id);
           setIsClientPortalMode(false);
           setActiveTab('quotes');
         }}

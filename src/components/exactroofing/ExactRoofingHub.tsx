@@ -147,7 +147,8 @@ import { FlashingDesigner } from '../FlashingDesigner';
 import { FlashingWorkshop } from '../FlashingWorkshop';
 import { FlashingRulesModal } from './FlashingRulesModal';
 import { PlanTriageModal } from '../../planTriage/PlanTriageModal';
-import type { ImportedEnvelopeModel } from '../../planTriage/importToApexMap';
+import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriage/importToApexMap';
+import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import {
@@ -2060,12 +2061,90 @@ export const ExactRoofingHub: React.FC<Props> = ({
     triggerNotice(`✓ Imported outline (${newOutline.points.length} corners)`);
   };
 
-  // Import Confirmed Plan Triage EnvelopeIntent (never auto-generates skeleton, faces, or takeoff)
-  const handleConfirmPlanTriageImport = (imported: ImportedEnvelopeModel) => {
+  const mapTriageOpeningsToAssets = (
+    openings: ImportedOpeningItem[],
+    targetPlanes: RoofPlane[]
+  ): RoofAsset[] => {
+    const nonVirtualPlanes = targetPlanes.filter((p) => !p.isVirtualAssetPlane);
+    if (nonVirtualPlanes.length === 0 || openings.length === 0) return [];
+    const mapped: RoofAsset[] = [];
+    openings.forEach((op, idx) => {
+      const host =
+        nonVirtualPlanes.find((p) => isPointInPolygon(op.center, p.planPolygon)) ??
+        nonVirtualPlanes[0];
+      if (!host) return;
+      mapped.push({
+        id: `triage-asset-${idx + 1}`,
+        type: op.type === 'skylight' ? 'skylight' : 'chimney',
+        planeId: host.id,
+        center: { x: op.center.x, y: op.center.y },
+        widthM: op.widthM,
+        depthM: op.depthM,
+        label: op.label || (op.type === 'skylight' ? 'Skylight' : 'Penetration')
+      });
+    });
+    return mapped;
+  };
+
+  // Import Confirmed Plan Triage EnvelopeIntent (never auto-runs solver unless operator explicitly picks Import & Run Takeoff)
+  const handleConfirmPlanTriageImport = (
+    imported: ImportedEnvelopeModel,
+    _intent?: EnvelopeIntent,
+    options?: { runTakeoff?: boolean }
+  ) => {
     setSelectedPreset('custom');
     setIsTemplateDropdownOpen(false);
     setIsPlanTriageOpen(false);
-    setLevels([imported.level]);
+
+    // Offset any detached secondary bodies cleanly to the right of the primary roof footprint
+    const primaryXs = imported.level.outline.points.map((p) => p.x);
+    let cursorX = (primaryXs.length > 0 ? Math.max(...primaryXs) : 12) + 2.5;
+    const offsetLevelX = (lvl: RoofLevel, dx: number): RoofLevel => {
+      const shiftPt = (p: Point2D): Point2D => ({ x: +(p.x + dx).toFixed(3), y: p.y });
+      return {
+        ...lvl,
+        outline: {
+          ...lvl.outline,
+          points: lvl.outline.points.map(shiftPt),
+          edges: lvl.outline.edges.map((e) => ({
+            ...e,
+            from: shiftPt(e.from),
+            to: shiftPt(e.to)
+          })),
+          ...(lvl.outline.holes
+            ? {
+                holes: lvl.outline.holes.map((h) => ({
+                  ...h,
+                  points: h.points.map(shiftPt),
+                  edges: h.edges.map((e) => ({
+                    ...e,
+                    from: shiftPt(e.from),
+                    to: shiftPt(e.to)
+                  }))
+                }))
+              }
+            : {})
+        },
+        skeleton: lvl.skeleton.map((s) => ({
+          ...s,
+          from: shiftPt(s.from),
+          to: shiftPt(s.to)
+        }))
+      };
+    };
+
+    const positionedAdditional = (imported.additionalLevels || []).map((lvl) => {
+      const xs = lvl.outline.points.map((p) => p.x);
+      const minX = xs.length > 0 ? Math.min(...xs) : 0;
+      const maxX = xs.length > 0 ? Math.max(...xs) : 6;
+      const dx = cursorX - minX;
+      cursorX += maxX - minX + 2.5;
+      return offsetLevelX(lvl, dx);
+    });
+
+    const nextLevels = [imported.level, ...positionedAdditional];
+
+    setLevels(nextLevels);
     setActiveLevelId(imported.level.id);
     setOutline(imported.level.outline);
     setSkeleton(imported.level.skeleton);
@@ -2084,9 +2163,96 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setPresetPickState(null);
     clearMultiSelections();
     resetUndoHistory();
+
+    if (options?.runTakeoff) {
+      try {
+        const pipeState = createRoofPipelineState({
+          levels: nextLevels,
+          planes: [],
+          layout: null
+        });
+        let res = runTakeoffPlaybook(pipeState, {
+          sheetSpec,
+          sheetOrderMode,
+          defaultPitchDeg: imported.defaultPitchDeg,
+          preserveUserDeleted: true,
+          assets: [],
+          pitchBreaks: [],
+          wallPlan,
+          project,
+          flashingContext: {
+            ...flashingRuleContext,
+            windZone: imported.windZone,
+            roofProfileFamily: imported.roofProfileFamily,
+            ventedRidge: imported.ventedRidge
+          },
+          libraryProfiles,
+          ruleSet: effectiveRuleSet,
+          existingAssignments: [],
+          locked: false
+        });
+
+        let mappedAssets: RoofAsset[] = [];
+        if (res.ok && imported.openings.length > 0) {
+          mappedAssets = mapTriageOpeningsToAssets(imported.openings, res.state.planes);
+          if (mappedAssets.length > 0) {
+            res = runTakeoffPlaybook(res.state, {
+              sheetSpec,
+              sheetOrderMode,
+              defaultPitchDeg: imported.defaultPitchDeg,
+              preserveUserDeleted: true,
+              assets: mappedAssets,
+              pitchBreaks: [],
+              wallPlan,
+              project,
+              flashingContext: {
+                ...flashingRuleContext,
+                windZone: imported.windZone,
+                roofProfileFamily: imported.roofProfileFamily,
+                ventedRidge: imported.ventedRidge
+              },
+              libraryProfiles,
+              ruleSet: effectiveRuleSet,
+              existingAssignments: res.assignments,
+              locked: false
+            });
+          }
+        }
+
+        if (res.ok) {
+          setLevels(res.state.levels);
+          setOutline(res.state.levels[0].outline);
+          setSkeleton(res.state.levels[0].skeleton);
+          setPlanes(res.state.planes);
+          setAssets(mappedAssets);
+          setLayoutResult(res.layout);
+          setFlashingAssignments(res.assignments);
+          setActiveTab('layout_results');
+          const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
+          triggerNotice(
+            `✓ Imported & built takeoff: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m²${
+              mappedAssets.length > 0 ? ` · ${mappedAssets.length} openings` : ''
+            }`
+          );
+          return;
+        }
+      } catch (err) {
+        triggerNotice(
+          `✓ Imported envelope (${imported.level.outline.points.length} corners); takeoff paused: ${
+            err instanceof Error ? err.message : 'check geometry'
+          }`
+        );
+        setActiveTab('canvas_plan');
+        return;
+      }
+    }
+
     setActiveTab('canvas_plan');
+    const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} bodies` : '';
+    const openingSuffix =
+      imported.openings.length > 0 ? `, ${imported.openings.length} openings detected` : '';
     triggerNotice(
-      `✓ Imported Plan Triage envelope (${imported.level.outline.points.length} corners, ${imported.defaultPitchDeg}° target pitch)`
+      `✓ Imported Plan Triage envelope (${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})`
     );
   };
 
@@ -5543,7 +5709,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         <PlanTriageModal
           isOpen={isPlanTriageOpen}
           onClose={() => setIsPlanTriageOpen(false)}
-          onConfirmImport={(imported) => handleConfirmPlanTriageImport(imported)}
+          onConfirmImport={(imported, intent, opts) =>
+            handleConfirmPlanTriageImport(imported, intent, opts)
+          }
         />
 
         <RoofingAiCopilotModal
@@ -7464,7 +7632,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
       <PlanTriageModal
         isOpen={isPlanTriageOpen}
         onClose={() => setIsPlanTriageOpen(false)}
-        onConfirmImport={(imported) => handleConfirmPlanTriageImport(imported)}
+        onConfirmImport={(imported, intent, opts) =>
+          handleConfirmPlanTriageImport(imported, intent, opts)
+        }
       />
 
       {/* AI Copilot Modal */}

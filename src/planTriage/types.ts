@@ -8,8 +8,28 @@ export interface TriagePoint2D {
   y: number;
 }
 
+export interface TriageSourceOriginMm {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  mmPerMetre: number;
+  pageWidthMm: number;
+  pageHeightMm: number;
+}
+
+export interface TriageConfidenceBreakdown {
+  overall: number;
+  scale: number;
+  outline: number;
+  pitch: number;
+  windZone: number;
+  skeleton: number;
+}
+
 export interface EnvelopeIntentBody {
   id: string;
+  label?: string;
   outline: TriagePoint2D[];
   holes: TriagePoint2D[][];
   edges: Array<{
@@ -20,8 +40,34 @@ export interface EnvelopeIntentBody {
     type: TriageSkeletonType;
     from: TriagePoint2D;
     to: TriagePoint2D;
+    confidence?: number;
+    source?: 'labeled' | 'geometric';
   }>;
   pitchDeg: number | null;
+  areaM2?: number;
+  confidence?: number;
+  sourceOriginMm?: TriageSourceOriginMm;
+}
+
+export interface EnvelopeIntentCandidateOutline {
+  id: string;
+  label: string;
+  outline: TriagePoint2D[];
+  holes: TriagePoint2D[][];
+  boundsM: {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    widthM: number;
+    heightM: number;
+  };
+  areaM2: number;
+  vertexCount: number;
+  score: number;
+  matchedBy: 'tight' | 'relaxed' | 'swapped' | 'area_aspect' | 'auxiliary' | 'unconstrained';
+  isPrimary?: boolean;
+  sourceOriginMm?: TriageSourceOriginMm;
 }
 
 export interface EnvelopeIntentFlashingHint {
@@ -35,6 +81,10 @@ export interface EnvelopeIntentFlashingHint {
 export interface EnvelopeIntentOpening {
   type: 'skylight' | 'penetration';
   center: TriagePoint2D;
+  widthM?: number;
+  depthM?: number;
+  label?: string;
+  confidence?: number;
 }
 
 export type TriagePageRole = 'site' | 'floor' | 'roof' | 'elevation' | 'details' | 'other';
@@ -45,6 +95,7 @@ export interface EnvelopeIntentPageInfo {
   role: TriagePageRole;
   isRoofPlan: boolean;
   isDetailsSheet: boolean;
+  scaleCandidates?: number[];
 }
 
 export interface EnvelopeIntentAreaMetric {
@@ -65,6 +116,8 @@ export interface EnvelopeIntent {
   scope: 'roof_takeoff';
   scale: string | null;
   scaleSource?: 'printed' | 'user' | null;
+  scaleCandidates?: number[];
+  conflictingScales?: boolean;
   selectedPage?: number;
   recommendedPage?: number;
   pageCount?: number;
@@ -79,8 +132,10 @@ export interface EnvelopeIntent {
   areas?: EnvelopeIntentAreaMetric[];
   heights?: EnvelopeIntentHeightMetric[];
   confidence?: number;
+  confidenceBreakdown?: TriageConfidenceBreakdown;
   warnings?: string[];
   bodies: EnvelopeIntentBody[];
+  candidateOutlines?: EnvelopeIntentCandidateOutline[];
   flashingHints: EnvelopeIntentFlashingHint[];
   openings: EnvelopeIntentOpening[];
   evidence: Array<{ page: number; text: string }>;

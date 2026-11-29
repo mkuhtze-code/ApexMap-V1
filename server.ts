@@ -1253,8 +1253,9 @@ INSTRUCTIONS:
 });
 
 /**
- * 11. Plan Triage Text-Only Gemini Diagnosis
- * Analyzes structured vector/text facts extracted by readVectorPdf (never PDF bytes)
+ * 11. Plan Triage Gemini Diagnosis (Text + Optional Sheet Raster Multimodal Check)
+ * Analyzes structured vector/text facts extracted by readVectorPdf — plus an optional
+ * rendered sheet PNG/JPEG when low-confidence, blocked, or operator-requested —
  * and returns a strict JSON TriageDiagnosis, degrading cleanly to null when key is missing.
  */
 app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
@@ -1274,11 +1275,37 @@ app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
         ? requestedModel
         : 'gemini-4-hydrogen';
 
+    // Optional base64 image data URL for multimodal disambiguation (bounded at ~4 MB base64)
+    let inlineImagePart: { inlineData: { mimeType: string; data: string } } | null = null;
+    const rawDataUrl =
+      typeof req.body?.pageImageDataUrl === 'string' ? req.body.pageImageDataUrl.trim() : '';
+    if (rawDataUrl && rawDataUrl.length <= 5_500_000) {
+      const m = rawDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+      if (m) {
+        inlineImagePart = {
+          inlineData: {
+            mimeType: m[1].toLowerCase(),
+            data: m[2]
+          }
+        };
+      }
+    }
+
+    const factPrompt = `Analyze these structured facts extracted from a multi-page architectural plan PDF:\n${JSON.stringify(
+      payload
+    )}${
+      inlineImagePart
+        ? '\n\nAn image of the active sheet is attached. Use it ONLY to verify title block scale, sheet role, pitch callouts, wind zone, or whether internal lines are roof ridges vs floor walls. Never invent coordinates.'
+        : ''
+    }`;
+
+    const contents = inlineImagePart
+      ? [{ text: factPrompt }, inlineImagePart]
+      : factPrompt;
+
     const response = await ai.models.generateContent({
       model,
-      contents: `Analyze these structured facts extracted from a multi-page architectural plan PDF:\n${JSON.stringify(
-        payload
-      )}`,
+      contents,
       config: {
         systemInstruction: PLAN_TRIAGE_DIAGNOSIS_SYSTEM_INSTRUCTION,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -1318,7 +1345,10 @@ app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
     });
 
     const parsed = JSON.parse((response.text ?? '{}').trim());
-    const diagnosis = sanitizeTriageDiagnosis(parsed, payload);
+    const diagnosis = sanitizeTriageDiagnosis(
+      { ...parsed, visualChecked: Boolean(inlineImagePart) },
+      payload
+    );
     if (!diagnosis) {
       return res.json({ available: false, reason: 'invalid_response', diagnosis: null });
     }

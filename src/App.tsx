@@ -60,18 +60,34 @@ import {
   ExactRoofModelSnapshot
 } from './types/exactRoofing';
 import { RoofingProfile, CoilMaterial } from './types/crm';
+import { useAuth } from './contexts/AuthContext';
+import {
+  createProjectWithFoundation,
+  fetchVisibleProjects,
+  updateProjectWithEvents
+} from './lib/projectsRepository';
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
-  // State with LocalStorage persistence
+  const { supabaseConfigured, supabaseUser, activeRole, isAuthReady } = useAuth();
+  // State with LocalStorage persistence (non-project modules retained in Phase 1)
   const [leads, setLeads] = useState<Lead[]>(() => {
     const saved = localStorage.getItem('archtech_leads');
     return saved ? JSON.parse(saved) : INITIAL_LEADS;
   });
 
   const [projects, setProjects] = useState<Project[]>(() => {
-    const saved = localStorage.getItem('archtech_projects');
-    return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
+    if (!supabaseConfigured) {
+      const saved = localStorage.getItem('archtech_projects');
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          return INITIAL_PROJECTS;
+        }
+      }
+    }
+    return INITIAL_PROJECTS;
   });
 
   const [coils, setCoils] = useState<CoilStock[]>(() => {
@@ -187,14 +203,42 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Hydrate visible projects from Supabase once auth resolves
+  useEffect(() => {
+    if (!isAuthReady) return;
+    if (!supabaseConfigured || !supabaseUser) return;
+
+    let cancelled = false;
+    fetchVisibleProjects({ hasSupabaseSession: true }).then((res) => {
+      if (cancelled) return;
+      if (res.source === 'supabase') {
+        setProjects(res.projects);
+        if (res.projects.length > 0) {
+          setSelectedProjectId((prev) =>
+            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+          );
+          setActivePortalProjectId((prev) =>
+            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+          );
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthReady, supabaseConfigured, supabaseUser]);
+
   // Sync to local storage
   useEffect(() => {
     localStorage.setItem('archtech_leads', JSON.stringify(leads));
   }, [leads]);
 
   useEffect(() => {
-    localStorage.setItem('archtech_projects', JSON.stringify(projects));
-  }, [projects]);
+    if (!supabaseConfigured || !supabaseUser) {
+      localStorage.setItem('archtech_projects', JSON.stringify(projects));
+    }
+  }, [projects, supabaseConfigured, supabaseUser]);
 
   useEffect(() => {
     localStorage.setItem('archtech_coils', JSON.stringify(coils));
@@ -244,12 +288,45 @@ export default function App() {
 
   // Project Handlers
   const handleUpdateProject = (updated: Project) => {
-    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    let previousProject: Project | undefined;
+    setProjects((prev) =>
+      prev.map((p) => {
+        if (p.id === updated.id) {
+          previousProject = p;
+          return updated;
+        }
+        return p;
+      })
+    );
+
+    if (supabaseConfigured && supabaseUser) {
+      updateProjectWithEvents({
+        previous: previousProject,
+        updated,
+        actorId: supabaseUser.id
+      }).then((res) => {
+        if (res.dbSaved) {
+          setProjects((prev) =>
+            prev.map((p) => (p.id === res.project.id ? res.project : p))
+          );
+        }
+      });
+    }
   };
 
-  const handleAddProject = (newProject: Project) => {
-    setProjects((prev) => [newProject, ...prev]);
-    setSelectedProjectId(newProject.id);
+  const handleAddProject = async (
+    newProject: Project,
+    options?: { createDriveFolder?: boolean }
+  ) => {
+    const result = await createProjectWithFoundation({
+      project: newProject,
+      actorId: supabaseUser?.id,
+      actorRole: activeRole,
+      createDriveFolder: options?.createDriveFolder
+    });
+
+    setProjects((prev) => [result.project, ...prev]);
+    setSelectedProjectId(result.project.id);
   };
 
   const handleOpenClientPortal = (projectId: string) => {

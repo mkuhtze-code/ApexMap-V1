@@ -25,11 +25,14 @@ export interface DiagnoseWithGeminiOptions {
   endpoint?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Optional rendered sheet raster (data:image/jpeg;base64,... or png) for visual disambiguation */
+  pageImageDataUrl?: string | null;
 }
 
 /**
- * Text-only Gemini diagnosis client for Plan Triage.
- * Sends scrubbed structured vector/text facts (never PDF bytes) to the server proxy route.
+ * Gemini diagnosis client for Plan Triage.
+ * Sends scrubbed structured vector/text facts (and optional sheet preview raster for
+ * low-confidence / blocked / visual-check sheets) to the server proxy route.
  * Never mutates outline geometry; returns null cleanly when API key is missing, offline, or failed.
  */
 export async function diagnoseWithGemini(
@@ -47,7 +50,7 @@ export async function diagnoseWithGemini(
   }
 
   const payload = buildTriageDiagnosisPayload(draft);
-  const timeoutMs = options?.timeoutMs ?? 15000;
+  const timeoutMs = options?.timeoutMs ?? (options?.pageImageDataUrl ? 22000 : 15000);
   const controller = new AbortController();
   let timedOut = false;
 
@@ -71,7 +74,8 @@ export async function diagnoseWithGemini(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         payload,
-        ...(options?.model ? { model: options.model } : {})
+        ...(options?.model ? { model: options.model } : {}),
+        ...(options?.pageImageDataUrl ? { pageImageDataUrl: options.pageImageDataUrl } : {})
       }),
       signal: controller.signal
     });

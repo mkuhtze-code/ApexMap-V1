@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   Box,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Layers,
   Moon,
   Rotate3d,
@@ -25,15 +25,19 @@ import {
 } from '../../types/exactRoofing';
 import {
   COLORSTEEL_SWATCHES,
+  createArchitecturalEnvironment,
   createContactShadowTexture,
   createProfileTextureSet,
+  createSiteTerrainTexture,
   createWallCladdingTextureSet,
   ProceduralRoofTextureSet,
   resolveColorsteelSwatch,
   resolveProfileKey,
+  Roof3DEnvironmentMode,
   Roof3DLightingMode,
   Roof3DProfileKey,
   Roof3DShadingMode,
+  Roof3DWeatheringMode,
   WallCladdingTextureSet
 } from './three/roofMaterials';
 import {
@@ -69,14 +73,22 @@ type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
 
 interface LightingPreset {
   skyBg: string;
+  skyZenith: string;
+  skyHorizon: string;
+  skySunColor: string;
+  skySunStrength: number;
+  skyCloudStrength: number;
   fogDensity: number;
   groundColor: string;
+  onsiteGroundColor: string;
   gridOpacity: number;
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
   keyColor: string;
   keyIntensity: number;
+  fillColor: string;
+  fillIntensity: number;
   rimColor: string;
   rimIntensity: number;
   envIntensity: number;
@@ -89,57 +101,107 @@ interface LightingPreset {
 const LIGHTING_PRESETS: Record<Roof3DLightingMode, LightingPreset> = {
   day: {
     skyBg: '#cad9e8',
+    skyZenith: '#2a6cb5',
+    skyHorizon: '#d3e4f4',
+    skySunColor: '#fff6e0',
+    skySunStrength: 2.2,
+    skyCloudStrength: 0.24,
     fogDensity: 0.0042,
     groundColor: '#bac6d4',
-    gridOpacity: 0.38,
+    onsiteGroundColor: '#eef3ea',
+    gridOpacity: 0.36,
     hemiSky: '#f0f7ff',
     hemiGround: '#64748b',
-    hemiIntensity: 0.96,
+    hemiIntensity: 0.92,
     keyColor: '#fff8ed',
-    keyIntensity: 2.85,
+    keyIntensity: 2.95,
+    fillColor: '#dbeafe',
+    fillIntensity: 0.58,
     rimColor: '#bae6fd',
-    rimIntensity: 0.72,
-    envIntensity: 0.94,
+    rimIntensity: 0.68,
+    envIntensity: 1.05,
     exposure: 1.04,
     contactOpacity: 0.56,
     glassEmissiveColor: '#000000',
     glassEmissiveIntensity: 0.0
   },
+  overcast: {
+    skyBg: '#c8d6e4',
+    skyZenith: '#8398ad',
+    skyHorizon: '#d5dfe8',
+    skySunColor: '#f1f5f9',
+    skySunStrength: 0.55,
+    skyCloudStrength: 0.45,
+    fogDensity: 0.0046,
+    groundColor: '#adbac8',
+    onsiteGroundColor: '#dde4dc',
+    gridOpacity: 0.34,
+    hemiSky: '#eef4fa',
+    hemiGround: '#6c7987',
+    hemiIntensity: 1.32,
+    keyColor: '#f8fafc',
+    keyIntensity: 1.12,
+    fillColor: '#e2e8f0',
+    fillIntensity: 0.78,
+    rimColor: '#cbd5e1',
+    rimIntensity: 0.56,
+    envIntensity: 1.18,
+    exposure: 1.05,
+    contactOpacity: 0.44,
+    glassEmissiveColor: '#000000',
+    glassEmissiveIntensity: 0.0
+  },
   dusk: {
     skyBg: '#1e273e',
-    fogDensity: 0.0072,
+    skyZenith: '#182442',
+    skyHorizon: '#e5925b',
+    skySunColor: '#ffad5c',
+    skySunStrength: 2.8,
+    skyCloudStrength: 0.3,
+    fogDensity: 0.0068,
     groundColor: '#161f32',
-    gridOpacity: 0.42,
+    onsiteGroundColor: '#998982',
+    gridOpacity: 0.4,
     hemiSky: '#fdba74',
     hemiGround: '#1e293b',
     hemiIntensity: 0.68,
     keyColor: '#ffedd5',
-    keyIntensity: 1.95,
+    keyIntensity: 2.15,
+    fillColor: '#93c5fd',
+    fillIntensity: 0.42,
     rimColor: '#60a5fa',
     rimIntensity: 0.88,
-    envIntensity: 0.56,
+    envIntensity: 0.72,
     exposure: 1.05,
-    contactOpacity: 0.74,
+    contactOpacity: 0.72,
     glassEmissiveColor: '#f59e0b',
-    glassEmissiveIntensity: 0.34
+    glassEmissiveIntensity: 0.38
   },
   night: {
     skyBg: '#060b16',
-    fogDensity: 0.0092,
+    skyZenith: '#050b18',
+    skyHorizon: '#12213d',
+    skySunColor: '#a8c8f5',
+    skySunStrength: 0.9,
+    skyCloudStrength: 0.1,
+    fogDensity: 0.0086,
     groundColor: '#091222',
-    gridOpacity: 0.48,
+    onsiteGroundColor: '#35423d',
+    gridOpacity: 0.46,
     hemiSky: '#436494',
     hemiGround: '#172236',
     hemiIntensity: 0.66,
     keyColor: '#bfdbfe',
-    keyIntensity: 1.18,
+    keyIntensity: 1.24,
+    fillColor: '#3b82f6',
+    fillIntensity: 0.32,
     rimColor: '#60a5fa',
     rimIntensity: 0.86,
-    envIntensity: 0.36,
-    exposure: 1.0,
-    contactOpacity: 0.82,
+    envIntensity: 0.48,
+    exposure: 1.02,
+    contactOpacity: 0.8,
     glassEmissiveColor: '#fbbf24',
-    glassEmissiveIntensity: 0.78
+    glassEmissiveIntensity: 0.85
   }
 };
 
@@ -165,6 +227,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
   const [shadingMode, setShadingMode] = useState<Roof3DShadingMode>('studio_finish');
   const [lightingMode, setLightingMode] = useState<Roof3DLightingMode>('day');
+  const [envMode, setEnvMode] = useState<Roof3DEnvironmentMode>('studio');
+  const [weatheringMode, setWeatheringMode] = useState<Roof3DWeatheringMode>('new');
   const [profileKey, setProfileKey] = useState<Roof3DProfileKey>(() =>
     resolveProfileKey(roofProfileName)
   );
@@ -237,19 +301,33 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     renderer: THREE.WebGLRenderer;
     controls: OrbitControls;
     keyLight: THREE.DirectionalLight;
+    fillLight: THREE.DirectionalLight;
+    rimLight: THREE.DirectionalLight;
     roofContainer: THREE.Group;
     groundShadow: THREE.Mesh;
     groundGrid: THREE.GridHelper;
+    skyDomeMesh: THREE.Mesh;
+    skyUniforms: {
+      uZenith: { value: THREE.Color };
+      uHorizon: { value: THREE.Color };
+      uSunColor: { value: THREE.Color };
+      uSunDir: { value: THREE.Vector3 };
+      uSunStrength: { value: number };
+      uCloudStrength: { value: number };
+    };
     selectableMeshes: THREE.Mesh[];
     planeMeshById: Map<string, THREE.Mesh[]>;
     glazingMaterials: THREE.MeshPhysicalMaterial[];
     builtDispose: (() => void) | null;
+    envDispose: (() => void) | null;
     profileTextures: ProceduralRoofTextureSet | null;
     wallTextures: WallCladdingTextureSet;
     isSoftwareGl: boolean;
     requestRender: () => void;
     applyCameraPreset: (preset: CameraPreset) => void;
     setLightingTarget: (mode: Roof3DLightingMode) => void;
+    setEnvironmentMode: (env: Roof3DEnvironmentMode, mode: Roof3DLightingMode, sunDir: THREE.Vector3) => void;
+    rebuildEnvIbl: (mode: Roof3DLightingMode, env: Roof3DEnvironmentMode, sunDir: THREE.Vector3) => void;
     syncGlazingToCurrentLighting: (mats: THREE.MeshPhysicalMaterial[]) => void;
     setSpinActive: (active: boolean) => void;
   } | null>(null);
@@ -336,14 +414,76 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     const sceneFog = new THREE.FogExp2(initPreset.skyBg, initPreset.fogDensity);
     scene.fog = sceneFog;
 
-    // PMREM Studio RoomEnvironment for crisp metallic PBR reflections
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
+    // Procedural HDR-style Sky + Sun + Studio Bounce PMREM environment for realistic metallic reflections
+    const initSunDir = new THREE.Vector3(18, 26, 16).normalize();
+    let activeEnv = createArchitecturalEnvironment(renderer, 'day', initSunDir, 'studio');
+    scene.environment = activeEnv.envTarget.texture;
     scene.environmentIntensity = initPreset.envIntensity;
-    roomEnv.dispose();
-    pmrem.dispose();
+
+    // On-Site Architectural Sky Dome Backdrop (visible when envMode === 'onsite')
+    const skyUniforms = {
+      uZenith: { value: new THREE.Color(initPreset.skyZenith) },
+      uHorizon: { value: new THREE.Color(initPreset.skyHorizon) },
+      uSunColor: { value: new THREE.Color(initPreset.skySunColor) },
+      uSunDir: { value: initSunDir.clone() },
+      uSunStrength: { value: initPreset.skySunStrength },
+      uCloudStrength: { value: initPreset.skyCloudStrength }
+    };
+    const skyDomeGeo = new THREE.SphereGeometry(140, 32, 20);
+    const skyDomeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunDir;
+        uniform float uSunStrength;
+        uniform float uCloudStrength;
+        varying vec3 vDir;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        void main() {
+          vec3 dir = normalize(vDir);
+          float h = max(dir.y, 0.0);
+          vec3 col = mix(uHorizon, uZenith, pow(h, 0.52));
+          if (dir.y > 0.01) {
+            vec2 cuv = dir.xz / (dir.y + 0.28) * 1.5;
+            float cl = noise(cuv) * 0.65 + noise(cuv * 2.2 + 3.7) * 0.35;
+            float mask = smoothstep(0.46, 0.84, cl) * smoothstep(0.04, 0.3, dir.y);
+            col = mix(col, mix(uHorizon, vec3(1.0), 0.72), mask * uCloudStrength);
+          } else {
+            col = mix(uHorizon, uHorizon * 0.7, clamp(-dir.y * 4.0, 0.0, 1.0));
+          }
+          float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+          float corona = pow(sunCos, 18.0) * 0.25 + pow(sunCos, 220.0) * uSunStrength;
+          float disc = smoothstep(0.9988, 0.9996, sunCos) * uSunStrength * 2.0;
+          col += uSunColor * (corona + disc);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const skyDomeMesh = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+    skyDomeMesh.visible = false;
+    scene.add(skyDomeMesh);
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.15, 280);
     const targetY = Math.max(1.2, bounds.midZ * 0.72);
@@ -362,7 +502,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     controls.panSpeed = 0.75;
     controls.update();
 
-    // 3-Point Architectural Lighting Rig
+    // 4-Point Architectural Lighting Rig (Hemisphere + Key Sun + Opposite Sky Bounce Fill + Rim)
     const hemiLight = new THREE.HemisphereLight(
       initPreset.hemiSky,
       initPreset.hemiGround,
@@ -382,11 +522,16 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     scene.add(keyLight);
     scene.add(keyLight.target);
 
+    const fillLight = new THREE.DirectionalLight(initPreset.fillColor, initPreset.fillIntensity);
+    fillLight.position.set(-16, 14, -14);
+    scene.add(fillLight);
+
     const rimLight = new THREE.DirectionalLight(initPreset.rimColor, initPreset.rimIntensity);
     rimLight.position.set(-18, 12, -20);
     scene.add(rimLight);
 
-    // Architectural Stage Ground & Contact Shadow
+    // Architectural Stage Ground, Site Terrain Texture & Contact Shadow
+    const siteTerrainTex = createSiteTerrainTexture(renderer.capabilities.getMaxAnisotropy());
     const groundMat = new THREE.MeshStandardMaterial({
       color: initPreset.groundColor,
       roughness: 0.94,
@@ -424,11 +569,13 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       renderer.capabilities.getMaxAnisotropy()
     );
 
-    // Mutable Lighting Transition State (smooth exponential damping)
+    // Mutable Lighting & Environment Transition State (smooth exponential damping)
     let targetLightingMode: Roof3DLightingMode = 'day';
+    let activeEnvMode: Roof3DEnvironmentMode = 'studio';
     let lightingTransitionActive = false;
     let curHemiIntensity = initPreset.hemiIntensity;
     let curKeyIntensity = initPreset.keyIntensity;
+    let curFillIntensity = initPreset.fillIntensity;
     let curRimIntensity = initPreset.rimIntensity;
     let curEnvIntensity = initPreset.envIntensity;
     let curExposure = initPreset.exposure;
@@ -438,6 +585,11 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     let curGlassEmissiveInt = initPreset.glassEmissiveIntensity;
     const curGlassEmissiveColor = new THREE.Color(initPreset.glassEmissiveColor);
     const tmpTargetColor = new THREE.Color();
+
+    // Smooth camera preset transition state (cancelled immediately when user orbits/zooms)
+    let camTransitionActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
 
     const syncGlazingToCurrentLighting = (mats: THREE.MeshPhysicalMaterial[]) => {
       mats.forEach((m) => {
@@ -453,6 +605,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       curHemiIntensity = THREE.MathUtils.damp(curHemiIntensity, target.hemiIntensity, lambda, dt);
       curKeyIntensity = THREE.MathUtils.damp(curKeyIntensity, target.keyIntensity, lambda, dt);
+      curFillIntensity = THREE.MathUtils.damp(curFillIntensity, target.fillIntensity, lambda, dt);
       curRimIntensity = THREE.MathUtils.damp(curRimIntensity, target.rimIntensity, lambda, dt);
       curEnvIntensity = THREE.MathUtils.damp(curEnvIntensity, target.envIntensity, lambda, dt);
       curExposure = THREE.MathUtils.damp(curExposure, target.exposure, lambda, dt);
@@ -468,6 +621,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       hemiLight.intensity = curHemiIntensity;
       keyLight.intensity = curKeyIntensity;
+      fillLight.intensity = curFillIntensity;
       rimLight.intensity = curRimIntensity;
       scene.environmentIntensity = curEnvIntensity;
       renderer.toneMappingExposure = curExposure;
@@ -476,12 +630,31 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       gridMat.opacity = curGridOpacity;
 
       if (scene.background instanceof THREE.Color) {
-        tmpTargetColor.set(target.skyBg);
+        tmpTargetColor.set(activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg);
         scene.background.lerp(tmpTargetColor, colorAlpha);
         sceneFog.color.copy(scene.background);
       }
-      tmpTargetColor.set(target.groundColor);
+      tmpTargetColor.set(activeEnvMode === 'onsite' ? target.onsiteGroundColor : target.groundColor);
       groundMat.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.skyZenith);
+      skyUniforms.uZenith.value.lerp(tmpTargetColor, colorAlpha);
+      tmpTargetColor.set(target.skyHorizon);
+      skyUniforms.uHorizon.value.lerp(tmpTargetColor, colorAlpha);
+      tmpTargetColor.set(target.skySunColor);
+      skyUniforms.uSunColor.value.lerp(tmpTargetColor, colorAlpha);
+      skyUniforms.uSunStrength.value = THREE.MathUtils.damp(
+        skyUniforms.uSunStrength.value,
+        target.skySunStrength,
+        lambda,
+        dt
+      );
+      skyUniforms.uCloudStrength.value = THREE.MathUtils.damp(
+        skyUniforms.uCloudStrength.value,
+        target.skyCloudStrength,
+        lambda,
+        dt
+      );
 
       tmpTargetColor.set(target.hemiSky);
       hemiLight.color.lerp(tmpTargetColor, colorAlpha);
@@ -491,6 +664,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       tmpTargetColor.set(target.keyColor);
       keyLight.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.fillColor);
+      fillLight.color.lerp(tmpTargetColor, colorAlpha);
 
       tmpTargetColor.set(target.rimColor);
       rimLight.color.lerp(tmpTargetColor, colorAlpha);
@@ -506,17 +682,21 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       const maxDiff = Math.max(
         Math.abs(curKeyIntensity - target.keyIntensity),
         Math.abs(curHemiIntensity - target.hemiIntensity),
+        Math.abs(curFillIntensity - target.fillIntensity),
         Math.abs(curGlassEmissiveInt - target.glassEmissiveIntensity),
         Math.abs(curExposure - target.exposure),
         scene.background instanceof THREE.Color
-          ? Math.abs(scene.background.r - tmpTargetColor.set(target.skyBg).r)
+          ? Math.abs(
+              scene.background.r -
+                tmpTargetColor.set(activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg).r
+            )
           : 0
       );
 
       if (maxDiff < 0.0025) {
-        // Snap cleanly to final state and pause animation loop
         hemiLight.intensity = target.hemiIntensity;
         keyLight.intensity = target.keyIntensity;
+        fillLight.intensity = target.fillIntensity;
         rimLight.intensity = target.rimIntensity;
         scene.environmentIntensity = target.envIntensity;
         renderer.toneMappingExposure = target.exposure;
@@ -524,13 +704,22 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         contactMat.opacity = target.contactOpacity;
         gridMat.opacity = target.gridOpacity;
         if (scene.background instanceof THREE.Color) {
-          scene.background.set(target.skyBg);
-          sceneFog.color.set(target.skyBg);
+          const bgHex = activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg;
+          scene.background.set(bgHex);
+          sceneFog.color.set(bgHex);
         }
-        groundMat.color.set(target.groundColor);
+        groundMat.color.set(
+          activeEnvMode === 'onsite' ? target.onsiteGroundColor : target.groundColor
+        );
+        skyUniforms.uZenith.value.set(target.skyZenith);
+        skyUniforms.uHorizon.value.set(target.skyHorizon);
+        skyUniforms.uSunColor.value.set(target.skySunColor);
+        skyUniforms.uSunStrength.value = target.skySunStrength;
+        skyUniforms.uCloudStrength.value = target.skyCloudStrength;
         hemiLight.color.set(target.hemiSky);
         hemiLight.groundColor.set(target.hemiGround);
         keyLight.color.set(target.keyColor);
+        fillLight.color.set(target.fillColor);
         rimLight.color.set(target.rimColor);
         curGlassEmissiveInt = target.glassEmissiveIntensity;
         curGlassEmissiveColor.set(target.glassEmissiveColor);
@@ -576,6 +765,20 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       const deg = Math.round((az * 180) / Math.PI);
       setCompassDeg((prev) => (prev === deg ? prev : deg));
 
+      if (camTransitionActive) {
+        const camAlpha = 1 - Math.exp(-8.5 * dt);
+        camera.position.lerp(camTargetPos, camAlpha);
+        controls.target.lerp(camTargetLook, camAlpha);
+        if (
+          camera.position.distanceToSquared(camTargetPos) < 0.002 &&
+          controls.target.distanceToSquared(camTargetLook) < 0.0005
+        ) {
+          camera.position.copy(camTargetPos);
+          controls.target.copy(camTargetLook);
+          camTransitionActive = false;
+        }
+      }
+
       const stillLighting = lightingTransitionActive ? stepLightingTransition(dt) : false;
       const needsDampingTick = controls.enableDamping && controls.update();
 
@@ -583,10 +786,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       renderer.render(scene, camera);
       const drawDurationMs = isSoftwareGl ? performance.now() - tDraw0 : 0;
 
-      if (renderQueued || needsDampingTick || spinActive || stillLighting) {
+      if (renderQueued || needsDampingTick || spinActive || stillLighting || camTransitionActive) {
         renderQueued = false;
-        if (isSoftwareGl && (spinActive || stillLighting)) {
-          // Gentle pacing after software draw so CPU WebGL never starves UI
+        if (isSoftwareGl && (spinActive || stillLighting || camTransitionActive)) {
           swTimerId = window.setTimeout(() => {
             swTimerId = null;
             scheduleFrame();
@@ -607,21 +809,26 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       scheduleFrame();
     };
 
+    const cancelCameraTransition = () => {
+      camTransitionActive = false;
+    };
+
     controls.addEventListener('change', requestRender);
+    controls.addEventListener('start', cancelCameraTransition);
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
         clearScheduled();
       } else {
         lastFrameMs = performance.now();
-        if (spinActive || lightingTransitionActive || renderQueued) {
+        if (spinActive || lightingTransitionActive || camTransitionActive || renderQueued) {
           requestRender();
         }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Camera Presets (uses current ref bounds including WallPlan footprint)
+    // Smooth Damped Camera Presets (uses current ref bounds including WallPlan footprint)
     const applyCameraPreset = (preset: CameraPreset) => {
       const b = computeRoof3DBounds(
         allLevelsRef.current,
@@ -630,31 +837,73 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       );
       const tY = Math.max(1.2, b.midZ * 0.72);
       const d = Math.max(14, b.span * 1.48);
-      controls.target.set(0, tY, 0);
+      camTargetLook.set(0, tY, 0);
 
       switch (preset) {
         case 'top':
-          camera.position.set(0.01, d * 1.38, 0.01);
+          camTargetPos.set(0.01, d * 1.38, 0.01);
           break;
         case 'north':
-          camera.position.set(0, tY + d * 0.35, -d * 1.05);
+          camTargetPos.set(0, tY + d * 0.35, -d * 1.05);
           break;
         case 'south':
-          camera.position.set(0, tY + d * 0.35, d * 1.05);
+          camTargetPos.set(0, tY + d * 0.35, d * 1.05);
           break;
         case 'east':
-          camera.position.set(d * 1.05, tY + d * 0.35, 0);
+          camTargetPos.set(d * 1.05, tY + d * 0.35, 0);
           break;
         case 'west':
-          camera.position.set(-d * 1.05, tY + d * 0.35, 0);
+          camTargetPos.set(-d * 1.05, tY + d * 0.35, 0);
           break;
         case 'iso':
         default:
-          camera.position.set(d * 0.72, d * 0.62, d * 0.78);
+          camTargetPos.set(d * 0.72, d * 0.62, d * 0.78);
           break;
       }
-      controls.update();
+
+      if (isSoftwareGl) {
+        camera.position.copy(camTargetPos);
+        controls.target.copy(camTargetLook);
+        controls.update();
+      } else {
+        camTransitionActive = true;
+        lastFrameMs = performance.now();
+      }
       requestRender();
+    };
+
+    const rebuildEnvIbl = (
+      mode: Roof3DLightingMode,
+      env: Roof3DEnvironmentMode,
+      sunDir: THREE.Vector3
+    ) => {
+      if (isDisposed) return;
+      activeEnv.dispose();
+      activeEnv = createArchitecturalEnvironment(renderer, mode, sunDir, env);
+      scene.environment = activeEnv.envTarget.texture;
+      requestRender();
+    };
+
+    const setEnvironmentMode = (
+      env: Roof3DEnvironmentMode,
+      mode: Roof3DLightingMode,
+      sunDir: THREE.Vector3
+    ) => {
+      activeEnvMode = env;
+      const target = LIGHTING_PRESETS[mode];
+      const isOnsite = env === 'onsite';
+      skyDomeMesh.visible = isOnsite;
+      groundGrid.visible = !isOnsite;
+      groundMat.map = isOnsite ? siteTerrainTex : null;
+      groundMat.color.set(isOnsite ? target.onsiteGroundColor : target.groundColor);
+      groundMat.roughness = isOnsite ? 0.96 : 0.94;
+      groundMat.needsUpdate = true;
+      if (scene.background instanceof THREE.Color) {
+        const bgHex = isOnsite ? target.skyHorizon : target.skyBg;
+        scene.background.set(bgHex);
+        sceneFog.color.set(bgHex);
+      }
+      rebuildEnvIbl(mode, env, sunDir);
     };
 
     sceneCtxRef.current = {
@@ -663,13 +912,18 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       renderer,
       controls,
       keyLight,
+      fillLight,
+      rimLight,
       roofContainer,
       groundShadow,
       groundGrid,
+      skyDomeMesh,
+      skyUniforms,
       selectableMeshes: [],
       planeMeshById: new Map(),
       glazingMaterials: [],
       builtDispose: null,
+      envDispose: () => activeEnv.dispose(),
       profileTextures: null,
       wallTextures,
       isSoftwareGl,
@@ -681,6 +935,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         lastFrameMs = performance.now();
         requestRender();
       },
+      setEnvironmentMode,
+      rebuildEnvIbl,
       syncGlazingToCurrentLighting,
       setSpinActive: (active: boolean) => {
         spinActive = active;
@@ -776,6 +1032,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       resizeObserver.disconnect();
       controls.removeEventListener('change', requestRender);
+      controls.removeEventListener('start', cancelCameraTransition);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
@@ -785,13 +1042,16 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       sceneCtxRef.current?.builtDispose?.();
       sceneCtxRef.current?.profileTextures?.dispose();
       wallTextures.dispose();
+      siteTerrainTex.dispose();
       shadowTex.dispose();
       contactMat.dispose();
       groundMat.dispose();
       groundMesh.geometry.dispose();
       groundShadow.geometry.dispose();
+      skyDomeGeo.dispose();
+      skyDomeMat.dispose();
       groundGrid.dispose();
-      envTarget.dispose();
+      activeEnv.dispose();
       renderer.dispose();
       sceneCtxRef.current = null;
     };
@@ -804,21 +1064,40 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     sceneCtxRef.current?.setSpinActive(isAutoRotating);
   }, [isAutoRotating]);
 
-  // 3. Smoothly cross-fade Day / Dusk / Night Lighting Studio
+  // 3. Smoothly cross-fade Day / Overcast / Dusk / Night Lighting & Rebuild PMREM IBL
   useEffect(() => {
-    sceneCtxRef.current?.setLightingTarget(lightingMode);
-  }, [lightingMode]);
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    ctx.setLightingTarget(lightingMode);
+    const rad = (sunAzimuthDeg * Math.PI) / 180;
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunDir = new THREE.Vector3(Math.cos(rad), elevScale / 1.8, Math.sin(rad)).normalize();
+    ctx.rebuildEnvIbl(lightingMode, envMode, sunDir);
+  }, [lightingMode, envMode]);
 
-  // 4. Rebuild Procedural Profile Textures when profile switches
+  // 3b. Sync Studio vs On-Site Environment Backdrop & Ground
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    const rad = (sunAzimuthDeg * Math.PI) / 180;
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunDir = new THREE.Vector3(Math.cos(rad), elevScale / 1.8, Math.sin(rad)).normalize();
+    ctx.setEnvironmentMode(envMode, lightingMode, sunDir);
+  }, [envMode]);
+
+  // 4. Rebuild Procedural Profile Textures when profile or weathering switches
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
     ctx.profileTextures?.dispose();
     ctx.profileTextures = createProfileTextureSet(
       profileKey,
-      ctx.renderer.capabilities.getMaxAnisotropy()
+      ctx.renderer.capabilities.getMaxAnisotropy(),
+      weatheringMode
     );
-  }, [profileKey]);
+  }, [profileKey, weatheringMode]);
 
   // 5. Rebuild 3D Roof Scene Geometry cleanly whenever roof model / materials change
   useEffect(() => {
@@ -828,7 +1107,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     if (!ctx.profileTextures) {
       ctx.profileTextures = createProfileTextureSet(
         profileKey,
-        ctx.renderer.capabilities.getMaxAnisotropy()
+        ctx.renderer.capabilities.getMaxAnisotropy(),
+        weatheringMode
       );
     }
 
@@ -848,6 +1128,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       wallFilterMode: activeWallFilter,
       shadingMode,
       swatch: activeSwatch,
+      profileKey,
+      weathering: weatheringMode,
       textures: ctx.profileTextures,
       wallTextures: ctx.wallTextures,
       showFlashings,
@@ -891,25 +1173,43 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     shadingMode,
     activeSwatch,
     profileKey,
+    weatheringMode,
     showFlashings,
     showWalls,
     showSheetSeams
   ]);
 
-  // 6. Update Sun / Moon Key Light Angle smoothly without rebuilding geometry
+  // 6. Update Sun / Moon Key & Fill Light Angle smoothly + debounced IBL sun reflection sync
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
     const rad = (sunAzimuthDeg * Math.PI) / 180;
     const radius = Math.max(22, bounds.span * 1.8);
-    const elevScale = lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : 1.65;
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunY = Math.max(14, bounds.span * elevScale);
     ctx.keyLight.position.set(
       Math.cos(rad) * radius,
-      Math.max(14, bounds.span * elevScale),
+      sunY,
       Math.sin(rad) * radius
     );
+    // Opposite secondary sky/bounce fill light for shadow-side wall & eave clarity
+    ctx.fillLight.position.set(
+      -Math.cos(rad) * radius * 0.85,
+      Math.max(8, sunY * 0.55),
+      -Math.sin(rad) * radius * 0.85
+    );
+    ctx.skyUniforms.uSunDir.value.copy(ctx.keyLight.position).normalize();
     ctx.requestRender();
-  }, [sunAzimuthDeg, bounds.span, lightingMode]);
+
+    const timer = window.setTimeout(() => {
+      const curCtx = sceneCtxRef.current;
+      if (!curCtx) return;
+      curCtx.rebuildEnvIbl(lightingMode, envMode, curCtx.keyLight.position.clone().normalize());
+    }, 120);
+
+    return () => window.clearTimeout(timer);
+  }, [sunAzimuthDeg, bounds.span, lightingMode, envMode]);
 
   // 7. Lightweight Hover Highlight Lift (mutates material emissive without rebuilding meshes)
   useEffect(() => {
@@ -1067,7 +1367,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Day/Dusk/Night, Shading, Spin & Studio Drawer Toggle */}
+            {/* Day/Overcast/Dusk/Night, Shading, Spin & Studio Drawer Toggle */}
             <div className="flex items-center gap-1 flex-wrap">
               <div
                 className="flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800"
@@ -1077,6 +1377,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 {(
                   [
                     { id: 'day', label: 'Day', Icon: Sun },
+                    { id: 'overcast', label: 'Cloud', Icon: Cloud },
                     { id: 'dusk', label: 'Dusk', Icon: Sunset },
                     { id: 'night', label: 'Night', Icon: Moon }
                   ] as const
@@ -1086,10 +1387,13 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     type="button"
                     onClick={() => setLightingMode(id)}
                     aria-pressed={lightingMode === id}
+                    title={id === 'overcast' ? 'Soft Overcast Daylight' : `${label} Lighting`}
                     className={`px-2 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
                       lightingMode === id
                         ? id === 'day'
                           ? 'bg-amber-400 text-slate-950'
+                          : id === 'overcast'
+                          ? 'bg-slate-200 text-slate-900'
                           : id === 'dusk'
                           ? 'bg-orange-500 text-white'
                           : 'bg-indigo-600 text-white'
@@ -1208,6 +1512,53 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       }`}
                       style={{ backgroundColor: sw.hex }}
                     />
+                  ))}
+                </div>
+              </div>
+
+              {/* Environment Stage & Surface Weathering */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                  {(
+                    [
+                      { id: 'studio', label: 'Studio' },
+                      { id: 'onsite', label: 'On-Site' }
+                    ] as const
+                  ).map((env) => (
+                    <button
+                      key={env.id}
+                      type="button"
+                      onClick={() => setEnvMode(env.id)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                        envMode === env.id
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {env.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                  {(
+                    [
+                      { id: 'new', label: 'New' },
+                      { id: 'weathered', label: 'Weathered' }
+                    ] as const
+                  ).map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setWeatheringMode(w.id)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                        weatheringMode === w.id
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
                   ))}
                 </div>
               </div>

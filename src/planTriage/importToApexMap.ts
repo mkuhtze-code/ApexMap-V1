@@ -8,15 +8,25 @@ import type {
   VentedRidgeOption,
   WindZoneCode
 } from '../types/exactRoofing';
-import type { EnvelopeIntent, TriageEdgeType } from './types';
+import type { EnvelopeIntent, EnvelopeIntentBody, TriageEdgeType } from './types';
+
+export interface ImportedOpeningItem {
+  type: 'skylight' | 'penetration';
+  center: { x: number; y: number };
+  widthM: number;
+  depthM: number;
+  label?: string;
+}
 
 export interface ImportedEnvelopeModel {
   level: RoofLevel;
+  additionalLevels: RoofLevel[];
   roofProfileFamily: Exclude<RoofProfileFamily, '*'>;
   windZone: WindZoneCode;
   ventedRidge: VentedRidgeOption;
   defaultPitchDeg: number;
   flashingHints: EnvelopeIntent['flashingHints'];
+  openings: ImportedOpeningItem[];
 }
 
 function mapTriageEdgeTypeToEngine(type: TriageEdgeType): EdgeType {
@@ -41,20 +51,12 @@ function mapProfileFamily(raw: string | null): Exclude<RoofProfileFamily, '*'> {
   return 'corrugate';
 }
 
-/**
- * Maps a confirmed EnvelopeIntent onto ApexMap's existing RoofLevel + PlanEdge + SkeletonLine model.
- * NEVER calls generateSkeletonLines, ensureFaces, or runTakeoffPlaybook.
- */
-export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeModel {
-  if (intent.blockers.length > 0) {
-    throw new Error(`Cannot import EnvelopeIntent with blockers: ${intent.blockers.join(', ')}`);
-  }
-  const body = intent.bodies[0];
-  if (!body || body.outline.length < 3) {
-    throw new Error('Cannot import EnvelopeIntent: missing primary roof body outline.');
-  }
-
-  const levelId = 'level-1';
+function mapBodyToRoofLevel(
+  body: EnvelopeIntentBody,
+  index: number,
+  intent: EnvelopeIntent
+): RoofLevel {
+  const levelId = `level-${index + 1}`;
   const defaultEaveHeightM = intent.eaveHeightM ?? 2.7;
 
   const edges: PlanEdge[] = body.outline.map((pt, idx) => {
@@ -66,7 +68,7 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
       (mappedType === 'outline' ? defaultEaveHeightM : undefined);
 
     return {
-      id: `edge-out-${idx + 1}`,
+      id: `edge-${levelId}-out-${idx + 1}`,
       from: { x: pt.x, y: pt.y },
       to: { x: next.x, y: next.y },
       type: mappedType,
@@ -80,7 +82,7 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
     const holeEdges: PlanEdge[] = ring.map((pt, edgeIdx) => {
       const next = ring[(edgeIdx + 1) % ring.length];
       return {
-        id: `edge-hole-${holeIdx + 1}-${edgeIdx + 1}`,
+        id: `edge-${levelId}-hole-${holeIdx + 1}-${edgeIdx + 1}`,
         from: { x: pt.x, y: pt.y },
         to: { x: next.x, y: next.y },
         type: 'outline',
@@ -89,14 +91,14 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
       };
     });
     return {
-      id: `hole-${holeIdx + 1}`,
+      id: `${levelId}-hole-${holeIdx + 1}`,
       points: ring.map((p) => ({ x: p.x, y: p.y })),
       edges: holeEdges
     };
   });
 
   const outline: RoofOutline = {
-    id: `outline-triage-${intent.fixtureId || 'imported'}`,
+    id: `outline-triage-${intent.fixtureId || 'imported'}-${index + 1}`,
     levelId,
     points: body.outline.map((p) => ({ x: p.x, y: p.y })),
     edges,
@@ -104,28 +106,63 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
   };
 
   const skeleton: SkeletonLine[] = body.skeleton.map((s, idx) => ({
-    id: `triage-skel-${idx + 1}`,
+    id: `triage-${levelId}-skel-${idx + 1}`,
     from: { x: s.from.x, y: s.from.y },
     to: { x: s.to.x, y: s.to.y },
     suggestedType: s.type,
     levelId
   }));
 
-  const level: RoofLevel = {
+  const fallbackName =
+    body.label || (index === 0 ? 'Main Roof (Triage)' : `Secondary Roof ${index + 1}`);
+
+  return {
     id: levelId,
-    code: 'L1',
-    name: body.id === 'body-1' ? 'Main Roof (Triage)' : body.id,
+    code: `L${index + 1}`,
+    name: fallbackName,
     eaveHeightM: defaultEaveHeightM,
     outline,
     skeleton
   };
+}
+
+/**
+ * Maps a confirmed EnvelopeIntent onto ApexMap's existing RoofLevel + PlanEdge + SkeletonLine model.
+ * Supports multi-body detached roofs (additionalLevels) and openings metadata.
+ * NEVER calls generateSkeletonLines, ensureFaces, or runTakeoffPlaybook.
+ */
+export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeModel {
+  if (intent.blockers.length > 0) {
+    throw new Error(`Cannot import EnvelopeIntent with blockers: ${intent.blockers.join(', ')}`);
+  }
+  const primaryBody = intent.bodies[0];
+  if (!primaryBody || primaryBody.outline.length < 3) {
+    throw new Error('Cannot import EnvelopeIntent: missing primary roof body outline.');
+  }
+
+  const mappedLevels = intent.bodies
+    .filter((b) => b.outline.length >= 3)
+    .map((b, idx) => mapBodyToRoofLevel(b, idx, intent));
+
+  const level = mappedLevels[0];
+  const additionalLevels = mappedLevels.slice(1);
+
+  const openings: ImportedOpeningItem[] = (intent.openings ?? []).map((op) => ({
+    type: op.type,
+    center: { x: op.center.x, y: op.center.y },
+    widthM: op.widthM ?? (op.type === 'skylight' ? 1.2 : 0.6),
+    depthM: op.depthM ?? (op.type === 'skylight' ? 0.8 : 0.6),
+    ...(op.label ? { label: op.label } : {})
+  }));
 
   return {
     level,
+    additionalLevels,
     roofProfileFamily: mapProfileFamily(intent.profileFamily),
     windZone: intent.windZone ?? 'M',
     ventedRidge: intent.ventedRidge ?? 'none',
-    defaultPitchDeg: body.pitchDeg ?? intent.pitchDeg ?? 22.5,
-    flashingHints: intent.flashingHints
+    defaultPitchDeg: primaryBody.pitchDeg ?? intent.pitchDeg ?? 22.5,
+    flashingHints: intent.flashingHints,
+    openings
   };
 }

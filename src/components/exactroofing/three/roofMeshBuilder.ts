@@ -23,7 +23,9 @@ import {
 import {
   ColorsteelSwatch,
   ProceduralRoofTextureSet,
+  Roof3DProfileKey,
   Roof3DShadingMode,
+  Roof3DWeatheringMode,
   WallCladdingTextureSet
 } from './roofMaterials';
 import { buildWallPlan3DGroup } from './wallMeshBuilder';
@@ -482,7 +484,9 @@ function buildSlopedSlabGeometry(
   });
 
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const uvAttr = new THREE.Float32BufferAttribute(uvs, 2);
+  geom.setAttribute('uv', uvAttr);
+  geom.setAttribute('uv2', uvAttr);
   geom.computeVertexNormals();
   return { geometry: geom, holes2D: usedHoles2D };
 }
@@ -643,34 +647,63 @@ function buildExtrudedWallGeometry(
   );
 
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const uvAttr = new THREE.Float32BufferAttribute(uvs, 2);
+  geom.setAttribute('uv', uvAttr);
+  geom.setAttribute('uv2', uvAttr);
   geom.computeVertexNormals();
   return geom;
 }
 
 /**
- * Create a folded 3D sheet-metal flashing bar (inverted-V ridge/hip, recessed-V valley, quad gutter, or trim)
+ * Create a folded 3D sheet-metal flashing bar (inverted-V ridge/hip, recessed-V valley, U-channel gutter, fascia, barge, or apron)
+ * using a deterministic world-up orthonormal basis so West/South edges never twist or invert upside-down.
  */
 function buildFlashingStripMesh(
   start: THREE.Vector3,
   end: THREE.Vector3,
-  kind: 'ridge' | 'hip' | 'valley' | 'barge' | 'gutter' | 'apron',
-  material: THREE.Material
+  kind: 'ridge' | 'hip' | 'valley' | 'barge' | 'gutter' | 'apron' | 'fascia',
+  material: THREE.Material,
+  outwardHint?: THREE.Vector3
 ): THREE.Mesh | null {
-  const dir = new THREE.Vector3().subVectors(end, start);
-  const len = dir.length();
+  let anchor = start.clone();
+  const forward = new THREE.Vector3().subVectors(end, start);
+  const len = forward.length();
   if (len < 0.08) return null;
-  dir.divideScalar(len);
+  forward.divideScalar(len);
+
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(worldUp, forward);
+  if (right.lengthSq() < 1e-5) {
+    right.set(1, 0, 0);
+  } else {
+    right.normalize();
+  }
+
+  // Flip extrusion direction when outwardHint opposes local +X so asymmetric profiles (gutter/fascia) always face outward while keeping +Y up
+  if (outwardHint && right.dot(outwardHint) < 0) {
+    anchor = end.clone();
+    forward.negate();
+    right.crossVectors(worldUp, forward);
+    if (right.lengthSq() < 1e-5) {
+      right.set(1, 0, 0);
+    } else {
+      right.normalize();
+    }
+  }
+
+  const up = new THREE.Vector3().crossVectors(forward, right).normalize();
+  const basisMat = new THREE.Matrix4().makeBasis(right, up, forward);
+  const quat = new THREE.Quaternion().setFromRotationMatrix(basisMat);
 
   let geom: THREE.BufferGeometry;
   if (kind === 'ridge' || kind === 'hip') {
     const shape = new THREE.Shape();
-    shape.moveTo(-0.12, -0.024);
-    shape.lineTo(0, 0.046);
-    shape.lineTo(0.12, -0.024);
-    shape.lineTo(0.11, -0.036);
-    shape.lineTo(0, 0.03);
-    shape.lineTo(-0.11, -0.036);
+    shape.moveTo(-0.125, -0.024);
+    shape.lineTo(0, 0.048);
+    shape.lineTo(0.125, -0.024);
+    shape.lineTo(0.114, -0.036);
+    shape.lineTo(0, 0.032);
+    shape.lineTo(-0.114, -0.036);
     shape.closePath();
     geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
   } else if (kind === 'valley') {
@@ -684,27 +717,41 @@ function buildFlashingStripMesh(
     shape.closePath();
     geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
   } else if (kind === 'gutter') {
+    // Architectural U-channel box/quad gutter projecting outward (+X) with rolled front lip
     const shape = new THREE.Shape();
-    shape.moveTo(-0.02, 0.0);
-    shape.lineTo(0.085, 0.0);
-    shape.lineTo(0.098, -0.075);
-    shape.lineTo(0.0, -0.075);
+    shape.moveTo(-0.014, 0.014);
+    shape.lineTo(-0.002, 0.014);
+    shape.lineTo(-0.002, -0.064);
+    shape.lineTo(0.09, -0.064);
+    shape.lineTo(0.094, 0.002);
+    shape.lineTo(0.08, 0.002);
+    shape.lineTo(0.08, 0.012);
+    shape.lineTo(0.108, 0.012);
+    shape.lineTo(0.102, -0.078);
+    shape.lineTo(-0.014, -0.078);
+    shape.closePath();
+    geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
+  } else if (kind === 'fascia') {
+    // Backing fascia board seated cleanly behind eave gutter and under roof slab edge
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.038, -0.105);
+    shape.lineTo(-0.012, -0.105);
+    shape.lineTo(-0.012, 0.008);
+    shape.lineTo(-0.038, 0.008);
     shape.closePath();
     geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
   } else {
     const shape = new THREE.Shape();
-    shape.moveTo(-0.068, -0.055);
-    shape.lineTo(0.058, -0.055);
-    shape.lineTo(0.058, 0.035);
-    shape.lineTo(-0.068, 0.035);
+    shape.moveTo(-0.066, -0.056);
+    shape.lineTo(0.058, -0.056);
+    shape.lineTo(0.058, 0.036);
+    shape.lineTo(-0.066, 0.036);
     shape.closePath();
     geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
   }
 
   const mesh = new THREE.Mesh(geom, material);
-  mesh.position.copy(start);
-  const zAxis = new THREE.Vector3(0, 0, 1);
-  const quat = new THREE.Quaternion().setFromUnitVectors(zAxis, dir);
+  mesh.position.copy(anchor);
   mesh.quaternion.copy(quat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -753,6 +800,8 @@ export function buildRoofSceneGroup(params: {
   wallFilterMode?: WallFilterMode;
   shadingMode: Roof3DShadingMode;
   swatch: ColorsteelSwatch;
+  profileKey?: Roof3DProfileKey;
+  weathering?: Roof3DWeatheringMode;
   textures: ProceduralRoofTextureSet;
   wallTextures: WallCladdingTextureSet;
   showFlashings: boolean;
@@ -773,6 +822,8 @@ export function buildRoofSceneGroup(params: {
     wallFilterMode = 'all',
     shadingMode,
     swatch,
+    profileKey = 'trapezoidal',
+    weathering = 'new',
     textures,
     wallTextures,
     showFlashings,
@@ -836,16 +887,18 @@ export function buildRoofSceneGroup(params: {
 
   const isWireframe = shadingMode === 'wireframe';
 
-  // Distinct flashing & trim PBR materials (matte/satin vs roof ribs, polygonOffset prevents z-fighting)
+  // Distinct flashing & trim PBR materials (clearcoated Colorsteel trim vs roof ribs, polygonOffset prevents z-fighting)
   const flashingMaterial = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color:
         shadingMode === 'studio_finish'
           ? new THREE.Color(swatch.hex).offsetHSL(0, 0, 0.04)
           : '#cbd5e1',
       metalness: 0.72,
-      roughness: 0.28,
-      envMapIntensity: 1.32,
+      roughness: 0.27,
+      clearcoat: isWireframe ? 0 : 0.36,
+      clearcoatRoughness: 0.26,
+      envMapIntensity: 1.35,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -854,10 +907,12 @@ export function buildRoofSceneGroup(params: {
   );
 
   const valleyMaterial = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: '#94a3b8',
       metalness: 0.85,
       roughness: 0.24,
+      clearcoat: isWireframe ? 0 : 0.2,
+      clearcoatRoughness: 0.28,
       envMapIntensity: 1.4,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -867,10 +922,13 @@ export function buildRoofSceneGroup(params: {
   );
 
   const gutterMaterial = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: shadingMode === 'studio_finish' ? swatch.hex : '#64748b',
       metalness: 0.54,
-      roughness: 0.34,
+      roughness: 0.32,
+      clearcoat: isWireframe ? 0 : 0.34,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 1.25,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -878,11 +936,27 @@ export function buildRoofSceneGroup(params: {
     })
   );
 
+  const fasciaMaterial = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: shadingMode === 'studio_finish' ? '#e2e8f0' : '#94a3b8',
+      roughness: 0.56,
+      metalness: 0.14,
+      envMapIntensity: 0.9,
+      wireframe: isWireframe
+    })
+  );
+
   const wallMaterial = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#d8dee6',
-      normalMap: wallTextures.weatherboard.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      map: wallTextures?.weatherboard?.map || null,
+      normalMap: wallTextures?.weatherboard?.normalMap || null,
+      roughnessMap: wallTextures?.weatherboard?.roughnessMap || null,
+      bumpMap: wallTextures?.weatherboard?.bumpMap || null,
+      aoMap: wallTextures?.weatherboard?.aoMap || null,
+      aoMapIntensity: wallTextures?.weatherboard?.aoMap ? 0.72 : 0,
+      bumpScale: wallTextures?.weatherboard?.bumpScale ?? 0.018,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.84,
       metalness: 0.04,
       wireframe: isWireframe
@@ -892,8 +966,12 @@ export function buildRoofSceneGroup(params: {
   const abutmentWallMaterial = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#94a3b8',
-      normalMap: wallTextures.fibre_cement.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      map: wallTextures?.fibre_cement?.map || null,
+      normalMap: wallTextures?.fibre_cement?.normalMap || null,
+      roughnessMap: wallTextures?.fibre_cement?.roughnessMap || null,
+      aoMap: wallTextures?.fibre_cement?.aoMap || null,
+      aoMapIntensity: wallTextures?.fibre_cement?.aoMap ? 0.72 : 0,
+      normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.74,
       metalness: 0.1,
       wireframe: isWireframe
@@ -913,6 +991,7 @@ export function buildRoofSceneGroup(params: {
       color: '#1e293b',
       metalness: 0.78,
       roughness: 0.26,
+      envMapIntensity: 1.28,
       wireframe: isWireframe
     })
   );
@@ -955,10 +1034,15 @@ export function buildRoofSceneGroup(params: {
 
   const chimneyMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#5b463d',
-      map: wallTextures.brick.map || null,
-      normalMap: wallTextures.brick.normalMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
+      color: '#6b5349',
+      map: wallTextures?.brick?.map || null,
+      normalMap: wallTextures?.brick?.normalMap || null,
+      roughnessMap: wallTextures?.brick?.roughnessMap || null,
+      bumpMap: wallTextures?.brick?.bumpMap || null,
+      aoMap: wallTextures?.brick?.aoMap || null,
+      aoMapIntensity: wallTextures?.brick?.aoMap ? 0.8 : 0,
+      bumpScale: wallTextures?.brick?.bumpScale ?? 0.02,
+      normalScale: new THREE.Vector2(0.6, 0.6),
       roughness: 0.84,
       metalness: 0.05,
       wireframe: isWireframe
@@ -1075,17 +1159,39 @@ export function buildRoofSceneGroup(params: {
     const faceColor =
       shadingMode === 'facet_zones' ? plane.color || '#3b82f6' : swatch.hex;
 
+    const isStudio = shadingMode === 'studio_finish';
+    const isWeathered = weathering === 'weathered';
+    const slabRoughness = isStudio
+      ? THREE.MathUtils.clamp(swatch.roughness + (isWeathered ? 0.14 : 0), 0.12, 0.92)
+      : 0.52;
+    const slabClearcoat = isWireframe
+      ? 0
+      : isStudio
+      ? Math.max(0.05, (swatch.clearcoat ?? 0.38) * (isWeathered ? 0.45 : 1))
+      : 0.15;
+    const slabClearcoatRoughness = THREE.MathUtils.clamp(
+      (swatch.clearcoatRoughness ?? 0.32) + (isWeathered ? 0.22 : 0),
+      0.1,
+      0.85
+    );
+
     const slabMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(faceColor),
-        metalness: shadingMode === 'studio_finish' ? swatch.metalness : 0.25,
-        roughness: shadingMode === 'studio_finish' ? swatch.roughness : 0.52,
-        normalMap: textures.normalMap,
-        normalScale: new THREE.Vector2(0.88, 0.88),
-        roughnessMap: textures.roughnessMap,
-        bumpMap: textures.bumpMap,
-        bumpScale: 0.022,
-        envMapIntensity: shadingMode === 'studio_finish' ? 1.25 : 0.9,
+        map: isStudio ? textures?.map || null : null,
+        metalness: isStudio ? swatch.metalness : 0.22,
+        roughness: slabRoughness,
+        clearcoat: slabClearcoat,
+        clearcoatRoughness: slabClearcoatRoughness,
+        anisotropy: isStudio ? swatch.anisotropy ?? 0.14 : 0,
+        normalMap: textures?.normalMap || null,
+        normalScale: new THREE.Vector2(1.05, 1.05),
+        roughnessMap: textures?.roughnessMap || null,
+        bumpMap: textures?.bumpMap || null,
+        bumpScale: 0.024,
+        aoMap: textures?.aoMap || null,
+        aoMapIntensity: textures?.aoMap ? (isStudio ? 0.72 : 0.35) : 0,
+        envMapIntensity: isStudio ? (isWeathered ? 1.05 : 1.32) : 0.9,
         emissive: isSelected ? new THREE.Color('#0284c7') : new THREE.Color('#000000'),
         emissiveIntensity: isSelected ? 0.32 : 0,
         wireframe: isWireframe
@@ -1116,7 +1222,7 @@ export function buildRoofSceneGroup(params: {
       rootGroup.add(new THREE.LineSegments(edgesGeo, edgeLineMat));
     }
 
-    // Sheet seam lines (762mm sheet module joints) aligned to underlapSide & broken cleanly around holes
+    // Sheet seam lines & 3D raised standing-seam lock battens calibrated to profile width & broken cleanly around holes
     if (showSheetSeams && !isWireframe) {
       const uOrigin = topPts3D[0];
       const poly2D = topPts3D.map((p) => {
@@ -1125,8 +1231,32 @@ export function buildRoofSceneGroup(params: {
       });
       const minU = Math.min(...poly2D.map((p) => p.u));
       const maxU = Math.max(...poly2D.map((p) => p.u));
-      const sheetW = 0.762;
+      const sheetW = profileKey === 'standing_seam' ? 0.4 : 0.762;
       const seamPositions: number[] = [];
+      const battenPositions: number[] = [];
+      const battenHw = uAxis3D.clone().multiplyScalar(0.011);
+      const battenHh = planeNormal.clone().multiplyScalar(0.034);
+
+      const pushBattenBox = (p0: THREE.Vector3, p1: THREE.Vector3) => {
+        const b0L = p0.clone().sub(battenHw);
+        const b0R = p0.clone().add(battenHw);
+        const b1L = p1.clone().sub(battenHw);
+        const b1R = p1.clone().add(battenHw);
+        const t0L = b0L.clone().add(battenHh);
+        const t0R = b0R.clone().add(battenHh);
+        const t1L = b1L.clone().add(battenHh);
+        const t1R = b1R.clone().add(battenHh);
+        const pushQuad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+          battenPositions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          battenPositions.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+        };
+        // Top cap, left & right flanks, and start/end caps
+        pushQuad(t0L, t1L, t1R, t0R);
+        pushQuad(b0L, b1L, t1L, t0L);
+        pushQuad(b1R, b0R, t0R, t1R);
+        pushQuad(b0R, b0L, t0L, t0R);
+        pushQuad(b1L, b1R, t1R, t1L);
+      };
 
       const uLineCoords: number[] = [];
       if (plane.underlapSide === 'right') {
@@ -1135,12 +1265,12 @@ export function buildRoofSceneGroup(params: {
         for (let u = minU + sheetW; u < maxU - 0.12; u += sheetW) uLineCoords.push(u);
       }
 
-      const toSlopePoint = (u: number, v: number) =>
+      const toSlopePoint = (u: number, v: number, normalOffset: number) =>
         uOrigin
           .clone()
           .addScaledVector(uAxis3D, u)
           .addScaledVector(vSlope3D, v)
-          .addScaledVector(planeNormal, 0.005);
+          .addScaledVector(planeNormal, normalOffset);
 
       const holeUVRanges = holes2D.map((h) => ({
         poly: h,
@@ -1201,13 +1331,27 @@ export function buildRoofSceneGroup(params: {
         });
 
         segments.forEach(([v0, v1]) => {
-          const p0 = toSlopePoint(u, v0);
-          const p1 = toSlopePoint(u, v1);
-          seamPositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+          if (profileKey === 'standing_seam') {
+            const p0 = toSlopePoint(u, v0, -0.002);
+            const p1 = toSlopePoint(u, v1, -0.002);
+            pushBattenBox(p0, p1);
+          } else {
+            const p0 = toSlopePoint(u, v0, 0.005);
+            const p1 = toSlopePoint(u, v1, 0.005);
+            seamPositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+          }
         });
       });
 
-      if (seamPositions.length >= 6) {
+      if (profileKey === 'standing_seam' && battenPositions.length >= 18) {
+        const battenGeo = trackGeo(new THREE.BufferGeometry());
+        battenGeo.setAttribute('position', new THREE.Float32BufferAttribute(battenPositions, 3));
+        battenGeo.computeVertexNormals();
+        const battenMesh = new THREE.Mesh(battenGeo, flashingMaterial);
+        battenMesh.castShadow = true;
+        battenMesh.receiveShadow = true;
+        rootGroup.add(battenMesh);
+      } else if (seamPositions.length >= 6) {
         const seamGeo = trackGeo(new THREE.BufferGeometry());
         seamGeo.setAttribute('position', new THREE.Float32BufferAttribute(seamPositions, 3));
         rootGroup.add(new THREE.LineSegments(seamGeo, seamLineMaterial));
@@ -1316,6 +1460,9 @@ export function buildRoofSceneGroup(params: {
         const heightC = Math.max(1.2, highY - lowY);
 
         const chimGeo = trackGeo(new THREE.BoxGeometry(wC, heightC, dC));
+        if (chimGeo.attributes.uv) {
+          chimGeo.setAttribute('uv2', chimGeo.attributes.uv);
+        }
         const chimMesh = new THREE.Mesh(chimGeo, chimneyMat);
         chimMesh.position.copy(toThreeVec(cxC, cyC, lowY + heightC / 2, bounds));
         chimMesh.castShadow = true;
@@ -1406,6 +1553,24 @@ export function buildRoofSceneGroup(params: {
         return [from, ...splits.map((s) => s.pt), to];
       };
 
+      const computeEdgeOutwardHint = (from: Point2D, to: Point2D): THREE.Vector3 => {
+        const eDx = to.x - from.x;
+        const eDy = to.y - from.y;
+        const eLen = Math.hypot(eDx, eDy) || 1;
+        let px = -eDy / eLen;
+        let py = eDx / eLen;
+        const midX2D = (from.x + to.x) * 0.5;
+        const midY2D = (from.y + to.y) * 0.5;
+        if (lvl.outline.points.length >= 3) {
+          const probe = { x: midX2D + px * 0.15, y: midY2D + py * 0.15 };
+          if (isPointInPolygon(probe, lvl.outline.points)) {
+            px = -px;
+            py = -py;
+          }
+        }
+        return new THREE.Vector3(px, 0, py);
+      };
+
       lvl.skeleton.forEach((sk) => {
         const offset = sk.suggestedType === 'valley' ? -0.008 : sk.suggestedType === 'eave' ? -0.012 : 0.028;
         const stripKind: 'ridge' | 'hip' | 'valley' | 'barge' | 'gutter' | 'apron' =
@@ -1423,16 +1588,24 @@ export function buildRoofSceneGroup(params: {
             ? gutterMaterial
             : flashingMaterial;
 
+        const outwardHint = stripKind === 'gutter' ? computeEdgeOutwardHint(sk.from, sk.to) : undefined;
         const wayPts = splitAtSharedJunctions(sk.from, sk.to);
         for (let wi = 0; wi < wayPts.length - 1; wi++) {
           const wA = wayPts[wi];
           const wB = wayPts[wi + 1];
           const pA = toThreeVec(wA.x, wA.y, getPtZ(wA) + offset, bounds);
           const pB = toThreeVec(wB.x, wB.y, getPtZ(wB) + offset, bounds);
-          const strip = buildFlashingStripMesh(pA, pB, stripKind, mat);
+          const strip = buildFlashingStripMesh(pA, pB, stripKind, mat, outwardHint);
           if (strip) {
             trackGeo(strip.geometry);
             rootGroup.add(strip);
+          }
+          if (stripKind === 'gutter') {
+            const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
+            if (fascia) {
+              trackGeo(fascia.geometry);
+              rootGroup.add(fascia);
+            }
           }
         }
       });
@@ -1499,12 +1672,18 @@ export function buildRoofSceneGroup(params: {
             rootGroup.add(strip);
           }
         } else if (edge.type === 'outline') {
+          const outwardHint = computeEdgeOutwardHint(edge.from, edge.to);
           const pA = toThreeVec(edge.from.x, edge.from.y, zA - 0.012, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB - 0.012, bounds);
-          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', gutterMaterial);
+          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', gutterMaterial, outwardHint);
           if (gutter) {
             trackGeo(gutter.geometry);
             rootGroup.add(gutter);
+          }
+          const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
+          if (fascia) {
+            trackGeo(fascia.geometry);
+            rootGroup.add(fascia);
           }
         }
       });

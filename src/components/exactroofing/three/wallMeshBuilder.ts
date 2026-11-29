@@ -208,6 +208,8 @@ function getCladdingVisualProps(
   normalMap: THREE.CanvasTexture | null;
   roughnessMap: THREE.CanvasTexture | null;
   bumpMap: THREE.CanvasTexture | null;
+  aoMap: THREE.CanvasTexture | null;
+  aoMapIntensity: number;
   map: THREE.CanvasTexture | null;
   normalScale: number;
   bumpScale: number;
@@ -224,6 +226,8 @@ function getCladdingVisualProps(
       normalMap: null,
       roughnessMap: null,
       bumpMap: null,
+      aoMap: null,
+      aoMapIntensity: 0,
       map: null,
       normalScale: 0,
       bumpScale: 0,
@@ -247,6 +251,8 @@ function getCladdingVisualProps(
       normalMap: texEntry?.normalMap || null,
       roughnessMap: texEntry?.roughnessMap || null,
       bumpMap: texEntry?.bumpMap || null,
+      aoMap: texEntry?.aoMap || null,
+      aoMapIntensity: 0.35,
       map: null,
       normalScale: texEntry ? Math.min(0.45, texEntry.normalScale) : 0,
       bumpScale: texEntry ? Math.min(0.012, texEntry.bumpScale ?? 0.01) : 0,
@@ -260,10 +266,12 @@ function getCladdingVisualProps(
     normalMap: texEntry?.normalMap || null,
     roughnessMap: texEntry?.roughnessMap || null,
     bumpMap: texEntry?.bumpMap || null,
+    aoMap: texEntry?.aoMap || null,
+    aoMapIntensity: texEntry?.aoMapIntensity ?? 0.65,
     map: texEntry?.map || null,
     normalScale: texEntry?.normalScale ?? 0.35,
     bumpScale: texEntry?.bumpScale ?? 0.015,
-    envMapIntensity: claddingType === 'profiled_metal' ? 1.18 : 0.82
+    envMapIntensity: claddingType === 'profiled_metal' ? 1.25 : 0.85
   };
 }
 
@@ -307,8 +315,9 @@ export function buildWallPlan3DGroup(params: {
   const frameMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#1e293b',
-      metalness: 0.58,
-      roughness: 0.34,
+      metalness: 0.62,
+      roughness: 0.32,
+      envMapIntensity: 1.25,
       wireframe: isWireframe
     })
   );
@@ -316,8 +325,9 @@ export function buildWallPlan3DGroup(params: {
   const trimFlashingMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#334155',
-      metalness: 0.62,
-      roughness: 0.3,
+      metalness: 0.66,
+      roughness: 0.28,
+      envMapIntensity: 1.28,
       wireframe: isWireframe
     })
   );
@@ -325,8 +335,9 @@ export function buildWallPlan3DGroup(params: {
   const parapetCopingMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#384152',
-      metalness: 0.7,
-      roughness: 0.26,
+      metalness: 0.72,
+      roughness: 0.25,
+      envMapIntensity: 1.3,
       wireframe: isWireframe
     })
   );
@@ -336,6 +347,7 @@ export function buildWallPlan3DGroup(params: {
       color: '#cbd5e1',
       metalness: 0.88,
       roughness: 0.2,
+      envMapIntensity: 1.35,
       wireframe: isWireframe
     })
   );
@@ -354,8 +366,9 @@ export function buildWallPlan3DGroup(params: {
   const doorLeafMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#334155',
-      roughness: 0.48,
-      metalness: 0.24,
+      roughness: 0.46,
+      metalness: 0.26,
+      envMapIntensity: 1.05,
       wireframe: isWireframe
     })
   );
@@ -366,11 +379,23 @@ export function buildWallPlan3DGroup(params: {
       normalMap: wallTextures?.garageDoor || null,
       roughnessMap: wallTextures?.garageDoorRoughness || null,
       bumpMap: wallTextures?.garageDoorBump || null,
+      aoMap: wallTextures?.garageDoorAo || null,
+      aoMapIntensity: wallTextures?.garageDoorAo ? 0.72 : 0,
       bumpScale: wallTextures?.garageDoorBump ? 0.015 : 0,
       normalScale: new THREE.Vector2(0.88, 0.88),
       roughness: 0.42,
       metalness: 0.45,
+      envMapIntensity: 1.12,
       wireframe: isWireframe
+    })
+  );
+
+  const windowBackingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#0b1120',
+      roughness: 0.88,
+      metalness: 0.05,
+      envMapIntensity: 0.12
     })
   );
 
@@ -538,6 +563,8 @@ export function buildWallPlan3DGroup(params: {
           normalMap: vis.normalMap,
           roughnessMap: vis.roughnessMap,
           bumpMap: vis.bumpMap,
+          aoMap: vis.aoMap,
+          aoMapIntensity: vis.aoMap ? vis.aoMapIntensity : 0,
           bumpScale: vis.bumpScale,
           normalScale: new THREE.Vector2(vis.normalScale, vis.normalScale),
           envMapIntensity: vis.envMapIntensity,
@@ -558,6 +585,9 @@ export function buildWallPlan3DGroup(params: {
           })
         );
         wallGeo.translate(0, 0, -wallThickness / 2);
+        if (wallGeo.attributes.uv) {
+          wallGeo.setAttribute('uv2', wallGeo.attributes.uv);
+        }
 
         const wallMesh = new THREE.Mesh(wallGeo, wallMat);
         wallMesh.castShadow = !isDimmedByFilter;
@@ -743,8 +773,16 @@ export function buildWallPlan3DGroup(params: {
       if (op.raw.type === 'window') {
         const innerW = Math.max(0.08, w - jambW * 1.6);
         const innerH = Math.max(0.08, h - jambW * 1.6);
+        if (!isWireframe && !isDimmedByFilter && innerW > 0.04 && innerH > 0.04) {
+          const backingMesh = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(Math.max(0.04, innerW - 0.008), Math.max(0.04, innerH - 0.008), 0.006)),
+            windowBackingMat
+          );
+          backingMesh.position.set(uMid, vMid, 0);
+          facetGroup.add(backingMesh);
+        }
         const glassMesh = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.018)),
+          trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.022)),
           glassMat
         );
         glassMesh.position.set(uMid, vMid, 0);
@@ -805,8 +843,12 @@ export function buildWallPlan3DGroup(params: {
       } else if (op.raw.type === 'garage') {
         const innerW = Math.max(0.1, w - jambW * 1.8);
         const innerH = Math.max(0.1, h - jambW);
+        const garageGeo = trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.055));
+        if (garageGeo.attributes.uv) {
+          garageGeo.setAttribute('uv2', garageGeo.attributes.uv);
+        }
         const garageMesh = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.055)),
+          garageGeo,
           garageLeafMat
         );
         garageMesh.position.set(uMid, op.v0 + innerH / 2, 0);

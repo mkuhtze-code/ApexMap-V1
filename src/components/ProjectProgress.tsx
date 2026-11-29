@@ -40,6 +40,10 @@ import {
 } from 'lucide-react';
 import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
 import { generateInitialLongRunData } from '../utils/longRunRoofEngine';
+import { ProjectDrivePanel } from './ProjectDrivePanel';
+import { useAuth } from '../contexts/AuthContext';
+import { canChangeStage, sanitizeExternalUrl } from '../lib/authority';
+import { formatDriveFolderUrl } from '../lib/googleDrive';
 
 interface Props {
   projects: Project[];
@@ -70,6 +74,7 @@ export const ProjectProgress: React.FC<Props> = ({
   onSelectProject: externalOnSelect,
   teamMembers = []
 }) => {
+  const { activeRole, profile } = useAuth();
   const [internalSelectedId, setInternalSelectedId] = useState<string>(projects[0]?.id || '');
   const selectedProjectId = externalSelectedId || internalSelectedId;
   const setSelectedProjectId = (id: string) => {
@@ -103,6 +108,7 @@ export const ProjectProgress: React.FC<Props> = ({
 
   // Handlers
   const handleChangeStage = (nextStage: JobWorkflowStage) => {
+    if (!canChangeStage(activeRole)) return;
     const stageIndex = STAGES_LIST.findIndex(s => s.key === nextStage);
     const updated: Project = {
       ...selectedProject,
@@ -123,7 +129,7 @@ export const ProjectProgress: React.FC<Props> = ({
           type: 'milestone',
           title: `Moved to ${STAGES_LIST.find(s => s.key === nextStage)?.label}`,
           details: `Stage updated on Job Hub.`,
-          author: teamMembers[0]?.name || 'Operations',
+          author: profile?.full_name || teamMembers[0]?.name || 'Operations',
           timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
         },
         ...(selectedProject.activityFeed || [])
@@ -311,6 +317,26 @@ export const ProjectProgress: React.FC<Props> = ({
                 </option>
               ))}
             </select>
+
+            {(() => {
+              const safeDriveUrl = sanitizeExternalUrl(
+                selectedProject.driveFolderUrl ||
+                  (selectedProject.driveFolderId
+                    ? formatDriveFolderUrl(selectedProject.driveFolderId)
+                    : null)
+              );
+              return safeDriveUrl ? (
+                <a
+                  href={safeDriveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Drive Folder</span>
+                </a>
+              ) : null;
+            })()}
 
             <button
               onClick={() => onOpenClientPortal(selectedProject.id)}
@@ -749,6 +775,11 @@ export const ProjectProgress: React.FC<Props> = ({
       {/* TAB 4: PLANS & PHOTOS */}
       {activeTab === 'plans_photos' && (
         <div className="space-y-6">
+          <ProjectDrivePanel
+            project={selectedProject}
+            onUpdateProject={onUpdateProject}
+          />
+
           {/* Architectural Plans with Markup Tool */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h3 className="font-bold text-slate-900 text-sm">

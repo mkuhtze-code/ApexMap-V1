@@ -1,4 +1,8 @@
-import type { EnvelopeIntent, TriageWindZone } from './types';
+import type {
+  EnvelopeIntent,
+  TriageConfidenceBreakdown,
+  TriageWindZone
+} from './types';
 
 export type TriageDiagnosisRole = 'roof' | 'floor' | 'elevation' | 'site' | 'other';
 export type TriageSkeletonPolicy = 'from_vectors' | 'empty_on_floor_proxy' | 'user_required';
@@ -20,16 +24,31 @@ export interface TriageDiagnosis {
   summary: string;
   actions: TriageDiagnosisAction[];
   warnings: string[];
+  visualChecked?: boolean;
 }
 
 export interface TriageDiagnosisPayload {
-  pages: Array<{ page: number; title: string; role: string }>;
+  pages: Array<{ page: number; title: string; role: string; scaleCandidates?: number[] }>;
   selectedPage: number;
   scale: string | null;
+  scaleCandidates?: number[];
+  conflictingScales?: boolean;
   blockers: string[];
   bodiesCount: number;
   bodyRoughSizeM: { widthM: number; heightM: number } | null;
   skeletonCount: number;
+  holesCount?: number;
+  openingsCount?: number;
+  edgeCounts?: Record<string, number>;
+  candidateBodies?: Array<{
+    id: string;
+    label: string;
+    widthM: number;
+    heightM: number;
+    areaM2: number;
+    matchedBy: string;
+  }>;
+  confidenceBreakdown?: TriageConfidenceBreakdown;
   pitchDeg: number | null;
   windZone: TriageWindZone | null;
   areas: Array<{ label: string; valueM2: number; page: number }>;
@@ -37,19 +56,21 @@ export interface TriageDiagnosisPayload {
   warnings: string[];
 }
 
-export const PLAN_TRIAGE_DIAGNOSIS_SYSTEM_INSTRUCTION = `You are Plan Triage diagnosis for ApexMap ExactRoofing (NZ residential).
-You receive STRUCTURED FACTS from a vector PDF reader — not the PDF bytes.
+export const PLAN_TRIAGE_DIAGNOSIS_SYSTEM_INSTRUCTION = `You are Plan Triage diagnosis for ApexMap ExactRoofing (NZ residential & light commercial).
+You receive STRUCTURED FACTS from a vector PDF reader — and optionally a raster preview image of the active sheet.
 Rules:
 - Prefer incomplete-but-true over guesses.
-- Never invent outline coordinates.
+- NEVER invent, adjust, or output outline coordinates.
 - Floor plans: interior walls are NOT ridges. If primary geometry is from a floor sheet and there is no explicit RIDGE label evidence, skeletonPolicy = empty_on_floor_proxy.
-- Never recommend site or details as geometry source.
-- Pitch may come from elevation notes including NZ "UNITARY PLAN HIRB … & N°".
-- Keep summary to 1–3 concise, factual sentences for the operator.
+- Never recommend site or details as geometry source when a floor or roof sheet exists.
+- Pitch may come from explicit pitch notes or elevation notes including NZ "UNITARY PLAN HIRB … & N°".
+- When multiple conflicting scales appear on a sheet, call out the conflict clearly and suggest the scale verified by dimensions.
+- When a sheet raster image is attached, use it ONLY to verify title-block scale, sheet role, pitch callouts, wind zone, or whether internal lines are roof ridges vs floor walls.
+- Keep summary to 1–3 concise, factual sentences for the estimator.
 - Return ONLY valid JSON matching the schema.`;
 
 const METRIC_EVIDENCE_RE =
-  /\b(?:Wind\s*zone|UNITARY\s+PLAN|H?IRB|pitch|eave|fascia|F\.?F\.?L\.?|ridge|Area|FD-\d+|scale|floor|roof|elevation|site)\b/i;
+  /\b(?:Wind\s*zone|UNITARY\s+PLAN|H?IRB|pitch|eave|fascia|F\.?F\.?L\.?|ridge|hip|valley|skylight|courtyard|Area|FD-\d+|scale|floor|roof|elevation|site)\b/i;
 
 export function buildTriageDiagnosisPayload(draft: EnvelopeIntent): TriageDiagnosisPayload {
   const body = draft.bodies[0];
@@ -61,6 +82,13 @@ export function buildTriageDiagnosisPayload(draft: EnvelopeIntent): TriageDiagno
       widthM: +(Math.max(...xs) - Math.min(...xs)).toFixed(2),
       heightM: +(Math.max(...ys) - Math.min(...ys)).toFixed(2)
     };
+  }
+
+  const edgeCounts: Record<string, number> = {};
+  if (body) {
+    for (const e of body.edges) {
+      edgeCounts[e.type] = (edgeCounts[e.type] ?? 0) + 1;
+    }
   }
 
   // Prioritize metric/structural evidence snippets first, capped at 40 items / 120 chars each
@@ -85,14 +113,37 @@ export function buildTriageDiagnosisPayload(draft: EnvelopeIntent): TriageDiagno
     pages: (draft.pages ?? []).map((p) => ({
       page: p.page,
       title: p.title.slice(0, 100),
-      role: p.role
+      role: p.role,
+      ...(p.scaleCandidates && p.scaleCandidates.length > 0
+        ? { scaleCandidates: p.scaleCandidates }
+        : {})
     })),
     selectedPage: draft.selectedPage ?? 1,
     scale: draft.scale,
+    ...(draft.scaleCandidates && draft.scaleCandidates.length > 0
+      ? { scaleCandidates: draft.scaleCandidates }
+      : {}),
+    ...(draft.conflictingScales ? { conflictingScales: true } : {}),
     blockers: [...draft.blockers],
     bodiesCount: draft.bodies.length,
     bodyRoughSizeM,
     skeletonCount: body?.skeleton.length ?? 0,
+    holesCount: body?.holes.length ?? 0,
+    openingsCount: draft.openings.length,
+    ...(Object.keys(edgeCounts).length > 0 ? { edgeCounts } : {}),
+    ...(draft.candidateOutlines && draft.candidateOutlines.length > 0
+      ? {
+          candidateBodies: draft.candidateOutlines.slice(0, 6).map((c) => ({
+            id: c.id,
+            label: c.label.slice(0, 48),
+            widthM: c.boundsM.widthM,
+            heightM: c.boundsM.heightM,
+            areaM2: c.areaM2,
+            matchedBy: c.matchedBy
+          }))
+        }
+      : {}),
+    ...(draft.confidenceBreakdown ? { confidenceBreakdown: draft.confidenceBreakdown } : {}),
     pitchDeg: draft.pitchDeg ?? body?.pitchDeg ?? null,
     windZone: draft.windZone ?? null,
     areas: (draft.areas ?? []).slice(0, 20),
@@ -253,7 +304,8 @@ export function sanitizeTriageDiagnosis(
     confidence,
     summary,
     actions,
-    warnings
+    warnings,
+    ...(typeof obj.visualChecked === 'boolean' ? { visualChecked: obj.visualChecked } : {})
   };
 }
 

@@ -1,0 +1,214 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { User as FirebaseUser } from 'firebase/auth';
+import { User as SupabaseUser } from '@supabase/supabase-js';
+import { AppRoleName, ProfileRow } from '../types/database';
+import {
+  clearGoogleDriveAccessToken,
+  getGoogleDriveAccessToken,
+  initGoogleAuth,
+  signInWithGoogle,
+  signOutGoogle
+} from '../lib/googleAuth';
+import {
+  isSupabaseConfigured,
+  signInWithSupabaseGoogle,
+  signOutSupabase,
+  supabase
+} from '../lib/supabase';
+import { ensureUserProfileFromAuth } from '../lib/projectsRepository';
+
+interface AuthContextValue {
+  // Google Drive Auth (Firebase GoogleAuthProvider)
+  googleUser: FirebaseUser | null;
+  driveConnected: boolean;
+  needsDriveAuth: boolean;
+  isSigningInGoogle: boolean;
+  driveAuthError: string | null;
+  connectGoogleDrive: () => Promise<boolean>;
+  disconnectGoogleDrive: () => Promise<void>;
+  markDriveAuthNeeded: () => void;
+
+  // Supabase Auth & Operational Profile
+  supabaseConfigured: boolean;
+  supabaseUser: SupabaseUser | null;
+  profile: ProfileRow | null;
+  activeRole: AppRoleName;
+  isAuthReady: boolean;
+  isLocalFallbackMode: boolean;
+  connectSupabaseGoogle: () => Promise<{ error: string | null }>;
+  signOutAll: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+const LOCAL_FALLBACK_PROFILE: ProfileRow = {
+  id: 'local-operator',
+  full_name: 'Marcus Kuhtze',
+  email: 'marcus@archtech.co.nz',
+  avatar_url: null,
+  role_default: 'admin',
+  is_active: true,
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString()
+};
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
+  const [driveConnected, setDriveConnected] = useState<boolean>(
+    Boolean(getGoogleDriveAccessToken())
+  );
+  const [needsDriveAuth, setNeedsDriveAuth] = useState<boolean>(
+    !getGoogleDriveAccessToken()
+  );
+  const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+  const [driveAuthError, setDriveAuthError] = useState<string | null>(null);
+
+  const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
+  const [profile, setProfile] = useState<ProfileRow | null>(
+    isSupabaseConfigured ? null : LOCAL_FALLBACK_PROFILE
+  );
+  const [isAuthReady, setIsAuthReady] = useState<boolean>(!isSupabaseConfigured);
+
+  // Initialize Firebase Google Drive auth listener
+  useEffect(() => {
+    const unsubscribe = initGoogleAuth(
+      (user) => {
+        setGoogleUser(user);
+        setDriveConnected(true);
+        setNeedsDriveAuth(false);
+      },
+      (user) => {
+        setGoogleUser(user);
+        setDriveConnected(false);
+        setNeedsDriveAuth(true);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  // Initialize Supabase session listener if configured
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setIsAuthReady(true);
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncSession = async (user: SupabaseUser | null) => {
+      if (cancelled) return;
+      setSupabaseUser(user);
+      if (user) {
+        const resolved = await ensureUserProfileFromAuth({
+          id: user.id,
+          email: user.email,
+          user_metadata: user.user_metadata
+        });
+        if (!cancelled) {
+          setProfile(resolved);
+          setIsAuthReady(true);
+        }
+      } else {
+        setProfile(null);
+        setIsAuthReady(true);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      syncSession(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      syncSession(session?.user ?? null);
+    });
+
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const connectGoogleDrive = async (): Promise<boolean> => {
+    setIsSigningInGoogle(true);
+    setDriveAuthError(null);
+    try {
+      const result = await signInWithGoogle();
+      setGoogleUser(result.user);
+      setDriveConnected(true);
+      setNeedsDriveAuth(false);
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
+      setDriveAuthError(message);
+      setDriveConnected(false);
+      setNeedsDriveAuth(true);
+      return false;
+    } finally {
+      setIsSigningInGoogle(false);
+    }
+  };
+
+  const disconnectGoogleDrive = async (): Promise<void> => {
+    await signOutGoogle();
+    setGoogleUser(null);
+    setDriveConnected(false);
+    setNeedsDriveAuth(true);
+  };
+
+  const markDriveAuthNeeded = () => {
+    clearGoogleDriveAccessToken();
+    setDriveConnected(false);
+    setNeedsDriveAuth(true);
+  };
+
+  const connectSupabaseGoogle = async () => {
+    return signInWithSupabaseGoogle();
+  };
+
+  const signOutAll = async () => {
+    await Promise.all([disconnectGoogleDrive(), signOutSupabase()]);
+    if (!isSupabaseConfigured) {
+      setProfile(LOCAL_FALLBACK_PROFILE);
+    } else {
+      setProfile(null);
+      setSupabaseUser(null);
+    }
+  };
+
+  const isLocalFallbackMode = !isSupabaseConfigured || !supabaseUser;
+  const activeRole: AppRoleName = profile?.role_default || (isLocalFallbackMode ? 'admin' : 'client');
+
+  return (
+    <AuthContext.Provider
+      value={{
+        googleUser,
+        driveConnected,
+        needsDriveAuth,
+        isSigningInGoogle,
+        driveAuthError,
+        connectGoogleDrive,
+        disconnectGoogleDrive,
+        markDriveAuthNeeded,
+        supabaseConfigured: isSupabaseConfigured,
+        supabaseUser,
+        profile: profile || (isLocalFallbackMode ? LOCAL_FALLBACK_PROFILE : null),
+        activeRole,
+        isAuthReady,
+        isLocalFallbackMode,
+        connectSupabaseGoogle,
+        signOutAll
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+  return ctx;
+}

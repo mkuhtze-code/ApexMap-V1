@@ -348,6 +348,9 @@ export interface Project {
   planMarkupAnnotations?: PlanMarkupAnnotation[];
   roofPlanModel?: any;
   roofMapFacets?: any[];
+  driveFolderId?: string;
+  driveFolderUrl?: string;
+  createdBy?: string;
 }
 
 export interface CoilStock {

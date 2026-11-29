@@ -1,7 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, FileText, Upload, X } from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {
+  AlertTriangle,
+  Check,
+  FileText,
+  Play,
+  Sparkles,
+  Upload,
+  X
+} from 'lucide-react';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import r01FixturePdfUrl from './fixtures/ApexMap_TestPlan_R01.pdf?url';
+import r02FixturePdfUrl from './fixtures/ApexMap_TestPlan_R02.pdf?url';
+import r03FixturePdfUrl from './fixtures/ApexMap_TestPlan_R03.pdf?url';
+import r04FixturePdfUrl from './fixtures/ApexMap_TestPlan_R04.pdf?url';
+import r05FixturePdfUrl from './fixtures/ApexMap_TestPlan_R05.pdf?url';
+import r06FixturePdfUrl from './fixtures/ApexMap_TestPlan_R06.pdf?url';
+import r07FixturePdfUrl from './fixtures/ApexMap_TestPlan_R07.pdf?url';
+import r08FixturePdfUrl from './fixtures/ApexMap_TestPlan_R08.pdf?url';
+import r09FixturePdfUrl from './fixtures/ApexMap_TestPlan_R09.pdf?url';
+import r10FixturePdfUrl from './fixtures/ApexMap_TestPlan_R10.pdf?url';
 import { readVectorPdf } from './readVectorPdf';
 import { importEnvelopeIntent, type ImportedEnvelopeModel } from './importToApexMap';
 import {
@@ -10,16 +28,104 @@ import {
   type TriageDiagnosis,
   type TriageDiagnosisAction
 } from './diagnoseWithGemini';
-import type { EnvelopeIntent } from './types';
+import { PlanTriageOverlayEditor } from './PlanTriageOverlayEditor';
+import type { EnvelopeIntent, TriageEdgeType, TriageWindZone } from './types';
 
 interface PlanTriageModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirmImport: (imported: ImportedEnvelopeModel, intent: EnvelopeIntent) => void;
+  onConfirmImport: (
+    imported: ImportedEnvelopeModel,
+    intent: EnvelopeIntent,
+    options?: { runTakeoff?: boolean }
+  ) => void;
 }
 
 const EDGE_LABELS = ['South', 'East', 'North', 'West'];
 const PRESET_SCALES = [50, 100, 200] as const;
+const WIND_ZONES: TriageWindZone[] = ['L', 'M', 'H', 'VH', 'EH'];
+const EDGE_TYPES: TriageEdgeType[] = ['eave', 'gable', 'wall', 'apron', 'unclassified'];
+
+interface FixtureOption {
+  id: 'R01' | 'R02' | 'R03' | 'R04' | 'R05' | 'R06' | 'R07' | 'R08' | 'R09' | 'R10';
+  name: string;
+  description: string;
+  fileName: string;
+  url: string;
+}
+
+const FIXTURE_OPTIONS: FixtureOption[] = [
+  {
+    id: 'R01',
+    name: 'Simple Gable',
+    description: '12×7 m gable, 1 ridge, 22.5°, Wind M, FD-01',
+    fileName: 'ApexMap_TestPlan_R01.pdf',
+    url: r01FixturePdfUrl
+  },
+  {
+    id: 'R02',
+    name: 'Classic L-Shape',
+    description: '6-vertex 14×10 m L-shape, main-wing ridge, 1:100',
+    fileName: 'ApexMap_TestPlan_R02.pdf',
+    url: r02FixturePdfUrl
+  },
+  {
+    id: 'R03',
+    name: 'Full Hip Roof',
+    description: '12×8 m hip, 1 ridge + 4 corner hips, 25°, Wind H',
+    fileName: 'ApexMap_TestPlan_R03.pdf',
+    url: r03FixturePdfUrl
+  },
+  {
+    id: 'R04',
+    name: 'Mono-Pitch / Skillion',
+    description: '11×7 m 8° skillion, 2.4/3.2 m eaves, Trapezoidal',
+    fileName: 'ApexMap_TestPlan_R04.pdf',
+    url: r04FixturePdfUrl
+  },
+  {
+    id: 'R05',
+    name: 'Hip + Valley T-Shape',
+    description: '8-vertex 16×12 m T-shape, 2 ridges, 6 hips, 2 valleys',
+    fileName: 'ApexMap_TestPlan_R05.pdf',
+    url: r05FixturePdfUrl
+  },
+  {
+    id: 'R06',
+    name: 'Real Multi-Page Set',
+    description: '5 sheets (Site/Floor/Roof/Elev/Details), Wind VH, FD-01',
+    fileName: 'ApexMap_TestPlan_R06.pdf',
+    url: r06FixturePdfUrl
+  },
+  {
+    id: 'R07',
+    name: 'Missing / Ambiguous Scale',
+    description: 'No printed scale — tests manual scale prompt',
+    fileName: 'ApexMap_TestPlan_R07.pdf',
+    url: r07FixturePdfUrl
+  },
+  {
+    id: 'R08',
+    name: 'Floor-Plan Proxy Only',
+    description: '12.5×6.5 m floor plan with partitions, empty skeleton gate',
+    fileName: 'ApexMap_TestPlan_R08.pdf',
+    url: r08FixturePdfUrl
+  },
+  {
+    id: 'R09',
+    name: 'Penetrations & Courtyard',
+    description: '14×10 m with 4×4 m courtyard void, skylight & penetration',
+    fileName: 'ApexMap_TestPlan_R09.pdf',
+    url: r09FixturePdfUrl
+  },
+  {
+    id: 'R10',
+    name: 'Coastal Standing Seam',
+    description: '18×9 m @ 1:200 A3, Wind EH, RV10P, FD-02 225 mm',
+    fileName: 'ApexMap_TestPlan_R10.pdf',
+    url: r10FixturePdfUrl
+  }
+];
 
 function getGuidanceCopy(role?: string | null): string {
   if (role === 'site') {
@@ -65,17 +171,50 @@ function getRoleBadgeStyle(role: string): string {
   }
 }
 
+async function renderPdfPageSnapshotDataUrl(
+  bytes: Uint8Array,
+  pageNumber: number
+): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  try {
+    const doc = await pdfjsLib.getDocument({
+      data: new Uint8Array(bytes),
+      verbosity: 0,
+      useWorkerFetch: false
+    }).promise;
+    const safePage = Math.max(1, Math.min(doc.numPages, pageNumber));
+    const page = await doc.getPage(safePage);
+    const baseVp = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, 1180 / Math.max(1, baseVp.width));
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } catch {
+    return null;
+  }
+}
+
 export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   isOpen,
   onClose,
   onConfirmImport
 }) => {
   const [sourceName, setSourceName] = useState<string | null>(null);
+  const [selectedFixtureId, setSelectedFixtureId] = useState<string>('');
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [selectedPage, setSelectedPage] = useState<number | undefined>(undefined);
   const [manualScaleDenom, setManualScaleDenom] = useState<number | undefined>(undefined);
   const [customScaleInput, setCustomScaleInput] = useState<string>('');
   const [intent, setIntent] = useState<EnvelopeIntent | null>(null);
+  const [activeBodyIndex, setActiveBodyIndex] = useState<number>(0);
+  const [selectedEdgeIdx, setSelectedEdgeIdx] = useState<number | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<TriageDiagnosis | null>(null);
@@ -109,11 +248,11 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     };
   }, [isOpen]);
 
-  const primaryBody = intent?.bodies[0] ?? null;
+  const activeBody = intent?.bodies[activeBodyIndex] ?? intent?.bodies[0] ?? null;
   const bodyBounds = React.useMemo(() => {
-    if (!primaryBody || primaryBody.outline.length === 0) return null;
-    const xs = primaryBody.outline.map((p) => p.x);
-    const ys = primaryBody.outline.map((p) => p.y);
+    if (!activeBody || activeBody.outline.length === 0) return null;
+    const xs = activeBody.outline.map((p) => p.x);
+    const ys = activeBody.outline.map((p) => p.y);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -126,11 +265,16 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
       widthM: +(maxX - minX).toFixed(3),
       heightM: +(maxY - minY).toFixed(3)
     };
-  }, [primaryBody]);
+  }, [activeBody]);
 
   if (!isOpen) return null;
 
-  const scheduleDiagnosis = (extracted: EnvelopeIntent, seq: number) => {
+  const runDiagnosis = (
+    extracted: EnvelopeIntent,
+    seq: number,
+    bytes: Uint8Array | null,
+    forceVisualCheck = false
+  ) => {
     cancelPendingDiagnosis();
     setDiagnosis(null);
     setHasAttemptedDiagnosis(false);
@@ -140,10 +284,27 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     const controller = new AbortController();
     diagAbortRef.current = controller;
 
+    const needsVisualEscalation =
+      forceVisualCheck ||
+      Boolean(extracted.conflictingScales) ||
+      (extracted.blockers.length > 0 && extracted.bodies.length === 0) ||
+      (extracted.confidence !== undefined && extracted.confidence < 0.72);
+
     diagTimerRef.current = setTimeout(async () => {
       diagTimerRef.current = null;
       try {
-        const diag = await diagnoseWithGemini(extracted, { signal: controller.signal });
+        let pageImageDataUrl: string | null = null;
+        if (needsVisualEscalation && bytes) {
+          pageImageDataUrl = await renderPdfPageSnapshotDataUrl(
+            bytes,
+            extracted.selectedPage ?? 1
+          );
+          if (controller.signal.aborted || seq !== readSeqRef.current) return;
+        }
+        const diag = await diagnoseWithGemini(extracted, {
+          signal: controller.signal,
+          pageImageDataUrl
+        });
         if (controller.signal.aborted || seq !== readSeqRef.current) return;
         setDiagnosis(diag);
         if (diag) {
@@ -158,13 +319,13 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           setHasAttemptedDiagnosis(true);
         }
       }
-    }, 200);
+    }, forceVisualCheck ? 10 : 200);
   };
 
   const parseBuffer = async (
     bytes: Uint8Array,
     label: string,
-    opts?: { pageNumber?: number; manualScaleDenom?: number }
+    opts?: { pageNumber?: number; manualScaleDenom?: number; selectedCandidateId?: string }
   ) => {
     const seq = ++readSeqRef.current;
     cancelPendingDiagnosis();
@@ -172,6 +333,8 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     setIsDiagnosing(false);
     setHasAttemptedDiagnosis(false);
     setAppliedActions([]);
+    setActiveBodyIndex(0);
+    setSelectedEdgeIdx(null);
     setIsReading(true);
     setReadError(null);
     setSourceName(label);
@@ -182,12 +345,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         ...(opts?.pageNumber !== undefined ? { pageNumber: opts.pageNumber } : {}),
         ...(opts?.manualScaleDenom !== undefined
           ? { manualScaleDenom: opts.manualScaleDenom }
+          : {}),
+        ...(opts?.selectedCandidateId !== undefined
+          ? { selectedCandidateId: opts.selectedCandidateId }
           : {})
       });
       if (seq !== readSeqRef.current) return;
       setIntent(extracted);
       setSelectedPage(extracted.selectedPage);
-      scheduleDiagnosis(extracted, seq);
+      runDiagnosis(extracted, seq, bytes, false);
     } catch (err) {
       if (seq !== readSeqRef.current) return;
       setIntent(null);
@@ -203,6 +369,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const buffer = await file.arrayBuffer();
+    setSelectedFixtureId('');
     setSelectedPage(undefined);
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
@@ -210,23 +377,28 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     e.target.value = '';
   };
 
-  const handleLoadFixtureR01 = async () => {
+  const handleLoadFixture = async (fixtureId: string) => {
+    const fixture = FIXTURE_OPTIONS.find((item) => item.id === fixtureId);
+    if (!fixture) return;
+    setSelectedFixtureId(fixture.id);
     setIsReading(true);
     setReadError(null);
     setSelectedPage(undefined);
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
     try {
-      const response = await fetch(r01FixturePdfUrl);
+      const response = await fetch(fixture.url);
       if (!response.ok) {
-        throw new Error(`Failed to fetch R01 fixture PDF (${response.status}).`);
+        throw new Error(`Failed to fetch ${fixture.id} fixture PDF (${response.status}).`);
       }
       const buffer = await response.arrayBuffer();
-      await parseBuffer(new Uint8Array(buffer), 'ApexMap_TestPlan_R01.pdf');
+      await parseBuffer(new Uint8Array(buffer), fixture.fileName);
     } catch (err) {
       setIsReading(false);
       setIntent(null);
-      setReadError(err instanceof Error ? err.message : 'Unable to load R01 fixture PDF.');
+      setReadError(
+        err instanceof Error ? err.message : `Unable to load ${fixture.id} fixture PDF.`
+      );
     }
   };
 
@@ -257,10 +429,19 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     });
   };
 
-  const handleConfirm = () => {
+  const handleSwitchCandidate = async (candidateId: string) => {
+    if (!pdfBytes || !sourceName) return;
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: selectedPage ?? intent?.selectedPage,
+      ...(manualScaleDenom ? { manualScaleDenom } : {}),
+      selectedCandidateId: candidateId
+    });
+  };
+
+  const handleConfirm = (runTakeoff: boolean) => {
     if (!intent || intent.blockers.length > 0 || intent.bodies.length === 0) return;
     const imported = importEnvelopeIntent(intent);
-    onConfirmImport(imported, intent);
+    onConfirmImport(imported, intent, { runTakeoff });
     onClose();
   };
 
@@ -346,7 +527,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     null;
   const guidanceCopy = getGuidanceCopy(activePageInfo?.role);
   const showManualClearFalseRidges = Boolean(
-    (primaryBody?.skeleton.length ?? 0) > 0 &&
+    (activeBody?.skeleton.length ?? 0) > 0 &&
       (activePageInfo?.role === 'floor' || diagnosis?.skeletonPolicy === 'empty_on_floor_proxy') &&
       !diagnosis?.actions.some((a) => a.type === 'clearSkeleton')
   );
@@ -354,8 +535,6 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     intent?.areas?.find((a) => /\bnet\s+roof\s+area\b/i.test(a.label)) ??
     intent?.areas?.find((a) => !/\bsite\b/i.test(a.label)) ??
     null;
-  const areaEvidenceNotes =
-    intent?.evidence.filter((ev) => /\barea\b/i.test(ev.text) && /\d/.test(ev.text)) ?? [];
   const nonScaleBlockers =
     intent?.blockers.filter((b) => b !== 'missing scale') ?? [];
   const isMissingScale = Boolean(intent && intent.blockers.includes('missing scale'));
@@ -373,6 +552,36 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
       intent.bodies.length > 0
   );
 
+  const updateEdgeAt = (
+    edgeIdx: number,
+    patch: { type?: TriageEdgeType; eaveHeightM?: number }
+  ) => {
+    setIntent((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        bodies: prev.bodies.map((b, bIdx) => {
+          if (bIdx !== activeBodyIndex) return b;
+          return {
+            ...b,
+            edges: b.edges.map((ed, idx) => {
+              if (idx !== edgeIdx) return ed;
+              const nextType = patch.type ?? ed.type;
+              const nextHeight =
+                patch.eaveHeightM !== undefined ? patch.eaveHeightM : ed.eaveHeightM;
+              return {
+                type: nextType,
+                ...(nextType === 'eave' && nextHeight !== undefined
+                  ? { eaveHeightM: nextHeight }
+                  : {})
+              };
+            })
+          };
+        })
+      };
+    });
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -380,18 +589,18 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-slate-900 border border-slate-800 text-slate-100 w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden max-h-[90vh]"
+        className="bg-slate-900 border border-slate-800 text-slate-100 w-full sm:max-w-6xl rounded-t-3xl sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden max-h-[92vh]"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/75">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-sky-400 shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white truncate">Plan Triage</h3>
+              <h3 className="text-sm font-bold text-white truncate">Plan Triage Studio</h3>
               <p className="text-xs text-slate-400 truncate">
-                Reads vector PDF metadata, outline &amp; manual ridge before canvas import
+                Inspect PDF sheet geometry, correct edges or ridge lines, and confirm before ExactRoofing import
               </p>
             </div>
           </div>
@@ -406,9 +615,9 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         </div>
 
         {/* Source Controls */}
-        <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+        <div className="px-5 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <label className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
               <Upload className="w-3.5 h-3.5" />
               <span>Upload PDF</span>
               <input
@@ -418,26 +627,49 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 className="hidden"
               />
             </label>
-            <button
-              type="button"
-              onClick={handleLoadFixtureR01}
+            <select
+              aria-label="Load fixture"
               disabled={isReading}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              value={selectedFixtureId}
+              onChange={(e) => {
+                if (e.target.value) {
+                  void handleLoadFixture(e.target.value);
+                }
+              }}
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 max-w-[280px] sm:max-w-[340px] truncate"
             >
-              Load fixture R01
-            </button>
+              <option value="">Load fixture (R01–R10)...</option>
+              {FIXTURE_OPTIONS.map((fx) => (
+                <option key={fx.id} value={fx.id} title={`${fx.id}: ${fx.name} — ${fx.description}`}>
+                  {fx.id} — {fx.name} ({fx.description})
+                </option>
+              ))}
+            </select>
+            {intent && pdfBytes && (
+              <button
+                type="button"
+                disabled={isDiagnosing}
+                onClick={() => runDiagnosis(intent, readSeqRef.current, pdfBytes, true)}
+                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Visual Gemini Check</span>
+              </button>
+            )}
           </div>
           {sourceName && (
-            <span className="text-xs text-slate-400 font-mono truncate max-w-[240px]">
-              {sourceName}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs text-slate-400 font-mono truncate max-w-[280px]">
+                {sourceName}
+              </span>
+            </div>
           )}
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1 text-xs">
+        <div className="p-5 overflow-y-auto flex-1 text-xs space-y-4">
           {isReading && (
-            <div className="py-10 text-center text-slate-400">
+            <div className="py-12 text-center text-slate-400">
               Reading vector text and lines...
             </div>
           )}
@@ -453,521 +685,635 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           )}
 
           {!isReading && !readError && !intent && (
-            <div className="py-8 px-4 border border-dashed border-slate-800 rounded-xl text-center space-y-2">
-              <div className="text-sm font-semibold text-slate-200">No plan loaded</div>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Upload a vector architectural roof plan PDF or load the committed R01 fixture to inspect pages, scale, outline geometry, edge modes, and flashing hints before importing.
-              </p>
+            <div className="py-8 px-4 border border-dashed border-slate-800 rounded-xl space-y-4">
+              <div className="text-center space-y-1.5">
+                <div className="text-sm font-semibold text-slate-200">No plan loaded</div>
+                <p className="text-xs text-slate-400 max-w-lg mx-auto">
+                  Upload a vector architectural plan set (PDF) or pick any R01–R10 test fixture below to inspect sheet selection, scale, perimeter outline, courtyard holes, skeleton lines, and openings before importing.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 max-w-5xl mx-auto">
+                {FIXTURE_OPTIONS.map((fx) => (
+                  <button
+                    key={fx.id}
+                    type="button"
+                    disabled={isReading}
+                    title={`${fx.id}: ${fx.name} — ${fx.description}`}
+                    onClick={() => void handleLoadFixture(fx.id)}
+                    className="p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-slate-700 text-left transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-mono font-bold text-sky-400 text-xs">{fx.id}</span>
+                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                        {fx.name}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[10px] text-slate-400 line-clamp-2 leading-snug">
+                      {fx.description}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           {!isReading && intent && (
-            <>
-              {/* Page Picker (lists every page with role badge and highlights recommended geometry page) */}
-              {intent.pages && intent.pages.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>
-                      Pages ({intent.pageCount ?? intent.pages.length}) — click to switch sheet
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-300">
-                      Reading Page {intent.selectedPage ?? 1}
-                    </span>
-                  </div>
-                  <div className="max-h-40 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950/60">
-                    {intent.pages.map((p) => {
-                      const isActive = p.page === (intent.selectedPage ?? 1);
-                      const isRecommended = p.page === effectiveRecommendedPage;
-                      return (
-                        <button
-                          key={p.page}
-                          type="button"
-                          onClick={() => handleSelectPage(p.page)}
-                          className={`w-full px-3 py-2 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-sky-950/70 text-white'
-                              : isRecommended
-                                ? 'bg-emerald-950/25 hover:bg-emerald-950/40 text-slate-100'
-                                : 'hover:bg-slate-800/60 text-slate-300'
-                          }`}
-                        >
-                          <div className="min-w-0 flex items-center gap-2">
-                            <span className="font-mono tabular-nums text-[11px] font-semibold text-sky-400 shrink-0">
-                              Page {p.page}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${getRoleBadgeStyle(
-                                p.role
-                              )}`}
-                            >
-                              {formatRoleLabel(p.role)}
-                            </span>
-                            <span className="truncate font-medium">{p.title}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-[11px] font-mono shrink-0">
-                            {isRecommended && (
-                              <span className="text-emerald-400">Recommended</span>
-                            )}
-                            {isActive && <span className="text-sky-300">Active</span>}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT PANE: Interactive PDF Sheet + Geometry Overlay Studio */}
+              <div className="lg:col-span-7 space-y-3">
+                <PlanTriageOverlayEditor
+                  pdfBytes={pdfBytes}
+                  pageNumber={intent.selectedPage ?? 1}
+                  intent={intent}
+                  activeBodyIndex={activeBodyIndex}
+                  onSelectBodyIndex={(idx) => {
+                    setActiveBodyIndex(idx);
+                    setSelectedEdgeIdx(null);
+                  }}
+                  onUpdateIntent={(updater) => setIntent((prev) => (prev ? updater(prev) : prev))}
+                  onSwitchCandidate={handleSwitchCandidate}
+                  selectedEdgeIdx={selectedEdgeIdx}
+                  onSelectEdgeIdx={setSelectedEdgeIdx}
+                />
 
-              {/* Missing Scale Required Field (no red wall) */}
-              {isMissingScale && (
-                <div className="p-4 rounded-xl bg-slate-950/80 border border-amber-500/60 text-slate-100 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-amber-300">Scale not found</span>
-                    <span className="text-[11px] font-mono text-amber-400 uppercase">
-                      Required
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {PRESET_SCALES.map((denom) => (
-                      <button
-                        key={denom}
-                        type="button"
-                        onClick={() => handleApplyManualScale(denom)}
-                        className={`px-3 py-1.5 rounded-lg border font-mono tabular-nums text-xs font-semibold cursor-pointer transition-colors ${
-                          manualScaleDenom === denom
-                            ? 'bg-sky-600 border-sky-400 text-white'
-                            : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
-                        }`}
-                      >
-                        1:{denom}
-                      </button>
-                    ))}
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-slate-400">1:</span>
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        placeholder="Custom"
-                        value={customScaleInput}
-                        onChange={(e) => setCustomScaleInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && isCustomValid) {
-                            handleApplyManualScale(customDenomParsed);
-                          }
-                        }}
-                        aria-label="Custom scale denominator"
-                        className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
-                      />
-                      <button
-                        type="button"
-                        disabled={!isCustomValid}
-                        onClick={() => handleApplyManualScale(customDenomParsed)}
-                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
-                      >
-                        Set
-                      </button>
+                {/* Missing Scale Prompt */}
+                {isMissingScale && (
+                  <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/60 text-slate-100 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-amber-300">Scale not found</span>
+                      <span className="text-[11px] font-mono text-amber-400 uppercase">
+                        Required
+                      </span>
                     </div>
-                  </div>
-
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
-                    {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
-                  </p>
-                </div>
-              )}
-
-              {/* Non-Scale Blockers Banner (Red) */}
-              {hasRedBlockers && (
-                <div className="p-3.5 rounded-xl bg-rose-950/75 border border-rose-500 text-rose-100 space-y-2.5">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 font-semibold text-rose-200">
-                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                      <span>Import blocked ({nonScaleBlockers.length})</span>
-                    </div>
-                    {recommendedPageInfo && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectPage(recommendedPageInfo.page)}
-                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                      >
-                        Use {recommendedPageInfo.role === 'roof' ? 'Roof' : 'Floor'} plan (page{' '}
-                        {recommendedPageInfo.page})
-                      </button>
-                    )}
-                  </div>
-                  <ul className="list-disc list-inside space-y-0.5 text-rose-200">
-                    {nonScaleBlockers.map((blocker) => (
-                      <li key={blocker}>{blocker}</li>
-                    ))}
-                  </ul>
-                  <p className="text-[11px] text-rose-200/90 leading-relaxed pt-1 border-t border-rose-500/30">
-                    Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
-                    {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
-                  </p>
-                  {intent.scaleSource === 'user' && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <span className="text-[11px] text-rose-200">Adjust scale:</span>
+                    <div className="flex flex-wrap items-center gap-2">
                       {PRESET_SCALES.map((denom) => (
                         <button
                           key={denom}
                           type="button"
                           onClick={() => handleApplyManualScale(denom)}
-                          className={`px-2 py-1 rounded border font-mono tabular-nums text-[11px] cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg border font-mono tabular-nums text-xs font-semibold cursor-pointer transition-colors ${
                             manualScaleDenom === denom
                               ? 'bg-sky-600 border-sky-400 text-white'
-                              : 'bg-slate-900/70 border-rose-400/40 text-rose-100 hover:bg-slate-800'
+                              : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                           }`}
                         >
                           1:{denom}
                         </button>
                       ))}
-                      <button
-                        type="button"
-                        onClick={handleClearManualScale}
-                        className="px-2 py-1 rounded border border-rose-400/40 text-[11px] text-rose-200 hover:bg-rose-900/50 cursor-pointer"
-                      >
-                        Reset scale
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-slate-400">1:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          placeholder="Custom"
+                          value={customScaleInput}
+                          onChange={(e) => setCustomScaleInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && isCustomValid) {
+                              handleApplyManualScale(customDenomParsed);
+                            }
+                          }}
+                          aria-label="Custom scale denominator"
+                          className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={!isCustomValid}
+                          onClick={() => handleApplyManualScale(customDenomParsed)}
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                        >
+                          Set
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              )}
-
-              {/* Non-Blocking Warnings */}
-              {warnings.length > 0 && (
-                <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/60 text-amber-100 space-y-1">
-                  <div className="flex items-center gap-2 font-semibold text-amber-300">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>Check notes ({warnings.length})</span>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
+                      {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
+                    </p>
                   </div>
-                  <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200">
-                    {warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                )}
 
-              {/* Gemini Diagnosis Panel (advisory overlay, non-blocking) */}
-              {(isDiagnosing || diagnosis || hasAttemptedDiagnosis) && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">
-                      Gemini Diagnosis
-                    </span>
-                    {diagnosis && (
-                      <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-slate-400">
-                        <span>{diagnosis.skeletonPolicy}</span>
-                        <span>·</span>
-                        <span>{Math.round(diagnosis.confidence * 100)}%</span>
+                {/* Red Blockers */}
+                {hasRedBlockers && (
+                  <div className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500 text-rose-100 space-y-2">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2 font-semibold text-rose-200">
+                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                        <span>Import blocked ({nonScaleBlockers.length})</span>
+                      </div>
+                      {recommendedPageInfo && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectPage(recommendedPageInfo.page)}
+                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                        >
+                          Use {recommendedPageInfo.role === 'roof' ? 'Roof' : 'Floor'} plan (page{' '}
+                          {recommendedPageInfo.page})
+                        </button>
+                      )}
+                    </div>
+                    <ul className="list-disc list-inside space-y-0.5 text-rose-200">
+                      {nonScaleBlockers.map((blocker) => (
+                        <li key={blocker}>{blocker}</li>
+                      ))}
+                    </ul>
+                    <p className="text-[11px] text-rose-200/90 leading-relaxed pt-1 border-t border-rose-500/30">
+                      Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
+                      {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
+                    </p>
+                  </div>
+                )}
+
+                {/* Warnings */}
+                {warnings.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-950/45 border border-amber-500/60 text-amber-100 space-y-1">
+                    <div className="flex items-center gap-2 font-semibold text-amber-300">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Check notes ({warnings.length})</span>
+                    </div>
+                    <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200">
+                      {warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Gemini Diagnosis */}
+                {(isDiagnosing || diagnosis || hasAttemptedDiagnosis) && (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">
+                        Gemini Diagnosis
+                      </span>
+                      {diagnosis && (
+                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-slate-400">
+                          {diagnosis.visualChecked && (
+                            <span className="text-sky-400">Visual verified ·</span>
+                          )}
+                          <span>{diagnosis.skeletonPolicy}</span>
+                          <span>·</span>
+                          <span>{Math.round(diagnosis.confidence * 100)}%</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {isDiagnosing && (
+                      <p className="text-xs text-slate-400">Analyzing plan set with Gemini...</p>
+                    )}
+
+                    {!isDiagnosing && !diagnosis && hasAttemptedDiagnosis && (
+                      <p className="text-xs text-slate-500">Diagnosis unavailable</p>
+                    )}
+
+                    {!isDiagnosing && diagnosis && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-slate-200 leading-relaxed">{diagnosis.summary}</p>
+                        {diagnosis.pitchSource && (
+                          <div className="text-[11px] font-mono text-slate-400">
+                            Pitch source: {diagnosis.pitchSource}
+                          </div>
+                        )}
+                        {diagnosis.warnings.length > 0 && (
+                          <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-300">
+                            {diagnosis.warnings.map((w) => (
+                              <li key={w}>{w}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {(diagnosis.actions.length > 0 || showManualClearFalseRidges) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {diagnosis.actions.map((action) => {
+                              const key = getDiagnosisActionKey(action);
+                              const isApplied = appliedActions.includes(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  disabled={isApplied}
+                                  onClick={() => handleApplyDiagnosisAction(action)}
+                                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
+                                    isApplied
+                                      ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
+                                  }`}
+                                >
+                                  {isApplied
+                                    ? `Applied: ${getDiagnosisActionLabel(action)}`
+                                    : getDiagnosisActionLabel(action)}
+                                </button>
+                              );
+                            })}
+                            {showManualClearFalseRidges && (
+                              <button
+                                type="button"
+                                onClick={handleClearSkeleton}
+                                className="px-3 py-1.5 rounded-lg border border-amber-600/60 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                Clear false ridges
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-
-                  {isDiagnosing && (
-                    <p className="text-xs text-slate-400">Analyzing plan set with Gemini...</p>
-                  )}
-
-                  {!isDiagnosing && !diagnosis && hasAttemptedDiagnosis && (
-                    <p className="text-xs text-slate-500">Diagnosis unavailable</p>
-                  )}
-
-                  {!isDiagnosing && diagnosis && (
-                    <div className="space-y-2.5">
-                      <p className="text-xs text-slate-200 leading-relaxed">{diagnosis.summary}</p>
-
-                      {diagnosis.pitchSource && (
-                        <div className="text-[11px] font-mono text-slate-400">
-                          Pitch source: {diagnosis.pitchSource}
-                        </div>
-                      )}
-
-                      {diagnosis.warnings.length > 0 && (
-                        <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-300">
-                          {diagnosis.warnings.map((w) => (
-                            <li key={w}>{w}</li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {(diagnosis.actions.length > 0 || showManualClearFalseRidges) && (
-                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          {diagnosis.actions.map((action) => {
-                            const key = getDiagnosisActionKey(action);
-                            const isApplied = appliedActions.includes(key);
-                            return (
-                              <button
-                                key={key}
-                                type="button"
-                                disabled={isApplied}
-                                onClick={() => handleApplyDiagnosisAction(action)}
-                                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
-                                  isApplied
-                                    ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
-                                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
-                                }`}
-                              >
-                                {isApplied ? `Applied: ${getDiagnosisActionLabel(action)}` : getDiagnosisActionLabel(action)}
-                              </button>
-                            );
-                          })}
-                          {showManualClearFalseRidges && (
-                            <button
-                              type="button"
-                              onClick={handleClearSkeleton}
-                              className="px-3 py-1.5 rounded-lg border border-amber-600/60 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 text-xs font-semibold cursor-pointer transition-colors"
-                            >
-                              Clear false ridges
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Synthesized Plan Intelligence Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 border-b border-slate-800 pb-4">
-                <div>
-                  <div className="text-[11px] text-slate-400">Scale</div>
-                  <div className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5">
-                    {intent.scale ?? 'Not found'}
-                  </div>
-                  {intent.scaleSource && (
-                    <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                      {intent.scaleSource}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Pitch</div>
-                  <div className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5">
-                    {intent.pitchDeg !== undefined && intent.pitchDeg !== null
-                      ? `${intent.pitchDeg}°`
-                      : 'Unspecified'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Wind Zone</div>
-                  <div className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5">
-                    {intent.windZone ?? 'Unspecified'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Net Roof Area</div>
-                  <div className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5">
-                    {netRoofAreaMetric ? `${netRoofAreaMetric.valueM2.toFixed(1)} m²` : 'Unspecified'}
-                  </div>
-                  {netRoofAreaMetric && (
-                    <div className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
-                      p.{netRoofAreaMetric.page} · {netRoofAreaMetric.label}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Confidence</div>
-                  <div className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5">
-                    {intent.confidence !== undefined
-                      ? `${Math.round(intent.confidence * 100)}%`
-                      : '—'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Profile</div>
-                  <div className="text-sm font-semibold text-white mt-0.5 capitalize">
-                    {intent.profileFamily ? intent.profileFamily.replace('_', ' ') : 'Unspecified'}
-                  </div>
-                  {intent.ventedRidge && (
-                    <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                      {intent.ventedRidge}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
 
-              {/* Primary Body Geometry & Edges */}
-              {primaryBody && bodyBounds && (
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-5 items-start">
-                  <div className="sm:col-span-3 space-y-3">
-                    <div className="grid grid-cols-3 gap-3 border-b border-slate-800 pb-3">
-                      <div>
-                        <div className="text-[11px] text-slate-400">Outline Size</div>
-                        <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
-                          {bodyBounds.widthM.toFixed(2)} m × {bodyBounds.heightM.toFixed(2)} m
-                        </div>
+              {/* RIGHT PANE: Sheet Picker, Envelope Overrides, Edge/Flashing Inspector */}
+              <div className="lg:col-span-5 space-y-4">
+                {/* Page Picker */}
+                {intent.pages && intent.pages.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Pages ({intent.pageCount ?? intent.pages.length})</span>
+                      <span className="font-mono tabular-nums text-slate-300">
+                        Active Page {intent.selectedPage ?? 1}
+                      </span>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950">
+                      {intent.pages.map((p) => {
+                        const isActive = p.page === (intent.selectedPage ?? 1);
+                        const isRecommended = p.page === effectiveRecommendedPage;
+                        return (
+                          <button
+                            key={p.page}
+                            type="button"
+                            onClick={() => handleSelectPage(p.page)}
+                            className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isActive
+                                ? 'bg-sky-950/70 text-white'
+                                : isRecommended
+                                  ? 'bg-emerald-950/25 hover:bg-emerald-950/40 text-slate-100'
+                                  : 'hover:bg-slate-800/60 text-slate-300'
+                            }`}
+                          >
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="font-mono tabular-nums text-[11px] font-semibold text-sky-400 shrink-0">
+                                p.{p.page}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${getRoleBadgeStyle(
+                                  p.role
+                                )}`}
+                              >
+                                {formatRoleLabel(p.role)}
+                              </span>
+                              <span className="truncate font-medium">{p.title}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10px] font-mono shrink-0">
+                              {isRecommended && (
+                                <span className="text-emerald-400">Rec</span>
+                              )}
+                              {isActive && <span className="text-sky-300">Active</span>}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Editable Metadata Grid */}
+                <div className="border border-slate-800 rounded-xl bg-slate-950 p-3.5 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <div className="text-[11px] text-slate-400 mb-1">Scale</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono tabular-nums font-semibold text-white">
+                          {intent.scale ?? 'Not found'}
+                        </span>
+                        {intent.scaleSource && (
+                          <span className="text-[10px] font-mono text-slate-400">
+                            ({intent.scaleSource})
+                          </span>
+                        )}
+                        {intent.scaleSource === 'user' && (
+                          <button
+                            type="button"
+                            onClick={handleClearManualScale}
+                            className="text-[10px] text-sky-400 hover:underline cursor-pointer ml-auto"
+                          >
+                            Auto
+                          </button>
+                        )}
                       </div>
-                      <div>
-                        <div className="text-[11px] text-slate-400">Pitch</div>
-                        <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
-                          {primaryBody.pitchDeg !== null ? `${primaryBody.pitchDeg}°` : 'Unspecified'}
+                      {!isMissingScale && (
+                        <div className="flex items-center gap-1 mt-1.5">
+                          {PRESET_SCALES.map((denom) => (
+                            <button
+                              key={denom}
+                              type="button"
+                              onClick={() => handleApplyManualScale(denom)}
+                              className={`px-1.5 py-0.5 rounded border font-mono tabular-nums text-[10px] cursor-pointer ${
+                                intent.scale === `1:${denom}`
+                                  ? 'bg-sky-950 border-sky-500 text-sky-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              1:{denom}
+                            </button>
+                          ))}
                         </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-slate-400">Eave Height</div>
-                        <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
-                          {intent.eaveHeightM !== undefined && intent.eaveHeightM !== null
-                            ? `${intent.eaveHeightM.toFixed(2)} m`
-                            : 'Unspecified'}
-                        </div>
-                      </div>
+                      )}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] text-slate-400">Perimeter Edges (CCW)</div>
-                      <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-lg">
-                        {primaryBody.edges.map((edge, idx) => (
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">
+                        Pitch (°)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={1}
+                        max={75}
+                        placeholder="e.g. 22.5"
+                        value={
+                          activeBody?.pitchDeg ?? intent.pitchDeg ?? ''
+                        }
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? null : Number(e.target.value);
+                          setIntent((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  pitchDeg: v,
+                                  bodies: prev.bodies.map((b, idx) =>
+                                    idx === activeBodyIndex ? { ...b, pitchDeg: v } : b
+                                  )
+                                }
+                              : prev
+                          );
+                        }}
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">
+                        Wind Zone
+                      </label>
+                      <select
+                        value={intent.windZone ?? ''}
+                        onChange={(e) => {
+                          const val = (e.target.value || null) as TriageWindZone | null;
+                          setIntent((prev) => (prev ? { ...prev, windZone: val } : prev));
+                        }}
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-sky-500 cursor-pointer"
+                      >
+                        <option value="">Unspecified (Default M)</option>
+                        {WIND_ZONES.map((wz) => (
+                          <option key={wz} value={wz}>
+                            {wz}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">
+                        Eave Height (m)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min={0.5}
+                        max={25}
+                        placeholder="2.70"
+                        value={intent.eaveHeightM ?? ''}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? null : Number(e.target.value);
+                          setIntent((prev) => (prev ? { ...prev, eaveHeightM: v } : prev));
+                        }}
+                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Summary Metrics Row */}
+                  <div className="pt-2.5 border-t border-slate-800 grid grid-cols-3 gap-2 text-[11px]">
+                    <div>
+                      <div className="text-slate-400">Size</div>
+                      <div className="font-mono tabular-nums text-white font-semibold">
+                        {bodyBounds
+                          ? `${bodyBounds.widthM.toFixed(2)}×${bodyBounds.heightM.toFixed(2)} m`
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400">Area</div>
+                      <div className="font-mono tabular-nums text-white font-semibold">
+                        {netRoofAreaMetric
+                          ? `${netRoofAreaMetric.valueM2.toFixed(1)} m²`
+                          : activeBody?.areaM2
+                            ? `${activeBody.areaM2.toFixed(1)} m²`
+                            : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400">Profile</div>
+                      <div className="text-white font-semibold capitalize truncate">
+                        {intent.profileFamily ? intent.profileFamily.replace('_', ' ') : 'Corrugate'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Confidence Breakdown */}
+                  {intent.confidenceBreakdown && (
+                    <div className="pt-2.5 border-t border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Confidence Breakdown</span>
+                        <span className="font-mono tabular-nums font-semibold text-white">
+                          {Math.round(intent.confidenceBreakdown.overall * 100)}%
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5 text-[10px] font-mono tabular-nums">
+                        {(
+                          [
+                            ['Scale', intent.confidenceBreakdown.scale],
+                            ['Loop', intent.confidenceBreakdown.outline],
+                            ['Pitch', intent.confidenceBreakdown.pitch],
+                            ['Wind', intent.confidenceBreakdown.windZone],
+                            ['Skel', intent.confidenceBreakdown.skeleton]
+                          ] as const
+                        ).map(([lbl, val]) => (
                           <div
-                            key={idx}
-                            className="px-3 py-1.5 flex items-center justify-between text-xs"
+                            key={lbl}
+                            className="px-1.5 py-1 rounded bg-slate-900 border border-slate-800 text-center"
                           >
-                            <span className="text-slate-300">
-                              {primaryBody.edges.length === 4 ? EDGE_LABELS[idx] : `Edge ${idx + 1}`}
-                            </span>
-                            <span className="font-mono tabular-nums text-white capitalize">
-                              {edge.type}
-                              {edge.eaveHeightM !== undefined ? ` · ${edge.eaveHeightM.toFixed(2)} m` : ''}
-                            </span>
+                            <div className="text-slate-400">{lbl}</div>
+                            <div
+                              className={
+                                val >= 0.85
+                                  ? 'text-emerald-400'
+                                  : val >= 0.6
+                                    ? 'text-amber-400'
+                                    : 'text-rose-400'
+                              }
+                            >
+                              {Math.round(val * 100)}%
+                            </div>
                           </div>
                         ))}
                       </div>
                     </div>
-
-                    {primaryBody.skeleton.length > 0 && (
-                      <div className="space-y-1">
-                        <div className="text-[11px] text-slate-400">Manual Skeleton Lines</div>
-                        {primaryBody.skeleton.map((s, idx) => (
-                          <div
-                            key={idx}
-                            className="px-3 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800 flex items-center justify-between font-mono tabular-nums text-[11px]"
-                          >
-                            <span className="text-sky-300 uppercase">{s.type}</span>
-                            <span className="text-slate-300">
-                              ({s.from.x.toFixed(1)}, {s.from.y.toFixed(1)}) → ({s.to.x.toFixed(1)}, {s.to.y.toFixed(1)})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Clean Schematic Preview */}
-                  <div className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-center">
-                    <svg
-                      viewBox={`-1 -1 ${Math.max(1, bodyBounds.widthM) + 2} ${Math.max(1, bodyBounds.heightM) + 2}`}
-                      className="w-full h-36"
-                    >
-                      {/* Flip Y so North points up */}
-                      <g transform={`translate(0, ${bodyBounds.heightM}) scale(1, -1)`}>
-                        <polygon
-                          points={primaryBody.outline.map((p) => `${p.x},${p.y}`).join(' ')}
-                          fill="rgba(56, 189, 248, 0.08)"
-                          stroke="#38bdf8"
-                          strokeWidth="0.16"
-                        />
-                        {primaryBody.skeleton.map((s, idx) => (
-                          <line
-                            key={idx}
-                            x1={s.from.x}
-                            y1={s.from.y}
-                            x2={s.to.x}
-                            y2={s.to.y}
-                            stroke="#f59e0b"
-                            strokeWidth="0.16"
-                            strokeDasharray="0.4 0.25"
-                          />
-                        ))}
-                      </g>
-                    </svg>
-                    <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-1">
-                      North up · {primaryBody.holes.length} holes · {intent.openings.length} openings
-                    </div>
-                  </div>
+                  )}
                 </div>
-              )}
 
-              {/* Flashing Hints & Area Evidence */}
-              <div className="border-t border-slate-800 pt-3.5 space-y-3">
-                <div className="space-y-1.5">
-                  <div className="text-[11px] text-slate-400">Flashing Hints</div>
-                  {intent.flashingHints.length > 0 ? (
+                {/* Perimeter Edges Inspector (Click to Reclassify + Edit Height) */}
+                {activeBody && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Perimeter Edges (click to edit)</span>
+                      <span className="font-mono tabular-nums">
+                        {activeBody.edges.length} edges
+                      </span>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-800/80 border border-slate-800 rounded-xl bg-slate-950">
+                      {activeBody.edges.map((edge, idx) => {
+                        const isSelected = selectedEdgeIdx === idx;
+                        return (
+                          <div
+                            key={idx}
+                            onClick={() => setSelectedEdgeIdx(idx)}
+                            className={`px-3 py-1.5 flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                              isSelected ? 'bg-sky-950/60' : 'hover:bg-slate-900/80'
+                            }`}
+                          >
+                            <span className="text-slate-300 font-medium truncate">
+                              {activeBody.edges.length === 4 ? EDGE_LABELS[idx] : `Edge ${idx + 1}`}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <select
+                                aria-label={`Edge ${idx + 1} type`}
+                                value={edge.type}
+                                onChange={(e) =>
+                                  updateEdgeAt(idx, {
+                                    type: e.target.value as TriageEdgeType
+                                  })
+                                }
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-[11px] capitalize cursor-pointer"
+                              >
+                                {EDGE_TYPES.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                              </select>
+                              {edge.type === 'eave' && (
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  min={0.5}
+                                  max={25}
+                                  aria-label={`Edge ${idx + 1} eave height`}
+                                  placeholder="m"
+                                  value={edge.eaveHeightM ?? ''}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => {
+                                    const num = Number(e.target.value);
+                                    if (Number.isFinite(num) && num > 0) {
+                                      updateEdgeAt(idx, { eaveHeightM: num });
+                                    }
+                                  }}
+                                  className="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-[11px]"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Flashing Hints & Openings Summary */}
+                <div className="border border-slate-800 rounded-xl bg-slate-950 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">Openings &amp; Flashings</span>
+                    <span className="font-mono tabular-nums text-slate-300">
+                      {intent.openings.length} openings · {intent.flashingHints.length} hints
+                    </span>
+                  </div>
+                  {intent.flashingHints.length > 0 && (
                     <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
                       {intent.flashingHints.map((hint, idx) => (
                         <div
                           key={idx}
-                          className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                          className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
                         >
                           <span className="font-mono font-semibold text-white">
                             {hint.detail} · {hint.kind}
                           </span>
                           <span className="font-mono tabular-nums text-slate-300">
-                            {hint.coverMm !== null ? `Cover ${hint.coverMm} mm` : 'Cover n/a'}
-                            {' · '}
-                            {hint.ventedRidge === 'RV10P' ? 'RV10P' : 'Std ridge'}
+                            {hint.coverMm !== null ? `${hint.coverMm} mm` : 'n/a'} ·{' '}
+                            {hint.ventedRidge === 'RV10P' ? 'RV10P' : 'Std'}
                           </span>
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <div className="text-slate-400">No flashing detail boxes detected.</div>
                   )}
-                </div>
-
-                {areaEvidenceNotes.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] text-slate-400">Area Evidence</div>
-                    <div className="border border-slate-800 rounded-lg divide-y divide-slate-800 bg-slate-950/60">
-                      {areaEvidenceNotes.map((ev, idx) => (
-                        <div key={idx} className="px-3 py-1.5 font-mono text-[11px] text-slate-300">
-                          Page {ev.page}: {ev.text}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {intent.heights && intent.heights.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] text-slate-400">Elevation &amp; Height Notes</div>
-                    <div className="border border-slate-800 rounded-lg divide-y divide-slate-800 bg-slate-950/60">
-                      {intent.heights.map((h, idx) => (
+                  {intent.openings.length > 0 && (
+                    <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
+                      {intent.openings.map((op, idx) => (
                         <div
                           key={idx}
-                          className="px-3 py-1.5 flex items-center justify-between font-mono tabular-nums text-[11px] text-slate-300"
+                          className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums"
                         >
-                          <span className="uppercase text-slate-200">{h.kind}</span>
-                          <span>
-                            {h.valueM.toFixed(2)} m · Page {h.page}
+                          <span className="uppercase text-sky-300">
+                            {op.type}
+                            {op.widthM && op.depthM ? ` (${op.widthM}×${op.depthM}m)` : ''}
+                          </span>
+                          <span className="text-slate-300">
+                            ({op.center.x.toFixed(1)}, {op.center.y.toFixed(1)})
                           </span>
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </>
+            </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/70 flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={!canConfirm}
-            onClick={handleConfirm}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Confirm &amp; Import</span>
-          </button>
+        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+            {intent?.bodies.length
+              ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} ready`
+              : 'Waiting for valid roof outline'}
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!canConfirm}
+              onClick={() => handleConfirm(false)}
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-600/60 disabled:border-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Confirm &amp; Import</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canConfirm}
+              onClick={() => handleConfirm(true)}
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Import &amp; Run Takeoff</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

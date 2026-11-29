@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
-import { X, FolderKanban, Building, MapPin, DollarSign, Calendar, ShieldCheck } from 'lucide-react';
+import { X, FolderKanban, Loader2, FolderPlus } from 'lucide-react';
 import { Project, RoofingProfile, CoilMaterial, WindZone, ExposureZone, JobWorkflowStage } from '../types/crm';
+import { useAuth } from '../contexts/AuthContext';
+import { generateProjectUuid } from '../lib/projectsRepository';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onAddProject: (newProject: Project) => void;
+  onAddProject: (
+    newProject: Project,
+    options?: { createDriveFolder?: boolean }
+  ) => Promise<void> | void;
 }
 
 export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) => {
+  const { driveConnected, connectGoogleDrive, profile } = useAuth();
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
@@ -17,7 +23,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   const [siteAddress, setSiteAddress] = useState('');
   const [region, setRegion] = useState('Auckland');
   const [roofAreaM2, setRoofAreaM2] = useState<number>(260);
-  const [profile, setProfile] = useState<RoofingProfile>('Archtech Super Seam 38mm');
+  const [profileName, setProfileName] = useState<RoofingProfile>('Archtech Super Seam 38mm');
   const [material, setMaterial] = useState<CoilMaterial>('Kiwicolour® Vitor+ PVDF (The Roofing Store)');
   const [colorName, setColorName] = useState('FlaxPod (PVDF)');
   const [windZone, setWindZone] = useState<WindZone>('Very High');
@@ -27,15 +33,22 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   const [targetCompletionDate, setTargetCompletionDate] = useState(
     new Date(Date.now() + 60 * 86400000).toISOString().split('T')[0]
   );
+  const [createDriveFolder, setCreateDriveFolder] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !clientName) return;
+    if (!title || !clientName || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+    const projectId = generateProjectUuid();
 
     const newProject: Project = {
-      id: `proj-${Date.now()}`,
+      id: projectId,
       projectNumber: `ARCH-2026-${Math.floor(100 + Math.random() * 900)}`,
       title,
       clientName,
@@ -45,7 +58,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
       siteAddress: siteAddress || 'New Zealand',
       region,
       roofAreaM2: Number(roofAreaM2) || 200,
-      profile,
+      profile: profileName,
       material,
       colorName,
       windZone,
@@ -81,7 +94,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
         },
         {
           id: `m-${Date.now()}-4`,
-          title: `${profile} Tray Roll-forming & Seaming`,
+          title: `${profileName} Tray Roll-forming & Seaming`,
           description: `Custom roll-formed pans in ${material}.`,
           completed: false,
           signoffRequired: true
@@ -100,19 +113,25 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
       activityFeed: [
         {
           id: `act-${Date.now()}`,
-          entityId: `proj-${Date.now()}`,
+          entityId: projectId,
           entityType: 'project',
           type: 'note',
           title: 'Trade Job Created in Pipeline',
           details: `Job initialised under ${jobStage} stage. Contract value $${contractValueNZD}.`,
-          author: 'Marcus Kuhtze',
+          author: profile?.full_name || 'Marcus Kuhtze',
           timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
         }
       ]
     };
 
-    onAddProject(newProject);
-    onClose();
+    try {
+      await onAddProject(newProject, { createDriveFolder });
+      onClose();
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -204,8 +223,8 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             <div>
               <label className="block font-medium text-slate-700 mb-1">Roofing Profile</label>
               <select
-                value={profile}
-                onChange={(e) => setProfile(e.target.value as any)}
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value as any)}
                 className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
               >
                 <option value="Archtech Super Seam 38mm">Archtech Super Seam 38mm</option>
@@ -282,19 +301,52 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             </div>
           </div>
 
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+              <input
+                type="checkbox"
+                checked={createDriveFolder}
+                onChange={(e) => setCreateDriveFolder(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <FolderPlus className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>
+                Create Google Drive job folder (<span className="font-mono">Archtech / Jobs</span>)
+              </span>
+            </label>
+            {!driveConnected && createDriveFolder && (
+              <button
+                type="button"
+                onClick={() => connectGoogleDrive()}
+                className="px-2.5 py-1 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer shrink-0"
+              >
+                Connect Google
+              </button>
+            )}
+          </div>
+
+          {submitError && (
+            <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700">
+              {submitError}
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={onClose}
+              disabled={isSubmitting}
               className="px-3 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 font-bold text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors shadow-2xs cursor-pointer"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 font-bold text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
             >
-              Create Trade Job
+              {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{isSubmitting ? 'Creating Job...' : 'Create Trade Job'}</span>
             </button>
           </div>
         </form>

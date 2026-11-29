@@ -14,12 +14,17 @@ import {
   Check,
   Sparkles,
   Compass,
-  Menu
+  Menu,
+  LogOut,
+  Database
 } from 'lucide-react';
 import { Project, Quote, Lead } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
 import { NavTab } from './Sidebar';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useAuth } from '../contexts/AuthContext';
+import { ROLE_LABELS } from '../lib/authority';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface TopBarProps {
   activeTab: NavTab;
@@ -57,6 +62,20 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSwitchPersona,
   onOpenMobileMenu
 }) => {
+  const {
+    googleUser,
+    driveConnected,
+    needsDriveAuth,
+    isSigningInGoogle,
+    connectGoogleDrive,
+    supabaseConfigured,
+    supabaseUser,
+    profile,
+    activeRole,
+    connectSupabaseGoogle,
+    signOutAll
+  } = useAuth();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false);
@@ -306,6 +325,50 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right: Calm Action Zone */}
       <div className="flex items-center gap-2 shrink-0">
+        {supabaseConfigured && !supabaseUser && (
+          <button
+            type="button"
+            onClick={() => {
+              connectSupabaseGoogle();
+            }}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+            title="Sign in to Supabase workspace database"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Sign in DB</span>
+          </button>
+        )}
+
+        {needsDriveAuth ? (
+          <GoogleSignInButton
+            compact
+            onClick={() => {
+              connectGoogleDrive();
+            }}
+            disabled={isSigningInGoogle}
+            label={isSigningInGoogle ? 'Connecting...' : 'Sign in with Google'}
+          />
+        ) : (
+          <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="font-medium truncate max-w-[130px]">
+              {googleUser?.displayName || profile?.full_name || 'Drive Connected'}
+            </span>
+            <span className="text-slate-400">·</span>
+            <span className="font-mono text-[10px] text-slate-500">{ROLE_LABELS[activeRole]}</span>
+            <button
+              type="button"
+              onClick={() => {
+                signOutAll();
+              }}
+              className="ml-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              title="Sign out"
+            >
+              <LogOut className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         <PWAInstallButton compact darkTheme={false} />
 
         {/* Site Approvals Badge Button */}

@@ -2,14 +2,18 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type {
   EnvelopeIntent,
   EnvelopeIntentAreaMetric,
+  EnvelopeIntentBody,
+  EnvelopeIntentCandidateOutline,
   EnvelopeIntentFlashingHint,
   EnvelopeIntentHeightMetric,
   EnvelopeIntentOpening,
   EnvelopeIntentPageInfo,
+  TriageConfidenceBreakdown,
   TriageEdgeType,
   TriagePageRole,
   TriagePoint2D,
   TriageSkeletonType,
+  TriageSourceOriginMm,
   TriageVentedRidge,
   TriageWindZone
 } from './types';
@@ -320,12 +324,21 @@ function extractPageTitle(
   const isInTitleBlockZone = (l: TextLine) =>
     l.yMm <= pageHeightMm * 0.3 || l.xMaxMm >= pageWidthMm * 0.65;
 
-  // Prefer sheet title lines inside title block zone or large heading font
-  const titleBlockMatches = splitLines.filter(
-    (l) =>
-      isSheetTitleLine(l) &&
-      (isInTitleBlockZone(l) || Math.max(...l.tokens.map((t) => t.heightMm)) >= 3.2)
-  );
+  // Prefer sheet title lines inside bottom title block zone over upper-right drawing callouts
+  const titleBlockMatches = splitLines
+    .filter(
+      (l) =>
+        isSheetTitleLine(l) &&
+        (isInTitleBlockZone(l) || Math.max(...l.tokens.map((t) => t.heightMm)) >= 3.2)
+    )
+    .sort((a, b) => {
+      const aBottom = a.yMm <= pageHeightMm * 0.3 ? 0 : 1;
+      const bBottom = b.yMm <= pageHeightMm * 0.3 ? 0 : 1;
+      if (aBottom !== bBottom) return aBottom - bBottom;
+      const aDetail = /\b(?:details?|sections?)\b/i.test(a.text) ? 1 : 0;
+      const bDetail = /\b(?:details?|sections?)\b/i.test(b.text) ? 1 : 0;
+      return aDetail - bDetail;
+    });
   const pickedTitleLine =
     titleBlockMatches[0] ?? splitLines.find((l) => isSheetTitleLine(l)) ?? null;
 
@@ -380,12 +393,17 @@ function detectIsoSheetCode(pageWidthMm: number, pageHeightMm: number): string |
   return null;
 }
 
+interface ScaleExtractionResult {
+  candidates: number[];
+  conflicting: boolean;
+}
+
 function extractScaleCandidates(
   baselineLines: TextLine[],
   splitLines: TextLine[],
   pageWidthMm: number,
   pageHeightMm: number
-): number[] {
+): ScaleExtractionResult {
   const normalizeRatio = (s: string) => s.replace(/\b1\s*:\s*(\d{1,4})\b/g, '1:$1');
   const searchLines = [
     ...baselineLines.map((l) => normalizeRatio(l.text)),
@@ -399,44 +417,60 @@ function extractScaleCandidates(
     }
   };
 
+  // Track separate explicit SCALE / qualified ratio expressions (outside slash pairs like "1:50 / 1:100")
+  const separateExplicitDenoms = new Set<number>();
+
   // 1. Sheet-size qualified scale matching current page dimensions (e.g. "1:100 @ A3")
   const sheetCode = detectIsoSheetCode(pageWidthMm, pageHeightMm);
   if (sheetCode) {
     const pageSizeRegex = new RegExp(`\\b1:(\\d{1,4})\\s*(?:@|at)\\s*${sheetCode}\\b`, 'ig');
     for (const m of fullNormalized.matchAll(pageSizeRegex)) {
-      pushDenom(Number(m[1]));
+      const val = Number(m[1]);
+      pushDenom(val);
+      separateExplicitDenoms.add(val);
     }
   }
 
   // 2. Slash-separated multi-scale expressions e.g. "1:50 / 1:100" or "SCALE 1:50 / 1:100"
+  const slashDenoms = new Set<number>();
   for (const text of searchLines) {
     const slashMatches = [...text.matchAll(/\b1:(\d{1,4})\s*\/\s*1:(\d{1,4})\b/g)];
     for (const m of slashMatches) {
-      pushDenom(Number(m[1]));
-      pushDenom(Number(m[2]));
+      const d1 = Number(m[1]);
+      const d2 = Number(m[2]);
+      pushDenom(d1);
+      pushDenom(d2);
+      slashDenoms.add(d1);
+      slashDenoms.add(d2);
     }
   }
 
   // 3. Explicit SCALE keyword + ratio on same baseline (e.g. "SCALE 1:100", "Scale: 1:100")
   for (const text of searchLines) {
+    if (/\b1:\d{1,4}\s*\/\s*1:\d{1,4}\b/.test(text)) continue;
     const m =
       text.match(/\bSCALE\b(?:\s*[:=])?\s*1:(\d{1,4})\b/i) ??
       text.match(/\bSCALE\b[^\n]*\b1:(\d{1,4})\b/i);
     if (m) {
-      pushDenom(Number(m[1]));
+      const val = Number(m[1]);
+      pushDenom(val);
+      separateExplicitDenoms.add(val);
     }
   }
 
   // 4. Ratio with paper size qualifier ("1:100 @ A1", "1:100 at A3")
   for (const m of fullNormalized.matchAll(/\b1:(\d{1,4})\s*(?:@|at)\s*A[0-4]\b/ig)) {
-    pushDenom(Number(m[1]));
+    const val = Number(m[1]);
+    pushDenom(val);
+    if (!slashDenoms.has(val)) separateExplicitDenoms.add(val);
   }
 
   // 5. Scale bar / explanation text
   for (const m of fullNormalized.matchAll(
     /\b1:(\d{1,4})\b(?=[^\n]*(?:is drawn|mm on the page|scale))/ig
   )) {
-    pushDenom(Number(m[1]));
+    const val = Number(m[1]);
+    pushDenom(val);
   }
 
   // 6. Vertical title-block pair: "SCALE" directly above "1:100" (or "1:50 / 1:100")
@@ -448,8 +482,12 @@ function extractScaleCandidates(
       return dy > 0.5 && dy <= 16 && dxOverlap && /\b1:\d{1,4}\b/.test(normalizeRatio(l.text));
     });
     if (below) {
-      for (const m of normalizeRatio(below.text).matchAll(/\b1:(\d{1,4})\b/g)) {
-        pushDenom(Number(m[1]));
+      const normBelow = normalizeRatio(below.text);
+      const isSlash = /\b1:\d{1,4}\s*\/\s*1:\d{1,4}\b/.test(normBelow);
+      for (const m of normBelow.matchAll(/\b1:(\d{1,4})\b/g)) {
+        const val = Number(m[1]);
+        pushDenom(val);
+        if (!isSlash) separateExplicitDenoms.add(val);
       }
     }
   }
@@ -458,10 +496,13 @@ function extractScaleCandidates(
   for (const m of fullNormalized.matchAll(
     /\b1:(10|20|25|50|75|100|125|150|200|250|300|400|500|1000)\b/g
   )) {
-    pushDenom(Number(m[1]));
+    const val = Number(m[1]);
+    pushDenom(val);
+    if (!slashDenoms.has(val)) separateExplicitDenoms.add(val);
   }
 
-  return candidates;
+  const conflicting = separateExplicitDenoms.size >= 2 && slashDenoms.size === 0;
+  return { candidates, conflicting };
 }
 
 function extractWindZone(text: string): TriageWindZone | null {
@@ -982,17 +1023,181 @@ function findClosedRectangles(segments: VectorSegment[], tol = 0.5): BoxRegion[]
 }
 
 /**
+ * Removes dense parallel hatching strokes (roof/material fill patterns, deck hatching)
+ * so repetitive closely spaced strokes never poison perimeter loops or create false ridges.
+ */
+function filterDenseHatchSegments(segments: VectorSegment[]): VectorSegment[] {
+  if (segments.length < 10) return segments;
+
+  interface SegInfo {
+    idx: number;
+    seg: VectorSegment;
+    len: number;
+    angleDeg: number;
+    nx: number;
+    ny: number;
+    dPerp: number;
+    tMid: number;
+  }
+
+  const shortInfos: SegInfo[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    const len = segLength(s);
+    if (len < 0.8 || len > 45) continue;
+    let ang = (Math.atan2(s.y2 - s.y1, s.x2 - s.x1) * 180) / Math.PI;
+    if (ang < 0) ang += 180;
+    if (ang >= 180) ang -= 180;
+    const rad = (ang * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    const nx = -uy;
+    const ny = ux;
+    const mx = (s.x1 + s.x2) / 2;
+    const my = (s.y1 + s.y2) / 2;
+    shortInfos.push({
+      idx: i,
+      seg: s,
+      len,
+      angleDeg: Math.round(ang),
+      nx,
+      ny,
+      dPerp: mx * nx + my * ny,
+      tMid: mx * ux + my * uy
+    });
+  }
+
+  const byAngle = new Map<number, SegInfo[]>();
+  for (const info of shortInfos) {
+    const bucket = byAngle.get(info.angleDeg) ?? [];
+    bucket.push(info);
+    byAngle.set(info.angleDeg, bucket);
+  }
+
+  const hatchIdxs = new Set<number>();
+  for (const group of byAngle.values()) {
+    if (group.length < 6) continue;
+    const sorted = [...group].sort((a, b) => a.dPerp - b.dPerp);
+    // Cluster into locally adjacent parallel strips (similar tMid & tight perp spacing <= 4.5 mm)
+    for (let i = 0; i < sorted.length; i++) {
+      const anchor = sorted[i];
+      const cluster: SegInfo[] = [anchor];
+      for (let j = i + 1; j < sorted.length; j++) {
+        const cand = sorted[j];
+        const prev = cluster[cluster.length - 1];
+        const perpStep = Math.abs(cand.dPerp - prev.dPerp);
+        if (perpStep > 4.5) break;
+        if (perpStep >= 0.25 && Math.abs(cand.tMid - anchor.tMid) <= Math.max(anchor.len, cand.len) + 12) {
+          cluster.push(cand);
+        }
+      }
+      if (cluster.length >= 6) {
+        for (const item of cluster) hatchIdxs.add(item.idx);
+      }
+    }
+  }
+
+  if (hatchIdxs.size === 0) return segments;
+  return segments.filter((_, idx) => !hatchIdxs.has(idx));
+}
+
+/**
+ * Heals imperfect CAD exports by deduplicating overlapping strokes and bridging collinear
+ * gaps <= 1.2 mm (with lateral offset <= 0.45 mm) without touching genuine dashed lines.
+ */
+function healCadSegments(segments: VectorSegment[], gapTol = 1.2, perpTol = 0.45): VectorSegment[] {
+  if (segments.length <= 1) return segments;
+
+  interface LineSeg {
+    ux: number;
+    uy: number;
+    nx: number;
+    ny: number;
+    dPerp: number;
+    tMin: number;
+    tMax: number;
+  }
+
+  const buckets = new Map<string, LineSeg[]>();
+  for (const seg of segments) {
+    const len = segLength(seg);
+    if (len < 0.3) continue;
+    let dx = seg.x2 - seg.x1;
+    let dy = seg.y2 - seg.y1;
+    if (dx < -1e-6 || (Math.abs(dx) <= 1e-6 && dy < 0)) {
+      dx = -dx;
+      dy = -dy;
+    }
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const dPerp = seg.x1 * nx + seg.y1 * ny;
+    const t1 = seg.x1 * ux + seg.y1 * uy;
+    const t2 = seg.x2 * ux + seg.y2 * uy;
+    const tMin = Math.min(t1, t2);
+    const tMax = Math.max(t1, t2);
+    const angDeg = Math.round(((Math.atan2(uy, ux) * 180) / Math.PI + 180) % 180);
+    const perpBucket = Math.round(dPerp / perpTol);
+    const key = `${angDeg}|${perpBucket}`;
+    const list = buckets.get(key) ?? [];
+    list.push({ ux, uy, nx, ny, dPerp, tMin, tMax });
+    buckets.set(key, list);
+  }
+
+  const healed: VectorSegment[] = [];
+  for (const list of buckets.values()) {
+    list.sort((a, b) => a.tMin - b.tMin);
+    const clusters: LineSeg[][] = [];
+    for (const item of list) {
+      const grp = clusters.find((c) => Math.abs(c[0].dPerp - item.dPerp) <= perpTol);
+      if (grp) grp.push(item);
+      else clusters.push([item]);
+    }
+    for (const grp of clusters) {
+      grp.sort((a, b) => a.tMin - b.tMin);
+      const avgD = grp.reduce((s, g) => s + g.dPerp, 0) / grp.length;
+      const { ux, uy, nx, ny } = grp[0];
+      let curMin = grp[0].tMin;
+      let curMax = grp[0].tMax;
+      for (let i = 1; i < grp.length; i++) {
+        if (grp[i].tMin <= curMax + gapTol) {
+          curMax = Math.max(curMax, grp[i].tMax);
+        } else {
+          healed.push({
+            x1: curMin * ux + avgD * nx,
+            y1: curMin * uy + avgD * ny,
+            x2: curMax * ux + avgD * nx,
+            y2: curMax * uy + avgD * ny
+          });
+          curMin = grp[i].tMin;
+          curMax = grp[i].tMax;
+        }
+      }
+      healed.push({
+        x1: curMin * ux + avgD * nx,
+        y1: curMin * uy + avgD * ny,
+        x2: curMax * ux + avgD * nx,
+        y2: curMax * uy + avgD * ny
+      });
+    }
+  }
+  return healed;
+}
+
+/**
  * Extracts closed external perimeter loops (supporting rectangles, L/T/U shapes, and arbitrary polygons)
- * from planar vector segments by pruning dangling degree<=1 edges, splitting T-junctions,
+ * from planar vector segments by healing tiny CAD gaps, splitting T-junctions, pruning dangling edges,
  * and tracing the outer boundary face of each connected component.
  */
 function extractClosedExternalLoops(
-  segments: VectorSegment[],
+  rawSegments: VectorSegment[],
   pageWidthMm: number,
   pageHeightMm: number,
-  snapEps = 0.45
+  snapEps = 0.55
 ): TriagePoint2D[][] {
-  if (segments.length < 3) return [];
+  if (rawSegments.length < 3) return [];
+  const segments = healCadSegments(rawSegments, 1.2, 0.45);
 
   const verts: TriagePoint2D[] = [];
   const getOrAddVert = (x: number, y: number): number => {
@@ -1061,6 +1266,35 @@ function extractClosedExternalLoops(
     adj.get(v)!.add(u);
   };
   for (const [u, v] of splitEdges) addUndirected(u, v);
+
+  // Bridge tiny corner export gaps (< 1.5 mm) between two remaining degree-1 endpoints on real wall lines
+  const deg1Verts = [...adj.entries()]
+    .filter(([, nbrs]) => nbrs.size === 1)
+    .map(([v]) => v);
+  for (let i = 0; i < deg1Verts.length; i++) {
+    const u = deg1Verts[i];
+    const uNbr = adj.get(u);
+    if (!uNbr || uNbr.size !== 1) continue;
+    const uOther = [...uNbr][0];
+    if (Math.hypot(verts[u].x - verts[uOther].x, verts[u].y - verts[uOther].y) < 6) continue;
+    let bestV = -1;
+    let bestD = 1.5;
+    for (let j = i + 1; j < deg1Verts.length; j++) {
+      const v = deg1Verts[j];
+      const vNbr = adj.get(v);
+      if (!vNbr || vNbr.size !== 1 || v === uOther) continue;
+      const vOther = [...vNbr][0];
+      if (Math.hypot(verts[v].x - verts[vOther].x, verts[v].y - verts[vOther].y) < 6) continue;
+      const d = Math.hypot(verts[u].x - verts[v].x, verts[u].y - verts[v].y);
+      if (d <= bestD) {
+        bestD = d;
+        bestV = v;
+      }
+    }
+    if (bestV !== -1) {
+      addUndirected(u, bestV);
+    }
+  }
 
   // Iteratively prune degree <= 1 vertices (removes witness lines, dimension ticks, dashed ridges)
   const queue: number[] = [];
@@ -1393,6 +1627,7 @@ export interface ReadVectorPdfOptions {
   fixtureId?: string;
   pageNumber?: number;
   manualScaleDenom?: number;
+  selectedCandidateId?: string;
 }
 
 interface ParsedPageText {
@@ -1410,6 +1645,7 @@ interface ParsedPageText {
   isRoofPlan: boolean;
   isDetailsSheet: boolean;
   scaleCandidates: number[];
+  conflictingScales: boolean;
   windZone: TriageWindZone | null;
   explicitPitchDeg: number | null;
   unitaryPitchDeg: number | null;
@@ -1467,7 +1703,9 @@ async function readPageTextSummary(doc: any, pageNumber: number): Promise<Parsed
   const isRoofPlan = role === 'roof';
   const isDetailsSheet = role === 'details';
 
-  const scaleCandidates = extractScaleCandidates(baselineLines, lines, pageWidthMm, pageHeightMm);
+  const scaleResult = extractScaleCandidates(baselineLines, lines, pageWidthMm, pageHeightMm);
+  const scaleCandidates = scaleResult.candidates;
+  const conflictingScales = scaleResult.conflicting;
   const windZone = extractWindZone(baselineFullText) ?? extractWindZone(fullText);
   const explicitPitchDeg = extractPitchDeg(lines, baselineLines, role);
   const unitaryPitchDeg =
@@ -1494,6 +1732,7 @@ async function readPageTextSummary(doc: any, pageNumber: number): Promise<Parsed
     isRoofPlan,
     isDetailsSheet,
     scaleCandidates,
+    conflictingScales,
     windZone,
     explicitPitchDeg,
     unitaryPitchDeg,
@@ -1578,7 +1817,8 @@ export async function readVectorPdf(
     title: p.title,
     role: p.role,
     isRoofPlan: p.isRoofPlan,
-    isDetailsSheet: p.isDetailsSheet
+    isDetailsSheet: p.isDetailsSheet,
+    ...(p.scaleCandidates.length > 0 ? { scaleCandidates: p.scaleCandidates } : {})
   }));
 
   // Build evidence from active page lines plus key cross-page metric lines
@@ -1605,7 +1845,8 @@ export async function readVectorPdf(
   }
 
   const opList = await page.getOperatorList();
-  const allSegments = extractVectorSegments(opList);
+  const rawSegments = extractVectorSegments(opList);
+  const allSegments = filterDenseHatchSegments(rawSegments);
   const allRects = findClosedRectangles(allSegments);
 
   // Synthesize set-level metadata (preferring active page, falling back across the set)
@@ -1613,6 +1854,7 @@ export async function readVectorPdf(
   const fixtureId = options?.fixtureId ?? (fixtureMatch ? fixtureMatch[1].toUpperCase() : undefined);
 
   const scaleCandidates = activeSummary.scaleCandidates;
+  const conflictingScales = activeSummary.conflictingScales;
   const manualDenom =
     options?.manualScaleDenom !== undefined &&
     Number.isFinite(options.manualScaleDenom) &&
@@ -1714,6 +1956,8 @@ export async function readVectorPdf(
     scope: 'roof_takeoff',
     scale: provisionalDenom ? `1:${provisionalDenom}` : null,
     scaleSource: provisionalScaleSource,
+    ...(scaleCandidates.length > 0 ? { scaleCandidates } : {}),
+    ...(conflictingScales ? { conflictingScales: true } : {}),
     selectedPage,
     recommendedPage,
     pageCount,
@@ -1762,12 +2006,12 @@ export async function readVectorPdf(
     };
   }
 
-  // Exclude sheet border, title block, flashing detail box, and scale bar boxes
+  // Exclude sheet border, title block, flashing detail box, legend box, north arrow, and scale bar
   const titleBlockBox = findEnclosingBoxForText(allRects, lines, (l) =>
-    /TEST PLAN|NOT FOR CONSTRUCTION|Project:|Sheet:/i.test(l.text)
+    /TEST PLAN|NOT FOR CONSTRUCTION|Project:|Sheet:|Drawing\s*No\.?|DRAWN\s+BY|CLIENT\s*:/i.test(l.text)
   );
   const detailBox = findEnclosingBoxForText(allRects, lines, (l) =>
-    /FLASHING DETAIL|\bFD-\d+\b/i.test(l.text)
+    /FLASHING DETAIL|\bFD-\d+\b|\bLEGEND\b|\bREVISION\b/i.test(l.text)
   );
   const scaleBarLines = lines.filter((l) => /Scale bar|is drawn so/i.test(l.text));
   const scaleBarBox: BoxRegion | null =
@@ -1779,6 +2023,19 @@ export async function readVectorPdf(
           maxY: Math.max(...scaleBarLines.map((l) => l.yMm)) + 20
         }
       : null;
+
+  const northArrowBoxes: BoxRegion[] = tokens
+    .filter((tok) => /^(?:N|NORTH)$/i.test(tok.text.trim()) && tok.heightMm >= 2.5)
+    .map((tok) => ({
+      minX: tok.xMm - 14,
+      minY: tok.yMm - 26,
+      maxX: tok.xMm + tok.widthMm + 14,
+      maxY: tok.yMm + tok.heightMm + 8
+    }))
+    .filter((box) => {
+      const inside = allSegments.filter((s) => segmentInBox(s, box, 0));
+      return inside.length > 0 && inside.every((s) => segLength(s) <= 28);
+    });
 
   const isSheetBorderSeg = (s: VectorSegment): boolean => {
     const nearLeft = s.x1 <= 12 && s.x2 <= 12;
@@ -1798,6 +2055,7 @@ export async function readVectorPdf(
     if (titleBlockBox && segmentInBox(seg, titleBlockBox)) return false;
     if (detailBox && segmentInBox(seg, detailBox)) return false;
     if (scaleBarBox && segmentInBox(seg, scaleBarBox)) return false;
+    if (northArrowBoxes.some((nb) => segmentInBox(seg, nb, 0))) return false;
     return true;
   });
 
@@ -1831,6 +2089,7 @@ export async function readVectorPdf(
   const candidateDenomsToTry = manualDenom ? [manualDenom] : scaleCandidates;
   let chosenDenom = provisionalDenom;
   let chosenLoop: TriagePoint2D[] | null = null;
+  let chosenMatchQuality: LoopMatchQuality = 'unconstrained';
   let chosenDimDeltaM: number | null = null;
 
   const findMatchingLoopForDenom = (denom: number): LoopMatchResult | null => {
@@ -1998,6 +2257,7 @@ export async function readVectorPdf(
     if (matched) {
       chosenDenom = denom;
       chosenLoop = matched.loop;
+      chosenMatchQuality = matched.quality;
       chosenDimDeltaM = matched.dimDeltaM;
       break;
     }
@@ -2023,11 +2283,52 @@ export async function readVectorPdf(
   }
 
   const mmPerMetre = 1000 / chosenDenom;
+
+  // Build candidateOutlines list (top plausible external loops on this sheet)
+  const buildSourceOriginMm = (box: BoxRegion): TriageSourceOriginMm => ({
+    minX: box.minX,
+    minY: box.minY,
+    maxX: box.maxX,
+    maxY: box.maxY,
+    mmPerMetre,
+    pageWidthMm,
+    pageHeightMm
+  });
+
+  const candidateLoopsIndexed = externalLoops
+    .map((loop, idx) => {
+      const b = getLoopBounds(loop);
+      const wM = roundM((b.maxX - b.minX) / mmPerMetre);
+      const hM = roundM((b.maxY - b.minY) / mmPerMetre);
+      const areaM2 = roundM(Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre));
+      return { idx, loop, b, wM, hM, areaM2 };
+    })
+    .filter((item) => item.wM >= 2 && item.hM >= 2 && item.areaM2 >= 4);
+
+  if (options?.selectedCandidateId) {
+    const candIdxMatch = options.selectedCandidateId.match(/^cand-(\d+)$/);
+    if (candIdxMatch) {
+      const pick = candidateLoopsIndexed.find(
+        (c) => `cand-${c.idx + 1}` === options.selectedCandidateId
+      );
+      if (pick) {
+        chosenLoop = pick.loop;
+        chosenMatchQuality = 'unconstrained';
+      }
+    }
+  }
+
   const loopBox = getLoopBounds(chosenLoop);
   const polyAreaM2 = Math.abs(polygonSignedArea(chosenLoop)) / (mmPerMetre * mmPerMetre);
 
-  // Confidence check: compare extracted polygon area against printed area labels (warn if >15% off; never block)
   const warnings: string[] = [];
+  if (conflictingScales && !manualDenom && scaleCandidates.length >= 2) {
+    warnings.push(
+      `Multiple printed scales detected (${scaleCandidates.map((d) => `1:${d}`).join(', ')}); verify active 1:${chosenDenom} against overall dimensions.`
+    );
+  }
+
+  // Confidence check: compare extracted polygon area against printed area labels (warn if >15% off; never block)
   const refAreaMetric = buildingAreasOnPage[0] ?? buildingAreasSet[0] ?? null;
   if (refAreaMetric && polyAreaM2 > 0) {
     const flatDiff = Math.abs(polyAreaM2 - refAreaMetric.valueM2) / refAreaMetric.valueM2;
@@ -2056,12 +2357,6 @@ export async function readVectorPdf(
   if (windZone !== null) confidence += 0.05;
   if (warnings.length > 0) confidence -= 0.2;
   confidence = Math.round(Math.max(0.1, Math.min(0.99, confidence)) * 100) / 100;
-
-  // Translate origin to bounding-box lower-left (0, 0) in metres
-  const outline: TriagePoint2D[] = chosenLoop.map((pt) => ({
-    x: roundM((pt.x - loopBox.minX) / mmPerMetre),
-    y: roundM((pt.y - loopBox.minY) / mmPerMetre)
-  }));
 
   interface EdgeLabelCandidate {
     kind: 'eave' | 'gable' | 'wall' | 'apron';
@@ -2114,250 +2409,12 @@ export async function readVectorPdf(
     });
   }
 
-  const classifyEdgeType = (edgeIdx: number): { type: TriageEdgeType; eaveHeightM?: number } => {
-    const a = chosenLoop![edgeIdx];
-    const b = chosenLoop![(edgeIdx + 1) % chosenLoop!.length];
-    let bestCand: EdgeLabelCandidate | null = null;
-    let bestDist = 25; // max 25 mm from edge
-    for (const cand of edgeLabelCandidates) {
-      const d = distToSegmentMm({ x: cand.cx, y: cand.cy }, a, b);
-      if (d < bestDist) {
-        bestDist = d;
-        bestCand = cand;
-      }
-    }
-    if (!bestCand) return { type: 'unclassified' };
-    if (bestCand.kind === 'eave') {
-      return {
-        type: 'eave',
-        ...(bestCand.eaveHeightM !== undefined ? { eaveHeightM: bestCand.eaveHeightM } : {})
-      };
-    }
-    return { type: bestCand.kind };
-  };
-
-  const edges = chosenLoop.map((_, idx) => classifyEdgeType(idx));
-
-  // Extract interior closed loops strictly inside chosenLoop (holes vs skylight/penetration boxes)
-  const isLoopStrictlyInsideChosen = (loop: TriagePoint2D[]): boolean => {
-    if (loop.length < 3) return false;
-    const b = getLoopBounds(loop);
-    if (
-      b.minX <= loopBox.minX + 0.5 &&
-      b.maxX >= loopBox.maxX - 0.5 &&
-      b.minY <= loopBox.minY + 0.5 &&
-      b.maxY >= loopBox.maxY - 0.5
-    ) {
-      return false;
-    }
-    return loop.every((pt) => {
-      if (!isPointInPolygonMm(pt, chosenLoop!)) return false;
-      for (let i = 0; i < chosenLoop!.length; i++) {
-        const a = chosenLoop![i];
-        const bPt = chosenLoop![(i + 1) % chosenLoop!.length];
-        if (distToSegmentMm(pt, a, bPt) < 0.8) return false;
-      }
-      return true;
-    });
-  };
-
-  const innerLoops = externalLoops.filter((loop) => isLoopStrictlyInsideChosen(loop));
-
-  // Detect openings (SKYLIGHT / PENETRATION) on roof sheets
-  const openings: EnvelopeIntentOpening[] = [];
-  const consumedInnerLoopIdxs = new Set<number>();
-
-  if (activeSummary.role === 'roof') {
-    const openingMarkers = lines.filter((line) => {
-      if (titleBlockBox && pointInBox(line.xMinMm, line.yMm, titleBlockBox)) return false;
-      if (detailBox && pointInBox(line.xMinMm, line.yMm, detailBox)) return false;
-      if (scaleBarBox && pointInBox(line.xMinMm, line.yMm, scaleBarBox)) return false;
-      if (/\b(?:no\s+skylights|no\s+roof\s+penetrations)\b/i.test(line.text)) return false;
-      return /\b(?:SKYLIGHT|PENETRATION)\b/i.test(line.text);
-    });
-
-    for (const marker of openingMarkers) {
-      const mx = (marker.xMinMm + marker.xMaxMm) / 2;
-      const my = marker.yMm + (marker.tokens[0]?.heightMm ?? 3) / 2;
-      const openingType: EnvelopeIntentOpening['type'] = /\bSKYLIGHT\b/i.test(marker.text)
-        ? 'skylight'
-        : 'penetration';
-
-      // Prefer an enclosing or nearby inner rectangle/loop inside chosenLoop
-      let matchedInnerIdx = -1;
-      let bestInnerDist = 25;
-      innerLoops.forEach((loop, idx) => {
-        const b = getLoopBounds(loop);
-        const areaM2 = Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre);
-        if (areaM2 > polyAreaM2 * 0.25) return;
-        const inside = isPointInPolygonMm({ x: mx, y: my }, loop);
-        const cx = (b.minX + b.maxX) / 2;
-        const cy = (b.minY + b.maxY) / 2;
-        const d = inside ? 0 : Math.hypot(cx - mx, cy - my);
-        if (d < bestInnerDist) {
-          bestInnerDist = d;
-          matchedInnerIdx = idx;
-        }
-      });
-
-      let centerPtMm: TriagePoint2D | null = null;
-      if (matchedInnerIdx !== -1) {
-        consumedInnerLoopIdxs.add(matchedInnerIdx);
-        const b = getLoopBounds(innerLoops[matchedInnerIdx]);
-        centerPtMm = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
-      } else {
-        let bestRect: BoxRegion | null = null;
-        let bestRectDist = 25;
-        for (const r of allRects) {
-          const areaM2 = ((r.maxX - r.minX) * (r.maxY - r.minY)) / (mmPerMetre * mmPerMetre);
-          if (areaM2 > polyAreaM2 * 0.25 || areaM2 > 6) continue;
-          if (
-            !isPointInPolygonMm({ x: r.minX, y: r.minY }, chosenLoop) ||
-            !isPointInPolygonMm({ x: r.maxX, y: r.maxY }, chosenLoop)
-          ) {
-            continue;
-          }
-          const inside = pointInBox(mx, my, r, 0);
-          const cx = (r.minX + r.maxX) / 2;
-          const cy = (r.minY + r.maxY) / 2;
-          const d = inside ? 0 : Math.hypot(cx - mx, cy - my);
-          if (d < bestRectDist) {
-            bestRectDist = d;
-            bestRect = r;
-          }
-        }
-        if (bestRect) {
-          centerPtMm = {
-            x: (bestRect.minX + bestRect.maxX) / 2,
-            y: (bestRect.minY + bestRect.maxY) / 2
-          };
-        } else if (isPointInPolygonMm({ x: mx, y: my }, chosenLoop)) {
-          centerPtMm = { x: mx, y: my };
-        }
-      }
-
-      if (centerPtMm) {
-        const center = {
-          x: roundM((centerPtMm.x - loopBox.minX) / mmPerMetre),
-          y: roundM((centerPtMm.y - loopBox.minY) / mmPerMetre)
-        };
-        const dup = openings.some(
-          (o) =>
-            o.type === openingType &&
-            Math.hypot(o.center.x - center.x, o.center.y - center.y) <= 0.4
-        );
-        if (!dup) openings.push({ type: openingType, center });
-      }
-    }
-  }
-
-  // Remaining inner loops explicitly labeled COURTYARD/VOID/HOLE or sizable unconsumed loops (>= 2 m2) become holes
-  const courtyardLabelLines = lines.filter((l) => /\b(?:COURTYARD|VOID|HOLE|ATRIUM)\b/i.test(l.text));
-  const holeLoopsMm: TriagePoint2D[][] = [];
-  if (activeSummary.role === 'roof') {
-    innerLoops.forEach((loop, idx) => {
-      if (consumedInnerLoopIdxs.has(idx)) return;
-      const b = getLoopBounds(loop);
-      const areaM2 = Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre);
-      const hasCourtyardLabel = courtyardLabelLines.some((l) => {
-        const cx = (l.xMinMm + l.xMaxMm) / 2;
-        const cy = l.yMm + (l.tokens[0]?.heightMm ?? 3) / 2;
-        return (
-          isPointInPolygonMm({ x: cx, y: cy }, loop) ||
-          Math.hypot(cx - (b.minX + b.maxX) / 2, cy - (b.minY + b.maxY) / 2) <= 20
-        );
-      });
-      if (hasCourtyardLabel || areaM2 >= 2) {
-        holeLoopsMm.push(loop);
-      }
-    });
-  }
-
-  const holes: TriagePoint2D[][] = holeLoopsMm.map((loop) =>
-    loop.map((pt) => ({
-      x: roundM((pt.x - loopBox.minX) / mmPerMetre),
-      y: roundM((pt.y - loopBox.minY) / mmPerMetre)
-    }))
-  );
-
-  // Detect interior structural skeleton segments strictly inside the chosen closed loop
-  const excludesEdgeOfLoops = [chosenLoop, ...innerLoops];
-  const interiorSegs = drawingSegments.filter((seg) => {
-    const mx = (seg.x1 + seg.x2) / 2;
-    const my = (seg.y1 + seg.y2) / 2;
-    if (!isPointInPolygonMm({ x: mx, y: my }, chosenLoop!)) return false;
-
-    for (const poly of excludesEdgeOfLoops) {
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const b = poly[(i + 1) % poly.length];
-        if (
-          distToSegmentMm({ x: seg.x1, y: seg.y1 }, a, b) <= 0.65 &&
-          distToSegmentMm({ x: seg.x2, y: seg.y2 }, a, b) <= 0.65
-        ) {
-          return false;
-        }
-      }
-    }
-    return true;
-  });
-
-  // Merge colinear horizontal/vertical interior spans (supports dashed lines or single strokes)
-  const horizInterior = mergeAxisSpans(
-    interiorSegs
-      .filter((s) => Math.abs(s.y2 - s.y1) <= 0.5)
-      .map((s) => ({
-        coord: (s.y1 + s.y2) / 2,
-        min: Math.min(s.x1, s.x2),
-        max: Math.max(s.x1, s.x2)
-      })),
-    0.5,
-    8
-  );
-  const vertInterior = mergeAxisSpans(
-    interiorSegs
-      .filter((s) => Math.abs(s.x2 - s.x1) <= 0.5)
-      .map((s) => ({
-        coord: (s.x1 + s.x2) / 2,
-        min: Math.min(s.y1, s.y2),
-        max: Math.max(s.y1, s.y2)
-      })),
-    0.5,
-    8
-  );
-
   const ridgeTokens = tokens.filter((tok) => /^RIDGE$/i.test(tok.text.trim()));
   const hipTokens = tokens.filter((tok) => /^HIP$/i.test(tok.text.trim()));
   const valleyTokens = tokens.filter((tok) => /^VALLEY$/i.test(tok.text.trim()));
   const pitchDegreeTokens = tokens.filter((tok) => /^\d+(?:\.\d+)?°$/.test(tok.text.trim()));
-  const skeleton: EnvelopeIntent['bodies'][number]['skeleton'] = [];
 
-  const pushUniqueSkeleton = (
-    type: TriageSkeletonType,
-    fromMm: TriagePoint2D,
-    toMm: TriagePoint2D
-  ) => {
-    const from = {
-      x: roundM((fromMm.x - loopBox.minX) / mmPerMetre),
-      y: roundM((fromMm.y - loopBox.minY) / mmPerMetre)
-    };
-    const to = {
-      x: roundM((toMm.x - loopBox.minX) / mmPerMetre),
-      y: roundM((toMm.y - loopBox.minY) / mmPerMetre)
-    };
-    if (Math.hypot(to.x - from.x, to.y - from.y) < 0.2) return;
-    const dup = skeleton.some(
-      (s) =>
-        s.type === type &&
-        ((Math.hypot(s.from.x - from.x, s.from.y - from.y) <= 0.15 &&
-          Math.hypot(s.to.x - to.x, s.to.y - to.y) <= 0.15) ||
-          (Math.hypot(s.from.x - to.x, s.from.y - to.y) <= 0.15 &&
-            Math.hypot(s.to.x - from.x, s.to.y - from.y) <= 0.15))
-    );
-    if (!dup) skeleton.push({ type, from, to });
-  };
-
-  // Helper to ignore fall arrows (axis span adjacent to degree pitch token + short chevron tip and no RIDGE label)
+  // Helper to ignore fall arrows (axis span adjacent to degree pitch token + short chevron tip)
   const hasFallArrowSignature = (p1: TriagePoint2D, p2: TriagePoint2D): boolean => {
     const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
     const nearPitch = pitchDegreeTokens.some(
@@ -2379,110 +2436,525 @@ export async function readVectorPdf(
     });
   };
 
-  // Skeleton gate (CRITICAL):
-  // - Roof sheets run length-based ridge/hip/valley heuristics OR explicit RIDGE/HIP/VALLEY tokens
-  // - Floor proxy sheets NEVER convert interior partition walls into ridges; only explicit RIDGE-labeled spans allowed
-  // - All other sheet roles emit empty skeleton
-  const allowLengthRidgeHeuristic = activeSummary.role === 'roof';
-  const allowLabeledRidgeOnly = activeSummary.role === 'floor' && ridgeTokens.length > 0;
+  const extractBodyFromLoop = (
+    targetLoop: TriagePoint2D[],
+    bodyId: string,
+    bodyLabel: string,
+    bodyConfidence: number,
+    collectOpenings: boolean
+  ): { body: EnvelopeIntentBody; bodyOpenings: EnvelopeIntentOpening[] } => {
+    const bBox = getLoopBounds(targetLoop);
+    const bAreaM2 = roundM(Math.abs(polygonSignedArea(targetLoop)) / (mmPerMetre * mmPerMetre));
+    const outline: TriagePoint2D[] = targetLoop.map((pt) => ({
+      x: roundM((pt.x - bBox.minX) / mmPerMetre),
+      y: roundM((pt.y - bBox.minY) / mmPerMetre)
+    }));
 
-  if (allowLengthRidgeHeuristic || allowLabeledRidgeOnly) {
-    for (const hSpan of horizInterior) {
-      const spanLen = hSpan.max - hSpan.min;
-      const rectW = loopBox.maxX - loopBox.minX;
-      const nearRidgeLabel = ridgeTokens.some(
-        (rt) => Math.abs(rt.yMm - hSpan.coord) <= 12 && rt.xMm >= hSpan.min - 15 && rt.xMm <= hSpan.max + 15
-      );
-      const pFrom = { x: hSpan.min, y: hSpan.coord };
-      const pTo = { x: hSpan.max, y: hSpan.coord };
-      if (
-        !hasFallArrowSignature(pFrom, pTo) &&
-        (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectW * 0.5))
-      ) {
-        pushUniqueSkeleton('ridge', pFrom, pTo);
+    const edges = targetLoop.map((_, edgeIdx) => {
+      const a = targetLoop[edgeIdx];
+      const b = targetLoop[(edgeIdx + 1) % targetLoop.length];
+      let bestCand: EdgeLabelCandidate | null = null;
+      let bestDist = 25;
+      for (const cand of edgeLabelCandidates) {
+        const d = distToSegmentMm({ x: cand.cx, y: cand.cy }, a, b);
+        if (d < bestDist) {
+          bestDist = d;
+          bestCand = cand;
+        }
       }
-    }
-
-    for (const vSpan of vertInterior) {
-      const spanLen = vSpan.max - vSpan.min;
-      const rectH = loopBox.maxY - loopBox.minY;
-      const nearRidgeLabel = ridgeTokens.some(
-        (rt) => Math.abs(rt.xMm - vSpan.coord) <= 12 && rt.yMm >= vSpan.min - 15 && rt.yMm <= vSpan.max + 15
-      );
-      const pFrom = { x: vSpan.coord, y: vSpan.min };
-      const pTo = { x: vSpan.coord, y: vSpan.max };
-      if (
-        !hasFallArrowSignature(pFrom, pTo) &&
-        (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectH * 0.5))
-      ) {
-        pushUniqueSkeleton('ridge', pFrom, pTo);
+      if (!bestCand) return { type: 'unclassified' as TriageEdgeType };
+      if (bestCand.kind === 'eave') {
+        return {
+          type: 'eave' as TriageEdgeType,
+          ...(bestCand.eaveHeightM !== undefined ? { eaveHeightM: bestCand.eaveHeightM } : {})
+        };
       }
-    }
+      return { type: bestCand.kind as TriageEdgeType };
+    });
 
-    // Diagonal hip & valley detection (roof sheets only)
-    if (allowLengthRidgeHeuristic) {
-      const diagSegs = interiorSegs.filter(
-        (s) => Math.abs(s.x2 - s.x1) > 0.5 && Math.abs(s.y2 - s.y1) > 0.5 && segLength(s) >= 8
-      );
-      for (const s of diagSegs) {
-        const a = { x: s.x1, y: s.y1 };
-        const b = { x: s.x2, y: s.y2 };
+    const isLoopStrictlyInside = (loop: TriagePoint2D[]): boolean => {
+      if (loop.length < 3) return false;
+      const b = getLoopBounds(loop);
+      if (
+        b.minX <= bBox.minX + 0.5 &&
+        b.maxX >= bBox.maxX - 0.5 &&
+        b.minY <= bBox.minY + 0.5 &&
+        b.maxY >= bBox.maxY - 0.5
+      ) {
+        return false;
+      }
+      return loop.every((pt) => {
+        if (!isPointInPolygonMm(pt, targetLoop)) return false;
+        for (let i = 0; i < targetLoop.length; i++) {
+          const a = targetLoop[i];
+          const bPt = targetLoop[(i + 1) % targetLoop.length];
+          if (distToSegmentMm(pt, a, bPt) < 0.8) return false;
+        }
+        return true;
+      });
+    };
 
-        let bestValleyDist = Infinity;
-        for (const vt of valleyTokens) {
-          const d = distToSegmentMm({ x: vt.xMm + vt.widthMm / 2, y: vt.yMm + vt.heightMm / 2 }, a, b);
-          if (d < bestValleyDist) bestValleyDist = d;
-        }
-        let bestHipDist = Infinity;
-        for (const ht of hipTokens) {
-          const d = distToSegmentMm({ x: ht.xMm + ht.widthMm / 2, y: ht.yMm + ht.heightMm / 2 }, a, b);
-          if (d < bestHipDist) bestHipDist = d;
-        }
+    const innerLoops = externalLoops.filter((loop) => isLoopStrictlyInside(loop));
+    const bodyOpenings: EnvelopeIntentOpening[] = [];
+    const consumedInnerLoopIdxs = new Set<number>();
 
-        if (bestValleyDist <= 15 && bestValleyDist <= bestHipDist) {
-          pushUniqueSkeleton('valley', a, b);
-          continue;
-        }
-        if (bestHipDist <= 15) {
-          pushUniqueSkeleton('hip', a, b);
-          continue;
-        }
+    if (collectOpenings && activeSummary.role === 'roof') {
+      const openingMarkers = lines.filter((line) => {
+        if (titleBlockBox && pointInBox(line.xMinMm, line.yMm, titleBlockBox)) return false;
+        if (detailBox && pointInBox(line.xMinMm, line.yMm, detailBox)) return false;
+        if (scaleBarBox && pointInBox(line.xMinMm, line.yMm, scaleBarBox)) return false;
+        if (/\b(?:no\s+skylights|no\s+roof\s+penetrations)\b/i.test(line.text)) return false;
+        return /\b(?:SKYLIGHT|ROOF\s+WINDOW|VELUX|SUN\s*TUNNEL|SOLAR\s*TUBE|PENETRATION|FLUE|CHIMNEY|ROOF\s+HATCH|WHIRLYBIRD)\b/i.test(
+          line.text
+        );
+      });
 
-        // Unlabeled structural roof diagonals snapped cleanly to perimeter vertices (convex -> hip, reflex -> valley)
-        let cornerIdx = -1;
-        for (let i = 0; i < chosenLoop.length; i++) {
-          const v = chosenLoop[i];
-          if (Math.hypot(v.x - a.x, v.y - a.y) <= 1.5 || Math.hypot(v.x - b.x, v.y - b.y) <= 1.5) {
-            cornerIdx = i;
-            break;
+      for (const marker of openingMarkers) {
+        const mx = (marker.xMinMm + marker.xMaxMm) / 2;
+        const my = marker.yMm + (marker.tokens[0]?.heightMm ?? 3) / 2;
+        const openingType: EnvelopeIntentOpening['type'] =
+          /\b(?:SKYLIGHT|ROOF\s+WINDOW|VELUX|SUN\s*TUNNEL|SOLAR\s*TUBE)\b/i.test(marker.text)
+            ? 'skylight'
+            : 'penetration';
+
+        // Parse explicit size like "1200x800" or "1.2x0.8" if printed on marker
+        let textW: number | undefined;
+        let textD: number | undefined;
+        const sizeMatch = marker.text.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+        if (sizeMatch) {
+          const rawW = Number(sizeMatch[1]);
+          const rawD = Number(sizeMatch[2]);
+          if (Number.isFinite(rawW) && Number.isFinite(rawD) && rawW > 0 && rawD > 0) {
+            textW = roundM(rawW >= 50 ? rawW / 1000 : rawW);
+            textD = roundM(rawD >= 50 ? rawD / 1000 : rawD);
           }
         }
-        if (cornerIdx !== -1) {
-          const prev = chosenLoop[(cornerIdx - 1 + chosenLoop.length) % chosenLoop.length];
-          const cur = chosenLoop[cornerIdx];
-          const next = chosenLoop[(cornerIdx + 1) % chosenLoop.length];
-          const cross = (cur.x - prev.x) * (next.y - cur.y) - (cur.y - prev.y) * (next.x - cur.x);
-          pushUniqueSkeleton(cross < -1e-3 ? 'valley' : 'hip', a, b);
+
+        let matchedInnerIdx = -1;
+        let bestInnerDist = 25;
+        innerLoops.forEach((loop, idx) => {
+          const b = getLoopBounds(loop);
+          const areaM2 = Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre);
+          if (areaM2 > bAreaM2 * 0.25) return;
+          const inside = isPointInPolygonMm({ x: mx, y: my }, loop);
+          const cx = (b.minX + b.maxX) / 2;
+          const cy = (b.minY + b.maxY) / 2;
+          const d = inside ? 0 : Math.hypot(cx - mx, cy - my);
+          if (d < bestInnerDist) {
+            bestInnerDist = d;
+            matchedInnerIdx = idx;
+          }
+        });
+
+        let centerPtMm: TriagePoint2D | null = null;
+        let boxWidthM = textW;
+        let boxDepthM = textD;
+        let openingConfidence = 0.78;
+
+        if (matchedInnerIdx !== -1) {
+          consumedInnerLoopIdxs.add(matchedInnerIdx);
+          const b = getLoopBounds(innerLoops[matchedInnerIdx]);
+          centerPtMm = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+          boxWidthM = boxWidthM ?? roundM((b.maxX - b.minX) / mmPerMetre);
+          boxDepthM = boxDepthM ?? roundM((b.maxY - b.minY) / mmPerMetre);
+          openingConfidence = 0.94;
+        } else {
+          let bestRect: BoxRegion | null = null;
+          let bestRectDist = 25;
+          for (const r of allRects) {
+            const areaM2 = ((r.maxX - r.minX) * (r.maxY - r.minY)) / (mmPerMetre * mmPerMetre);
+            if (areaM2 > bAreaM2 * 0.25 || areaM2 > 6) continue;
+            if (
+              !isPointInPolygonMm({ x: r.minX, y: r.minY }, targetLoop) ||
+              !isPointInPolygonMm({ x: r.maxX, y: r.maxY }, targetLoop)
+            ) {
+              continue;
+            }
+            const inside = pointInBox(mx, my, r, 0);
+            const cx = (r.minX + r.maxX) / 2;
+            const cy = (r.minY + r.maxY) / 2;
+            const d = inside ? 0 : Math.hypot(cx - mx, cy - my);
+            if (d < bestRectDist) {
+              bestRectDist = d;
+              bestRect = r;
+            }
+          }
+          if (bestRect) {
+            centerPtMm = {
+              x: (bestRect.minX + bestRect.maxX) / 2,
+              y: (bestRect.minY + bestRect.maxY) / 2
+            };
+            boxWidthM = boxWidthM ?? roundM((bestRect.maxX - bestRect.minX) / mmPerMetre);
+            boxDepthM = boxDepthM ?? roundM((bestRect.maxY - bestRect.minY) / mmPerMetre);
+            openingConfidence = 0.92;
+          } else if (isPointInPolygonMm({ x: mx, y: my }, targetLoop)) {
+            centerPtMm = { x: mx, y: my };
+          }
+        }
+
+        if (centerPtMm) {
+          const center = {
+            x: roundM((centerPtMm.x - bBox.minX) / mmPerMetre),
+            y: roundM((centerPtMm.y - bBox.minY) / mmPerMetre)
+          };
+          const dup = bodyOpenings.some(
+            (o) =>
+              o.type === openingType &&
+              Math.hypot(o.center.x - center.x, o.center.y - center.y) <= 0.4
+          );
+          if (!dup) {
+            bodyOpenings.push({
+              type: openingType,
+              center,
+              ...(boxWidthM !== undefined ? { widthM: boxWidthM } : {}),
+              ...(boxDepthM !== undefined ? { depthM: boxDepthM } : {}),
+              label: marker.text.trim().slice(0, 40),
+              confidence: openingConfidence
+            });
+          }
         }
       }
     }
+
+    // Courtyard voids/holes
+    const courtyardLabelLines = lines.filter((l) => /\b(?:COURTYARD|VOID|HOLE|ATRIUM)\b/i.test(l.text));
+    const holeLoopsMm: TriagePoint2D[][] = [];
+    if (activeSummary.role === 'roof') {
+      innerLoops.forEach((loop, idx) => {
+        if (consumedInnerLoopIdxs.has(idx)) return;
+        const b = getLoopBounds(loop);
+        const areaM2 = Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre);
+        const hasCourtyardLabel = courtyardLabelLines.some((l) => {
+          const cx = (l.xMinMm + l.xMaxMm) / 2;
+          const cy = l.yMm + (l.tokens[0]?.heightMm ?? 3) / 2;
+          return (
+            isPointInPolygonMm({ x: cx, y: cy }, loop) ||
+            Math.hypot(cx - (b.minX + b.maxX) / 2, cy - (b.minY + b.maxY) / 2) <= 20
+          );
+        });
+        if (hasCourtyardLabel || areaM2 >= 2) {
+          holeLoopsMm.push(loop);
+        }
+      });
+    }
+
+    const holes: TriagePoint2D[][] = holeLoopsMm.map((loop) =>
+      loop.map((pt) => ({
+        x: roundM((pt.x - bBox.minX) / mmPerMetre),
+        y: roundM((pt.y - bBox.minY) / mmPerMetre)
+      }))
+    );
+
+    // Interior structural skeleton segments inside targetLoop
+    const excludesEdgeOfLoops = [targetLoop, ...innerLoops];
+    const interiorSegs = drawingSegments.filter((seg) => {
+      const mx = (seg.x1 + seg.x2) / 2;
+      const my = (seg.y1 + seg.y2) / 2;
+      if (!isPointInPolygonMm({ x: mx, y: my }, targetLoop)) return false;
+      for (const poly of excludesEdgeOfLoops) {
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          if (
+            distToSegmentMm({ x: seg.x1, y: seg.y1 }, a, b) <= 0.65 &&
+            distToSegmentMm({ x: seg.x2, y: seg.y2 }, a, b) <= 0.65
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+
+    const horizInterior = mergeAxisSpans(
+      interiorSegs
+        .filter((s) => Math.abs(s.y2 - s.y1) <= 0.5)
+        .map((s) => ({
+          coord: (s.y1 + s.y2) / 2,
+          min: Math.min(s.x1, s.x2),
+          max: Math.max(s.x1, s.x2)
+        })),
+      0.5,
+      8
+    );
+    const vertInterior = mergeAxisSpans(
+      interiorSegs
+        .filter((s) => Math.abs(s.x2 - s.x1) <= 0.5)
+        .map((s) => ({
+          coord: (s.x1 + s.x2) / 2,
+          min: Math.min(s.y1, s.y2),
+          max: Math.max(s.y1, s.y2)
+        })),
+      0.5,
+      8
+    );
+
+    const skeleton: EnvelopeIntentBody['skeleton'] = [];
+    const pushUniqueSkeleton = (
+      type: TriageSkeletonType,
+      fromMm: TriagePoint2D,
+      toMm: TriagePoint2D,
+      source: 'labeled' | 'geometric',
+      lineConf: number
+    ) => {
+      const from = {
+        x: roundM((fromMm.x - bBox.minX) / mmPerMetre),
+        y: roundM((fromMm.y - bBox.minY) / mmPerMetre)
+      };
+      const to = {
+        x: roundM((toMm.x - bBox.minX) / mmPerMetre),
+        y: roundM((toMm.y - bBox.minY) / mmPerMetre)
+      };
+      if (Math.hypot(to.x - from.x, to.y - from.y) < 0.2) return;
+      const dup = skeleton.some(
+        (s) =>
+          s.type === type &&
+          ((Math.hypot(s.from.x - from.x, s.from.y - from.y) <= 0.15 &&
+            Math.hypot(s.to.x - to.x, s.to.y - to.y) <= 0.15) ||
+            (Math.hypot(s.from.x - to.x, s.from.y - to.y) <= 0.15 &&
+              Math.hypot(s.to.x - from.x, s.to.y - from.y) <= 0.15))
+      );
+      if (!dup) skeleton.push({ type, from, to, confidence: lineConf, source });
+    };
+
+    const allowLengthRidgeHeuristic = activeSummary.role === 'roof';
+    const allowLabeledRidgeOnly = activeSummary.role === 'floor' && ridgeTokens.length > 0;
+
+    if (allowLengthRidgeHeuristic || allowLabeledRidgeOnly) {
+      for (const hSpan of horizInterior) {
+        const spanLen = hSpan.max - hSpan.min;
+        const rectW = bBox.maxX - bBox.minX;
+        const nearRidgeLabel = ridgeTokens.some(
+          (rt) => Math.abs(rt.yMm - hSpan.coord) <= 12 && rt.xMm >= hSpan.min - 15 && rt.xMm <= hSpan.max + 15
+        );
+        const pFrom = { x: hSpan.min, y: hSpan.coord };
+        const pTo = { x: hSpan.max, y: hSpan.coord };
+        if (
+          !hasFallArrowSignature(pFrom, pTo) &&
+          (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectW * 0.5))
+        ) {
+          pushUniqueSkeleton('ridge', pFrom, pTo, nearRidgeLabel ? 'labeled' : 'geometric', nearRidgeLabel ? 0.96 : 0.84);
+        }
+      }
+
+      for (const vSpan of vertInterior) {
+        const spanLen = vSpan.max - vSpan.min;
+        const rectH = bBox.maxY - bBox.minY;
+        const nearRidgeLabel = ridgeTokens.some(
+          (rt) => Math.abs(rt.xMm - vSpan.coord) <= 12 && rt.yMm >= vSpan.min - 15 && rt.yMm <= vSpan.max + 15
+        );
+        const pFrom = { x: vSpan.coord, y: vSpan.min };
+        const pTo = { x: vSpan.coord, y: vSpan.max };
+        if (
+          !hasFallArrowSignature(pFrom, pTo) &&
+          (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectH * 0.5))
+        ) {
+          pushUniqueSkeleton('ridge', pFrom, pTo, nearRidgeLabel ? 'labeled' : 'geometric', nearRidgeLabel ? 0.96 : 0.84);
+        }
+      }
+
+      if (allowLengthRidgeHeuristic) {
+        const diagSegs = interiorSegs.filter(
+          (s) => Math.abs(s.x2 - s.x1) > 0.5 && Math.abs(s.y2 - s.y1) > 0.5 && segLength(s) >= 8
+        );
+        for (const s of diagSegs) {
+          const a = { x: s.x1, y: s.y1 };
+          const b = { x: s.x2, y: s.y2 };
+
+          let bestValleyDist = Infinity;
+          for (const vt of valleyTokens) {
+            const d = distToSegmentMm({ x: vt.xMm + vt.widthMm / 2, y: vt.yMm + vt.heightMm / 2 }, a, b);
+            if (d < bestValleyDist) bestValleyDist = d;
+          }
+          let bestHipDist = Infinity;
+          for (const ht of hipTokens) {
+            const d = distToSegmentMm({ x: ht.xMm + ht.widthMm / 2, y: ht.yMm + ht.heightMm / 2 }, a, b);
+            if (d < bestHipDist) bestHipDist = d;
+          }
+
+          if (bestValleyDist <= 15 && bestValleyDist <= bestHipDist) {
+            pushUniqueSkeleton('valley', a, b, 'labeled', 0.95);
+            continue;
+          }
+          if (bestHipDist <= 15) {
+            pushUniqueSkeleton('hip', a, b, 'labeled', 0.95);
+            continue;
+          }
+
+          let cornerIdx = -1;
+          for (let i = 0; i < targetLoop.length; i++) {
+            const v = targetLoop[i];
+            if (Math.hypot(v.x - a.x, v.y - a.y) <= 1.5 || Math.hypot(v.x - b.x, v.y - b.y) <= 1.5) {
+              cornerIdx = i;
+              break;
+            }
+          }
+          if (cornerIdx !== -1) {
+            const prev = targetLoop[(cornerIdx - 1 + targetLoop.length) % targetLoop.length];
+            const cur = targetLoop[cornerIdx];
+            const next = targetLoop[(cornerIdx + 1) % targetLoop.length];
+            const cross = (cur.x - prev.x) * (next.y - cur.y) - (cur.y - prev.y) * (next.x - cur.x);
+            pushUniqueSkeleton(cross < -1e-3 ? 'valley' : 'hip', a, b, 'geometric', 0.82);
+          }
+        }
+      }
+    }
+
+    return {
+      body: {
+        id: bodyId,
+        label: bodyLabel,
+        outline,
+        holes,
+        edges,
+        skeleton,
+        pitchDeg,
+        areaM2: bAreaM2,
+        confidence: bodyConfidence,
+        sourceOriginMm: buildSourceOriginMm(bBox)
+      },
+      bodyOpenings
+    };
+  };
+
+  const primaryRes = extractBodyFromLoop(chosenLoop, 'body-1', 'Main Roof', confidence, true);
+  const bodies: EnvelopeIntentBody[] = [primaryRes.body];
+  const openings: EnvelopeIntentOpening[] = [...primaryRes.bodyOpenings];
+
+  // Detect genuine detached secondary roof bodies (Garage / Carport / Sleepout / Studio) with explicit corroboration
+  const secondaryLabelLines = lines.filter((l) => {
+    if (titleBlockBox && pointInBox(l.xMinMm, l.yMm, titleBlockBox)) return false;
+    if (detailBox && pointInBox(l.xMinMm, l.yMm, detailBox)) return false;
+    return /\b(?:GARAGE|CARPORT|SLEEP\s*OUT|STUDIO|CABIN|SHED|OUTBUILDING|ANNEX|WORKSHOP|DETACHED|UNIT\s*[2-9])\b/i.test(
+      l.text
+    );
+  });
+  const secondaryAreaMetrics = buildingAreasSet.filter((a) =>
+    /\b(?:garage|carport|shed|studio|sleepout|outbuilding|annex)\b/i.test(a.label)
+  );
+
+  const boxesOverlap = (a: BoxRegion, b: BoxRegion, pad = 3) =>
+    !(a.maxX + pad < b.minX || b.maxX + pad < a.minX || a.maxY + pad < b.minY || b.maxY + pad < a.minY);
+
+  const consumedBodyBoxes: BoxRegion[] = [loopBox];
+  for (const cand of candidateLoopsIndexed) {
+    if (cand.loop === chosenLoop) continue;
+    if (cand.areaM2 < 8) continue;
+    if (consumedBodyBoxes.some((bx) => boxesOverlap(bx, cand.b, 3))) continue;
+
+    const matchingLabelLine = secondaryLabelLines.find((l) => {
+      const cx = (l.xMinMm + l.xMaxMm) / 2;
+      const cy = l.yMm + (l.tokens[0]?.heightMm ?? 3) / 2;
+      return (
+        isPointInPolygonMm({ x: cx, y: cy }, cand.loop) ||
+        pointInBox(cx, cy, cand.b, 14)
+      );
+    });
+    const matchingArea = secondaryAreaMetrics.find(
+      (a) => Math.abs(cand.areaM2 - a.valueM2) / a.valueM2 <= 0.15
+    );
+
+    if (matchingLabelLine || matchingArea) {
+      consumedBodyBoxes.push(cand.b);
+      const secLabel = matchingLabelLine
+        ? matchingLabelLine.text.trim().slice(0, 32)
+        : matchingArea?.label || `Body ${bodies.length + 1}`;
+      const secRes = extractBodyFromLoop(
+        cand.loop,
+        `body-${bodies.length + 1}`,
+        secLabel,
+        Math.max(0.65, roundM(confidence - 0.08)),
+        false
+      );
+      bodies.push(secRes.body);
+    }
   }
+
+  // Expose top candidate outlines so the operator can inspect or switch loops cleanly
+  const candidateOutlines: EnvelopeIntentCandidateOutline[] = candidateLoopsIndexed
+    .slice(0, 6)
+    .map((c) => {
+      const isPrim = c.loop === chosenLoop;
+      const matchingLabel = secondaryLabelLines.find((l) =>
+        pointInBox((l.xMinMm + l.xMaxMm) / 2, l.yMm, c.b, 12)
+      );
+      const label = isPrim
+        ? `Main (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
+        : matchingLabel
+          ? `${matchingLabel.text.trim().slice(0, 22)} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
+          : `Candidate ${c.idx + 1} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`;
+      const outlineNorm = c.loop.map((pt) => ({
+        x: roundM((pt.x - c.b.minX) / mmPerMetre),
+        y: roundM((pt.y - c.b.minY) / mmPerMetre)
+      }));
+      return {
+        id: `cand-${c.idx + 1}`,
+        label,
+        outline: outlineNorm,
+        holes: isPrim ? primaryRes.body.holes : [],
+        boundsM: {
+          minX: roundM(c.b.minX / mmPerMetre),
+          minY: roundM(c.b.minY / mmPerMetre),
+          maxX: roundM(c.b.maxX / mmPerMetre),
+          maxY: roundM(c.b.maxY / mmPerMetre),
+          widthM: c.wM,
+          heightM: c.hM
+        },
+        areaM2: c.areaM2,
+        vertexCount: c.loop.length,
+        score: isPrim
+          ? chosenMatchQuality === 'tight'
+            ? 0.99
+            : chosenMatchQuality === 'relaxed'
+              ? 0.9
+              : 0.8
+          : 0.55,
+        matchedBy: isPrim ? chosenMatchQuality : matchingLabel ? 'auxiliary' : 'unconstrained',
+        isPrimary: isPrim,
+        sourceOriginMm: buildSourceOriginMm(c.b)
+      };
+    });
+
+  const confidenceBreakdown: TriageConfidenceBreakdown = {
+    overall: confidence,
+    scale: conflictingScales && !manualDenom ? 0.65 : chosenDimDeltaM !== null ? 0.98 : 0.85,
+    outline:
+      chosenMatchQuality === 'tight'
+        ? warnings.length > 0
+          ? 0.78
+          : 0.98
+        : chosenMatchQuality === 'relaxed'
+          ? 0.88
+          : chosenMatchQuality === 'area_aspect'
+            ? 0.78
+            : 0.65,
+    pitch:
+      pitchDeg !== null
+        ? activeSummary.explicitPitchDeg !== null
+          ? 0.98
+          : 0.82
+        : 0,
+    windZone: windZone !== null ? 0.95 : 0,
+    skeleton:
+      activeSummary.role === 'floor'
+        ? primaryRes.body.skeleton.length === 0
+          ? 0.9
+          : 0.85
+        : primaryRes.body.skeleton.length > 0
+          ? 0.92
+          : pitchDeg !== null && pitchDeg <= 12
+            ? 0.92
+            : 0.65
+  };
 
   return {
     ...finalIntent,
     openings,
     confidence,
+    confidenceBreakdown,
     ...(warnings.length > 0 ? { warnings } : {}),
-    bodies: [
-      {
-        id: 'body-1',
-        outline,
-        holes,
-        edges,
-        skeleton,
-        pitchDeg
-      }
-    ],
+    ...(candidateOutlines.length > 0 ? { candidateOutlines } : {}),
+    bodies,
     blockers: []
   };
 }

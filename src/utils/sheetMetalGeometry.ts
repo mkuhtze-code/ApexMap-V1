@@ -192,6 +192,8 @@ export function calculateBendParameters(
 export interface FlashingLeg {
   id: string;
   lengthMm: number;
+  /** Optional finish-end leg length (mm) for tapered runs; defaults to lengthMm when parallel. */
+  endLengthMm?: number;
   interiorAngleDeg?: number; // Interior angle to next leg (undefined for last leg)
   turnDirection?: -1 | 1; // -1 = down/CW, 1 = up/CCW
   kind?: 'leg' | 'open_hem' | 'closed_hem' | 'crush_fold' | 'drip' | 'return' | 'safety_fold' | 'hem';
@@ -205,17 +207,25 @@ export interface WorkshopBendStep {
   interiorAngleDeg: number;
   bendDirection: 'UP' | 'DOWN';
   foldType: 'Standard Bend' | 'Open Teardrop Hem' | 'Crushed Safety Hem' | 'Drip Kick';
-  stopPositionMm: number; // Backgauge position from edge
+  stopPositionMm: number; // Backgauge position from edge at start end
+  endStopPositionMm?: number; // Backgauge position at finish end when tapered
   bendAllowanceMm: number;
   setbackMm: number;
   bendDeductionMm: number;
   faceOrientation: 'Inside Paint' | 'Outside Paint';
+  recommendedFoldOrder: number;
+  foldOrderReason?: string;
+  isTapered?: boolean;
   notes: string;
 }
 
 export interface FlashingCalculationSummary {
   nominalSumMm: number;
   developedBlankWidthMm: number;
+  startBlankWidthMm: number;
+  endBlankWidthMm: number;
+  isTapered: boolean;
+  paintSide: 'outside' | 'inside';
   totalBendDeductionMm: number;
   endAllowanceMm: number;
   girthTier: FlashingGirthTier;
@@ -227,6 +237,7 @@ export interface FlashingCalculationSummary {
   totalWeightKg: number;
   materialSpec: SheetMetalMaterialSpec;
   bendSteps: WorkshopBendStep[];
+  optimalFoldSequence: number[];
 }
 
 /**
@@ -274,16 +285,31 @@ export function calculateFlashingEngineering(
   const material = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
   const paintSide = options?.paintSide === 'inside' || options?.paintSide === 'right' ? 'inside' : 'outside';
 
-  // 1. Calculate nominal sum of outer legs
-  const nominalSumMm = legs.reduce((acc, leg) => acc + (Number(leg.lengthMm) || 0), 0);
+  // 1. Calculate nominal sums (start vs finish end for tapered flashings)
+  const startNominalSumMm = legs.reduce((acc, leg) => acc + (Number(leg.lengthMm) || 0), 0);
+  const endNominalSumMm = legs.reduce(
+    (acc, leg) => acc + (Number(leg.endLengthMm ?? leg.lengthMm) || 0),
+    0
+  );
+  const isTapered = legs.some(
+    (leg) =>
+      typeof leg.endLengthMm === 'number' &&
+      Math.abs(leg.endLengthMm - (Number(leg.lengthMm) || 0)) >= 0.5
+  );
+  const nominalSumMm = Math.max(startNominalSumMm, endNominalSumMm);
 
   // 2. Calculate bend deductions for all interior corners
   let totalBendDeductionMm = 0;
   const bendSteps: WorkshopBendStep[] = [];
   let cumulativeLength = 0;
+  let endCumulativeLength = 0;
 
   legs.forEach((leg, idx) => {
-    cumulativeLength += Number(leg.lengthMm) || 0;
+    const startLen = Number(leg.lengthMm) || 0;
+    const endLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
+    cumulativeLength += startLen;
+    endCumulativeLength += endLen;
+    const legTapered = Math.abs(startLen - endLen) >= 0.5;
 
     if (idx < legs.length - 1 && leg.interiorAngleDeg !== undefined) {
       const isHem =
@@ -316,10 +342,18 @@ export function calculateFlashingEngineering(
           bendDirection: direction,
           foldType: 'Crushed Safety Hem',
           stopPositionMm: Math.round((cumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+          ...(isTapered
+            ? {
+                endStopPositionMm:
+                  Math.round((endCumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+                isTapered: legTapered
+              }
+            : {}),
           bendAllowanceMm: Math.round(material.thicknessMm * 1.1 * 100) / 100,
           setbackMm: Math.round(material.thicknessMm * 0.8 * 100) / 100,
           bendDeductionMm: hemDeduction,
           faceOrientation,
+          recommendedFoldOrder: 0,
           notes: 'Pre-bend 35° acute then flatten in hem bed.'
         });
       } else if (isOpenHem) {
@@ -335,10 +369,18 @@ export function calculateFlashingEngineering(
           bendDirection: direction,
           foldType: 'Open Teardrop Hem',
           stopPositionMm: Math.round((cumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+          ...(isTapered
+            ? {
+                endStopPositionMm:
+                  Math.round((endCumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+                isTapered: legTapered
+              }
+            : {}),
           bendAllowanceMm: Math.round((Math.PI * (gap * 0.5 + material.kFactor * material.thicknessMm)) * 100) / 100,
           setbackMm: Math.round((gap * 0.5 + material.thicknessMm) * 100) / 100,
           bendDeductionMm: hemDeduction,
           faceOrientation,
+          recommendedFoldOrder: 0,
           notes: `Fold with ${gap}mm spacer cleat.`
         });
       } else {
@@ -360,29 +402,88 @@ export function calculateFlashingEngineering(
           bendDirection: direction,
           foldType: isDrip ? 'Drip Kick' : 'Standard Bend',
           stopPositionMm: Math.round(cumulativeLength * 10) / 10,
+          ...(isTapered
+            ? {
+                endStopPositionMm: Math.round(endCumulativeLength * 10) / 10,
+                isTapered: legTapered
+              }
+            : {}),
           bendAllowanceMm: bendParams.bendAllowanceMm,
           setbackMm: bendParams.setbackMm,
           bendDeductionMm: bendParams.bendDeductionMm,
           faceOrientation,
+          recommendedFoldOrder: 0,
           notes: `Bend ${bendParams.bendAngleDeg}° (Interior ${bendParams.interiorAngleDeg}°)`
         });
       }
     }
   });
 
+  // Compute optimal folder sequence:
+  // 1) Crushed / Open hems first while sheet is completely flat
+  // 2) Outer boundary drip kicks & short end returns next (furthest from sheet midpoint)
+  // 3) Remaining main bends worked symmetrically toward center to preserve backgauge clearance
+  if (bendSteps.length > 0) {
+    const midIdx = (legs.length - 1) / 2;
+    const ranked = bendSteps
+      .map((step) => {
+        const isHemStep =
+          step.foldType === 'Crushed Safety Hem' || step.foldType === 'Open Teardrop Hem';
+        const isEdgeBend = step.legIndex === 0 || step.legIndex === legs.length - 2;
+        const isDripStep = step.foldType === 'Drip Kick';
+        let priority = 3;
+        let reason = 'Main body bend after edge hems';
+        if (isHemStep) {
+          priority = 0;
+          reason = 'Pre-fold hem while sheet is flat';
+        } else if (isEdgeBend && isDripStep) {
+          priority = 1;
+          reason = 'Outer perimeter drip/kick before box closes';
+        } else if (isEdgeBend) {
+          priority = 2;
+          reason = 'Outer flange folded before internal bends';
+        }
+        const edgeDist = Math.abs(step.legIndex - midIdx);
+        return { step, priority, edgeDist, reason };
+      })
+      .sort((a, b) => {
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (b.edgeDist !== a.edgeDist) return b.edgeDist - a.edgeDist;
+        return a.step.stepNumber - b.step.stepNumber;
+      });
+
+    ranked.forEach((entry, orderIdx) => {
+      entry.step.recommendedFoldOrder = orderIdx + 1;
+      entry.step.foldOrderReason = entry.reason;
+    });
+  }
+
+  const optimalFoldSequence = [...bendSteps]
+    .sort((a, b) => a.recommendedFoldOrder - b.recommendedFoldOrder)
+    .map((s) => s.stepNumber);
+
   const endAllowanceMm =
     computeEndTreatmentCutAllowanceMm(options?.endTreatments?.left) +
     computeEndTreatmentCutAllowanceMm(options?.endTreatments?.right);
 
-  // True Developed Blank Width
-  const developedBlankWidthMm = Math.max(10, Math.round((nominalSumMm - totalBendDeductionMm) * 10) / 10);
+  // True Developed Blank Width (both ends when tapered; slit uses wider end)
+  const startBlankWidthMm = Math.max(
+    10,
+    Math.round((startNominalSumMm - totalBendDeductionMm) * 10) / 10
+  );
+  const endBlankWidthMm = Math.max(
+    10,
+    Math.round((endNominalSumMm - totalBendDeductionMm) * 10) / 10
+  );
+  const developedBlankWidthMm = Math.max(startBlankWidthMm, endBlankWidthMm);
+  const avgBlankWidthMm = (startBlankWidthMm + endBlankWidthMm) / 2;
   const girthTier = classifyGirthTier(developedBlankWidthMm);
 
   // Find optimal coil slit width
   const recommendedSlitWidthMm = STANDARD_SLIT_WIDTHS.find(w => w >= developedBlankWidthMm) || 1200;
   const slittingWasteMm = recommendedSlitWidthMm - developedBlankWidthMm;
 
-  // Total Linear Metres & Total Weight
+  // Total Linear Metres & Total Weight (using mean blank width for accurate tapered mass)
   const effectivePieceLenLm = pieceLengthLm + endAllowanceMm / 1000;
   const totalLinearMetres = Math.round(effectivePieceLenLm * pieceCount * 100) / 100;
 
@@ -391,14 +492,18 @@ export function calculateFlashingEngineering(
   if (materialKey.includes('aluminium')) densityGcm3 = 2.70;
   else if (materialKey.includes('copper')) densityGcm3 = 8.96;
 
-  // Area m² = (developedBlankWidthMm / 1000) * totalLinearMetres
-  const totalAreaM2 = (developedBlankWidthMm / 1000) * totalLinearMetres;
+  // Area m² = (avgBlankWidthMm / 1000) * totalLinearMetres
+  const totalAreaM2 = (avgBlankWidthMm / 1000) * totalLinearMetres;
   const volumeCm3 = totalAreaM2 * 10000 * (material.thicknessMm / 10);
   const totalWeightKg = Math.round((volumeCm3 * densityGcm3) / 1000 * 10) / 10;
 
   return {
     nominalSumMm: Math.round(nominalSumMm * 10) / 10,
     developedBlankWidthMm,
+    startBlankWidthMm,
+    endBlankWidthMm,
+    isTapered,
+    paintSide,
     totalBendDeductionMm: Math.round(totalBendDeductionMm * 100) / 100,
     endAllowanceMm,
     girthTier,
@@ -409,7 +514,8 @@ export function calculateFlashingEngineering(
     totalLinearMetres,
     totalWeightKg,
     materialSpec: material,
-    bendSteps
+    bendSteps,
+    optimalFoldSequence
   };
 }
 
@@ -422,8 +528,10 @@ export interface FlashingValidationIssue {
     | 'FLANGE_TOO_SHORT'
     | 'HEM_TOO_SHORT'
     | 'ACUTE_COLLISION'
+    | 'JAW_COLLISION_RISK'
     | 'RUN_LENGTH_EXCEEDED'
-    | 'INVALID_LEG_LENGTH';
+    | 'INVALID_LEG_LENGTH'
+    | 'TAPER_SLIT_NOTE';
   legIndex?: number;
   message: string;
   remedy: string;
@@ -469,7 +577,9 @@ export function validateFlashingManufacturability(
   }
 
   legs.forEach((leg, idx) => {
-    const len = Number(leg.lengthMm) || 0;
+    const startLen = Number(leg.lengthMm) || 0;
+    const endLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
+    const minEndLen = Math.min(startLen, endLen);
     const isHem =
       leg.kind === 'open_hem' ||
       leg.kind === 'closed_hem' ||
@@ -477,33 +587,33 @@ export function validateFlashingManufacturability(
       leg.kind === 'hem' ||
       leg.kind === 'safety_fold';
 
-    if (len <= 0) {
+    if (startLen <= 0 || endLen <= 0) {
       issues.push({
         id: `zero-leg-${idx}`,
         severity: 'error',
         code: 'INVALID_LEG_LENGTH',
         legIndex: idx,
-        message: `Leg ${idx + 1} has invalid length (${len}mm).`,
-        remedy: 'Set leg length to at least 10mm.'
+        message: `Leg ${idx + 1} has invalid length (${minEndLen}mm).`,
+        remedy: 'Set leg length to at least 10mm at both ends.'
       });
     } else if (isHem) {
-      if (len < 8) {
+      if (minEndLen < 8) {
         issues.push({
           id: `short-hem-${idx}`,
           severity: 'error',
           code: 'HEM_TOO_SHORT',
           legIndex: idx,
-          message: `Hem on Leg ${idx + 1} (${len}mm) is below 8mm minimum gripping flange.`,
+          message: `Hem on Leg ${idx + 1} (${minEndLen}mm) is below 8mm minimum gripping flange.`,
           remedy: 'Increase safety/crush hem return to 12–18mm so folder fingers can clamp cleanly.'
         });
       }
-    } else if (len < material.minFlangeMm) {
+    } else if (minEndLen < material.minFlangeMm) {
       issues.push({
         id: `short-flange-${idx}`,
         severity: 'warning',
         code: 'FLANGE_TOO_SHORT',
         legIndex: idx,
-        message: `Leg ${idx + 1} (${len}mm) is below ${material.minFlangeMm}mm recommended V-die flange for ${material.thicknessMm}mm gauge.`,
+        message: `Leg ${idx + 1} (${minEndLen}mm) is below ${material.minFlangeMm}mm recommended V-die flange for ${material.thicknessMm}mm gauge.`,
         remedy: `Increase leg to ≥${material.minFlangeMm}mm or mark as a safety hem.`
       });
     }
@@ -527,7 +637,55 @@ export function validateFlashingManufacturability(
         });
       }
     }
+
+    // U-channel / enclosed pocket throat-depth jaw collision check
+    if (idx + 2 < legs.length && typeof leg.interiorAngleDeg === 'number') {
+      const midLeg = legs[idx + 1];
+      const nextAngle = midLeg.interiorAngleDeg;
+      const dir1 = leg.turnDirection ?? 1;
+      const dir2 = midLeg.turnDirection ?? 1;
+      const isBothInwardSquare =
+        typeof nextAngle === 'number' &&
+        dir1 === dir2 &&
+        leg.interiorAngleDeg >= 55 &&
+        leg.interiorAngleDeg <= 115 &&
+        nextAngle >= 55 &&
+        nextAngle <= 115 &&
+        leg.kind === 'leg' &&
+        midLeg.kind === 'leg';
+
+      if (isBothInwardSquare) {
+        const throatMm = Math.min(
+          Number(midLeg.lengthMm) || 0,
+          Number(midLeg.endLengthMm ?? midLeg.lengthMm) || 0
+        );
+        const sideDepthMm = Math.max(
+          Number(leg.lengthMm) || 0,
+          Number(legs[idx + 2]?.lengthMm) || 0
+        );
+        if (throatMm > 0 && throatMm < 35 && sideDepthMm > throatMm * 2.2) {
+          issues.push({
+            id: `jaw-col-${idx}`,
+            severity: 'warning',
+            code: 'JAW_COLLISION_RISK',
+            legIndex: idx + 1,
+            message: `Deep narrow channel on Leg ${idx + 2} (${throatMm}mm throat vs ${sideDepthMm}mm wall) risks folder beam collision.`,
+            remedy: 'Use relief/gooseneck tooling, widen channel base ≥35mm, or fold deeper flange first.'
+          });
+        }
+      }
+    }
   });
+
+  if (summary.isTapered) {
+    issues.push({
+      id: 'taper-slit-info',
+      severity: 'info',
+      code: 'TAPER_SLIT_NOTE',
+      message: `Tapered blank ${summary.startBlankWidthMm}mm -> ${summary.endBlankWidthMm}mm cuts from ${summary.recommendedSlitWidthMm}mm coil.`,
+      remedy: 'Shear diagonal taper cut before loading onto CNC backgauge stops.'
+    });
+  }
 
   if (pieceLengthLm > material.maxRecommendedLengthM) {
     issues.push({
@@ -558,22 +716,31 @@ export interface UnfoldedBlankLegSpan {
   startXMm: number;
   endXMm: number;
   flatWidthMm: number;
+  finishStartXMm: number;
+  finishEndXMm: number;
+  endFlatWidthMm: number;
   nominalLengthMm: number;
+  endNominalLengthMm: number;
   kind: string;
 }
 
 export interface UnfoldedBlankBendLine {
   stepNumber: number;
   xMm: number;
+  endXMm: number;
   bendDirection: 'UP' | 'DOWN';
   bendAngleDeg: number;
   interiorAngleDeg: number;
   foldType: WorkshopBendStep['foldType'];
   faceOrientation: WorkshopBendStep['faceOrientation'];
+  recommendedFoldOrder: number;
 }
 
 export interface UnfoldedBlankLayout {
   totalBlankWidthMm: number;
+  startBlankWidthMm: number;
+  endBlankWidthMm: number;
+  isTapered: boolean;
   nominalSumMm: number;
   totalBendDeductionMm: number;
   recommendedSlitWidthMm: number;
@@ -584,11 +751,12 @@ export interface UnfoldedBlankLayout {
   rightEnd?: FlashingEndTreatment;
   legSpans: UnfoldedBlankLegSpan[];
   bendLines: UnfoldedBlankBendLine[];
+  optimalFoldSequence: number[];
 }
 
 /**
  * Generates an accurate flat pattern (unfolded sheet blank) with bend centerlines,
- * flat segment widths after proportional bend deduction, UP/DOWN marks, and end treatments.
+ * flat segment widths after proportional bend deduction, UP/DOWN marks, taper polygon bounds, and end treatments.
  */
 export function computeUnfoldedBlankLayout(
   legs: FlashingLeg[],
@@ -606,6 +774,9 @@ export function computeUnfoldedBlankLayout(
   if (legs.length === 0) {
     return {
       totalBlankWidthMm: 0,
+      startBlankWidthMm: 0,
+      endBlankWidthMm: 0,
+      isTapered: false,
       nominalSumMm: 0,
       totalBendDeductionMm: 0,
       recommendedSlitWidthMm: 100,
@@ -615,7 +786,8 @@ export function computeUnfoldedBlankLayout(
       leftEnd: endTreatments?.left,
       rightEnd: endTreatments?.right,
       legSpans: [],
-      bendLines: []
+      bendLines: [],
+      optimalFoldSequence: []
     };
   }
 
@@ -636,48 +808,73 @@ export function computeUnfoldedBlankLayout(
   const legSpans: UnfoldedBlankLegSpan[] = [];
   const bendLines: UnfoldedBlankBendLine[] = [];
   let cursorX = 0;
+  let endCursorX = 0;
 
   legs.forEach((leg, idx) => {
     const rawLen = Number(leg.lengthMm) || 0;
+    const endRawLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
     const flatW = Math.max(1, Math.round((rawLen - halfBdBefore[idx] - halfBdAfter[idx]) * 10) / 10);
+    const endFlatW = Math.max(
+      1,
+      Math.round((endRawLen - halfBdBefore[idx] - halfBdAfter[idx]) * 10) / 10
+    );
     const startXMm = Math.round(cursorX * 10) / 10;
     const endXMm = Math.round((cursorX + flatW) * 10) / 10;
+    const finishStartXMm = Math.round(endCursorX * 10) / 10;
+    const finishEndXMm = Math.round((endCursorX + endFlatW) * 10) / 10;
 
     legSpans.push({
       segIndex: idx,
       startXMm,
       endXMm,
       flatWidthMm: flatW,
+      finishStartXMm,
+      finishEndXMm,
+      endFlatWidthMm: endFlatW,
       nominalLengthMm: rawLen,
+      endNominalLengthMm: endRawLen,
       kind: leg.kind || 'leg'
     });
 
     cursorX = endXMm;
+    endCursorX = finishEndXMm;
 
     const step = stepByLegIndex.get(idx);
     if (step) {
       bendLines.push({
         stepNumber: step.stepNumber,
         xMm: endXMm,
+        endXMm: finishEndXMm,
         bendDirection: step.bendDirection,
         bendAngleDeg: step.bendAngleDeg,
         interiorAngleDeg: step.interiorAngleDeg,
         foldType: step.foldType,
-        faceOrientation: step.faceOrientation
+        faceOrientation: step.faceOrientation,
+        recommendedFoldOrder: step.recommendedFoldOrder
       });
     }
   });
 
-  // Normalize rounding drift so last span matches exact developedBlankWidthMm
-  const totalWidth = summary.developedBlankWidthMm;
-  if (legSpans.length > 0 && Math.abs(cursorX - totalWidth) > 0.01) {
+  // Normalize rounding drift so start & finish ends match exact computed blank widths
+  if (legSpans.length > 0 && Math.abs(cursorX - summary.startBlankWidthMm) > 0.01) {
     const last = legSpans[legSpans.length - 1];
-    last.endXMm = totalWidth;
+    last.endXMm = summary.startBlankWidthMm;
     last.flatWidthMm = Math.max(1, Math.round((last.endXMm - last.startXMm) * 10) / 10);
+  }
+  if (legSpans.length > 0 && Math.abs(endCursorX - summary.endBlankWidthMm) > 0.01) {
+    const last = legSpans[legSpans.length - 1];
+    last.finishEndXMm = summary.endBlankWidthMm;
+    last.endFlatWidthMm = Math.max(
+      1,
+      Math.round((last.finishEndXMm - last.finishStartXMm) * 10) / 10
+    );
   }
 
   return {
-    totalBlankWidthMm: totalWidth,
+    totalBlankWidthMm: summary.developedBlankWidthMm,
+    startBlankWidthMm: summary.startBlankWidthMm,
+    endBlankWidthMm: summary.endBlankWidthMm,
+    isTapered: summary.isTapered,
     nominalSumMm: summary.nominalSumMm,
     totalBendDeductionMm: summary.totalBendDeductionMm,
     recommendedSlitWidthMm: summary.recommendedSlitWidthMm,
@@ -687,7 +884,8 @@ export function computeUnfoldedBlankLayout(
     leftEnd: endTreatments?.left,
     rightEnd: endTreatments?.right,
     legSpans,
-    bendLines
+    bendLines,
+    optimalFoldSequence: summary.optimalFoldSequence
   };
 }
 
@@ -758,7 +956,7 @@ export function splitFlashingSegment(
  * Calculates true developed blank width (mm) for a set of segments and thickness.
  */
 export function calculateDevelopedBlankWidth(
-  segments: { lengthMm: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
+  segments: { lengthMm: number; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
   thicknessMm: number = 0.55,
   materialKey?: string
 ): number {
@@ -767,6 +965,7 @@ export function calculateDevelopedBlankWidth(
   const legs: FlashingLeg[] = segments.map((s, idx) => ({
     id: `leg-${idx}`,
     lengthMm: s.lengthMm,
+    endLengthMm: s.endLengthMm,
     interiorAngleDeg: s.angleDeg !== undefined ? s.angleDeg : 90,
     turnDirection: s.turnDirection ?? 1,
     kind: s.kind === 'open_hem' ? 'open_hem' : (s.kind === 'closed_hem' || s.kind === 'crush_fold') ? 'closed_hem' : s.kind === 'drip' ? 'drip' : s.kind === 'return' ? 'return' : s.kind === 'safety_fold' ? 'safety_fold' : 'leg',
@@ -782,6 +981,9 @@ export interface FlashingProfileBendSummary {
   hasHemCrush: boolean;
   nominalSumMm: number;
   developedBlankWidthMm: number;
+  startBlankWidthMm: number;
+  endBlankWidthMm: number;
+  isTapered: boolean;
   totalBendDeductionMm: number;
   girthTier: FlashingGirthTier;
   recommendedSlitWidthMm: number;
@@ -792,7 +994,7 @@ export interface FlashingProfileBendSummary {
  * from an arbitrary array of FlashingSegments.
  */
 export function summarizeFlashingProfileBends(
-  segments: { lengthMm: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
+  segments: { lengthMm: number; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
   thicknessMm: number = 0.55,
   materialKey?: string
 ): FlashingProfileBendSummary {
@@ -803,6 +1005,9 @@ export function summarizeFlashingProfileBends(
       hasHemCrush: false,
       nominalSumMm: 0,
       developedBlankWidthMm: 0,
+      startBlankWidthMm: 0,
+      endBlankWidthMm: 0,
+      isTapered: false,
       totalBendDeductionMm: 0,
       girthTier: '0-150mm',
       recommendedSlitWidthMm: 100
@@ -811,6 +1016,7 @@ export function summarizeFlashingProfileBends(
   const legs: FlashingLeg[] = segments.map((s, idx) => ({
     id: `leg-${idx}`,
     lengthMm: Number(s.lengthMm) || 0,
+    endLengthMm: s.endLengthMm,
     interiorAngleDeg: idx < segments.length - 1 ? (s.angleDeg !== undefined ? s.angleDeg : 90) : undefined,
     turnDirection: s.turnDirection ?? 1,
     kind:
@@ -851,6 +1057,9 @@ export function summarizeFlashingProfileBends(
     hasHemCrush,
     nominalSumMm: eng.nominalSumMm,
     developedBlankWidthMm: eng.developedBlankWidthMm,
+    startBlankWidthMm: eng.startBlankWidthMm,
+    endBlankWidthMm: eng.endBlankWidthMm,
+    isTapered: eng.isTapered,
     totalBendDeductionMm: eng.totalBendDeductionMm,
     girthTier: eng.girthTier,
     recommendedSlitWidthMm: eng.recommendedSlitWidthMm

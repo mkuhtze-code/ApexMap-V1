@@ -61,12 +61,14 @@ function truncateText(text: string, maxChars: number): string {
 }
 
 function toFlashingLegs(profile: FlashingProfile): FlashingLeg[] {
-  return (profile.segments || []).map((s) => ({
-    id: s.id,
+  return (profile.segments || []).map((s, idx) => ({
+    id: s.id || `l-${idx}`,
     lengthMm: s.lengthMm,
+    endLengthMm: s.endLengthMm,
     interiorAngleDeg: s.angleDeg,
     turnDirection: s.turnDirection,
-    kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as FlashingLeg['kind']
+    kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as FlashingLeg['kind'],
+    hemGapMm: s.hemGapMm
   }));
 }
 
@@ -228,6 +230,45 @@ function drawProfileSectionCard(params: {
       y: offsetY + (p.y - minY) * scale
     }));
 
+    // Draw parallel red Paint Face trace + "PAINT" label so weathering side is unmistakable
+    const paintSign = profile.paintSide === 'inside' || profile.paintSide === 'right' ? -1 : 1;
+    const paintOffsetPx = 4.2 * paintSign;
+    const paintMapped = mapped.map((p, i) => {
+      let nx = 0;
+      let ny = 1;
+      if (i < mapped.length - 1) {
+        const dx = mapped[i + 1].x - p.x;
+        const dy = mapped[i + 1].y - p.y;
+        const len = Math.max(0.001, Math.hypot(dx, dy));
+        nx = -dy / len;
+        ny = dx / len;
+      } else if (i > 0) {
+        const dx = p.x - mapped[i - 1].x;
+        const dy = p.y - mapped[i - 1].y;
+        const len = Math.max(0.001, Math.hypot(dx, dy));
+        nx = -dy / len;
+        ny = dx / len;
+      }
+      return { x: p.x + nx * paintOffsetPx, y: p.y + ny * paintOffsetPx };
+    });
+
+    for (let i = 0; i < paintMapped.length - 1; i++) {
+      page.drawLine({
+        start: paintMapped[i],
+        end: paintMapped[i + 1],
+        thickness: 1.15,
+        color: rgb(0.86, 0.16, 0.16)
+      });
+    }
+    const midPaint = paintMapped[Math.floor(paintMapped.length / 2)] || paintMapped[0];
+    page.drawText('PAINT', {
+      x: Math.min(boxX + boxW - 26, Math.max(boxX + 4, midPaint.x + 3)),
+      y: Math.min(boxBottomY + boxH - 10, Math.max(boxBottomY + 5, midPaint.y + 3)),
+      size: 6,
+      font: fontBold,
+      color: rgb(0.82, 0.12, 0.14)
+    });
+
     for (let i = 0; i < mapped.length - 1; i++) {
       page.drawLine({
         start: mapped[i],
@@ -261,8 +302,12 @@ function drawProfileSectionCard(params: {
   const leftEnd = profile.endTreatments?.left?.type || 'square';
   const rightEnd = profile.endTreatments?.right?.type || 'square';
 
+  const blankSpecLine = eng.isTapered
+    ? `Tapered Blank: ${eng.startBlankWidthMm}->${eng.endBlankWidthMm}mm (Max ${eng.developedBlankWidthMm}mm)`
+    : `True Blank: ${eng.developedBlankWidthMm} mm (Nom ${eng.nominalSumMm}mm, BD -${eng.totalBendDeductionMm}mm)`;
+
   const leftSpecs = [
-    `True Blank: ${eng.developedBlankWidthMm} mm (Nom ${eng.nominalSumMm}mm, BD -${eng.totalBendDeductionMm}mm)`,
+    blankSpecLine,
     `Coil Slit: ${eng.recommendedSlitWidthMm} mm (Waste ${eng.slittingWasteMm}mm)  |  Est ${eng.totalWeightKg} kg`,
     `Paint Side: ${paintLabel}  |  Ends: L=${leftEnd}, R=${rightEnd}`,
     `Lengths: ${orderSummary.stickBreakdown.join(', ') || `${orderSummary.pieces} x ${orderSummary.maxPieceLm}m`}`,
@@ -306,7 +351,13 @@ function drawProfileSectionCard(params: {
   let tableY = topY - 46;
 
   const legsInline = (profile.segments || [])
-    .map((s, idx) => `L${idx + 1}:${s.lengthMm}mm${idx < profile.segments.length - 1 ? `@${s.angleDeg}d` : ''}`)
+    .map((s, idx) => {
+      const lenLabel =
+        typeof s.endLengthMm === 'number' && Math.abs(s.endLengthMm - s.lengthMm) >= 0.5
+          ? `${s.lengthMm}->${s.endLengthMm}mm`
+          : `${s.lengthMm}mm`;
+      return `L${idx + 1}:${lenLabel}${idx < profile.segments.length - 1 ? `@${s.angleDeg}d` : ''}`;
+    })
     .join('  ');
   page.drawText(truncateText(`Legs: ${legsInline}`, 62), {
     x: tableX,
@@ -326,12 +377,12 @@ function drawProfileSectionCard(params: {
     color: rgb(0.1, 0.15, 0.24)
   });
   const cols = [
-    { label: '#', x: tableX + 5 },
-    { label: 'Fold Type', x: tableX + 24 },
-    { label: 'Dir', x: tableX + 115 },
-    { label: 'Bend', x: tableX + 152 },
-    { label: 'Stop mm', x: tableX + 195 },
-    { label: 'BD mm', x: tableX + 252 }
+    { label: 'Seq', x: tableX + 5 },
+    { label: 'Fold Type', x: tableX + 34 },
+    { label: 'Dir', x: tableX + 122 },
+    { label: 'Bend', x: tableX + 156 },
+    { label: 'Stop mm', x: tableX + 196 },
+    { label: 'BD mm', x: tableX + 258 }
   ];
   cols.forEach((c) => {
     page.drawText(c.label, {
@@ -343,9 +394,12 @@ function drawProfileSectionCard(params: {
     });
   });
 
-  const maxSteps = Math.min(eng.bendSteps.length, 13);
+  const orderedSteps = [...eng.bendSteps].sort(
+    (a, b) => a.recommendedFoldOrder - b.recommendedFoldOrder
+  );
+  const maxSteps = Math.min(orderedSteps.length, 13);
   for (let i = 0; i < maxSteps; i++) {
-    const step = eng.bendSteps[i];
+    const step = orderedSteps[i];
     const rowTop = tableY - 14 - i * 16;
     if (i % 2 === 1) {
       page.drawRectangle({
@@ -357,18 +411,28 @@ function drawProfileSectionCard(params: {
       });
     }
     const rowY = rowTop - 11;
-    page.drawText(String(step.stepNumber), { x: tableX + 5, y: rowY, size: 7.3, font: fontBold, color: rgb(0.1, 0.14, 0.2) });
-    page.drawText(truncateText(step.foldType, 17), { x: tableX + 24, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
+    const stopLabel =
+      step.endStopPositionMm !== undefined && step.endStopPositionMm !== step.stopPositionMm
+        ? `${step.stopPositionMm}/${step.endStopPositionMm}`
+        : `${step.stopPositionMm}`;
+    page.drawText(`F${step.recommendedFoldOrder}(#${step.stepNumber})`, {
+      x: tableX + 4,
+      y: rowY,
+      size: 6.8,
+      font: fontBold,
+      color: rgb(0.1, 0.14, 0.2)
+    });
+    page.drawText(truncateText(step.foldType, 16), { x: tableX + 34, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
     page.drawText(step.bendDirection, {
-      x: tableX + 115,
+      x: tableX + 122,
       y: rowY,
       size: 7.2,
       font: fontBold,
       color: step.bendDirection === 'UP' ? rgb(0.02, 0.45, 0.68) : rgb(0.75, 0.4, 0.03)
     });
-    page.drawText(`${step.bendAngleDeg} deg`, { x: tableX + 152, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
-    page.drawText(`${step.stopPositionMm}`, { x: tableX + 195, y: rowY, size: 7.3, font: fontBold, color: rgb(0.06, 0.1, 0.18) });
-    page.drawText(`-${step.bendDeductionMm.toFixed(1)}`, { x: tableX + 252, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.35, 0.42, 0.52) });
+    page.drawText(`${step.bendAngleDeg} deg`, { x: tableX + 156, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
+    page.drawText(truncateText(stopLabel, 11), { x: tableX + 196, y: rowY, size: 7.1, font: fontBold, color: rgb(0.06, 0.1, 0.18) });
+    page.drawText(`-${step.bendDeductionMm.toFixed(1)}`, { x: tableX + 258, y: rowY, size: 7.2, font: fontRegular, color: rgb(0.35, 0.42, 0.52) });
   }
 
   if (eng.bendSteps.length === 0) {
@@ -533,9 +597,13 @@ export async function generateFlashingShopPackPdf(
       });
     }
     const yText = cursorY - 12;
+    const blankLabel =
+      item.isTapered && item.startBlankWidthMm && item.endBlankWidthMm
+        ? `${item.startBlankWidthMm}->${item.endBlankWidthMm}/${item.recommendedSlitWidthMm}`
+        : `${item.blankWidthMm} / ${item.recommendedSlitWidthMm}`;
     page1.drawText(truncateText(item.profileName, 28), { x: marginX + 6, y: yText, size: 7.5, font: fontBold, color: rgb(0.08, 0.12, 0.2) });
     page1.drawText(truncateText(`${item.colorName} / ${item.material}`, 23), { x: marginX + 165, y: yText, size: 7.2, font: fontRegular, color: rgb(0.25, 0.3, 0.4) });
-    page1.drawText(`${item.blankWidthMm} / ${item.recommendedSlitWidthMm}`, { x: marginX + 295, y: yText, size: 7.3, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
+    page1.drawText(blankLabel, { x: marginX + 295, y: yText, size: 7.1, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
     page1.drawText(truncateText(item.stickBreakdown.join(', '), 17), { x: marginX + 365, y: yText, size: 7.2, font: fontRegular, color: rgb(0.15, 0.2, 0.3) });
     page1.drawText(`${item.totalLinearMetres.toFixed(2)}`, { x: marginX + 455, y: yText, size: 7.5, font: fontBold, color: rgb(0.02, 0.48, 0.32) });
     page1.drawText(`${item.estimatedWeightKg}kg`, { x: marginX + 500, y: yText, size: 7.2, font: fontRegular, color: rgb(0.3, 0.36, 0.45) });

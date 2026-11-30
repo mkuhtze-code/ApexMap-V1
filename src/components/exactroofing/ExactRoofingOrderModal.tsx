@@ -28,13 +28,17 @@ import {
   WallPlan
 } from '../../types/exactRoofing';
 import { captureRoofStillDataUrl } from '../../utils/canvasStillCapture';
-import { resolveMatchingFlashingRule, StaleFlashingReport } from '../../utils/flashingRules';
+import { resolveMatchingFlashingRule, StaleFlashingReport, generatePenetrationFlashingSuggestions } from '../../utils/flashingRules';
 import { ProfileThumbnail } from '../FlashingWorkshop';
 import {
+  exportFlashingCutListCsv,
+  exportFlashingCutListJson,
   getFlashingKindDisplayLabel,
   pushAssignmentsToFlashingWorkshop,
-  resolveFlashingProductCode
+  resolveFlashingProductCode,
+  summarizeWorkshopOrderRollup
 } from '../../utils/exactRoofingFlashingBridge';
+import { generateFlashingShopPackPdf } from '../../utils/flashingShopPackPdf';
 import {
   buildCompleteBomMaterialOrder,
   buildQuoteSpreadsheetFromRoofBom,
@@ -63,6 +67,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
   FolderUp,
   Lock,
   PenTool,
@@ -269,6 +274,76 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
       (line) => !assignmentMap.has(line.lineId) && line.flashingKind === 'eave'
     );
   }, [assignableLines, assignmentMap]);
+
+  const flashingOrderLines = useMemo(() => {
+    return assignments.map((a) => {
+      const prof = libraryProfiles.find((p) => p.id === a.profileId);
+      const matName =
+        prof?.material ||
+        (project?.material?.includes('MagnaFlow')
+          ? '0.55mm MagnaFlow'
+          : project?.material?.includes('Endura')
+          ? '0.55mm Colorsteel Endura'
+          : '0.55mm ColorCote Vitor+');
+      return {
+        profileId: a.profileId,
+        profileName: a.profileName,
+        productCode: resolveFlashingProductCode({
+          profileId: a.profileId,
+          flashingKind: a.flashingKind,
+          explicitCode: a.productCode,
+          blankWidthMm: a.developedBlankWidthMm
+        }),
+        colorName: a.colorName || prof?.colorName || project?.colorName || 'FlaxPod',
+        material: matName,
+        quantity: a.quantity,
+        pieceLengthLm: a.pieceLengthLm,
+        totalLinearMetres: a.totalLinearMetres,
+        girthTier: a.girthTier || prof?.girthTier || '301-450mm',
+        developedBlankWidthMm: a.developedBlankWidthMm || prof?.developedBlankWidthMm || 350,
+        notes: a.notes || `${a.lineLabel} (${a.trueSlopeLengthM.toFixed(2)}m slope)`,
+        leftEndTreatment: prof?.endTreatments?.left?.type,
+        rightEndTreatment: prof?.endTreatments?.right?.type
+      };
+    });
+  }, [assignments, libraryProfiles, project?.material, project?.colorName]);
+
+  const flashingRollup = useMemo(
+    () => summarizeWorkshopOrderRollup(flashingOrderLines, libraryProfiles),
+    [flashingOrderLines, libraryProfiles]
+  );
+
+  const penetrationSuggestions = useMemo(() => {
+    const suggestions = generatePenetrationFlashingSuggestions(
+      assets,
+      flashingRuleContext?.roofProfileFamily || 'corrugate',
+      flashingRuleContext?.windZone || 'H',
+      libraryProfiles
+    );
+    return suggestions.map((sugg) => {
+      const matchingLine =
+        assignableLines.find((line) => line.lineId.includes(sugg.assetId)) ||
+        assignableLines.find(
+          (line) =>
+            line.suggestedCategory === 'Window & Penetration' &&
+            line.label.toLowerCase().includes(sugg.assetLabel.toLowerCase())
+        ) ||
+        assignableLines.find((line) => line.suggestedCategory === 'Window & Penetration');
+      const isAssigned = matchingLine ? assignmentMap.has(matchingLine.lineId) : false;
+      return {
+        ...sugg,
+        matchingLine,
+        isAssigned
+      };
+    });
+  }, [
+    assets,
+    flashingRuleContext?.roofProfileFamily,
+    flashingRuleContext?.windZone,
+    libraryProfiles,
+    assignableLines,
+    assignmentMap
+  ]);
 
   const liveQuotePreview = useMemo(() => {
     return buildQuoteSpreadsheetFromRoofBom({
@@ -481,6 +556,127 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     } finally {
       setIsSavingPackToDrive(false);
     }
+  };
+
+  const buildExactFlashingPackParams = () => ({
+    projectNumber: project?.projectNumber || resolvedOrderPack.projectNumber,
+    projectTitle: project?.title || 'ExactRoofing Flashing Schedule',
+    clientName: project?.clientName || 'N/A',
+    siteAddress: project?.siteAddress || 'Site Measure',
+    generatedBy: profile?.full_name || activeMemberName,
+    profiles: libraryProfiles,
+    lines: flashingOrderLines
+  });
+
+  const persistFlashingPackExport = async (
+    blobPart: BlobPart,
+    filename: string,
+    mime: string,
+    format: 'pdf' | 'csv' | 'json'
+  ) => {
+    let fileId: string | undefined;
+    let savedToDrive = false;
+    let driveError: string | undefined;
+
+    if (project?.driveFolderId && getGoogleDriveAccessToken()) {
+      try {
+        const file = new File([blobPart], filename, { type: mime });
+        const uploaded = await uploadJobFile(project.driveFolderId, file);
+        fileId = uploaded.id;
+        savedToDrive = true;
+      } catch (err) {
+        driveError =
+          err instanceof Error ? err.message : 'Unable to upload Flashing Pack to Google Drive.';
+      }
+    }
+
+    if (project?.id) {
+      await logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name || activeMemberName,
+        type: 'order_pack_exported',
+        title: `Exported Flashing Fabrication Pack (${format.toUpperCase()})`,
+        relatedFileId: fileId ?? null,
+        details: {
+          filename,
+          format,
+          flashing_pieces: bom.totalFlashingSticks,
+          flashing_lm: bom.totalFlashingLm,
+          saved_to_drive: savedToDrive
+        }
+      });
+    }
+
+    return { savedToDrive, driveError };
+  };
+
+  const handleDownloadFlashingShopPackPdf = async () => {
+    if (flashingOrderLines.length === 0) return;
+    try {
+      const pdfBytes = await generateFlashingShopPackPdf(buildExactFlashingPackParams());
+      const blobPart = new Uint8Array(pdfBytes);
+      const filename = `ApexMap_FlashingShopPack_${project?.projectNumber || 'ROOF'}_${new Date()
+        .toISOString()
+        .slice(0, 10)}.pdf`;
+      const blob = new Blob([blobPart], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      const sync = await persistFlashingPackExport(blobPart, filename, 'application/pdf', 'pdf');
+      setDispatchedNotice(
+        sync.savedToDrive
+          ? 'Exported Flashing Shop Pack PDF and saved copy to project Google Drive folder.'
+          : sync.driveError
+          ? `Exported Flashing Shop Pack PDF locally (Drive skipped: ${sync.driveError})`
+          : 'Exported commercial-neutral Flashing Shop Pack PDF.'
+      );
+    } catch (err) {
+      setDispatchedNotice(
+        err instanceof Error ? err.message : 'Unable to generate Flashing Shop Pack PDF.'
+      );
+    }
+  };
+
+  const handleDownloadFlashingCutListCsv = async () => {
+    if (flashingOrderLines.length === 0) return;
+    const csv = exportFlashingCutListCsv(buildExactFlashingPackParams());
+    const filename = `ApexMap_FlashingCutList_${project?.projectNumber || 'ROOF'}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+    triggerDownload(csv, filename, 'text/csv;charset=utf-8;');
+    const sync = await persistFlashingPackExport(csv, filename, 'text/csv;charset=utf-8;', 'csv');
+    setDispatchedNotice(
+      sync.savedToDrive
+        ? 'Exported Flashing Cut-List CSV and saved copy to project Google Drive folder.'
+        : 'Exported commercial-neutral Flashing Cut-List CSV.'
+    );
+  };
+
+  const handleDownloadFlashingCutListJson = async () => {
+    if (flashingOrderLines.length === 0) return;
+    const json = exportFlashingCutListJson(buildExactFlashingPackParams());
+    const filename = `ApexMap_FlashingCNC_${project?.projectNumber || 'ROOF'}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`;
+    triggerDownload(json, filename, 'application/json;charset=utf-8;');
+    const sync = await persistFlashingPackExport(
+      json,
+      filename,
+      'application/json;charset=utf-8;',
+      'json'
+    );
+    setDispatchedNotice(
+      sync.savedToDrive
+        ? 'Exported Flashing CNC JSON and saved copy to project Google Drive folder.'
+        : 'Exported commercial-neutral Flashing CNC JSON.'
+    );
   };
 
   const handleSendToWorkshop = () => {
@@ -1009,6 +1205,26 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       <Download className="w-3.5 h-3.5" />
                       <span>Export JSON</span>
                     </button>
+                    {assignments.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadFlashingShopPackPdf()}
+                          className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Shop Pack PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadFlashingCutListCsv()}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Cut-List CSV</span>
+                        </button>
+                      </>
+                    )}
                     {project?.driveFolderId && (
                       <button
                         type="button"
@@ -1544,6 +1760,34 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         <span>Sync {staleFlashingReport.staleItems.length + staleFlashingReport.orphanAssignments.length} Changed Edge(s)</span>
                       </button>
                     )}
+                    {assignments.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadFlashingShopPackPdf()}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Shop Pack PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadFlashingCutListCsv()}
+                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Cut List CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadFlashingCutListJson()}
+                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>CNC JSON</span>
+                        </button>
+                      </>
+                    )}
                     {assignments.length > 0 && !isInstalling && (
                       <button
                         type="button"
@@ -1634,6 +1878,75 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {/* Grouped Flashing Coil Roll-Up */}
+                {flashingRollup.length > 0 && (
+                  <div className="pt-2 space-y-2 border-t border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+                        Grouped Flashing Coil Roll-Up ({flashingRollup.length} coil spec
+                        {flashingRollup.length === 1 ? '' : 's'})
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                        {flashingRollup.reduce((s, r) => s + r.totalPieces, 0)} sticks ·{' '}
+                        {flashingRollup.reduce((s, r) => s + r.totalLinearMetres, 0).toFixed(2)} lm ·{' '}
+                        {flashingRollup.reduce((s, r) => s + r.estimatedWeightKg, 0).toFixed(1)} kg est.
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950/70">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-900 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                          <tr>
+                            <th className="py-2 px-3">Profile</th>
+                            <th className="py-2 px-3">Colour · Material</th>
+                            <th className="py-2 px-3 text-right">Blank / Slit</th>
+                            <th className="py-2 px-3 text-right">Sticks</th>
+                            <th className="py-2 px-3 text-right">Total lm</th>
+                            <th className="py-2 px-3 text-right">Est. Mass</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                          {flashingRollup.map((row) => (
+                            <tr
+                              key={row.rollupKey}
+                              className="hover:bg-slate-900/50"
+                            >
+                              <td className="py-2 px-3 font-sans">
+                                <div className="font-bold text-white">{row.profileName}</div>
+                                <div className="text-[10px] font-mono text-sky-400">
+                                  {resolveFlashingProductCode({
+                                    profileId: row.profileId,
+                                    flashingKind: 'apron',
+                                    blankWidthMm: row.blankWidthMm
+                                  })}{' '}
+                                  · {row.girthTier}
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 font-sans text-slate-300">
+                                {row.colorName} · {row.material}
+                              </td>
+                              <td className="py-2 px-3 text-right text-slate-200 whitespace-nowrap">
+                                {row.isTapered && row.startBlankWidthMm && row.endBlankWidthMm
+                                  ? `${row.startBlankWidthMm}→${row.endBlankWidthMm}mm`
+                                  : `${row.blankWidthMm}mm`}{' '}
+                                / {row.recommendedSlitWidthMm}mm
+                              </td>
+                              <td className="py-2 px-3 text-right font-bold text-white whitespace-nowrap">
+                                {row.totalPieces}
+                              </td>
+                              <td className="py-2 px-3 text-right font-bold text-emerald-400 whitespace-nowrap">
+                                {row.totalLinearMetres.toFixed(2)}
+                              </td>
+                              <td className="py-2 px-3 text-right text-slate-300 whitespace-nowrap">
+                                {row.estimatedWeightKg.toFixed(1)} kg
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
 
@@ -1762,6 +2075,56 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </div>
                   </div>
                 </div>
+
+                {penetrationSuggestions.length > 0 && (
+                  <div className="pt-2 space-y-2 border-t border-slate-800">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-300">
+                      Penetration Back-Tray &amp; Collar Suggestions ({penetrationSuggestions.length})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {penetrationSuggestions.map((sugg) => (
+                        <div
+                          key={sugg.assetId}
+                          className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-start justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-xs font-bold text-white truncate">
+                              {sugg.assetLabel} · {sugg.assetType === 'skylight' ? 'Skylight' : 'Chimney'}
+                            </div>
+                            <div className="text-[11px] font-mono text-cyan-300 tabular-nums">
+                              {sugg.recommendedProfileName} · {sugg.perimeterM.toFixed(2)}m perim ·{' '}
+                              {sugg.backTrayWidthMm}mm back-tray
+                            </div>
+                            <div className="text-[10px] text-slate-400 leading-snug">{sugg.notes}</div>
+                          </div>
+                          {sugg.isAssigned ? (
+                            <span className="text-[11px] font-bold text-emerald-400 shrink-0 flex items-center gap-1 pt-0.5">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Assigned</span>
+                            </span>
+                          ) : (
+                            sugg.matchingLine &&
+                            !measureLocked &&
+                            !isInstalling && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!sugg.matchingLine) return;
+                                  onClose();
+                                  onSelectLineToAssign(sugg.matchingLine);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                              >
+                                <PenTool className="w-3 h-3" />
+                                <span>Assign Flashing</span>
+                              </button>
+                            )
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 4. Place Material Order (Hidden in Installing stage) */}

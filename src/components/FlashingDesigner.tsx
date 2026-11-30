@@ -216,6 +216,7 @@ export const FlashingDesigner: React.FC<Props> = ({
   const [mode, setMode] = useState<Mode>(initialProfileId ? 'edit' : 'draw');
   const [viewMode, setViewMode] = useState<ViewMode>('profile');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('geometry');
+  const [bendSortMode, setBendSortMode] = useState<'draw' | 'recommended'>('recommended');
   const [profileName, setProfileName] = useState(
     selected?.name || assignmentContext?.defaultName || ''
   );
@@ -460,13 +461,38 @@ export const FlashingDesigner: React.FC<Props> = ({
       ...segment,
       id: selected?.segments[index]?.id || segment.id,
       kind: selected?.segments[index]?.kind || segment.kind,
-      hemGapMm: selected?.segments[index]?.hemGapMm
+      hemGapMm: selected?.segments[index]?.hemGapMm,
+      ...(typeof selected?.segments[index]?.endLengthMm === 'number'
+        ? { endLengthMm: selected.segments[index].endLengthMm }
+        : {})
     }));
 
     const matKey = overrides?.materialKey || materialKey;
     const matSpec = STANDARD_SHEET_MATERIALS[matKey] || activeMaterialSpec;
-    const blank = calculateDevelopedBlankWidth(segs, matSpec.thicknessMm, matKey);
+    const engCalc = calculateFlashingEngineering(
+      segs.map((s, idx) => ({
+        id: s.id || `l-${idx}`,
+        lengthMm: s.lengthMm,
+        endLengthMm: s.endLengthMm,
+        interiorAngleDeg: idx < segs.length - 1 ? s.angleDeg ?? 90 : undefined,
+        turnDirection: s.turnDirection ?? 1,
+        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+        hemGapMm: s.hemGapMm
+      })),
+      matKey,
+      3.0,
+      1,
+      { paintSide }
+    );
+    const blank = engCalc.developedBlankWidthMm;
     const tier = classifyGirthTier(blank);
+    const taperMeta = engCalc.isTapered
+      ? {
+          enabled: true,
+          startBlankWidthMm: engCalc.startBlankWidthMm,
+          endBlankWidthMm: engCalc.endBlankWidthMm
+        }
+      : undefined;
 
     const endPayload = overrides?.endTreatments || {
       left: leftEnd,
@@ -494,6 +520,7 @@ export const FlashingDesigner: React.FC<Props> = ({
         libraryScope,
         linkedProjectId: libraryScope === 'job' ? project.id : selected.linkedProjectId,
         endTreatments: endPayload,
+        taper: taperMeta,
         developedLengthMm: blank,
         developedBlankWidthMm: blank,
         girthTier: tier,
@@ -527,6 +554,7 @@ export const FlashingDesigner: React.FC<Props> = ({
         libraryScope,
         linkedProjectId: libraryScope === 'job' ? project.id : undefined,
         endTreatments: endPayload,
+        taper: taperMeta,
         developedLengthMm: blank,
         developedBlankWidthMm: blank,
         girthTier: tier,
@@ -599,9 +627,16 @@ export const FlashingDesigner: React.FC<Props> = ({
   const updateSegmentAt = (index: number, patch: Partial<FlashingSegment>) => {
     if (!selected || index < 0 || index >= selected.segments.length) return;
     pushUndoSnapshot(points);
-    const safePatch = { ...patch };
+    const safePatch: Partial<FlashingSegment> = { ...patch };
     if (typeof safePatch.lengthMm === 'number') {
       safePatch.lengthMm = Math.max(1, Math.min(10000, safePatch.lengthMm));
+    }
+    if ('endLengthMm' in safePatch) {
+      if (typeof safePatch.endLengthMm === 'number' && Number.isFinite(safePatch.endLengthMm)) {
+        safePatch.endLengthMm = Math.max(1, Math.min(10000, safePatch.endLengthMm));
+      } else {
+        safePatch.endLengthMm = undefined;
+      }
     }
     if (typeof safePatch.angleDeg === 'number') {
       safePatch.angleDeg = Math.max(0, Math.min(179, safePatch.angleDeg));
@@ -620,8 +655,30 @@ export const FlashingDesigner: React.FC<Props> = ({
     const newPts = segmentsToPoints(segs, origin, 1.0, startHeadingDeg);
     setPoints(newPts);
 
-    const blank = calculateDevelopedBlankWidth(segs, activeMaterialSpec.thicknessMm, materialKey);
+    const engCalc = calculateFlashingEngineering(
+      segs.map((s, idx) => ({
+        id: s.id || `l-${idx}`,
+        lengthMm: s.lengthMm,
+        endLengthMm: s.endLengthMm,
+        interiorAngleDeg: idx < segs.length - 1 ? s.angleDeg ?? 90 : undefined,
+        turnDirection: s.turnDirection ?? 1,
+        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+        hemGapMm: s.hemGapMm
+      })),
+      materialKey,
+      3.0,
+      1,
+      { paintSide }
+    );
+    const blank = engCalc.developedBlankWidthMm;
     const tier = classifyGirthTier(blank);
+    const taperMeta = engCalc.isTapered
+      ? {
+          enabled: true,
+          startBlankWidthMm: engCalc.startBlankWidthMm,
+          endBlankWidthMm: engCalc.endBlankWidthMm
+        }
+      : undefined;
 
     const next = profiles.map((p) =>
       p.id === selected.id
@@ -630,6 +687,7 @@ export const FlashingDesigner: React.FC<Props> = ({
             segments: segs,
             geometryPointsMm: pointsToGeometryMm(newPts, 1.0),
             startHeadingDeg,
+            taper: taperMeta,
             developedLengthMm: blank,
             developedBlankWidthMm: blank,
             girthTier: tier,
@@ -1187,6 +1245,7 @@ export const FlashingDesigner: React.FC<Props> = ({
       segments.map((s, idx) => ({
         id: s.id || `l-${idx}`,
         lengthMm: s.lengthMm,
+        endLengthMm: s.endLengthMm,
         interiorAngleDeg: idx < segments.length - 1 ? s.angleDeg ?? 90 : undefined,
         turnDirection: s.turnDirection ?? 1,
         kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
@@ -1206,6 +1265,20 @@ export const FlashingDesigner: React.FC<Props> = ({
       endTreatments: { left: leftEnd, right: rightEnd }
     });
   }, [legsForEng, materialKey, pieceLengthForValidation, paintSide, leftEnd, rightEnd]);
+
+  const endPoints = useMemo(() => {
+    if (!engineeringSummary?.isTapered || points.length < 2) return points;
+    const origin = points[0] || { x: 50, y: 150 };
+    const startHeading =
+      points.length >= 2
+        ? (Math.atan2(-(points[1].y - points[0].y), points[1].x - points[0].x) * 180) / Math.PI
+        : selected?.startHeadingDeg ?? 0;
+    const finishSegs = segments.map((s) => ({
+      ...s,
+      lengthMm: s.endLengthMm ?? s.lengthMm
+    }));
+    return segmentsToPoints(finishSegs, origin, 1.0, startHeading);
+  }, [engineeringSummary?.isTapered, points, segments, selected?.startHeadingDeg]);
 
   const validationReport = useMemo(() => {
     if (!legsForEng.length) return null;
@@ -1260,10 +1333,12 @@ export const FlashingDesigner: React.FC<Props> = ({
     };
   }, [mode, viewMode, points, cursor, snapToGrid, gridStep, snapAngleMode]);
 
-  const paintedFacePath = useMemo(() => {
-    if (points.length < 2) return '';
-    const offsetMm = (paintSide === 'outside' ? 2.5 : -2.5) * modelUnitsPerScreenPixel;
+  const paintedFaceData = useMemo(() => {
+    if (points.length < 2) return { path: '', labelPt: null as Point2D | null, targetPt: null as Point2D | null };
+    const sign = paintSide === 'outside' ? 1 : -1;
+    const offsetMm = sign * 2.8 * modelUnitsPerScreenPixel;
     const offsetPts: Point2D[] = [];
+    const segNormals: Point2D[] = [];
 
     for (let i = 0; i < points.length; i++) {
       let normal: Point2D = { x: 0, y: -1 };
@@ -1274,6 +1349,7 @@ export const FlashingDesigner: React.FC<Props> = ({
         if (d > 1e-4) {
           normal = { x: -(p2.y - p1.y) / d, y: (p2.x - p1.x) / d };
         }
+        segNormals.push(normal);
       } else {
         const p0 = points[i - 1];
         const p1 = points[i];
@@ -1284,8 +1360,38 @@ export const FlashingDesigner: React.FC<Props> = ({
       }
       offsetPts.push({ x: points[i].x + normal.x * offsetMm, y: points[i].y + normal.y * offsetMm });
     }
-    return offsetPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+
+    // Place explicit "PAINT" callout on the longest leg so it stays uncluttered
+    let longestIdx = 0;
+    let longestLen = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const len = dist(points[i], points[i + 1]);
+      if (len > longestLen) {
+        longestLen = len;
+        longestIdx = i;
+      }
+    }
+    const mid = {
+      x: (points[longestIdx].x + points[longestIdx + 1].x) / 2,
+      y: (points[longestIdx].y + points[longestIdx + 1].y) / 2
+    };
+    const n = segNormals[longestIdx] || { x: 0, y: -1 };
+    const targetPt = {
+      x: mid.x + n.x * offsetMm,
+      y: mid.y + n.y * offsetMm
+    };
+    const labelPt = {
+      x: mid.x + n.x * sign * 22 * modelUnitsPerScreenPixel,
+      y: mid.y + n.y * sign * 22 * modelUnitsPerScreenPixel
+    };
+
+    return {
+      path: offsetPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' '),
+      labelPt,
+      targetPt
+    };
   }, [points, paintSide, modelUnitsPerScreenPixel]);
+  const paintedFacePath = paintedFaceData.path;
 
   const activeSegment = selectedSegIndex !== null ? segments[selectedSegIndex] : null;
   const activeBend =
@@ -1638,6 +1744,10 @@ export const FlashingDesigner: React.FC<Props> = ({
           <div className="flex-1 h-full relative overflow-hidden">
             <FlashingThreeViewer
               points={points}
+              endPoints={endPoints}
+              isTapered={engineeringSummary?.isTapered}
+              startBlankWidthMm={engineeringSummary?.startBlankWidthMm}
+              endBlankWidthMm={engineeringSummary?.endBlankWidthMm}
               thicknessMm={activeMaterialSpec.thicknessMm}
               paintSide={paintSide}
               colorName={colorName}
@@ -1664,21 +1774,25 @@ export const FlashingDesigner: React.FC<Props> = ({
                       {profileName || 'Custom Architectural Profile'} · {activeMaterialSpec.name} ({activeMaterialSpec.thicknessMm}mm)
                     </h3>
                   </div>
-                  <div className="text-right font-mono text-xs tabular-nums">
+                  <div className="text-right font-mono text-xs tabular-nums space-y-0.5">
                     <div className="text-emerald-400 font-bold">
-                      Developed Blank: {unfoldedBlank.totalBlankWidthMm} mm
+                      {unfoldedBlank.isTapered
+                        ? `Tapered Blank: ${unfoldedBlank.startBlankWidthMm}mm -> ${unfoldedBlank.endBlankWidthMm}mm (Max ${unfoldedBlank.totalBlankWidthMm}mm)`
+                        : `Developed Blank: ${unfoldedBlank.totalBlankWidthMm} mm`}
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      Recommended Slit: {unfoldedBlank.recommendedSlitWidthMm} mm · Paint Side:{' '}
-                      {unfoldedBlank.paintSide.toUpperCase()}
+                      Recommended Slit: {unfoldedBlank.recommendedSlitWidthMm} mm · Paint:{' '}
+                      <span className="text-red-400 font-bold">
+                        {unfoldedBlank.paintSide === 'inside' ? 'INSIDE UP (Flip for Brake)' : 'OUTSIDE UP'}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                {/* SVG Unfolded Flat Sheet Strip */}
+                {/* SVG Unfolded Flat Sheet Strip (Supports Tapered Trapezoids) */}
                 <div className="w-full overflow-x-auto">
                   <svg
-                    viewBox={`-30 -45 ${Math.max(200, unfoldedBlank.recommendedSlitWidthMm + 60)} 180`}
+                    viewBox={`-30 -45 ${Math.max(200, unfoldedBlank.recommendedSlitWidthMm + 60)} 185`}
                     className="w-full min-w-[540px] h-56"
                   >
                     {/* Master Slit Coil Strip Shadow */}
@@ -1693,6 +1807,17 @@ export const FlashingDesigner: React.FC<Props> = ({
                       strokeWidth="1.2"
                     />
                     <text
+                      x={0}
+                      y={14}
+                      textAnchor="start"
+                      fill="#f87171"
+                      fontSize="8.5"
+                      fontWeight="bold"
+                      fontFamily="ui-monospace, monospace"
+                    >
+                      PAINT FACE: {unfoldedBlank.paintSide.toUpperCase()} ({colorName})
+                    </text>
+                    <text
                       x={unfoldedBlank.recommendedSlitWidthMm - 4}
                       y={14}
                       textAnchor="end"
@@ -1703,42 +1828,47 @@ export const FlashingDesigner: React.FC<Props> = ({
                       Slit coil {unfoldedBlank.recommendedSlitWidthMm}mm (trim {unfoldedBlank.slittingWasteMm}mm)
                     </text>
 
-                    {/* Active Blank Sheet with leg span fills */}
-                    {unfoldedBlank.legSpans.map((span, idx) => (
-                      <g key={span.segIndex}>
-                        <rect
-                          x={span.startXMm}
-                          y={20}
-                          width={span.flatWidthMm}
-                          height={74}
-                          fill={idx % 2 === 0 ? paintedHex : '#1e293b'}
-                          fillOpacity={idx % 2 === 0 ? 0.55 : 0.75}
-                          stroke="#94a3b8"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={(span.startXMm + span.endXMm) / 2}
-                          y={52}
-                          textAnchor="middle"
-                          fill="#f8fafc"
-                          fontSize="10"
-                          fontWeight="bold"
-                          fontFamily="ui-monospace, monospace"
-                        >
-                          L{idx + 1}
-                        </text>
-                        <text
-                          x={(span.startXMm + span.endXMm) / 2}
-                          y={66}
-                          textAnchor="middle"
-                          fill="#cbd5e1"
-                          fontSize="8.5"
-                          fontFamily="ui-monospace, monospace"
-                        >
-                          {span.flatWidthMm}mm
-                        </text>
-                      </g>
-                    ))}
+                    {/* Active Blank Sheet with leg span polygons */}
+                    {unfoldedBlank.legSpans.map((span, idx) => {
+                      const midTopX = (span.startXMm + span.endXMm) / 2;
+                      const midBotX = (span.finishStartXMm + span.finishEndXMm) / 2;
+                      const cxSpan = (midTopX + midBotX) / 2;
+                      const isSpanTapered = Math.abs(span.flatWidthMm - span.endFlatWidthMm) >= 0.5;
+                      return (
+                        <g key={span.segIndex}>
+                          <polygon
+                            points={`${span.startXMm},20 ${span.endXMm},20 ${span.finishEndXMm},94 ${span.finishStartXMm},94`}
+                            fill={idx % 2 === 0 ? paintedHex : '#1e293b'}
+                            fillOpacity={idx % 2 === 0 ? 0.55 : 0.75}
+                            stroke="#94a3b8"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={cxSpan}
+                            y={52}
+                            textAnchor="middle"
+                            fill="#f8fafc"
+                            fontSize="10"
+                            fontWeight="bold"
+                            fontFamily="ui-monospace, monospace"
+                          >
+                            L{idx + 1}
+                          </text>
+                          <text
+                            x={cxSpan}
+                            y={66}
+                            textAnchor="middle"
+                            fill="#cbd5e1"
+                            fontSize="8"
+                            fontFamily="ui-monospace, monospace"
+                          >
+                            {isSpanTapered
+                              ? `${span.flatWidthMm}->${span.endFlatWidthMm}`
+                              : `${span.flatWidthMm}mm`}
+                          </text>
+                        </g>
+                      );
+                    })}
 
                     {/* Left & Right End Treatment Markers */}
                     {leftEnd.type !== 'square' && (
@@ -1766,13 +1896,13 @@ export const FlashingDesigner: React.FC<Props> = ({
                       </text>
                     )}
 
-                    {/* Bend Centerlines & UP/DOWN callouts */}
+                    {/* Bend Centerlines & UP/DOWN + Recommended Sequence callouts */}
                     {unfoldedBlank.bendLines.map((b) => (
                       <g key={b.stepNumber}>
                         <line
                           x1={b.xMm}
                           y1={12}
-                          x2={b.xMm}
+                          x2={b.endXMm}
                           y2={104}
                           stroke={b.bendDirection === 'UP' ? '#38bdf8' : '#f59e0b'}
                           strokeWidth="1.5"
@@ -1787,17 +1917,17 @@ export const FlashingDesigner: React.FC<Props> = ({
                           fontWeight="bold"
                           fontFamily="ui-monospace, monospace"
                         >
-                          #{b.stepNumber} {b.bendDirection} {b.bendAngleDeg}°
+                          F{b.recommendedFoldOrder} {b.bendDirection} {b.bendAngleDeg}°
                         </text>
                         <text
-                          x={b.xMm}
+                          x={b.endXMm}
                           y={118}
                           textAnchor="middle"
                           fill="#94a3b8"
                           fontSize="8"
                           fontFamily="ui-monospace, monospace"
                         >
-                          {b.xMm}mm
+                          {b.xMm !== b.endXMm ? `${b.xMm}->${b.endXMm}mm` : `${b.xMm}mm`}
                         </text>
                       </g>
                     ))}
@@ -1829,35 +1959,53 @@ export const FlashingDesigner: React.FC<Props> = ({
                       fontWeight="bold"
                       fontFamily="ui-monospace, monospace"
                     >
-                      TOTAL BLANK WIDTH = {unfoldedBlank.totalBlankWidthMm} mm (NOM {unfoldedBlank.nominalSumMm} mm)
+                      {unfoldedBlank.isTapered
+                        ? `TAPERED BLANK: ${unfoldedBlank.startBlankWidthMm}mm -> ${unfoldedBlank.endBlankWidthMm}mm (SLIT ${unfoldedBlank.recommendedSlitWidthMm}mm)`
+                        : `TOTAL BLANK WIDTH = ${unfoldedBlank.totalBlankWidthMm} mm (NOM ${unfoldedBlank.nominalSumMm} mm)`}
                     </text>
                   </svg>
                 </div>
 
-                {/* Bend Sequence Quick Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono tabular-nums">
-                  {engineeringSummary?.bendSteps.map((st) => (
-                    <div
-                      key={st.stepNumber}
-                      className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-white">Step {st.stepNumber}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                            st.bendDirection === 'UP'
-                              ? 'bg-sky-950 text-sky-300'
-                              : 'bg-amber-950 text-amber-300'
-                          }`}
+                {/* Bend Sequence Quick Strip (Ordered by Recommended Brake Fold Sequence) */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                    Recommended Brake Folding Order:{' '}
+                    <span className="text-sky-300 font-bold">
+                      {engineeringSummary?.optimalFoldSequence.map((s) => `#${s}`).join(' -> ')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono tabular-nums">
+                    {[...(engineeringSummary?.bendSteps || [])]
+                      .sort((a, b) => a.recommendedFoldOrder - b.recommendedFoldOrder)
+                      .map((st) => (
+                        <div
+                          key={st.stepNumber}
+                          className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5"
                         >
-                          {st.bendDirection} {st.bendAngleDeg}°
-                        </span>
-                      </div>
-                      <div className="text-slate-400 text-[10px]">
-                        Stop: {st.stopPositionMm}mm · BD -{st.bendDeductionMm}mm
-                      </div>
-                    </div>
-                  ))}
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-white">
+                              Fold {st.recommendedFoldOrder} <span className="text-slate-400 text-[10px]">(#{st.stepNumber})</span>
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                st.bendDirection === 'UP'
+                                  ? 'bg-sky-950 text-sky-300'
+                                  : 'bg-amber-950 text-amber-300'
+                              }`}
+                            >
+                              {st.bendDirection} {st.bendAngleDeg}°
+                            </span>
+                          </div>
+                          <div className="text-slate-400 text-[10px]">
+                            Stop:{' '}
+                            {st.endStopPositionMm !== undefined && st.endStopPositionMm !== st.stopPositionMm
+                              ? `${st.stopPositionMm}/${st.endStopPositionMm}mm`
+                              : `${st.stopPositionMm}mm`}{' '}
+                            · BD -{st.bendDeductionMm}mm
+                          </div>
+                        </div>
+                      ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -1914,13 +2062,58 @@ export const FlashingDesigner: React.FC<Props> = ({
               {liveDrawPathFallback(liveDrawSegment)}
 
               {paintedFacePath && (
-                <path
-                  d={paintedFacePath}
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeWidth={1.6 * modelUnitsPerScreenPixel}
-                  opacity={0.85}
-                />
+                <g pointerEvents="none">
+                  <path
+                    d={paintedFacePath}
+                    fill="none"
+                    stroke="#ef4444"
+                    strokeWidth={1.8 * modelUnitsPerScreenPixel}
+                    opacity={0.9}
+                  />
+                  {paintedFaceData.labelPt && paintedFaceData.targetPt && (
+                    <g>
+                      <line
+                        x1={paintedFaceData.labelPt.x}
+                        y1={paintedFaceData.labelPt.y}
+                        x2={paintedFaceData.targetPt.x}
+                        y2={paintedFaceData.targetPt.y}
+                        stroke="#ef4444"
+                        strokeWidth={1.2 * modelUnitsPerScreenPixel}
+                      />
+                      <circle
+                        cx={paintedFaceData.targetPt.x}
+                        cy={paintedFaceData.targetPt.y}
+                        r={2.4 * modelUnitsPerScreenPixel}
+                        fill="#ef4444"
+                      />
+                      <g
+                        transform={`translate(${paintedFaceData.labelPt.x} ${paintedFaceData.labelPt.y}) scale(${modelUnitsPerScreenPixel})`}
+                      >
+                        <rect
+                          x="-22"
+                          y="-8"
+                          width="44"
+                          height="16"
+                          rx="4"
+                          fill="#450a0a"
+                          stroke="#ef4444"
+                          strokeWidth="1"
+                        />
+                        <text
+                          x="0"
+                          y="3"
+                          textAnchor="middle"
+                          fill="#fca5a5"
+                          fontSize="8.5"
+                          fontWeight="bold"
+                          fontFamily="ui-monospace, monospace"
+                        >
+                          PAINT
+                        </text>
+                      </g>
+                    </g>
+                  )}
+                </g>
               )}
 
               {profilePath && (
@@ -1991,7 +2184,12 @@ export const FlashingDesigner: React.FC<Props> = ({
                 const isSelected = selectedSegIndex === dim.segIndex;
                 const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
                 const u = modelUnitsPerScreenPixel;
-                const labelText = `${Math.round(dim.lengthMm)}mm`;
+                const segEndLen = segments[dim.segIndex]?.endLengthMm;
+                const isSegTapered =
+                  typeof segEndLen === 'number' && Math.abs(segEndLen - dim.lengthMm) >= 0.5;
+                const labelText = isSegTapered
+                  ? `${Math.round(dim.lengthMm)}->${Math.round(segEndLen!)}mm`
+                  : `${Math.round(dim.lengthMm)}mm`;
                 const badgeW = Math.max(44, labelText.length * 7.2 + 14);
                 const badgeH = 19;
                 const anchorPt = !dim.visible && dim.isShortSegment ? dim.textAnchor : dim.midpoint;
@@ -2511,6 +2709,46 @@ export const FlashingDesigner: React.FC<Props> = ({
                         </select>
                       </div>
 
+                      {/* Taper Run Editor (Start vs Finish Leg Length) */}
+                      <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                            Finish End Length (Taper)
+                          </label>
+                          {typeof activeSegment.endLengthMm === 'number' &&
+                            Math.abs(activeSegment.endLengthMm - activeSegment.lengthMm) >= 0.5 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSegmentAt(selectedSegIndex, { endLengthMm: undefined })
+                                }
+                                className="text-[10px] text-sky-400 hover:underline font-semibold cursor-pointer"
+                              >
+                                Reset Parallel
+                              </button>
+                            )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="1"
+                            max="10000"
+                            value={activeSegment.endLengthMm ?? activeSegment.lengthMm}
+                            onChange={(e) => {
+                              const nextEnd = Number(e.target.value);
+                              updateSegmentAt(selectedSegIndex, {
+                                endLengthMm:
+                                  Number.isFinite(nextEnd) && Math.abs(nextEnd - activeSegment.lengthMm) >= 0.5
+                                    ? nextEnd
+                                    : undefined
+                              });
+                            }}
+                            className="flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-lg px-3 py-1.5 font-mono text-xs font-bold text-white outline-none tabular-nums"
+                          />
+                          <span className="text-[11px] font-mono text-slate-500 px-1">mm</span>
+                        </div>
+                      </div>
+
                       {selected && (
                         <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
                           <button
@@ -2859,7 +3097,7 @@ export const FlashingDesigner: React.FC<Props> = ({
 
                   {/* Step-by-Step Bend Schedule */}
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
                         Bend Sequence ({engineeringSummary?.bendSteps.length || 0} folds)
                       </span>
@@ -2868,37 +3106,84 @@ export const FlashingDesigner: React.FC<Props> = ({
                       </span>
                     </div>
 
+                    <div className="grid grid-cols-2 gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setBendSortMode('recommended')}
+                        className={`py-1 rounded cursor-pointer transition-colors ${
+                          bendSortMode === 'recommended'
+                            ? 'bg-sky-600 text-white font-bold'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Recommended Seq
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBendSortMode('draw')}
+                        className={`py-1 rounded cursor-pointer transition-colors ${
+                          bendSortMode === 'draw'
+                            ? 'bg-slate-800 text-white font-bold'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Draw Order (L1..N)
+                      </button>
+                    </div>
+
                     {engineeringSummary && engineeringSummary.bendSteps.length > 0 ? (
                       <div className="space-y-1.5">
-                        {engineeringSummary.bendSteps.map((step) => (
-                          <div
-                            key={step.stepNumber}
-                            onClick={() => {
-                              setSelectedBendIndex(step.legIndex);
-                              setSelectedSegIndex(step.legIndex);
-                            }}
-                            className="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-600 cursor-pointer transition-colors space-y-0.5 font-mono text-[11px] tabular-nums"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-white">
-                                #{step.stepNumber} {step.foldType}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                  step.bendDirection === 'UP'
-                                    ? 'bg-sky-900 text-sky-200'
-                                    : 'bg-amber-900 text-amber-200'
-                                }`}
-                              >
-                                {step.bendDirection} {step.bendAngleDeg}°
-                              </span>
+                        {[...engineeringSummary.bendSteps]
+                          .sort((a, b) =>
+                            bendSortMode === 'recommended'
+                              ? a.recommendedFoldOrder - b.recommendedFoldOrder
+                              : a.stepNumber - b.stepNumber
+                          )
+                          .map((step) => (
+                            <div
+                              key={step.stepNumber}
+                              onClick={() => {
+                                setSelectedBendIndex(step.legIndex);
+                                setSelectedSegIndex(step.legIndex);
+                              }}
+                              className="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-600 cursor-pointer transition-colors space-y-0.5 font-mono text-[11px] tabular-nums"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-white">
+                                  {bendSortMode === 'recommended'
+                                    ? `Fold ${step.recommendedFoldOrder} (#${step.stepNumber}) `
+                                    : `#${step.stepNumber} `}
+                                  {step.foldType}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                    step.bendDirection === 'UP'
+                                      ? 'bg-sky-900 text-sky-200'
+                                      : 'bg-amber-900 text-amber-200'
+                                  }`}
+                                >
+                                  {step.bendDirection} {step.bendAngleDeg}°
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                <span>
+                                  Stop:{' '}
+                                  {step.endStopPositionMm !== undefined &&
+                                  step.endStopPositionMm !== step.stopPositionMm
+                                    ? `${step.stopPositionMm}/${step.endStopPositionMm}mm`
+                                    : `${step.stopPositionMm}mm`}
+                                </span>
+                                <span>
+                                  BD: -{step.bendDeductionMm}mm · {step.faceOrientation}
+                                </span>
+                              </div>
+                              {step.foldOrderReason && bendSortMode === 'recommended' && (
+                                <div className="font-sans text-[10px] text-sky-400/90">
+                                  {step.foldOrderReason}
+                                </div>
+                              )}
                             </div>
-                            <div className="flex items-center justify-between text-[10px] text-slate-400">
-                              <span>Stop: {step.stopPositionMm}mm</span>
-                              <span>BD: -{step.bendDeductionMm}mm · {step.faceOrientation}</span>
-                            </div>
-                          </div>
-                        ))}
+                          ))}
                       </div>
                     ) : (
                       <p className="text-[11px] text-slate-500">No folds on this profile yet.</p>

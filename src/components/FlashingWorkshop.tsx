@@ -29,10 +29,16 @@ import {
   resolveMaterialKeyFromName,
   validateFlashingManufacturability
 } from '../utils/sheetMetalGeometry';
-import { summarizeWorkshopOrderRollup } from '../utils/exactRoofingFlashingBridge';
+import {
+  exportFlashingCutListCsv,
+  exportFlashingCutListJson,
+  summarizeWorkshopOrderRollup
+} from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
+import { logProjectEvent } from '../lib/projectsRepository';
+import { useAuth } from '../contexts/AuthContext';
 
 type WorkshopView = 'library' | 'orders';
 
@@ -166,6 +172,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
   onPushToQuote,
   onUpdateProject
 }) => {
+  const { supabaseUser, profile: authProfile } = useAuth();
   const [library, setLibrary] = useState<FlashingProfile[]>(() => {
     const stored = readStoredArray<FlashingProfile>(LIBRARY_STORAGE_KEY);
     if (stored.length === 0) return DEFAULT_ARCHITECTURAL_PROFILES;
@@ -328,14 +335,20 @@ export const FlashingWorkshop: React.FC<Props> = ({
       return;
     }
 
-    const legs = profile.segments.map(s => ({
+    const legs = profile.segments.map((s) => ({
       id: s.id,
       lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
-      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
     }));
-    const eng = calculateFlashingEngineering(legs, 'vitor_055', length, count);
+    const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
+    const eng = calculateFlashingEngineering(legs, matKey, length, count, {
+      paintSide: profile.paintSide,
+      endTreatments: profile.endTreatments
+    });
 
     const line: FlashingOrderLine = {
       id: makeId('fl-order'),
@@ -437,17 +450,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
   };
 
-  const handleDownloadShopPackPdf = async () => {
-    if (visibleOrders.length === 0 || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const targetProj = project || baseProject;
-      const pdfBytes = await generateFlashingShopPackPdf({
+  const buildWorkshopPackPayload = () => {
+    const targetProj = project || baseProject;
+    return {
+      targetProj,
+      params: {
         projectNumber: targetProj?.projectNumber,
         projectTitle: targetProj?.title,
         clientName: targetProj?.clientName,
         siteAddress: targetProj?.siteAddress,
-        generatedBy: activeMemberName,
+        generatedBy: authProfile?.full_name || activeMemberName,
         profiles: mergedLibrary,
         lines: visibleOrders.map((o) => {
           const prof = mergedLibrary.find((p) => p.id === o.profileId);
@@ -466,22 +478,90 @@ export const FlashingWorkshop: React.FC<Props> = ({
             rightEndTreatment: prof?.endTreatments?.right?.type
           };
         })
-      });
+      }
+    };
+  };
+
+  const triggerDownloadText = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const recordShopExportEvent = async (
+    projectId: string | undefined,
+    format: 'pdf' | 'csv' | 'json' | 'pdf+json',
+    filename: string,
+    savedToDrive: boolean,
+    fileId?: string
+  ) => {
+    if (!projectId) return;
+    await logProjectEvent({
+      projectId,
+      actorId: supabaseUser?.id || authProfile?.id,
+      actorName: authProfile?.full_name || activeMemberName,
+      type: 'order_pack_exported',
+      title: `Exported Flashing Shop Pack (${format.toUpperCase()})`,
+      relatedFileId: fileId ?? null,
+      details: {
+        filename,
+        format,
+        line_count: visibleOrders.length,
+        total_lm: +visibleOrders.reduce((s, o) => s + o.totalLinearMetres, 0).toFixed(2),
+        saved_to_drive: savedToDrive
+      }
+    });
+  };
+
+  const handleDownloadShopPackPdf = async () => {
+    if (visibleOrders.length === 0 || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const { targetProj, params } = buildWorkshopPackPayload();
+      const pdfBytes = await generateFlashingShopPackPdf(params);
+      const filename = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack.pdf`;
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack.pdf`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await recordShopExportEvent(targetProj?.id, 'pdf', filename, false);
       setOrderMessage('Downloaded multi-page Flashing Shop Fabrication Pack PDF.');
     } catch (err) {
       setOrderMessage(err instanceof Error ? err.message : 'Unable to generate Shop Pack PDF.');
     } finally {
       setIsExportingPdf(false);
     }
+  };
+
+  const handleDownloadCutListCsv = async () => {
+    if (visibleOrders.length === 0) return;
+    const { targetProj, params } = buildWorkshopPackPayload();
+    const csv = exportFlashingCutListCsv(params);
+    const filename = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_CutList_${new Date().toISOString().slice(0, 10)}.csv`;
+    triggerDownloadText(csv, filename, 'text/csv;charset=utf-8;');
+    await recordShopExportEvent(targetProj?.id, 'csv', filename, false);
+    setOrderMessage(`Exported Fabricator Cut-List CSV (${filename}).`);
+  };
+
+  const handleDownloadCutListJson = async () => {
+    if (visibleOrders.length === 0) return;
+    const { targetProj, params } = buildWorkshopPackPayload();
+    const json = exportFlashingCutListJson(params);
+    const filename = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_CNC_CutList_${new Date().toISOString().slice(0, 10)}.json`;
+    triggerDownloadText(json, filename, 'application/json;charset=utf-8;');
+    await recordShopExportEvent(targetProj?.id, 'json', filename, false);
+    setOrderMessage(`Exported structured CNC Cut-List JSON (${filename}).`);
   };
 
   const handleSaveShopPackToDrive = async () => {
@@ -494,37 +574,24 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
     setIsSavingPdfToDrive(true);
     try {
-      const pdfBytes = await generateFlashingShopPackPdf({
-        projectNumber: targetProj.projectNumber,
-        projectTitle: targetProj.title,
-        clientName: targetProj.clientName,
-        siteAddress: targetProj.siteAddress,
-        generatedBy: activeMemberName,
-        profiles: mergedLibrary,
-        lines: visibleOrders.map((o) => {
-          const prof = mergedLibrary.find((p) => p.id === o.profileId);
-          return {
-            profileId: o.profileId,
-            profileName: o.profileName,
-            colorName: prof?.colorName || targetProj.colorName || 'FlaxPod',
-            material: prof?.material || targetProj.material || '0.55mm ColorCote Vitor+',
-            quantity: o.quantity,
-            pieceLengthLm: o.pieceLengthLm,
-            totalLinearMetres: o.totalLinearMetres,
-            girthTier: o.girthTier,
-            developedBlankWidthMm: o.developedBlankWidthMm,
-            notes: o.notes,
-            leftEndTreatment: prof?.endTreatments?.left?.type,
-            rightEndTreatment: prof?.endTreatments?.right?.type
-          };
-        })
-      });
-      const filename = `${(targetProj.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack_${new Date().toISOString().slice(0, 10)}.pdf`;
-      const file = new File([new Uint8Array(pdfBytes)], filename, { type: 'application/pdf' });
-      await uploadJobFile(targetProj.driveFolderId, file);
-      setOrderMessage(`Saved ${filename} directly to job Google Drive folder.`);
+      const { params } = buildWorkshopPackPayload();
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const prefix = (targetProj.projectNumber || 'APEX').replace(/\s+/g, '_');
+
+      const pdfBytes = await generateFlashingShopPackPdf(params);
+      const pdfName = `${prefix}_Flashing_Shop_Pack_${dateStamp}.pdf`;
+      const pdfFile = new File([new Uint8Array(pdfBytes)], pdfName, { type: 'application/pdf' });
+      const uploadedPdf = await uploadJobFile(targetProj.driveFolderId, pdfFile);
+
+      const jsonStr = exportFlashingCutListJson(params);
+      const jsonName = `${prefix}_Flashing_CNC_CutList_${dateStamp}.json`;
+      const jsonFile = new File([jsonStr], jsonName, { type: 'application/json' });
+      await uploadJobFile(targetProj.driveFolderId, jsonFile);
+
+      await recordShopExportEvent(targetProj.id, 'pdf+json', pdfName, true, uploadedPdf.id);
+      setOrderMessage(`Saved ${pdfName} and ${jsonName} to job Google Drive folder.`);
     } catch (err) {
-      setOrderMessage(err instanceof Error ? err.message : 'Unable to upload PDF to Google Drive.');
+      setOrderMessage(err instanceof Error ? err.message : 'Unable to upload Shop Pack to Google Drive.');
     } finally {
       setIsSavingPdfToDrive(false);
     }
@@ -581,9 +648,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
     const legs = profile.segments.map((s) => ({
       id: s.id,
       lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
-      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
     }));
     return computeUnfoldedBlankLayout(
       legs,
@@ -601,9 +670,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
     const legs = profile.segments.map((s) => ({
       id: s.id,
       lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
-      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
     }));
     return validateFlashingManufacturability(legs, matKey, pieceLengthLm);
   }, [cutSheetModalProfile]);
@@ -613,12 +684,14 @@ export const FlashingWorkshop: React.FC<Props> = ({
     if (!cutSheetModalProfile) return null;
     const { profile, pieceCount, pieceLengthLm } = cutSheetModalProfile;
     const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
-    const legs = profile.segments.map(s => ({
+    const legs = profile.segments.map((s) => ({
       id: s.id,
       lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
-      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
     }));
     return calculateFlashingEngineering(legs, matKey, pieceLengthLm, pieceCount, {
       paintSide: profile.paintSide,
@@ -898,8 +971,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 id: s.id,
                 lengthMm: s.lengthMm,
                 interiorAngleDeg: s.angleDeg,
+                endLengthMm: s.endLengthMm,
                 turnDirection: s.turnDirection,
-                kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+                kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+                hemGapMm: s.hemGapMm
               }));
               const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
               const eng = calculateFlashingEngineering(legs, matKey, 3.0, 1, {
@@ -926,6 +1001,12 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           <span className={`font-mono font-bold tabular-nums shrink-0 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
                             {eng.girthTier}
                           </span>
+                          {eng.isTapered && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-[10px] text-amber-500 font-bold">Tapered</span>
+                            </>
+                          )}
                         </div>
                         <h3 className={`font-bold text-sm mt-0.5 truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                           {profile.name}
@@ -959,7 +1040,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           True Blank Width
                         </span>
                         <span className={`font-bold ${isDark ? 'text-emerald-200' : 'text-emerald-950'}`}>
-                          {eng.developedBlankWidthMm} mm
+                          {eng.isTapered
+                            ? `${eng.startBlankWidthMm}->${eng.endBlankWidthMm}mm`
+                            : `${eng.developedBlankWidthMm} mm`}
                         </span>
                       </div>
                     </div>
@@ -967,9 +1050,13 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     {/* Segments inline summary */}
                     <p className={`mt-2.5 text-[11px] font-mono tabular-nums leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                       {profile.segments
-                        .map((segment, index) =>
-                          `L${index + 1} ${segment.lengthMm}mm${index < profile.segments.length - 1 ? ` @ ${segment.angleDeg}°` : ''}`
-                        )
+                        .map((segment, index) => {
+                          const lenText =
+                            typeof segment.endLengthMm === 'number' && Math.abs(segment.endLengthMm - segment.lengthMm) >= 0.5
+                              ? `${segment.lengthMm}->${segment.endLengthMm}mm`
+                              : `${segment.lengthMm}mm`;
+                          return `L${index + 1} ${lenText}${index < profile.segments.length - 1 ? ` @ ${segment.angleDeg}°` : ''}`;
+                        })
                         .join(' · ')}
                     </p>
                   </div>
@@ -1216,6 +1303,30 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => void handleDownloadCutListCsv()}
+                    className={`min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Cut List CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadCutListJson()}
+                    className={`min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900 text-sky-300 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-sky-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>CNC JSON</span>
+                  </button>
+                  <button
+                    type="button"
                     disabled={isExportingPdf}
                     onClick={() => void handleDownloadShopPackPdf()}
                     className="min-h-9 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5 text-xs transition-colors"
@@ -1235,7 +1346,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                       }`}
                     >
                       <FolderUp className="w-3.5 h-3.5" />
-                      <span>{isSavingPdfToDrive ? 'Uploading...' : 'Save PDF to Drive'}</span>
+                      <span>{isSavingPdfToDrive ? 'Uploading...' : 'Save Pack to Drive'}</span>
                     </button>
                   )}
                 </div>
@@ -1265,7 +1376,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           {item.colorName} · {item.material}
                         </td>
                         <td className="py-2 px-3 text-right">
-                          {item.blankWidthMm}mm / {item.recommendedSlitWidthMm}mm
+                          {item.isTapered && item.startBlankWidthMm && item.endBlankWidthMm
+                            ? `${item.startBlankWidthMm}->${item.endBlankWidthMm}mm / ${item.recommendedSlitWidthMm}mm`
+                            : `${item.blankWidthMm}mm / ${item.recommendedSlitWidthMm}mm`}
                         </td>
                         <td className={`py-2 px-3 ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
                           {item.stickBreakdown.join(', ')}
@@ -1446,7 +1559,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   </span>
                   <span className="text-slate-400" aria-hidden="true">·</span>
                   <span className="text-emerald-700 font-bold">
-                    True Blank: {cutSheetEngineering.developedBlankWidthMm}mm (BD: -{cutSheetEngineering.totalBendDeductionMm}mm)
+                    {cutSheetEngineering.isTapered
+                      ? `Tapered Blank: ${cutSheetEngineering.startBlankWidthMm}->${cutSheetEngineering.endBlankWidthMm}mm`
+                      : `True Blank: ${cutSheetEngineering.developedBlankWidthMm}mm`}{' '}
+                    (BD: -{cutSheetEngineering.totalBendDeductionMm}mm)
                   </span>
                   <span className="text-slate-400" aria-hidden="true">·</span>
                   <span className="text-sky-800 font-bold">
@@ -1459,7 +1575,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <div className="border-t border-slate-200 pt-2.5 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase text-slate-500">
                     <span>
-                      Unfolded Flat Blank ({cutSheetUnfolded.totalBlankWidthMm}mm × {cutSheetUnfolded.pieceLengthMm}mm) · Paint:{' '}
+                      Unfolded Flat Blank (
+                      {cutSheetUnfolded.isTapered
+                        ? `${cutSheetUnfolded.startBlankWidthMm}->${cutSheetUnfolded.endBlankWidthMm}mm`
+                        : `${cutSheetUnfolded.totalBlankWidthMm}mm`}{' '}
+                      × {cutSheetUnfolded.pieceLengthMm}mm) · Paint:{' '}
                       {cutSheetUnfolded.paintSide === 'inside' ? 'Inside' : 'Outside'}
                     </span>
                     <span className="font-mono text-slate-600">
@@ -1478,7 +1598,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           } ${idx % 2 === 0 ? 'bg-slate-50 text-slate-800' : 'bg-sky-50/70 text-sky-900'}`}
                           title={`Leg ${idx + 1}: ${span.flatWidthMm}mm flat (${span.nominalLengthMm}mm nominal)`}
                         >
-                          {span.flatWidthMm}
+                          {span.flatWidthMm !== span.endFlatWidthMm
+                            ? `${span.flatWidthMm}->${span.endFlatWidthMm}`
+                            : span.flatWidthMm}
                         </div>
                       );
                     })}
@@ -1522,14 +1644,21 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
             {/* Step-by-Step Folding Sequence Table */}
             <div>
-              <h4 className="font-bold text-slate-900 uppercase tracking-wide text-xs mb-2">
-                Folding Sequence Table (Operator Instructions)
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h4 className="font-bold text-slate-900 uppercase tracking-wide text-xs">
+                  Folding Sequence Table (Recommended Brake Order)
+                </h4>
+                {cutSheetEngineering.optimalFoldSequence.length > 0 && (
+                  <span className="font-mono text-[11px] text-sky-800 font-bold">
+                    Order: {cutSheetEngineering.optimalFoldSequence.map((s) => `#${s}`).join(' -> ')}
+                  </span>
+                )}
+              </div>
               <div className="border border-slate-200 rounded-lg overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left font-mono text-xs tabular-nums">
                   <thead className="bg-slate-100 text-slate-700 text-[11px]">
                     <tr>
-                      <th className="py-2 px-3">Step</th>
+                      <th className="py-2 px-3">Seq</th>
                       <th className="py-2 px-3">Fold Type</th>
                       <th className="py-2 px-3 text-center">Direction</th>
                       <th className="py-2 px-3 text-right">Angle</th>
@@ -1538,20 +1667,31 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {cutSheetEngineering.bendSteps.map((step) => (
-                      <tr key={step.stepNumber} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 font-bold text-slate-900">{step.stepNumber}</td>
-                        <td className="py-2 px-3 font-semibold text-slate-800">{step.foldType}</td>
-                        <td className="py-2 px-3 text-center">
-                          <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${step.bendDirection === 'UP' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>
-                            {step.bendDirection}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right font-bold text-slate-900">{step.bendAngleDeg}°</td>
-                        <td className="py-2 px-3 text-right font-bold text-slate-700">{step.stopPositionMm} mm</td>
-                        <td className="py-2 px-3 font-sans text-slate-600 text-[11px]">{step.notes}</td>
-                      </tr>
-                    ))}
+                    {[...cutSheetEngineering.bendSteps]
+                      .sort((a, b) => a.recommendedFoldOrder - b.recommendedFoldOrder)
+                      .map((step) => (
+                        <tr key={step.stepNumber} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-bold text-slate-900">
+                            F{step.recommendedFoldOrder} <span className="text-slate-400 font-normal">(#{step.stepNumber})</span>
+                          </td>
+                          <td className="py-2 px-3 font-semibold text-slate-800">{step.foldType}</td>
+                          <td className="py-2 px-3 text-center">
+                            <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${step.bendDirection === 'UP' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>
+                              {step.bendDirection}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-right font-bold text-slate-900">{step.bendAngleDeg}°</td>
+                          <td className="py-2 px-3 text-right font-bold text-slate-700">
+                            {step.endStopPositionMm !== undefined && step.endStopPositionMm !== step.stopPositionMm
+                              ? `${step.stopPositionMm}/${step.endStopPositionMm} mm`
+                              : `${step.stopPositionMm} mm`}
+                          </td>
+                          <td className="py-2 px-3 font-sans text-slate-600 text-[11px]">
+                            {step.foldOrderReason ? `${step.foldOrderReason} · ` : ''}
+                            {step.notes}
+                          </td>
+                        </tr>
+                      ))}
                     {cutSheetEngineering.bendSteps.length === 0 && (
                       <tr>
                         <td colSpan={6} className="py-4 text-center text-slate-400">

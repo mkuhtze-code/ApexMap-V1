@@ -1164,6 +1164,8 @@ export interface FlashingEndTreatment {
 export interface FlashingSegment {
   id: string;
   lengthMm: number;
+  /** Optional finish-end leg length (mm) for tapered runs; defaults to lengthMm when parallel. */
+  endLengthMm?: number;
   angleDeg: number; // interior bend angle after this segment (0 = straight continuation)
   /** Signed turn direction for reconstructing the drawn outline; omitted on legacy profiles. */
   turnDirection?: -1 | 1;
@@ -1187,6 +1189,12 @@ export interface FlashingProfile {
   colorName?: string;
   /** Which face of the sheet is painted / finished when looking along the drawn path */
   paintSide?: PaintSide;
+  /** Optional taper specification across the stick length (non-parallel run) */
+  taper?: {
+    enabled: boolean;
+    startBlankWidthMm?: number;
+    endBlankWidthMm?: number;
+  };
   notes?: string;
   tags?: string[];
   libraryScope?: 'company' | 'job';

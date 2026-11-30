@@ -6,7 +6,9 @@ import {
   calculateBendParameters, 
   calculateFlashingEngineering, 
   classifyGirthTier, 
-  STANDARD_SHEET_MATERIALS 
+  computeUnfoldedBlankLayout,
+  STANDARD_SHEET_MATERIALS,
+  validateFlashingManufacturability
 } from '../sheetMetalGeometry';
 import { 
   calculateRealDistanceMm, 
@@ -127,4 +129,69 @@ const polyPitched = calculatePolygonMeasurements(rectPoints, sampleCalibration, 
 console.log(' - Same rectangle with 15° pitch -> Slope Area:', polyPitched.areaM2, 'm²');
 assertApprox(polyPitched.areaM2, 74.54, 0.1, '72 / cos(15°) ~ 74.54m²');
 
-console.log('\nALL 6 TEST SUITES PASSED DETERMINISTICALLY! ✓');
+// 7. Test Tapered Flashing Engineering & Trapezoidal Unfolded Blank
+const taperedLegs = [
+  { id: 't1', lengthMm: 15, endLengthMm: 15, interiorAngleDeg: 0, turnDirection: -1 as const, kind: 'crush_fold' as const },
+  { id: 't2', lengthMm: 120, endLengthMm: 220, interiorAngleDeg: 90, turnDirection: 1 as const, kind: 'leg' as const },
+  { id: 't3', lengthMm: 150, endLengthMm: 260, interiorAngleDeg: 135, turnDirection: 1 as const, kind: 'leg' as const },
+  { id: 't4', lengthMm: 15, endLengthMm: 15, kind: 'drip' as const }
+];
+const taperedEng = calculateFlashingEngineering(taperedLegs, 'vitor_055', 3.0, 2);
+assert(taperedEng.isTapered === true, 'Tapered flashing should set isTapered=true');
+assert(taperedEng.endBlankWidthMm > taperedEng.startBlankWidthMm, 'Tapered finish blank width should exceed start blank width');
+assertApprox(taperedEng.endBlankWidthMm - taperedEng.startBlankWidthMm, 210, 0.5, 'Blank taper delta should equal 100+110=210mm');
+assert(taperedEng.developedBlankWidthMm === taperedEng.endBlankWidthMm, 'Developed blank uses wider taper end');
+assert(taperedEng.recommendedSlitWidthMm >= taperedEng.endBlankWidthMm, 'Coil slit must cover wider end of taper');
+assert(
+  taperedEng.bendSteps.some((b) => b.endStopPositionMm !== undefined && b.endStopPositionMm > b.stopPositionMm),
+  'Tapered bend steps should compute endStopPositionMm'
+);
+
+const parallelEng = calculateFlashingEngineering(
+  taperedLegs.map((l) => ({ ...l, endLengthMm: l.lengthMm })),
+  'vitor_055',
+  3.0,
+  2
+);
+assert(taperedEng.totalWeightKg > parallelEng.totalWeightKg, 'Tapered flashing weight uses mean width > start-end parallel');
+
+const taperedBlank = computeUnfoldedBlankLayout(taperedLegs, 'vitor_055', 'outside', 3000);
+assert(taperedBlank.isTapered === true, 'Unfolded blank preserves isTapered');
+assert(
+  taperedBlank.legSpans[taperedBlank.legSpans.length - 1].finishEndXMm === taperedBlank.endBlankWidthMm,
+  'Last unfolded leg span finishEndXMm matches endBlankWidthMm'
+);
+assert(
+  taperedBlank.bendLines.some((bl) => bl.endXMm > bl.xMm),
+  'Tapered unfolded bend line endXMm reflects slanted fold line'
+);
+
+// 8. Test Optimal Brake Folding Sequence (Crushed Safety Hem folded before internal bends)
+const hemStep = taperedEng.bendSteps.find((s) => s.foldType === 'Crushed Safety Hem');
+const internalStep = taperedEng.bendSteps.find((s) => s.stepNumber === 2);
+assert(Boolean(hemStep) && Boolean(internalStep), 'Expected both hem and internal bend steps');
+assert(
+  (hemStep?.recommendedFoldOrder || 99) < (internalStep?.recommendedFoldOrder || 0),
+  'Crushed Safety Hem must have lower (earlier) recommendedFoldOrder than internal 90deg bend'
+);
+assert(
+  taperedEng.optimalFoldSequence[0] === hemStep?.stepNumber,
+  'optimalFoldSequence should start with the hem pre-fold'
+);
+
+// 9. Test Tight U-Channel JAW_COLLISION_RISK warning (80mm -> 90° -> 20mm throat -> 90° -> 80mm)
+const tightChannelValidation = validateFlashingManufacturability(
+  [
+    { id: 'c1', lengthMm: 80, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+    { id: 'c2', lengthMm: 20, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+    { id: 'c3', lengthMm: 80, kind: 'leg' }
+  ],
+  'vitor_055',
+  3.0
+);
+assert(
+  tightChannelValidation.warnings.some((w) => w.code === 'JAW_COLLISION_RISK'),
+  'Expected JAW_COLLISION_RISK warning on 80x20x80mm deep narrow U-channel'
+);
+
+console.log('\nALL 9 TEST SUITES PASSED DETERMINISTICALLY! ✓');

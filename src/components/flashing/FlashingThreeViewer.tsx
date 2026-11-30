@@ -8,6 +8,10 @@ import { resolveColorsteelHex } from '../../utils/sheetMetalGeometry';
 
 interface Props {
   points: Point2D[];
+  endPoints?: Point2D[];
+  isTapered?: boolean;
+  startBlankWidthMm?: number;
+  endBlankWidthMm?: number;
   thicknessMm?: number;
   paintSide: PaintSide;
   colorName?: string;
@@ -39,6 +43,10 @@ function detectSoftwareWebGL(): boolean {
 
 export const FlashingThreeViewer: React.FC<Props> = ({
   points,
+  endPoints,
+  isTapered = false,
+  startBlankWidthMm,
+  endBlankWidthMm,
   thicknessMm = 0.55,
   paintSide,
   colorName = 'FlaxPod',
@@ -117,9 +125,12 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     rimLight.position.set(-340, 200, -320);
     scene.add(rimLight);
 
-    // Center & scale cross-section coordinates
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => -p.y); // invert SVG Y so +Y is up
+    // Center & scale cross-section coordinates (combining start & finish ends when tapered)
+    const activeEndPts =
+      isTapered && endPoints && endPoints.length === points.length ? endPoints : points;
+    const allPts = [...points, ...activeEndPts];
+    const xs = allPts.map((p) => p.x);
+    const ys = allPts.map((p) => -p.y); // invert SVG Y so +Y is up
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
@@ -148,29 +159,37 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     grid.position.y = ground.position.y - 0.5;
     scene.add(grid);
 
-    // Compute per-vertex averaged normal for realistic sheet thickness offset
+    const buildOffsetPoints = (sourcePts: THREE.Vector2[]): THREE.Vector2[] =>
+      sourcePts.map((pt, i) => {
+        const nAccum = new THREE.Vector2(0, 0);
+        if (i > 0) {
+          const dx = pt.x - sourcePts[i - 1].x;
+          const dy = pt.y - sourcePts[i - 1].y;
+          const len = Math.max(0.001, Math.hypot(dx, dy));
+          nAccum.add(new THREE.Vector2(-dy / len, dx / len));
+        }
+        if (i < sourcePts.length - 1) {
+          const dx = sourcePts[i + 1].x - pt.x;
+          const dy = sourcePts[i + 1].y - pt.y;
+          const len = Math.max(0.001, Math.hypot(dx, dy));
+          nAccum.add(new THREE.Vector2(-dy / len, dx / len));
+        }
+        if (nAccum.lengthSq() < 1e-6) {
+          nAccum.set(0, 1);
+        } else {
+          nAccum.normalize();
+        }
+        return new THREE.Vector2(
+          pt.x + nAccum.x * visualThickness,
+          pt.y + nAccum.y * visualThickness
+        );
+      });
+
+    // Compute per-vertex averaged normal for start (zBack) and finish (zFront) ends
     const centeredPts = points.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
-    const offsetPts: THREE.Vector2[] = centeredPts.map((pt, i) => {
-      const nAccum = new THREE.Vector2(0, 0);
-      if (i > 0) {
-        const dx = pt.x - centeredPts[i - 1].x;
-        const dy = pt.y - centeredPts[i - 1].y;
-        const len = Math.max(0.001, Math.hypot(dx, dy));
-        nAccum.add(new THREE.Vector2(-dy / len, dx / len));
-      }
-      if (i < centeredPts.length - 1) {
-        const dx = centeredPts[i + 1].x - pt.x;
-        const dy = centeredPts[i + 1].y - pt.y;
-        const len = Math.max(0.001, Math.hypot(dx, dy));
-        nAccum.add(new THREE.Vector2(-dy / len, dx / len));
-      }
-      if (nAccum.lengthSq() < 1e-6) {
-        nAccum.set(0, 1);
-      } else {
-        nAccum.normalize();
-      }
-      return new THREE.Vector2(pt.x + nAccum.x * visualThickness, pt.y + nAccum.y * visualThickness);
-    });
+    const offsetPts = buildOffsetPoints(centeredPts);
+    const centeredEndPts = activeEndPts.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
+    const offsetEndPts = buildOffsetPoints(centeredEndPts);
 
     // Helper for mitre Z offsets based on leftEnd / rightEnd treatments
     const computeZEnds = (xPos: number): { zFront: number; zBack: number } => {
@@ -207,23 +226,28 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     };
 
     for (let i = 0; i < centeredPts.length - 1; i++) {
-      const p0 = centeredPts[i];
-      const p1 = centeredPts[i + 1];
-      const q0 = offsetPts[i];
-      const q1 = offsetPts[i + 1];
+      const p0B2 = centeredPts[i];
+      const p1B2 = centeredPts[i + 1];
+      const q0B2 = offsetPts[i];
+      const q1B2 = offsetPts[i + 1];
 
-      const z0 = computeZEnds(p0.x);
-      const z1 = computeZEnds(p1.x);
+      const p0F2 = centeredEndPts[i];
+      const p1F2 = centeredEndPts[i + 1];
+      const q0F2 = offsetEndPts[i];
+      const q1F2 = offsetEndPts[i + 1];
 
-      const p0F = new THREE.Vector3(p0.x, p0.y, z0.zFront);
-      const p0B = new THREE.Vector3(p0.x, p0.y, z0.zBack);
-      const p1F = new THREE.Vector3(p1.x, p1.y, z1.zFront);
-      const p1B = new THREE.Vector3(p1.x, p1.y, z1.zBack);
+      const z0 = computeZEnds((p0B2.x + p0F2.x) / 2);
+      const z1 = computeZEnds((p1B2.x + p1F2.x) / 2);
 
-      const q0F = new THREE.Vector3(q0.x, q0.y, z0.zFront);
-      const q0B = new THREE.Vector3(q0.x, q0.y, z0.zBack);
-      const q1F = new THREE.Vector3(q1.x, q1.y, z1.zFront);
-      const q1B = new THREE.Vector3(q1.x, q1.y, z1.zBack);
+      const p0F = new THREE.Vector3(p0F2.x, p0F2.y, z0.zFront);
+      const p0B = new THREE.Vector3(p0B2.x, p0B2.y, z0.zBack);
+      const p1F = new THREE.Vector3(p1F2.x, p1F2.y, z1.zFront);
+      const p1B = new THREE.Vector3(p1B2.x, p1B2.y, z1.zBack);
+
+      const q0F = new THREE.Vector3(q0F2.x, q0F2.y, z0.zFront);
+      const q0B = new THREE.Vector3(q0B2.x, q0B2.y, z0.zBack);
+      const q1F = new THREE.Vector3(q1F2.x, q1F2.y, z1.zFront);
+      const q1B = new THREE.Vector3(q1B2.x, q1B2.y, z1.zBack);
 
       // Painted / opposite side split
       pushQuad(outerPos, q0B, q1B, q1F, q0F);
@@ -247,11 +271,13 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       }
       const turnHeight = Math.max(12, Math.min(45, endTreatment.turnMm || 22));
       const sign = isFront ? 1 : -1;
-      for (let i = 0; i < centeredPts.length - 1; i++) {
-        const p0 = centeredPts[i];
-        const p1 = centeredPts[i + 1];
-        const q0 = offsetPts[i];
-        const q1 = offsetPts[i + 1];
+      const endBasePts = isFront ? centeredEndPts : centeredPts;
+      const endOffPts = isFront ? offsetEndPts : offsetPts;
+      for (let i = 0; i < endBasePts.length - 1; i++) {
+        const p0 = endBasePts[i];
+        const p1 = endBasePts[i + 1];
+        const q0 = endOffPts[i];
+        const q1 = endOffPts[i + 1];
         const z0 = computeZEnds(p0.x);
         const z1 = computeZEnds(p1.x);
         const baseZ0 = isFront ? z0.zFront : z0.zBack;
@@ -398,7 +424,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         }
       }
     };
-  }, [points, thicknessMm, normalizedPaintSide, paintedHex, leftEnd, rightEnd, useFallback]);
+  }, [points, endPoints, isTapered, thicknessMm, normalizedPaintSide, paintedHex, leftEnd, rightEnd, useFallback]);
 
   const handleSelectPreset = (nextPreset: CameraPreset) => {
     setPreset(nextPreset);
@@ -422,8 +448,11 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-2">
           <svg viewBox="0 0 360 220" className="w-full max-w-md h-56">
             {(() => {
-              const xs = points.map((p) => p.x);
-              const ys = points.map((p) => p.y);
+              const activeEndPts =
+                isTapered && endPoints && endPoints.length === points.length ? endPoints : points;
+              const allPts = [...points, ...activeEndPts];
+              const xs = allPts.map((p) => p.x);
+              const ys = allPts.map((p) => p.y);
               const minX = Math.min(...xs);
               const maxX = Math.max(...xs);
               const minY = Math.min(...ys);
@@ -431,11 +460,14 @@ export const FlashingThreeViewer: React.FC<Props> = ({
               const s = Math.min(200 / Math.max(1, maxX - minX), 110 / Math.max(1, maxY - minY));
               const ox = 70;
               const oy = 55;
-              const frontPts = points.map((p) => ({
+              const backPts = points.map((p) => ({
+                x: ox + (p.x - minX) * s + 56,
+                y: oy + (p.y - minY) * s - 34
+              }));
+              const frontPts = activeEndPts.map((p) => ({
                 x: ox + (p.x - minX) * s,
                 y: oy + (p.y - minY) * s
               }));
-              const backPts = frontPts.map((p) => ({ x: p.x + 56, y: p.y - 34 }));
               return (
                 <g>
                   {frontPts.slice(0, -1).map((p0, i) => {
@@ -457,7 +489,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
             })()}
           </svg>
           <span className="text-[11px] font-mono text-slate-400">
-            Isometric preview · {colorName} ({normalizedPaintSide} finish)
+            Isometric preview · {colorName} ({normalizedPaintSide} finish){isTapered ? ' · Tapered' : ''}
           </span>
         </div>
       )}
@@ -474,7 +506,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
           </span>
         </div>
         <div className="text-[10px] font-mono text-slate-400 tabular-nums">
-          {thicknessMm.toFixed(2)}mm gauge · {Math.round(developedBlankWidthMm)}mm flat blank
+          {thicknessMm.toFixed(2)}mm gauge ·{' '}
+          {isTapered && startBlankWidthMm && endBlankWidthMm
+            ? `Tapered ${Math.round(startBlankWidthMm)} -> ${Math.round(endBlankWidthMm)}mm blank`
+            : `${Math.round(developedBlankWidthMm)}mm flat blank`}
           {leftEnd?.type && leftEnd.type !== 'square' ? ` · L: ${leftEnd.label || leftEnd.type}` : ''}
           {rightEnd?.type && rightEnd.type !== 'square' ? ` · R: ${rightEnd.label || rightEnd.type}` : ''}
         </div>

@@ -5,8 +5,14 @@ import {
   RoofFlashingAssignment,
   RoofLineFlashingKind
 } from '../types/exactRoofing';
-import { DEFAULT_ARCHITECTURAL_PROFILES, summarizeFlashingProfileBends } from './sheetMetalGeometry';
+import {
+  calculateFlashingEngineering,
+  DEFAULT_ARCHITECTURAL_PROFILES,
+  resolveMaterialKeyFromName,
+  summarizeFlashingProfileBends
+} from './sheetMetalGeometry';
 import type { FlashingOrderLine } from '../components/FlashingWorkshop';
+import type { ShopPackOrderLineInput } from './flashingShopPackPdf';
 
 export const FLASHING_LIBRARY_STORAGE_KEY = 'archtech_flashing_library';
 export const FLASHING_ORDER_STORAGE_KEY = 'archtech_flashing_orders';
@@ -433,6 +439,9 @@ export interface FlashingOrderRollupItem {
   material: string;
   colorName: string;
   blankWidthMm: number;
+  startBlankWidthMm?: number;
+  endBlankWidthMm?: number;
+  isTapered?: boolean;
   girthTier: string;
   recommendedSlitWidthMm: number;
   totalPieces: number;
@@ -461,25 +470,61 @@ export function summarizeWorkshopOrderRollup(
 
   items.forEach((item) => {
     const profile = profileMap.get(item.profileId);
+    const matName = (item.material || profile?.material || '0.55mm ColorCote Vitor+').trim();
+    const legs = (profile?.segments || []).map((s, idx) => ({
+      id: s.id || `l-${idx}`,
+      lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
+      interiorAngleDeg: idx < (profile?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
+    }));
+    const matKey = profile?.materialKey || resolveMaterialKeyFromName(matName, profile?.thicknessMm);
+    const eng =
+      legs.length > 0
+        ? calculateFlashingEngineering(legs, matKey, Math.max(0.5, item.pieceLengthLm || 3.0), 1, {
+            paintSide: profile?.paintSide,
+            endTreatments: profile?.endTreatments
+          })
+        : null;
+
     const blankWidthMm = Math.round(
       item.developedBlankWidthMm ||
+        eng?.developedBlankWidthMm ||
         profile?.developedBlankWidthMm ||
         profile?.developedLengthMm ||
         profile?.segments?.reduce((s, seg) => s + seg.lengthMm, 0) ||
         300
     );
-    const material = (item.material || profile?.material || '0.55mm ColorCote Vitor+').trim();
+    const isTapered = Boolean(eng?.isTapered || profile?.taper?.enabled);
+    const startBlankWidthMm = isTapered
+      ? Math.round(eng?.startBlankWidthMm ?? profile?.taper?.startBlankWidthMm ?? blankWidthMm)
+      : blankWidthMm;
+    const endBlankWidthMm = isTapered
+      ? Math.round(eng?.endBlankWidthMm ?? profile?.taper?.endBlankWidthMm ?? blankWidthMm)
+      : blankWidthMm;
+    const avgBlankWidthMm = (startBlankWidthMm + endBlankWidthMm) / 2;
+
+    const material = matName;
     const colorName = (item.colorName || profile?.colorName || 'FlaxPod').trim();
-    const girthTier = item.girthTier || profile?.girthTier || (blankWidthMm <= 300 ? '151-300mm' : '301-450mm');
+    const girthTier =
+      item.girthTier ||
+      eng?.girthTier ||
+      profile?.girthTier ||
+      (blankWidthMm <= 300 ? '151-300mm' : '301-450mm');
     const slitMm = SLIT_WIDTHS.find((w) => w >= blankWidthMm) || 1200;
-    const thicknessMm = profile?.thicknessMm || (material.includes('0.75') ? 0.75 : 0.55);
+    const thicknessMm =
+      profile?.thicknessMm ||
+      eng?.materialSpec.thicknessMm ||
+      (material.includes('0.75') ? 0.75 : 0.55);
     const density = material.toLowerCase().includes('alu')
       ? 2.7
       : material.toLowerCase().includes('copper')
       ? 8.96
       : 7.85;
     const lm = Number(item.totalLinearMetres) || item.quantity * item.pieceLengthLm;
-    const weightKg = ((blankWidthMm / 1000) * lm * 10000 * (thicknessMm / 10) * density) / 1000;
+    const weightKg = ((avgBlankWidthMm / 1000) * lm * 10000 * (thicknessMm / 10) * density) / 1000;
 
     const key = `${item.profileId}::${colorName.toLowerCase()}::${material.toLowerCase()}::${blankWidthMm}`;
     const lenLabel = `${Number(item.pieceLengthLm).toFixed(2)}m`;
@@ -499,6 +544,7 @@ export function summarizeWorkshopOrderRollup(
         material,
         colorName,
         blankWidthMm,
+        ...(isTapered ? { isTapered, startBlankWidthMm, endBlankWidthMm } : {}),
         girthTier,
         recommendedSlitWidthMm: slitMm,
         totalPieces: item.quantity,
@@ -516,4 +562,211 @@ export function summarizeWorkshopOrderRollup(
       stickBreakdown: Array.from(pieceLengths.entries()).map(([len, qty]) => `${qty} × ${len}`)
     }))
     .sort((a, b) => b.totalLinearMetres - a.totalLinearMetres);
+}
+
+export interface FlashingCutListExportParams {
+  projectNumber?: string;
+  projectTitle?: string;
+  clientName?: string;
+  siteAddress?: string;
+  generatedBy?: string;
+  profiles: FlashingProfile[];
+  lines: ShopPackOrderLineInput[];
+}
+
+function escapeCsvCell(value: string | number | boolean | undefined | null): string {
+  const str = String(value ?? '').replace(/\$/g, '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Exports a commercial-neutral Fabricator CNC / Brake Cut-List CSV (strictly zero $ pricing).
+ */
+export function exportFlashingCutListCsv(params: FlashingCutListExportParams): string {
+  const profileMap = new Map(params.profiles.map((p) => [p.id, p]));
+  const headers = [
+    'Product Code',
+    'Profile Name',
+    'Color',
+    'Material',
+    'Gauge mm',
+    'Paint Side',
+    'Tapered',
+    'Blank Start mm',
+    'Blank End mm',
+    'Coil Slit mm',
+    'Girth Tier',
+    'Qty',
+    'Stick Length m',
+    'Total lm',
+    'Est Mass kg',
+    'Left End',
+    'Right End',
+    'Optimal Fold Seq',
+    'Bend Schedule',
+    'Run Notes'
+  ];
+  const rows: string[] = [headers.map(escapeCsvCell).join(',')];
+
+  params.lines.forEach((line) => {
+    const prof = profileMap.get(line.profileId);
+    const matName = line.material || prof?.material || '0.55mm ColorCote Vitor+';
+    const matKey = prof?.materialKey || resolveMaterialKeyFromName(matName, prof?.thicknessMm);
+    const legs = (prof?.segments || []).map((s, idx) => ({
+      id: s.id || `l-${idx}`,
+      lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
+      interiorAngleDeg: idx < (prof?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
+    }));
+    const eng =
+      legs.length > 0
+        ? calculateFlashingEngineering(legs, matKey, Math.max(0.5, line.pieceLengthLm || 3.0), line.quantity || 1, {
+            paintSide: prof?.paintSide,
+            endTreatments: prof?.endTreatments
+          })
+        : null;
+
+    const code =
+      line.productCode ||
+      resolveFlashingProductCode({
+        profileId: line.profileId,
+        flashingKind: 'apron',
+        blankWidthMm: line.developedBlankWidthMm || eng?.developedBlankWidthMm
+      });
+    const startBlank = eng?.startBlankWidthMm ?? line.developedBlankWidthMm ?? 300;
+    const endBlank = eng?.endBlankWidthMm ?? startBlank;
+    const bendScheduleStr = eng
+      ? eng.bendSteps
+          .map(
+            (st) =>
+              `F${st.recommendedFoldOrder}(#${st.stepNumber}):${st.bendDirection} ${st.bendAngleDeg}deg @${
+                st.endStopPositionMm !== undefined && st.endStopPositionMm !== st.stopPositionMm
+                  ? `${st.stopPositionMm}/${st.endStopPositionMm}`
+                  : st.stopPositionMm
+              }mm`
+          )
+          .join(' | ')
+      : '';
+
+    const cells = [
+      code,
+      prof?.name || line.profileName,
+      line.colorName || prof?.colorName || 'FlaxPod',
+      matName,
+      eng?.materialSpec.thicknessMm ?? prof?.thicknessMm ?? 0.55,
+      (prof?.paintSide === 'inside' || prof?.paintSide === 'right' ? 'Inside' : 'Outside'),
+      eng?.isTapered ? 'Yes' : 'No',
+      startBlank,
+      endBlank,
+      eng?.recommendedSlitWidthMm ?? 350,
+      line.girthTier || eng?.girthTier || '301-450mm',
+      line.quantity,
+      Number(line.pieceLengthLm).toFixed(2),
+      Number(line.totalLinearMetres).toFixed(2),
+      eng?.totalWeightKg ?? 0,
+      line.leftEndTreatment || prof?.endTreatments?.left?.type || 'square',
+      line.rightEndTreatment || prof?.endTreatments?.right?.type || 'square',
+      eng?.optimalFoldSequence.map((s) => `#${s}`).join(' -> ') || '',
+      bendScheduleStr,
+      line.notes || ''
+    ];
+    rows.push(cells.map(escapeCsvCell).join(','));
+  });
+
+  return rows.join('\n');
+}
+
+/**
+ * Exports a commercial-neutral structured Fabricator Cut-List JSON payload (strictly zero $ pricing)
+ * with complete bend schedules, optimal fold sequence, and taper end geometry for CNC brake import.
+ */
+export function exportFlashingCutListJson(params: FlashingCutListExportParams): string {
+  const profileMap = new Map(params.profiles.map((p) => [p.id, p]));
+  const rollup = summarizeWorkshopOrderRollup(params.lines, params.profiles);
+
+  const fabricationLines = params.lines.map((line) => {
+    const prof = profileMap.get(line.profileId);
+    const matName = line.material || prof?.material || '0.55mm ColorCote Vitor+';
+    const matKey = prof?.materialKey || resolveMaterialKeyFromName(matName, prof?.thicknessMm);
+    const legs = (prof?.segments || []).map((s, idx) => ({
+      id: s.id || `l-${idx}`,
+      lengthMm: s.lengthMm,
+      endLengthMm: s.endLengthMm,
+      interiorAngleDeg: idx < (prof?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
+    }));
+    const eng =
+      legs.length > 0
+        ? calculateFlashingEngineering(legs, matKey, Math.max(0.5, line.pieceLengthLm || 3.0), line.quantity || 1, {
+            paintSide: prof?.paintSide,
+            endTreatments: prof?.endTreatments
+          })
+        : null;
+
+    const code =
+      line.productCode ||
+      resolveFlashingProductCode({
+        profileId: line.profileId,
+        flashingKind: 'apron',
+        blankWidthMm: line.developedBlankWidthMm || eng?.developedBlankWidthMm
+      });
+
+    return {
+      productCode: code,
+      profileId: line.profileId,
+      profileName: prof?.name || line.profileName,
+      colorName: line.colorName || prof?.colorName || 'FlaxPod',
+      material: matName,
+      thicknessMm: eng?.materialSpec.thicknessMm ?? prof?.thicknessMm ?? 0.55,
+      paintSide: prof?.paintSide === 'inside' || prof?.paintSide === 'right' ? 'inside' : 'outside',
+      quantity: line.quantity,
+      pieceLengthLm: Number(line.pieceLengthLm),
+      totalLinearMetres: Number(line.totalLinearMetres),
+      girthTier: line.girthTier || eng?.girthTier || '301-450mm',
+      isTapered: Boolean(eng?.isTapered),
+      startBlankWidthMm: eng?.startBlankWidthMm ?? line.developedBlankWidthMm ?? 300,
+      endBlankWidthMm: eng?.endBlankWidthMm ?? line.developedBlankWidthMm ?? 300,
+      recommendedSlitWidthMm: eng?.recommendedSlitWidthMm ?? 350,
+      estimatedWeightKg: eng?.totalWeightKg ?? 0,
+      leftEndTreatment: line.leftEndTreatment || prof?.endTreatments?.left?.type || 'square',
+      rightEndTreatment: line.rightEndTreatment || prof?.endTreatments?.right?.type || 'square',
+      optimalFoldSequence: eng?.optimalFoldSequence ?? [],
+      legs: prof?.segments || [],
+      bendSteps: eng?.bendSteps ?? [],
+      notes: (line.notes || '').replace(/\$/g, '')
+    };
+  });
+
+  return JSON.stringify(
+    {
+      schemaVersion: 'apexmap.flashing-cutlist.v1',
+      commercialNeutral: true,
+      exportedAt: new Date().toISOString(),
+      project: {
+        projectNumber: params.projectNumber || 'CUSTOM',
+        projectTitle: (params.projectTitle || 'Architectural Flashing Pack').replace(/\$/g, ''),
+        clientName: (params.clientName || 'N/A').replace(/\$/g, ''),
+        siteAddress: (params.siteAddress || 'Workshop Pickup').replace(/\$/g, ''),
+        generatedBy: params.generatedBy || 'Detailer'
+      },
+      totals: {
+        uniqueCoilSpecs: rollup.length,
+        totalPieces: rollup.reduce((s, r) => s + r.totalPieces, 0),
+        totalLinearMetres: +rollup.reduce((s, r) => s + r.totalLinearMetres, 0).toFixed(2),
+        estimatedWeightKg: +rollup.reduce((s, r) => s + r.estimatedWeightKg, 0).toFixed(1)
+      },
+      coilRollup: rollup,
+      fabricationLines
+    },
+    null,
+    2
+  );
 }

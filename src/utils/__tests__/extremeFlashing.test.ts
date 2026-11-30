@@ -21,7 +21,12 @@ import {
   resolveMatchingFlashingRule
 } from '../flashingRules';
 import { generateFlashingShopPackPdf } from '../flashingShopPackPdf';
-import { FlashingSegment } from '../../types/crm';
+import {
+  exportFlashingCutListCsv,
+  exportFlashingCutListJson,
+  summarizeWorkshopOrderRollup
+} from '../exactRoofingFlashingBridge';
+import { FlashingProfile, FlashingSegment } from '../../types/crm';
 import { AssignableRoofLine, RoofAsset, RoofFlashingAssignment } from '../../types/exactRoofing';
 
 function assert(condition: boolean, message: string) {
@@ -284,6 +289,76 @@ async function run() {
   assert(pdfHeader === '%PDF-', `Expected %PDF- header, got "${pdfHeader}"`);
   assert(pdfBytes.length > 2000, 'Expected substantial multi-page PDF output');
   console.log(`✓ Test 6 passed: Shop Pack PDF generated (${pdfBytes.length} bytes)`);
+
+  // 7. Commercial-neutral Cut-List CSV, CNC JSON & Tapered Coil Roll-Up
+  const taperedProfile: FlashingProfile = {
+    ...DEFAULT_ARCHITECTURAL_PROFILES[0],
+    id: 'custom-tapered-apron',
+    name: 'Tapered Rake Apron',
+    paintSide: 'outside',
+    taper: { enabled: true },
+    segments: [
+      { id: 'ts1', lengthMm: 15, endLengthMm: 15, angleDeg: 0, turnDirection: -1, kind: 'crush_fold' },
+      { id: 'ts2', lengthMm: 140, endLengthMm: 220, angleDeg: 95, turnDirection: 1, kind: 'leg' },
+      { id: 'ts3', lengthMm: 110, endLengthMm: 180, angleDeg: 135, turnDirection: 1, kind: 'leg' },
+      { id: 'ts4', lengthMm: 15, endLengthMm: 15, angleDeg: 90, turnDirection: 1, kind: 'drip' }
+    ]
+  };
+  const cutListLines = [
+    {
+      profileId: taperedProfile.id,
+      profileName: taperedProfile.name,
+      productCode: 'FL-APR-TAPER',
+      colorName: 'FlaxPod',
+      material: '0.55mm ColorCote Vitor+',
+      quantity: 2,
+      pieceLengthLm: 3.2,
+      totalLinearMetres: 6.4,
+      notes: 'Raking north parapet apron ($0 cost note stripped)'
+    }
+  ];
+  const rollup = summarizeWorkshopOrderRollup(cutListLines, [taperedProfile]);
+  assert(rollup.length === 1 && rollup[0].isTapered === true, 'Rollup detects tapered blank');
+  assert(
+    (rollup[0].endBlankWidthMm ?? 0) > (rollup[0].startBlankWidthMm ?? 0),
+    'Rollup exposes wider end blank'
+  );
+
+  const cutCsv = exportFlashingCutListCsv({
+    projectNumber: 'JOB-2026-99',
+    projectTitle: 'Tapered Apron Test',
+    profiles: [taperedProfile],
+    lines: cutListLines
+  });
+  assert(!cutCsv.includes('$'), 'Cut-List CSV must be strictly commercial-neutral (zero $)');
+  assert(cutCsv.includes('F1(#'), 'Cut-List CSV should include optimal fold sequence F1(#...)');
+
+  const cutJsonStr = exportFlashingCutListJson({
+    projectNumber: 'JOB-2026-99',
+    projectTitle: 'Tapered Apron Test',
+    profiles: [taperedProfile],
+    lines: cutListLines
+  });
+  assert(!cutJsonStr.includes('$'), 'Cut-List JSON must be strictly commercial-neutral (zero $)');
+  const parsedJson = JSON.parse(cutJsonStr);
+  assert(parsedJson.commercialNeutral === true, 'JSON marks commercialNeutral=true');
+  assert(parsedJson.fabricationLines[0].isTapered === true, 'JSON preserves tapered fabrication metadata');
+  console.log('✓ Test 7 passed: Commercial-neutral Cut-List CSV, CNC JSON & Coil Roll-Up');
+
+  // 8. Tapered Shop Pack PDF generation
+  const taperedPdfBytes = await generateFlashingShopPackPdf({
+    projectNumber: 'JOB-2026-100',
+    projectTitle: 'Tapered Parapet Run',
+    clientName: 'Coastal Build',
+    siteAddress: '44 Marine Pde',
+    generatedBy: 'Detailer',
+    profiles: [taperedProfile],
+    lines: cutListLines
+  });
+  const taperedHeader = new TextDecoder().decode(taperedPdfBytes.slice(0, 5));
+  assert(taperedHeader === '%PDF-', `Expected %PDF- header for tapered PDF, got "${taperedHeader}"`);
+  assert(taperedPdfBytes.length > 2000, 'Expected substantial tapered Shop Pack PDF');
+  console.log(`✓ Test 8 passed: Tapered Shop Pack PDF generated (${taperedPdfBytes.length} bytes)`);
 
   console.log('\nALL EXTREME FLASHING SUITE TESTS PASSED! ✓');
 }

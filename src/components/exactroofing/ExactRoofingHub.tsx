@@ -75,6 +75,7 @@ import {
   dist
 } from '../../utils/exactRoofingEngine';
 import {
+  applyRoofStylePreset,
   applyTypologyPresetEdges,
   buildOrderPackViaPipeline,
   buildPresetPipelineState,
@@ -148,6 +149,8 @@ import { FlashingDesigner } from '../FlashingDesigner';
 import { FlashingWorkshop } from '../FlashingWorkshop';
 import { FlashingRulesModal } from './FlashingRulesModal';
 import { PlanTriageModal } from '../../planTriage/PlanTriageModal';
+import { LinzAerialModal } from '../../linzAerial/LinzAerialModal';
+import type { AerialTypologyTemplate } from '../../linzAerial/types';
 import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriage/importToApexMap';
 import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -232,6 +235,8 @@ interface Props {
   onOpenFlashingOrders?: () => void;
   onOpenMobileMenu?: () => void;
   onBackToJob?: (projectId: string) => void;
+  initialIntakeMode?: 'aerial' | 'plan_triage' | null;
+  onClearInitialIntakeMode?: () => void;
 }
 
 const STORAGE_KEY = 'archtech_exact_roofing_state_v1';
@@ -376,7 +381,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
   onPushBomToQuote,
   onOpenFlashingOrders,
   onOpenMobileMenu,
-  onBackToJob
+  onBackToJob,
+  initialIntakeMode = null,
+  onClearInitialIntakeMode
 }) => {
   const { isMobile } = useDeviceDetection();
   const { supabaseUser, profile } = useAuth();
@@ -646,6 +653,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const [selectedEdgeForPlane, setSelectedEdgeForPlane] = useState<PlanEdge | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [isPlanTriageOpen, setIsPlanTriageOpen] = useState<boolean>(false);
+  const [isAerialModalOpen, setIsAerialModalOpen] = useState<boolean>(false);
   const [isAiCopilotOpen, setIsAiCopilotOpen] = useState<boolean>(false);
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState<boolean>(false);
   const [activeFlashingLineId, setActiveFlashingLineId] = useState<string | null>(null);
@@ -677,6 +685,16 @@ export const ExactRoofingHub: React.FC<Props> = ({
       pipelineBuildAbortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (initialIntakeMode === 'aerial') {
+      setIsAerialModalOpen(true);
+      onClearInitialIntakeMode?.();
+    } else if (initialIntakeMode === 'plan_triage') {
+      setIsPlanTriageOpen(true);
+      onClearInitialIntakeMode?.();
+    }
+  }, [initialIntakeMode, onClearInitialIntakeMode]);
 
   // Hydrate saved snapshot whenever the scoped Project or Quote switches
   const lastHydratedKeyRef = useRef<string>('');
@@ -2380,9 +2398,237 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} bodies` : '';
     const openingSuffix =
       imported.openings.length > 0 ? `, ${imported.openings.length} openings detected` : '';
+    const partialPrefix = imported.isBestEffortPartial
+      ? `⚠ Best-effort partial import (${imported.importWarnings?.[0] ?? 'verify outline & scale'}) · `
+      : '✓ Imported Plan Triage envelope ';
     triggerNotice(
-      `✓ Imported Plan Triage envelope (${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})${
+      `${partialPrefix}(${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})${
         options?.driveFileId ? ' · Saved to Drive' : ''
+      }`
+    );
+  };
+
+  // Seed ExactRoofing from LINZ Aerial Intelligence (reuses same EnvelopeIntent + takeoff pipeline)
+  const handleConfirmAerialImport = (
+    imported: ImportedEnvelopeModel,
+    intent: EnvelopeIntent,
+    options?: {
+      runTakeoff?: boolean;
+      typology?: AerialTypologyTemplate;
+      driveSnapshotFileId?: string;
+      driveSnapshotLink?: string;
+      driveGeoJsonFileId?: string;
+      driveWarning?: string;
+    }
+  ) => {
+    setSelectedPreset('custom');
+    setIsTemplateDropdownOpen(false);
+    setIsAerialModalOpen(false);
+
+    const recordAerialPersistence = (areaOverrideM2?: number) => {
+      const aerialMeta = {
+        intakeSource: 'linz_aerial' as const,
+        importedAt: new Date().toISOString(),
+        bodyCount: intent.bodies.length,
+        roofProfileFamily: imported.roofProfileFamily,
+        windZone: imported.windZone,
+        assumedPitchDeg: imported.defaultPitchDeg,
+        typology: options?.typology || intent.aerialProvenance?.typology || 'hipped',
+        aerialProvenance: intent.aerialProvenance || null,
+        driveSnapshotFileId: options?.driveSnapshotFileId ?? null,
+        driveSnapshotLink: options?.driveSnapshotLink ?? null,
+        driveGeoJsonFileId: options?.driveGeoJsonFileId ?? null
+      };
+
+      if (project && onUpdateProject) {
+        onUpdateProject({
+          ...project,
+          ...(areaOverrideM2 && areaOverrideM2 > 0
+            ? { roofAreaM2: +areaOverrideM2.toFixed(1) }
+            : intent.aerialProvenance?.footprintAreaM2
+            ? { roofAreaM2: +intent.aerialProvenance.footprintAreaM2.toFixed(1) }
+            : {}),
+          roofPlanModel: {
+            ...(project.roofPlanModel || {}),
+            aerialMeasure: aerialMeta
+          }
+        });
+      }
+
+      if (project?.id) {
+        void logProjectEvent({
+          projectId: project.id,
+          actorId: supabaseUser?.id || profile?.id,
+          actorName: profile?.full_name || activeMemberName,
+          type: 'aerial_measure_seeded',
+          title: `LINZ Aerial roof seeded (${intent.aerialProvenance?.footprintAreaM2 ?? 0} m² footprint, ${imported.defaultPitchDeg}° assumed pitch)`,
+          relatedFileId: options?.driveSnapshotFileId ?? options?.driveGeoJsonFileId ?? null,
+          details: {
+            outline_ids: intent.aerialProvenance?.selectedOutlineIds ?? [],
+            outline_source: intent.aerialProvenance?.outlineSource ?? 'linz_layer_101290',
+            outline_vintage: intent.aerialProvenance?.outlineVintage ?? null,
+            footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
+            pitch_deg: imported.defaultPitchDeg,
+            typology: options?.typology ?? 'hipped',
+            run_takeoff: Boolean(options?.runTakeoff),
+            drive_snapshot_file_id: options?.driveSnapshotFileId ?? null
+          }
+        });
+      }
+    };
+
+    const prepareBodyLevel = (lvl: RoofLevel): RoofLevel => {
+      if (!options?.typology || options.typology === 'envelope_only') {
+        return lvl;
+      }
+      if (lvl.skeleton.length > 0 && options.typology === 'gable') {
+        return lvl;
+      }
+      if (options.typology === 'mono') {
+        const lowEdge =
+          lvl.outline.edges.find((e) => e.type === 'outline') || lvl.outline.edges[0];
+        const res = applyRoofStylePreset(lvl.outline, 'mono', {
+          edgesOnly: true,
+          lowEaveEdgeId: lowEdge?.id
+        });
+        return { ...lvl, outline: res.outline, skeleton: res.skeleton };
+      }
+      const res = applyRoofStylePreset(lvl.outline, options.typology);
+      return { ...lvl, outline: res.outline, skeleton: res.skeleton };
+    };
+
+    const primaryLvl = prepareBodyLevel(imported.level);
+    const primaryXs = primaryLvl.outline.points.map((p) => p.x);
+    let cursorX = (primaryXs.length > 0 ? Math.max(...primaryXs) : 12) + 2.5;
+    const offsetLevelX = (lvl: RoofLevel, dx: number): RoofLevel => {
+      const shiftPt = (p: Point2D): Point2D => ({ x: +(p.x + dx).toFixed(3), y: p.y });
+      return {
+        ...lvl,
+        outline: {
+          ...lvl.outline,
+          points: lvl.outline.points.map(shiftPt),
+          edges: lvl.outline.edges.map((e) => ({
+            ...e,
+            from: shiftPt(e.from),
+            to: shiftPt(e.to)
+          })),
+          ...(lvl.outline.holes
+            ? {
+                holes: lvl.outline.holes.map((h) => ({
+                  ...h,
+                  points: h.points.map(shiftPt),
+                  edges: h.edges.map((e) => ({
+                    ...e,
+                    from: shiftPt(e.from),
+                    to: shiftPt(e.to)
+                  }))
+                }))
+              }
+            : {})
+        },
+        skeleton: lvl.skeleton.map((s) => ({
+          ...s,
+          from: shiftPt(s.from),
+          to: shiftPt(s.to)
+        }))
+      };
+    };
+
+    const positionedAdditional = (imported.additionalLevels || []).map((rawLvl) => {
+      const lvl = prepareBodyLevel(rawLvl);
+      const xs = lvl.outline.points.map((p) => p.x);
+      const minX = xs.length > 0 ? Math.min(...xs) : 0;
+      const maxX = xs.length > 0 ? Math.max(...xs) : 6;
+      const dx = cursorX - minX;
+      cursorX += maxX - minX + 2.5;
+      return offsetLevelX(lvl, dx);
+    });
+
+    const nextLevels = [primaryLvl, ...positionedAdditional];
+
+    setLevels(nextLevels);
+    setActiveLevelId(primaryLvl.id);
+    setOutline(primaryLvl.outline);
+    setSkeleton(primaryLvl.skeleton);
+    setPlanes([]);
+    setLayoutResult(null);
+    setAssets([]);
+    setPitchBreaks([]);
+    setFlashingAssignments([]);
+    setRoofProfileFamily(imported.roofProfileFamily);
+    setWindZoneCode(imported.windZone);
+    setVentedRidge(imported.ventedRidge);
+    setSelectedPlaneId(null);
+    setSelectedAssetId(null);
+    setSelectedPitchBreakId(null);
+    setIsFacesDirty(false);
+    setPresetPickState(null);
+    clearMultiSelections();
+    resetUndoHistory();
+
+    if (options?.runTakeoff) {
+      try {
+        const pipeState = createRoofPipelineState({
+          levels: nextLevels,
+          planes: [],
+          layout: null
+        });
+        const res = runTakeoffPlaybook(pipeState, {
+          sheetSpec,
+          sheetOrderMode,
+          defaultPitchDeg: imported.defaultPitchDeg,
+          preserveUserDeleted: true,
+          assets: [],
+          pitchBreaks: [],
+          wallPlan,
+          project,
+          flashingContext: {
+            ...flashingRuleContext,
+            windZone: imported.windZone,
+            roofProfileFamily: imported.roofProfileFamily,
+            ventedRidge: imported.ventedRidge
+          },
+          libraryProfiles,
+          ruleSet: effectiveRuleSet,
+          existingAssignments: [],
+          locked: false
+        });
+
+        if (res.ok) {
+          setLevels(res.state.levels);
+          setOutline(res.state.levels[0].outline);
+          setSkeleton(res.state.levels[0].skeleton);
+          setPlanes(res.state.planes);
+          setLayoutResult(res.layout);
+          setFlashingAssignments(res.assignments);
+          setActiveTab('layout_results');
+          const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
+          recordAerialPersistence(truthfulAreaM2);
+          triggerNotice(
+            `✓ LINZ Aerial takeoff: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² (${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
+              options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
+            }`
+          );
+          return;
+        }
+      } catch (err) {
+        recordAerialPersistence();
+        triggerNotice(
+          `✓ Seeded LINZ Aerial envelope; takeoff paused: ${
+            err instanceof Error ? err.message : 'check geometry'
+          }`
+        );
+        setActiveTab('canvas_plan');
+        return;
+      }
+    }
+
+    recordAerialPersistence();
+    setActiveTab('canvas_plan');
+    const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} structures` : '';
+    triggerNotice(
+      `✓ Seeded LINZ Aerial envelope (${primaryLvl.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
+        options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
       }`
     );
   };
@@ -4445,6 +4691,17 @@ export const ExactRoofingHub: React.FC<Props> = ({
           <button
             onClick={() => {
               setIsTemplateDropdownOpen(false);
+              setIsAerialModalOpen(true);
+            }}
+            className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-cyan-300 hover:bg-cyan-600/20 flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Measure from Aerial (LINZ)</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsTemplateDropdownOpen(false);
               setIsImportModalOpen(true);
             }}
             className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-blue-400 hover:bg-blue-600/20 flex items-center gap-2 transition-colors cursor-pointer"
@@ -5466,6 +5723,17 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       type="button"
                       onClick={() => {
                         setIsMobileToolsOpen(false);
+                        setIsAerialModalOpen(true);
+                      }}
+                      className="min-h-[42px] px-2 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Compass className="w-3.5 h-3.5 shrink-0" />
+                      <span>LINZ Aerial</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileToolsOpen(false);
                         setActiveTab('canvas_plan');
                         setOpenPlanModalSignal((s) => s + 1);
                       }}
@@ -5912,6 +6180,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
           project={project}
           onConfirmImport={(imported, intent, opts) =>
             handleConfirmPlanTriageImport(imported, intent, opts)
+          }
+        />
+
+        <LinzAerialModal
+          isOpen={isAerialModalOpen}
+          onClose={() => setIsAerialModalOpen(false)}
+          project={project}
+          onConfirmImport={(imported, intent, opts) =>
+            handleConfirmAerialImport(imported, intent, opts)
           }
         />
 
@@ -7229,6 +7506,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
                 <button
                   type="button"
+                  onClick={() => setIsAerialModalOpen(true)}
+                  className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-cyan-300 hover:bg-cyan-600/20 flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                  <span>Measure from Aerial (LINZ)</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setIsImportModalOpen(true)}
                   className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-blue-300 hover:bg-blue-600/20 flex items-center gap-2 transition-colors cursor-pointer"
                 >
@@ -7877,6 +8163,16 @@ export const ExactRoofingHub: React.FC<Props> = ({
         project={project}
         onConfirmImport={(imported, intent, opts) =>
           handleConfirmPlanTriageImport(imported, intent, opts)
+        }
+      />
+
+      {/* LINZ Aerial Intelligence Modal */}
+      <LinzAerialModal
+        isOpen={isAerialModalOpen}
+        onClose={() => setIsAerialModalOpen(false)}
+        project={project}
+        onConfirmImport={(imported, intent, opts) =>
+          handleConfirmAerialImport(imported, intent, opts)
         }
       />
 

@@ -8,6 +8,7 @@ import type {
   EnvelopeIntentHeightMetric,
   EnvelopeIntentOpening,
   EnvelopeIntentPageInfo,
+  TriageBoxRegionMm,
   TriageConfidenceBreakdown,
   TriageEdgeType,
   TriagePageRole,
@@ -17,6 +18,11 @@ import type {
   TriageVentedRidge,
   TriageWindZone
 } from './types';
+import {
+  evaluateCandidateRubric,
+  evaluateTriageRulesAndDiagnostics,
+  getAreaDiffAgainstMetric
+} from './triageScoring';
 
 const MM_PER_PT = 25.4 / 72;
 
@@ -278,6 +284,13 @@ function groupBaselineLines(tokens: TextToken[]): TextLine[] {
 function classifyRoleFromText(titleText: string): TriagePageRole {
   const t = titleText.trim();
   if (!t) return 'other';
+  if (
+    (/\b(?:general\s+notes|roofing\s+notes|specification|notes\s+sheet)\b/i.test(t) ||
+      /\bnotes?\b/i.test(t)) &&
+    !/roof\s*plan|floor\s*plan|site\s*plan|elevation/i.test(t)
+  ) {
+    return 'notes';
+  }
   if ((/\bdetails?\b/i.test(t) || /\bFD-\d+\b/i.test(t)) && !/roof\s*plan/i.test(t)) {
     return 'details';
   }
@@ -1194,10 +1207,14 @@ function extractClosedExternalLoops(
   rawSegments: VectorSegment[],
   pageWidthMm: number,
   pageHeightMm: number,
-  snapEps = 0.55
-): TriagePoint2D[][] {
-  if (rawSegments.length < 3) return [];
-  const segments = healCadSegments(rawSegments, 1.2, 0.45);
+  snapEps = 0.55,
+  healGapTol = 1.2,
+  healPerpTol = 0.45,
+  deg1BridgeTol = 1.5
+): { loops: TriagePoint2D[][]; stitchedGapsCount: number } {
+  if (rawSegments.length < 3) return { loops: [], stitchedGapsCount: 0 };
+  const segments = healCadSegments(rawSegments, healGapTol, healPerpTol);
+  let stitchedGapsCount = 0;
 
   const verts: TriagePoint2D[] = [];
   const getOrAddVert = (x: number, y: number): number => {
@@ -1267,7 +1284,7 @@ function extractClosedExternalLoops(
   };
   for (const [u, v] of splitEdges) addUndirected(u, v);
 
-  // Bridge tiny corner export gaps (< 1.5 mm) between two remaining degree-1 endpoints on real wall lines
+  // Bridge corner/export gaps between remaining degree-1 endpoints on structural wall lines
   const deg1Verts = [...adj.entries()]
     .filter(([, nbrs]) => nbrs.size === 1)
     .map(([v]) => v);
@@ -1278,7 +1295,7 @@ function extractClosedExternalLoops(
     const uOther = [...uNbr][0];
     if (Math.hypot(verts[u].x - verts[uOther].x, verts[u].y - verts[uOther].y) < 6) continue;
     let bestV = -1;
-    let bestD = 1.5;
+    let bestD = deg1BridgeTol;
     for (let j = i + 1; j < deg1Verts.length; j++) {
       const v = deg1Verts[j];
       const vNbr = adj.get(v);
@@ -1293,6 +1310,7 @@ function extractClosedExternalLoops(
     }
     if (bestV !== -1) {
       addUndirected(u, bestV);
+      if (deg1BridgeTol > 1.6) stitchedGapsCount++;
     }
   }
 
@@ -1315,7 +1333,7 @@ function extractClosedExternalLoops(
     adj.delete(v);
   }
 
-  if (adj.size < 3) return [];
+  if (adj.size < 3) return { loops: [], stitchedGapsCount };
 
   // Partition into connected components
   const visitedComp = new Set<number>();
@@ -1411,7 +1429,10 @@ function extractClosedExternalLoops(
     }
   }
 
-  return loops.sort((a, b) => Math.abs(polygonSignedArea(b)) - Math.abs(polygonSignedArea(a)));
+  return {
+    loops: loops.sort((a, b) => Math.abs(polygonSignedArea(b)) - Math.abs(polygonSignedArea(a))),
+    stitchedGapsCount
+  };
 }
 
 function findEnclosingBoxForText(
@@ -1446,6 +1467,33 @@ function findEnclosingBoxForText(
     maxX: tMaxX + 8,
     maxY: tMaxY + 8
   };
+}
+
+function findNotesPanelBoxes(allRects: BoxRegion[], lines: TextLine[]): BoxRegion[] {
+  const notesBoxes: BoxRegion[] = [];
+  const notesKwRe =
+    /\b(?:GENERAL\s+NOTES|ROOFING\s+NOTES|SPECIFICATION|FLASHING\s+SCHEDULE|WINDOW\s+SCHEDULE|DOOR\s+SCHEDULE|NOTES\s*:|SHALL\s+COMPLY|ALL\s+DIMENSIONS|DO\s+NOT\s+SCALE)\b/i;
+
+  for (const r of allRects) {
+    const areaMm2 = (r.maxX - r.minX) * (r.maxY - r.minY);
+    if (areaMm2 < 300 || areaMm2 > 45000) continue;
+    const insideLines = lines.filter(
+      (l) =>
+        l.xMinMm >= r.minX - 1 &&
+        l.xMaxMm <= r.maxX + 1 &&
+        l.yMm >= r.minY - 1 &&
+        l.yMm <= r.maxY + 1
+    );
+    if (insideLines.length < 3) continue;
+    const proseLines = insideLines.filter(
+      (l) => l.text.length >= 16 && !/^\d+(?:\.\d+)?$/.test(l.text.trim())
+    );
+    const hasNotesHeader = insideLines.some((l) => notesKwRe.test(l.text));
+    if (hasNotesHeader || proseLines.length >= 4) {
+      notesBoxes.push(r);
+    }
+  }
+  return notesBoxes;
 }
 
 interface DimensionToken {
@@ -1628,6 +1676,10 @@ export interface ReadVectorPdfOptions {
   pageNumber?: number;
   manualScaleDenom?: number;
   selectedCandidateId?: string;
+  ignoredRegionsMm?: TriageBoxRegionMm[];
+  includedSecondaryIds?: string[];
+  excludedSecondaryIds?: string[];
+  allowAreaMismatchOverride?: boolean;
 }
 
 interface ParsedPageText {
@@ -1763,7 +1815,7 @@ function chooseRecommendedPage(summaries: ParsedPageText[]): ParsedPageText {
 
   return (
     summaries.find((p) => p.role === 'elevation') ??
-    summaries.find((p) => p.role !== 'site' && p.role !== 'details') ??
+    summaries.find((p) => p.role !== 'site' && p.role !== 'details' && p.role !== 'notes') ??
     summaries[0]
   );
 }
@@ -1978,41 +2030,82 @@ export async function readVectorPdf(
     blockers: []
   };
 
+  const ignoredRegionsMm = options?.ignoredRegionsMm ?? [];
+
   if (!provisionalDenom) {
     return {
       ...baseIntent,
+      ...(ignoredRegionsMm.length > 0 ? { ignoredRegionsMm } : {}),
       confidence: 0,
+      confidenceTier: 'blocked',
+      diagnostics: {
+        confidenceTier: 'blocked',
+        headline: 'Missing drawing scale — pick a standard scale (e.g. 1:100) or switch sheets.',
+        multiBodyDetected: false,
+        ambiguousCandidates: false,
+        tinyLoopSuspect: false,
+        stitchedGapsCount: 0,
+        recoveryActions: ['manual_scale', 'switch_page'],
+        rulesTriggered: ['missing_scale']
+      },
       blockers: ['missing scale']
     };
   }
 
-  // Never take an outline from site, details, or other non-plan sheets
+  // Never take an outline from site, details, notes, or other non-plan sheets
   if (activeSummary.role === 'site') {
     return {
       ...baseIntent,
+      ...(ignoredRegionsMm.length > 0 ? { ignoredRegionsMm } : {}),
       confidence: 0,
+      confidenceTier: 'blocked',
+      diagnostics: {
+        confidenceTier: 'blocked',
+        headline: 'Site plan cannot supply primary roof geometry — switch to the Roof or Floor plan sheet.',
+        multiBodyDetected: false,
+        ambiguousCandidates: false,
+        tinyLoopSuspect: false,
+        stitchedGapsCount: 0,
+        recoveryActions: ['switch_page'],
+        rulesTriggered: ['page_role_non_roof']
+      },
       bodies: [],
       blockers: ['site plan has no roof outline — switch to the floor or roof plan sheet']
     };
   }
-  if (activeSummary.role === 'details' || activeSummary.role === 'other') {
+  if (activeSummary.role === 'details' || activeSummary.role === 'notes' || activeSummary.role === 'other') {
+    const roleMsg =
+      activeSummary.role === 'notes'
+        ? 'notes or specification sheet has no roof outline — switch to the floor or roof plan sheet'
+        : 'details or non-plan sheet has no roof outline — switch to the floor or roof plan sheet';
     return {
       ...baseIntent,
+      ...(ignoredRegionsMm.length > 0 ? { ignoredRegionsMm } : {}),
       confidence: 0,
+      confidenceTier: 'blocked',
+      diagnostics: {
+        confidenceTier: 'blocked',
+        headline: roleMsg,
+        multiBodyDetected: false,
+        ambiguousCandidates: false,
+        tinyLoopSuspect: false,
+        stitchedGapsCount: 0,
+        recoveryActions: ['switch_page'],
+        rulesTriggered: ['page_role_non_roof']
+      },
       bodies: [],
-      blockers: [
-        'details or non-plan sheet has no roof outline — switch to the floor or roof plan sheet'
-      ]
+      blockers: [roleMsg]
     };
   }
 
-  // Exclude sheet border, title block, flashing detail box, legend box, north arrow, and scale bar
+  // Exclude sheet border, title block, flashing detail box, legend box, north arrow, scale bar, and user-ignored regions
   const titleBlockBox = findEnclosingBoxForText(allRects, lines, (l) =>
     /TEST PLAN|NOT FOR CONSTRUCTION|Project:|Sheet:|Drawing\s*No\.?|DRAWN\s+BY|CLIENT\s*:/i.test(l.text)
   );
   const detailBox = findEnclosingBoxForText(allRects, lines, (l) =>
     /FLASHING DETAIL|\bFD-\d+\b|\bLEGEND\b|\bREVISION\b/i.test(l.text)
   );
+  const notesPanelBoxes = findNotesPanelBoxes(allRects, lines);
   const scaleBarLines = lines.filter((l) => /Scale bar|is drawn so/i.test(l.text));
   const scaleBarBox: BoxRegion | null =
     scaleBarLines.length > 0
@@ -2056,15 +2149,79 @@ export async function readVectorPdf(
     if (detailBox && segmentInBox(seg, detailBox)) return false;
     if (scaleBarBox && segmentInBox(seg, scaleBarBox)) return false;
     if (northArrowBoxes.some((nb) => segmentInBox(seg, nb, 0))) return false;
+    if (ignoredRegionsMm.some((ir) => segmentInBox(seg, ir, 0))) return false;
     return true;
   });
 
-  const externalLoops = extractClosedExternalLoops(drawingSegments, pageWidthMm, pageHeightMm);
-  const largestLoopBounds = externalLoops[0] ? getLoopBounds(externalLoops[0]) : null;
+  // Pass 1: exact + standard 1.2mm/1.5mm CAD gap healing
+  const pass1 = extractClosedExternalLoops(drawingSegments, pageWidthMm, pageHeightMm);
+  let externalLoops = pass1.loops;
+  let stitchedGapsCount = pass1.stitchedGapsCount;
+
+  // Determine whether Pass 1 produced any non-notes structural loop (>= 15 m² at provisional scale)
+  const provMmPerM = 1000 / provisionalDenom;
+  const isBoxNotesPanel = (box: BoxRegion) =>
+    notesPanelBoxes.some(
+      (nb) =>
+        Math.abs(nb.minX - box.minX) <= 3 &&
+        Math.abs(nb.maxX - box.maxX) <= 3 &&
+        Math.abs(nb.minY - box.minY) <= 3 &&
+        Math.abs(nb.maxY - box.maxY) <= 3
+    );
+  const hasCrediblePass1Loop = externalLoops.some((loop) => {
+    const box = getLoopBounds(loop);
+    if (isBoxNotesPanel(box)) return false;
+    const areaM2 = Math.abs(polygonSignedArea(loop)) / (provMmPerM * provMmPerM);
+    return areaM2 >= 15;
+  });
+
+  // Pass 2: near-loop stitching for broken CAD exports (gaps up to 3.2 mm collinear / 4.5 mm corner)
+  if (!hasCrediblePass1Loop && drawingSegments.length >= 4) {
+    const pass2 = extractClosedExternalLoops(
+      drawingSegments,
+      pageWidthMm,
+      pageHeightMm,
+      0.85,
+      3.2,
+      0.65,
+      4.5
+    );
+    if (pass2.loops.length > externalLoops.length || (pass2.loops.length > 0 && !hasCrediblePass1Loop)) {
+      const existingHashes = new Set(
+        externalLoops.map((l) => {
+          const b = getLoopBounds(l);
+          return `${Math.round(b.minX)}:${Math.round(b.minY)}:${Math.round(b.maxX)}:${Math.round(b.maxY)}`;
+        })
+      );
+      for (const l of pass2.loops) {
+        const b = getLoopBounds(l);
+        const h = `${Math.round(b.minX)}:${Math.round(b.minY)}:${Math.round(b.maxX)}:${Math.round(b.maxY)}`;
+        if (!existingHashes.has(h)) {
+          externalLoops.push(l);
+          existingHashes.add(h);
+        }
+      }
+      stitchedGapsCount = Math.max(stitchedGapsCount, pass2.stitchedGapsCount, 1);
+    }
+  }
+
+  // Filter dimension & text tokens outside excluded panels / ignored regions
+  const validTokens = tokens.filter((tok) => {
+    if (titleBlockBox && pointInBox(tok.xMm, tok.yMm, titleBlockBox)) return false;
+    if (detailBox && pointInBox(tok.xMm, tok.yMm, detailBox)) return false;
+    if (scaleBarBox && pointInBox(tok.xMm, tok.yMm, scaleBarBox)) return false;
+    if (notesPanelBoxes.some((nb) => pointInBox(tok.xMm, tok.yMm, nb))) return false;
+    if (ignoredRegionsMm.some((ir) => pointInBox(tok.xMm, tok.yMm, ir))) return false;
+    return true;
+  });
+
+  const largestNonNotesLoop =
+    externalLoops.find((loop) => !isBoxNotesPanel(getLoopBounds(loop))) ?? externalLoops[0] ?? null;
+  const largestLoopBounds = largestNonNotesLoop ? getLoopBounds(largestNonNotesLoop) : null;
 
   const dimTokens = extractDimensionTokens(
-    tokens,
-    lines,
+    validTokens,
+    lines.filter((l) => !notesPanelBoxes.some((nb) => pointInBox(l.xMinMm, l.yMm, nb))),
     titleBlockBox,
     detailBox,
     scaleBarBox
@@ -2100,30 +2257,53 @@ export async function readVectorPdf(
       const wM = (b.maxX - b.minX) / mmPerMetre;
       const hM = (b.maxY - b.minY) / mmPerMetre;
       const areaM2 = Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre);
-      return { wM, hM, areaM2, vertexCount: loop.length };
+      const rubric = evaluateCandidateRubric({
+        loop,
+        boundsMm: b,
+        widthM: wM,
+        heightM: hM,
+        areaM2,
+        mmPerMetre,
+        pageWidthMm,
+        pageHeightMm,
+        pageRole: activeSummary.role,
+        matchedBy: 'unconstrained',
+        overallWidthM,
+        overallHeightM,
+        pitchDeg,
+        buildingAreas: buildingAreasOnPage.length > 0 ? buildingAreasOnPage : buildingAreasSet,
+        textTokens: tokens,
+        dimTokens,
+        stitchedGapsCount
+      });
+      return { wM, hM, areaM2, vertexCount: loop.length, rubric };
     };
 
-    const areaMatches = (areaM2: number, a: EnvelopeIntentAreaMetric, tolRatio = 0.12) => {
-      const flatDiff = Math.abs(areaM2 - a.valueM2) / a.valueM2;
-      if (flatDiff <= tolRatio) return true;
-      if (pitchDeg !== null && /\broof\b/i.test(a.label)) {
-        const slopedM2 = areaM2 / Math.max(0.25, Math.cos((pitchDeg * Math.PI) / 180));
-        if (Math.abs(slopedM2 - a.valueM2) / a.valueM2 <= tolRatio) return true;
-      }
-      return false;
-    };
+    const areaMatches = (areaM2: number, a: EnvelopeIntentAreaMetric, tolRatio = 0.12) =>
+      getAreaDiffAgainstMetric(areaM2, a, pitchDeg) <= tolRatio;
 
     const pickPreferred = (
-      candidates: Array<{ loop: TriagePoint2D[]; err: number; areaM2: number }>
+      candidates: Array<{
+        loop: TriagePoint2D[];
+        err: number;
+        areaM2: number;
+        rubricScore: number;
+        isNotesLike: boolean;
+      }>
     ): { loop: TriagePoint2D[]; err: number } | null => {
       if (candidates.length === 0) return null;
-      candidates.sort((a, b) => {
+      const nonNotes = candidates.filter((c) => !c.isNotesLike);
+      const pool = nonNotes.length > 0 ? nonNotes : candidates;
+      pool.sort((a, b) => {
         const errDiff = Math.round((a.err - b.err) * 50) / 50; // bucket within 0.02 m
         if (errDiff !== 0) return errDiff;
         if (a.loop.length !== b.loop.length) return a.loop.length - b.loop.length;
+        if (Math.abs(b.rubricScore - a.rubricScore) >= 8) {
+          return b.rubricScore - a.rubricScore;
+        }
         return b.areaM2 - a.areaM2;
       });
-      return { loop: candidates[0].loop, err: candidates[0].err };
+      return { loop: pool[0].loop, err: pool[0].err };
     };
 
     const nonInternalLoops = externalLoops.filter((loop) => {
@@ -2138,11 +2318,26 @@ export async function readVectorPdf(
       const collect = (
         predicate: (m: ReturnType<typeof measure>) => number | null
       ) => {
-        const out: Array<{ loop: TriagePoint2D[]; err: number; areaM2: number }> = [];
+        const out: Array<{
+          loop: TriagePoint2D[];
+          err: number;
+          areaM2: number;
+          rubricScore: number;
+          isNotesLike: boolean;
+        }> = [];
         for (const loop of nonInternalLoops) {
           const m = measure(loop);
+          if (m.rubric.isNotesLike) continue;
           const err = predicate(m);
-          if (err !== null) out.push({ loop, err, areaM2: m.areaM2 });
+          if (err !== null) {
+            out.push({
+              loop,
+              err,
+              areaM2: m.areaM2,
+              rubricScore: m.rubric.totalScore,
+              isNotesLike: m.rubric.isNotesLike
+            });
+          }
         }
         return pickPreferred(out);
       };
@@ -2180,16 +2375,33 @@ export async function readVectorPdf(
         });
         if (areaAspect) return { loop: areaAspect.loop, quality: 'area_aspect', dimDeltaM: null };
       }
+      // On single-scale explicit pick or when dimensions exist on complex multi-wing roofs with no exact bounding match,
+      // do not silently auto-match wrong scale if multiple scale candidates remain to try.
       return null;
     }
 
     if (overallWidthM !== null) {
       const collect = (predicate: (m: ReturnType<typeof measure>) => number | null) => {
-        const out: Array<{ loop: TriagePoint2D[]; err: number; areaM2: number }> = [];
+        const out: Array<{
+          loop: TriagePoint2D[];
+          err: number;
+          areaM2: number;
+          rubricScore: number;
+          isNotesLike: boolean;
+        }> = [];
         for (const loop of nonInternalLoops) {
           const m = measure(loop);
+          if (m.rubric.isNotesLike) continue;
           const err = predicate(m);
-          if (err !== null) out.push({ loop, err, areaM2: m.areaM2 });
+          if (err !== null) {
+            out.push({
+              loop,
+              err,
+              areaM2: m.areaM2,
+              rubricScore: m.rubric.totalScore,
+              isNotesLike: m.rubric.isNotesLike
+            });
+          }
         }
         return pickPreferred(out);
       };
@@ -2210,11 +2422,26 @@ export async function readVectorPdf(
 
     if (overallHeightM !== null) {
       const collect = (predicate: (m: ReturnType<typeof measure>) => number | null) => {
-        const out: Array<{ loop: TriagePoint2D[]; err: number; areaM2: number }> = [];
+        const out: Array<{
+          loop: TriagePoint2D[];
+          err: number;
+          areaM2: number;
+          rubricScore: number;
+          isNotesLike: boolean;
+        }> = [];
         for (const loop of nonInternalLoops) {
           const m = measure(loop);
+          if (m.rubric.isNotesLike) continue;
           const err = predicate(m);
-          if (err !== null) out.push({ loop, err, areaM2: m.areaM2 });
+          if (err !== null) {
+            out.push({
+              loop,
+              err,
+              areaM2: m.areaM2,
+              rubricScore: m.rubric.totalScore,
+              isNotesLike: m.rubric.isNotesLike
+            });
+          }
         }
         return pickPreferred(out);
       };
@@ -2235,20 +2462,33 @@ export async function readVectorPdf(
 
     if (buildingAreasOnPage.length > 0) {
       const areaCandidates = nonInternalLoops
-        .filter((loop) =>
-          buildingAreasOnPage.some((a) => areaMatches(measure(loop).areaM2, a, 0.2))
-        )
-        .map((loop) => ({ loop, err: 0, areaM2: measure(loop).areaM2 }));
+        .map((loop) => ({ loop, m: measure(loop) }))
+        .filter(({ m }) => !m.rubric.isNotesLike && buildingAreasOnPage.some((a) => areaMatches(m.areaM2, a, 0.2)))
+        .map(({ loop, m }) => ({
+          loop,
+          err: 0,
+          areaM2: m.areaM2,
+          rubricScore: m.rubric.totalScore,
+          isNotesLike: m.rubric.isNotesLike
+        }));
       const picked = pickPreferred(areaCandidates);
       if (picked) return { loop: picked.loop, quality: 'area_aspect', dimDeltaM: null };
     }
 
-    const fallbackPool = nonInternalLoops.length > 0 ? nonInternalLoops : externalLoops;
-    const preferredFallback = pickPreferred(
-      fallbackPool.map((loop) => ({ loop, err: 0, areaM2: measure(loop).areaM2 }))
+    // Fallback: rank all candidate loops by transparent rubric score (demoting notes panels strictly!)
+    const fallbackPool = (nonInternalLoops.length > 0 ? nonInternalLoops : externalLoops).map((loop) => {
+      const m = measure(loop);
+      return {
+        loop,
+        m
+      };
+    });
+    const nonNotesFallback = fallbackPool.filter((c) => !c.m.rubric.isNotesLike);
+    const rankedPool = (nonNotesFallback.length > 0 ? nonNotesFallback : fallbackPool).sort(
+      (a, b) => b.m.rubric.totalScore - a.m.rubric.totalScore || b.m.areaM2 - a.m.areaM2
     );
-    return preferredFallback
-      ? { loop: preferredFallback.loop, quality: 'unconstrained', dimDeltaM: null }
+    return rankedPool[0]
+      ? { loop: rankedPool[0].loop, quality: 'unconstrained', dimDeltaM: null }
       : null;
   };
 
@@ -2266,17 +2506,35 @@ export async function readVectorPdf(
   const finalScale = `1:${chosenDenom}`;
   const finalIntent: EnvelopeIntent = {
     ...baseIntent,
+    ...(ignoredRegionsMm.length > 0 ? { ignoredRegionsMm } : {}),
     scale: finalScale
   };
 
   if (!chosenLoop) {
+    const partialSegmentsCount = drawingSegments.length;
     const blockers =
       overallWidthM !== null || overallHeightM !== null
         ? ['no outline matched the overall dimensions', 'dimension mismatch']
-        : ['no outline matched the overall dimensions'];
+        : ['no closed roof outline extracted from this sheet'];
+    const headline =
+      partialSegmentsCount >= 4
+        ? `Could not isolate a closed roof outline (${partialSegmentsCount} drawing segments found) — check scale, ignore notes boxes, or switch pages.`
+        : 'No closed roof outline found on this sheet — switch to the Roof or Floor plan sheet.';
     return {
       ...finalIntent,
       confidence: 0,
+      confidenceTier: 'blocked',
+      diagnostics: {
+        confidenceTier: 'blocked',
+        headline,
+        multiBodyDetected: false,
+        ambiguousCandidates: false,
+        tinyLoopSuspect: false,
+        stitchedGapsCount,
+        partialSegmentsCount,
+        recoveryActions: ['manual_scale', 'switch_page', 'ignore_region'],
+        rulesTriggered: ['no_closed_loop']
+      },
       bodies: [],
       blockers
     };
@@ -2284,7 +2542,7 @@ export async function readVectorPdf(
 
   const mmPerMetre = 1000 / chosenDenom;
 
-  // Build candidateOutlines list (top plausible external loops on this sheet)
+  // Build candidateOutlines list (top plausible external loops on this sheet, scored by rubric)
   const buildSourceOriginMm = (box: BoxRegion): TriageSourceOriginMm => ({
     minX: box.minX,
     minY: box.minY,
@@ -2301,20 +2559,39 @@ export async function readVectorPdf(
       const wM = roundM((b.maxX - b.minX) / mmPerMetre);
       const hM = roundM((b.maxY - b.minY) / mmPerMetre);
       const areaM2 = roundM(Math.abs(polygonSignedArea(loop)) / (mmPerMetre * mmPerMetre));
-      return { idx, loop, b, wM, hM, areaM2 };
+      const isChosen = loop === chosenLoop;
+      const rubric = evaluateCandidateRubric({
+        loop,
+        boundsMm: b,
+        widthM: wM,
+        heightM: hM,
+        areaM2,
+        mmPerMetre,
+        pageWidthMm,
+        pageHeightMm,
+        pageRole: activeSummary.role,
+        matchedBy: isChosen ? chosenMatchQuality : 'unconstrained',
+        overallWidthM,
+        overallHeightM,
+        pitchDeg,
+        buildingAreas: buildingAreasOnPage.length > 0 ? buildingAreasOnPage : buildingAreasSet,
+        textTokens: tokens,
+        dimTokens,
+        stitchedGapsCount
+      });
+      return { idx, loop, b, wM, hM, areaM2, rubric };
     })
-    .filter((item) => item.wM >= 2 && item.hM >= 2 && item.areaM2 >= 4);
+    .filter((item) => item.wM >= 1.5 && item.hM >= 1.5 && item.areaM2 >= 2.5);
 
+  let explicitUserCandidatePick = false;
   if (options?.selectedCandidateId) {
-    const candIdxMatch = options.selectedCandidateId.match(/^cand-(\d+)$/);
-    if (candIdxMatch) {
-      const pick = candidateLoopsIndexed.find(
-        (c) => `cand-${c.idx + 1}` === options.selectedCandidateId
-      );
-      if (pick) {
-        chosenLoop = pick.loop;
-        chosenMatchQuality = 'unconstrained';
-      }
+    const pick = candidateLoopsIndexed.find(
+      (c) => `cand-${c.idx + 1}` === options.selectedCandidateId
+    );
+    if (pick) {
+      chosenLoop = pick.loop;
+      chosenMatchQuality = 'unconstrained';
+      explicitUserCandidatePick = true;
     }
   }
 
@@ -2322,22 +2599,21 @@ export async function readVectorPdf(
   const polyAreaM2 = Math.abs(polygonSignedArea(chosenLoop)) / (mmPerMetre * mmPerMetre);
 
   const warnings: string[] = [];
+  if (stitchedGapsCount > 0) {
+    warnings.push(
+      `Stitched ${stitchedGapsCount} broken CAD gap${stitchedGapsCount === 1 ? '' : 's'} (up to 4.5 mm) to form a closed perimeter — verify corners.`
+    );
+  }
   if (conflictingScales && !manualDenom && scaleCandidates.length >= 2) {
     warnings.push(
       `Multiple printed scales detected (${scaleCandidates.map((d) => `1:${d}`).join(', ')}); verify active 1:${chosenDenom} against overall dimensions.`
     );
   }
 
-  // Confidence check: compare extracted polygon area against printed area labels (warn if >15% off; never block)
+  // Confidence check: compare extracted polygon area against printed area labels
   const refAreaMetric = buildingAreasOnPage[0] ?? buildingAreasSet[0] ?? null;
   if (refAreaMetric && polyAreaM2 > 0) {
-    const flatDiff = Math.abs(polyAreaM2 - refAreaMetric.valueM2) / refAreaMetric.valueM2;
-    let bestDiff = flatDiff;
-    if (pitchDeg !== null && /\broof\b/i.test(refAreaMetric.label)) {
-      const slopedM2 = polyAreaM2 / Math.max(0.25, Math.cos((pitchDeg * Math.PI) / 180));
-      const slopedDiff = Math.abs(slopedM2 - refAreaMetric.valueM2) / refAreaMetric.valueM2;
-      bestDiff = Math.min(flatDiff, slopedDiff);
-    }
+    const bestDiff = getAreaDiffAgainstMetric(polyAreaM2, refAreaMetric, pitchDeg);
     if (bestDiff > 0.15) {
       warnings.push(
         `Printed ${refAreaMetric.label} (${refAreaMetric.valueM2.toFixed(1)} m²) differs by ${Math.round(
@@ -2348,7 +2624,7 @@ export async function readVectorPdf(
   }
 
   // Deterministic confidence (0–1):
-  // Start 0.5 + 0.15 (roof) or 0.1 (floor w/ area) + 0.15 (dim match <= 0.1m) + 0.1 (pitch) + 0.05 (wind) - 0.2 (>15% area mismatch)
+  // Preserve exact scalar rubric (R01 = 0.95, 28 Blanche Way = 0.90)
   let confidence = 0.5;
   if (activeSummary.role === 'roof') confidence += 0.15;
   else if (activeSummary.role === 'floor' && buildingAreasSet.length > 0) confidence += 0.1;
@@ -2721,42 +2997,19 @@ export async function readVectorPdf(
     const allowLabeledRidgeOnly = activeSummary.role === 'floor' && ridgeTokens.length > 0;
 
     if (allowLengthRidgeHeuristic || allowLabeledRidgeOnly) {
-      for (const hSpan of horizInterior) {
-        const spanLen = hSpan.max - hSpan.min;
-        const rectW = bBox.maxX - bBox.minX;
-        const nearRidgeLabel = ridgeTokens.some(
-          (rt) => Math.abs(rt.yMm - hSpan.coord) <= 12 && rt.xMm >= hSpan.min - 15 && rt.xMm <= hSpan.max + 15
-        );
-        const pFrom = { x: hSpan.min, y: hSpan.coord };
-        const pTo = { x: hSpan.max, y: hSpan.coord };
-        if (
-          !hasFallArrowSignature(pFrom, pTo) &&
-          (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectW * 0.5))
-        ) {
-          pushUniqueSkeleton('ridge', pFrom, pTo, nearRidgeLabel ? 'labeled' : 'geometric', nearRidgeLabel ? 0.96 : 0.84);
+      // Build junction node graph from diagonal hip/valley endpoints and axial interior spans
+      const diagSegs = interiorSegs.filter(
+        (s) => Math.abs(s.x2 - s.x1) > 0.5 && Math.abs(s.y2 - s.y1) > 0.5 && segLength(s) >= 8
+      );
+      const skeletonNodes: TriagePoint2D[] = [];
+      const registerNode = (pt: TriagePoint2D) => {
+        if (!skeletonNodes.some((n) => Math.hypot(n.x - pt.x, n.y - pt.y) <= 1.6)) {
+          skeletonNodes.push(pt);
         }
-      }
+      };
 
-      for (const vSpan of vertInterior) {
-        const spanLen = vSpan.max - vSpan.min;
-        const rectH = bBox.maxY - bBox.minY;
-        const nearRidgeLabel = ridgeTokens.some(
-          (rt) => Math.abs(rt.xMm - vSpan.coord) <= 12 && rt.yMm >= vSpan.min - 15 && rt.yMm <= vSpan.max + 15
-        );
-        const pFrom = { x: vSpan.coord, y: vSpan.min };
-        const pTo = { x: vSpan.coord, y: vSpan.max };
-        if (
-          !hasFallArrowSignature(pFrom, pTo) &&
-          (nearRidgeLabel || (allowLengthRidgeHeuristic && spanLen >= rectH * 0.5))
-        ) {
-          pushUniqueSkeleton('ridge', pFrom, pTo, nearRidgeLabel ? 'labeled' : 'geometric', nearRidgeLabel ? 0.96 : 0.84);
-        }
-      }
-
+      const acceptedDiags: Array<{ type: 'hip' | 'valley'; a: TriagePoint2D; b: TriagePoint2D; source: 'labeled' | 'geometric'; conf: number }> = [];
       if (allowLengthRidgeHeuristic) {
-        const diagSegs = interiorSegs.filter(
-          (s) => Math.abs(s.x2 - s.x1) > 0.5 && Math.abs(s.y2 - s.y1) > 0.5 && segLength(s) >= 8
-        );
         for (const s of diagSegs) {
           const a = { x: s.x1, y: s.y1 };
           const b = { x: s.x2, y: s.y2 };
@@ -2773,11 +3026,15 @@ export async function readVectorPdf(
           }
 
           if (bestValleyDist <= 15 && bestValleyDist <= bestHipDist) {
-            pushUniqueSkeleton('valley', a, b, 'labeled', 0.95);
+            acceptedDiags.push({ type: 'valley', a, b, source: 'labeled', conf: 0.95 });
+            registerNode(a);
+            registerNode(b);
             continue;
           }
           if (bestHipDist <= 15) {
-            pushUniqueSkeleton('hip', a, b, 'labeled', 0.95);
+            acceptedDiags.push({ type: 'hip', a, b, source: 'labeled', conf: 0.95 });
+            registerNode(a);
+            registerNode(b);
             continue;
           }
 
@@ -2794,9 +3051,119 @@ export async function readVectorPdf(
             const cur = targetLoop[cornerIdx];
             const next = targetLoop[(cornerIdx + 1) % targetLoop.length];
             const cross = (cur.x - prev.x) * (next.y - cur.y) - (cur.y - prev.y) * (next.x - cur.x);
-            pushUniqueSkeleton(cross < -1e-3 ? 'valley' : 'hip', a, b, 'geometric', 0.82);
+            acceptedDiags.push({ type: cross < -1e-3 ? 'valley' : 'hip', a, b, source: 'geometric', conf: 0.82 });
+            registerNode(a);
+            registerNode(b);
           }
         }
+      }
+
+      const countDiagJunctionsNear = (pt: TriagePoint2D): number =>
+        acceptedDiags.filter(
+          (d) =>
+            Math.hypot(d.a.x - pt.x, d.a.y - pt.y) <= 2.0 ||
+            Math.hypot(d.b.x - pt.x, d.b.y - pt.y) <= 2.0
+        ).length;
+
+      const touchesPerimeterCleanly = (pt: TriagePoint2D): boolean => {
+        for (let i = 0; i < targetLoop.length; i++) {
+          if (distToSegmentMm(pt, targetLoop[i], targetLoop[(i + 1) % targetLoop.length]) <= 1.6) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      // Collect ridge candidates first so T-junctions between two ridges also qualify shorter wing ridges
+      const axialCandidates: Array<{
+        pFrom: TriagePoint2D;
+        pTo: TriagePoint2D;
+        spanLen: number;
+        rectAxisLen: number;
+        nearRidgeLabel: boolean;
+      }> = [];
+
+      for (const hSpan of horizInterior) {
+        const pFrom = { x: hSpan.min, y: hSpan.coord };
+        const pTo = { x: hSpan.max, y: hSpan.coord };
+        if (hasFallArrowSignature(pFrom, pTo)) continue;
+        const nearRidgeLabel = ridgeTokens.some(
+          (rt) => Math.abs(rt.yMm - hSpan.coord) <= 12 && rt.xMm >= hSpan.min - 15 && rt.xMm <= hSpan.max + 15
+        );
+        axialCandidates.push({
+          pFrom,
+          pTo,
+          spanLen: hSpan.max - hSpan.min,
+          rectAxisLen: bBox.maxX - bBox.minX,
+          nearRidgeLabel
+        });
+      }
+
+      for (const vSpan of vertInterior) {
+        const pFrom = { x: vSpan.coord, y: vSpan.min };
+        const pTo = { x: vSpan.coord, y: vSpan.max };
+        if (hasFallArrowSignature(pFrom, pTo)) continue;
+        const nearRidgeLabel = ridgeTokens.some(
+          (rt) => Math.abs(rt.xMm - vSpan.coord) <= 12 && rt.yMm >= vSpan.min - 15 && rt.yMm <= vSpan.max + 15
+        );
+        axialCandidates.push({
+          pFrom,
+          pTo,
+          spanLen: vSpan.max - vSpan.min,
+          rectAxisLen: bBox.maxY - bBox.minY,
+          nearRidgeLabel
+        });
+      }
+
+      const acceptedRidgeSegmentsMm: Array<{ from: TriagePoint2D; to: TriagePoint2D }> = [];
+      for (const cand of axialCandidates) {
+        const j1 = countDiagJunctionsNear(cand.pFrom);
+        const j2 = countDiagJunctionsNear(cand.pTo);
+        const graphConnectedRidge =
+          allowLengthRidgeHeuristic &&
+          cand.spanLen >= 10 &&
+          ((j1 >= 1 && j2 >= 1) ||
+            (j1 >= 2 && touchesPerimeterCleanly(cand.pTo)) ||
+            (j2 >= 2 && touchesPerimeterCleanly(cand.pFrom)));
+
+        if (
+          cand.nearRidgeLabel ||
+          (allowLengthRidgeHeuristic && cand.spanLen >= cand.rectAxisLen * 0.5) ||
+          graphConnectedRidge
+        ) {
+          pushUniqueSkeleton(
+            'ridge',
+            cand.pFrom,
+            cand.pTo,
+            cand.nearRidgeLabel ? 'labeled' : 'geometric',
+            cand.nearRidgeLabel ? 0.96 : 0.84
+          );
+          acceptedRidgeSegmentsMm.push({ from: cand.pFrom, to: cand.pTo });
+        }
+      }
+
+      // Second pass on remaining shorter axial wing ridges that form a T-junction onto an accepted ridge
+      if (allowLengthRidgeHeuristic && acceptedRidgeSegmentsMm.length > 0) {
+        for (const cand of axialCandidates) {
+          if (cand.spanLen < 10) continue;
+          const touchesAcceptedRidge = (pt: TriagePoint2D) =>
+            acceptedRidgeSegmentsMm.some((r) => distToSegmentMm(pt, r.from, r.to) <= 1.8);
+          const end1Anchored = touchesAcceptedRidge(cand.pFrom) || countDiagJunctionsNear(cand.pFrom) >= 2;
+          const end2Anchored =
+            touchesAcceptedRidge(cand.pTo) ||
+            countDiagJunctionsNear(cand.pTo) >= 2 ||
+            touchesPerimeterCleanly(cand.pTo);
+          const revAnchored =
+            touchesPerimeterCleanly(cand.pFrom) &&
+            (touchesAcceptedRidge(cand.pTo) || countDiagJunctionsNear(cand.pTo) >= 2);
+          if ((end1Anchored && end2Anchored) || revAnchored) {
+            pushUniqueSkeleton('ridge', cand.pFrom, cand.pTo, 'geometric', 0.82);
+          }
+        }
+      }
+
+      for (const d of acceptedDiags) {
+        pushUniqueSkeleton(d.type, d.a, d.b, d.source, d.conf);
       }
     }
 
@@ -2804,6 +3171,7 @@ export async function readVectorPdf(
       body: {
         id: bodyId,
         label: bodyLabel,
+        included: true,
         outline,
         holes,
         edges,
@@ -2811,6 +3179,7 @@ export async function readVectorPdf(
         pitchDeg,
         areaM2: bAreaM2,
         confidence: bodyConfidence,
+        ...(stitchedGapsCount > 0 ? { stitchedGapsCount } : {}),
         sourceOriginMm: buildSourceOriginMm(bBox)
       },
       bodyOpenings
@@ -2818,13 +3187,18 @@ export async function readVectorPdf(
   };
 
   const primaryRes = extractBodyFromLoop(chosenLoop, 'body-1', 'Main Roof', confidence, true);
+  const chosenCandMatch = candidateLoopsIndexed.find((c) => c.loop === chosenLoop);
+  if (chosenCandMatch) {
+    primaryRes.body.candidateId = `cand-${chosenCandMatch.idx + 1}`;
+  }
   const bodies: EnvelopeIntentBody[] = [primaryRes.body];
   const openings: EnvelopeIntentOpening[] = [...primaryRes.bodyOpenings];
 
-  // Detect genuine detached secondary roof bodies (Garage / Carport / Sleepout / Studio) with explicit corroboration
+  // Detect genuine detached secondary roof bodies (Garage / Carport / Sleepout / Studio)
   const secondaryLabelLines = lines.filter((l) => {
     if (titleBlockBox && pointInBox(l.xMinMm, l.yMm, titleBlockBox)) return false;
     if (detailBox && pointInBox(l.xMinMm, l.yMm, detailBox)) return false;
+    if (notesPanelBoxes.some((nb) => pointInBox(l.xMinMm, l.yMm, nb))) return false;
     return /\b(?:GARAGE|CARPORT|SLEEP\s*OUT|STUDIO|CABIN|SHED|OUTBUILDING|ANNEX|WORKSHOP|DETACHED|UNIT\s*[2-9])\b/i.test(
       l.text
     );
@@ -2836,11 +3210,20 @@ export async function readVectorPdf(
   const boxesOverlap = (a: BoxRegion, b: BoxRegion, pad = 3) =>
     !(a.maxX + pad < b.minX || b.maxX + pad < a.minX || a.maxY + pad < b.minY || b.maxY + pad < a.minY);
 
+  const includedSecondarySet = new Set(options?.includedSecondaryIds ?? []);
+  const excludedSecondarySet = new Set(options?.excludedSecondaryIds ?? []);
+
   const consumedBodyBoxes: BoxRegion[] = [loopBox];
+  const selectedSecondaryCandIds = new Set<string>();
+  const eligibleSecondaryCandIds = new Set<string>();
+
   for (const cand of candidateLoopsIndexed) {
     if (cand.loop === chosenLoop) continue;
-    if (cand.areaM2 < 8) continue;
+    if (cand.areaM2 < 8 || cand.rubric.isNotesLike) continue;
     if (consumedBodyBoxes.some((bx) => boxesOverlap(bx, cand.b, 3))) continue;
+
+    const candId = `cand-${cand.idx + 1}`;
+    eligibleSecondaryCandIds.add(candId);
 
     const matchingLabelLine = secondaryLabelLines.find((l) => {
       const cx = (l.xMinMm + l.xMaxMm) / 2;
@@ -2854,11 +3237,15 @@ export async function readVectorPdf(
       (a) => Math.abs(cand.areaM2 - a.valueM2) / a.valueM2 <= 0.15
     );
 
-    if (matchingLabelLine || matchingArea) {
+    const explicitlyIncluded = includedSecondarySet.has(candId);
+    const explicitlyExcluded = excludedSecondarySet.has(candId);
+
+    if ((matchingLabelLine || matchingArea || explicitlyIncluded) && !explicitlyExcluded) {
       consumedBodyBoxes.push(cand.b);
+      selectedSecondaryCandIds.add(candId);
       const secLabel = matchingLabelLine
         ? matchingLabelLine.text.trim().slice(0, 32)
-        : matchingArea?.label || `Body ${bodies.length + 1}`;
+        : matchingArea?.label || `Secondary Roof (${cand.wM.toFixed(1)}×${cand.hM.toFixed(1)} m)`;
       const secRes = extractBodyFromLoop(
         cand.loop,
         `body-${bodies.length + 1}`,
@@ -2866,29 +3253,38 @@ export async function readVectorPdf(
         Math.max(0.65, roundM(confidence - 0.08)),
         false
       );
+      secRes.body.candidateId = candId;
       bodies.push(secRes.body);
     }
   }
 
-  // Expose top candidate outlines so the operator can inspect or switch loops cleanly
-  const candidateOutlines: EnvelopeIntentCandidateOutline[] = candidateLoopsIndexed
-    .slice(0, 6)
+  // Expose top candidate outlines ranked by rubric (primary first, then score descending)
+  const candidateOutlines: EnvelopeIntentCandidateOutline[] = [...candidateLoopsIndexed]
+    .sort((a, b) => {
+      if (a.loop === chosenLoop) return -1;
+      if (b.loop === chosenLoop) return 1;
+      return b.rubric.totalScore - a.rubric.totalScore || b.areaM2 - a.areaM2;
+    })
+    .slice(0, 8)
     .map((c) => {
+      const candId = `cand-${c.idx + 1}`;
       const isPrim = c.loop === chosenLoop;
       const matchingLabel = secondaryLabelLines.find((l) =>
         pointInBox((l.xMinMm + l.xMaxMm) / 2, l.yMm, c.b, 12)
       );
       const label = isPrim
         ? `Main (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
-        : matchingLabel
-          ? `${matchingLabel.text.trim().slice(0, 22)} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
-          : `Candidate ${c.idx + 1} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`;
+        : c.rubric.isNotesLike
+          ? `Notes/Text (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
+          : matchingLabel
+            ? `${matchingLabel.text.trim().slice(0, 22)} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`
+            : `Candidate ${c.idx + 1} (${c.wM.toFixed(1)}×${c.hM.toFixed(1)} m)`;
       const outlineNorm = c.loop.map((pt) => ({
         x: roundM((pt.x - c.b.minX) / mmPerMetre),
         y: roundM((pt.y - c.b.minY) / mmPerMetre)
       }));
       return {
-        id: `cand-${c.idx + 1}`,
+        id: candId,
         label,
         outline: outlineNorm,
         holes: isPrim ? primaryRes.body.holes : [],
@@ -2900,27 +3296,47 @@ export async function readVectorPdf(
           widthM: c.wM,
           heightM: c.hM
         },
+        boundsMm: { ...c.b },
         areaM2: c.areaM2,
         vertexCount: c.loop.length,
-        score: isPrim
-          ? chosenMatchQuality === 'tight'
-            ? 0.99
-            : chosenMatchQuality === 'relaxed'
-              ? 0.9
-              : 0.8
-          : 0.55,
+        score: +(c.rubric.totalScore / 100).toFixed(2),
         matchedBy: isPrim ? chosenMatchQuality : matchingLabel ? 'auxiliary' : 'unconstrained',
         isPrimary: isPrim,
+        isSecondaryEligible: eligibleSecondaryCandIds.has(candId),
+        isSelectedSecondary: selectedSecondaryCandIds.has(candId),
+        ...(stitchedGapsCount > 0 ? { stitchedGapsCount } : {}),
+        rubric: c.rubric,
         sourceOriginMm: buildSourceOriginMm(c.b)
       };
     });
+
+  const primaryCand = candidateOutlines.find((c) => c.isPrimary) ?? null;
+  const totalIncludedAreaM2 = bodies.reduce((sum, b) => sum + (b.areaM2 ?? 0), 0);
+
+  const rulesEval = evaluateTriageRulesAndDiagnostics({
+    pageRole: activeSummary.role,
+    pageWidthMm,
+    pageHeightMm,
+    primaryCandidate: primaryCand,
+    allCandidates: candidateOutlines,
+    includedAreaM2: totalIncludedAreaM2,
+    pitchDeg,
+    buildingAreas: buildingAreasOnPage.length > 0 ? buildingAreasOnPage : buildingAreasSet,
+    warnings,
+    existingBlockers: [],
+    stitchedGapsCount,
+    explicitUserCandidatePick,
+    allowAreaMismatchOverride: Boolean(options?.allowAreaMismatchOverride),
+    hasSecondaryBodies: bodies.length > 1,
+    matchedBy: chosenMatchQuality
+  });
 
   const confidenceBreakdown: TriageConfidenceBreakdown = {
     overall: confidence,
     scale: conflictingScales && !manualDenom ? 0.65 : chosenDimDeltaM !== null ? 0.98 : 0.85,
     outline:
       chosenMatchQuality === 'tight'
-        ? warnings.length > 0
+        ? rulesEval.warnings.length > 0
           ? 0.78
           : 0.98
         : chosenMatchQuality === 'relaxed'
@@ -2951,10 +3367,12 @@ export async function readVectorPdf(
     ...finalIntent,
     openings,
     confidence,
+    confidenceTier: rulesEval.confidenceTier,
     confidenceBreakdown,
-    ...(warnings.length > 0 ? { warnings } : {}),
+    diagnostics: rulesEval.diagnostics,
+    ...(rulesEval.warnings.length > 0 ? { warnings: rulesEval.warnings } : {}),
     ...(candidateOutlines.length > 0 ? { candidateOutlines } : {}),
     bodies,
-    blockers: []
+    blockers: rulesEval.blockers
   };
 }

@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
+  Ban,
+  CheckCircle2,
   Eye,
   EyeOff,
+  Lock,
   Maximize2,
   MousePointer,
   Plus,
@@ -15,13 +18,15 @@ import {
 import type {
   EnvelopeIntent,
   EnvelopeIntentBody,
+  EnvelopeIntentCandidateOutline,
   EnvelopeIntentOpening,
+  TriageBoxRegionMm,
   TriageEdgeType,
   TriagePoint2D,
   TriageSkeletonType
 } from './types';
 
-export type OverlayEditTool = 'select' | 'edge' | 'skeleton' | 'opening';
+export type OverlayEditTool = 'select' | 'edge' | 'skeleton' | 'opening' | 'ignore';
 
 interface PlanTriageOverlayEditorProps {
   pdfBytes: Uint8Array | null;
@@ -31,6 +36,9 @@ interface PlanTriageOverlayEditorProps {
   onSelectBodyIndex: (index: number) => void;
   onUpdateIntent: (updater: (prev: EnvelopeIntent) => EnvelopeIntent) => void;
   onSwitchCandidate?: (candidateId: string) => void;
+  onIgnoreRegion?: (regionMm: TriageBoxRegionMm) => void;
+  envelopeAccepted?: boolean;
+  onAcceptEnvelope?: () => void;
   selectedEdgeIdx: number | null;
   onSelectEdgeIdx: (idx: number | null) => void;
 }
@@ -63,6 +71,9 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   onSelectBodyIndex,
   onUpdateIntent,
   onSwitchCandidate,
+  onIgnoreRegion,
+  envelopeAccepted,
+  onAcceptEnvelope,
   selectedEdgeIdx,
   onSelectEdgeIdx
 }) => {
@@ -76,6 +87,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   const [pendingSkelStart, setPendingSkelStart] = useState<TriagePoint2D | null>(null);
   const [hoverSheetMm, setHoverSheetMm] = useState<TriagePoint2D | null>(null);
   const [draggingVertexIdx, setDraggingVertexIdx] = useState<number | null>(null);
+  const [ignoreDragStartDisp, setIgnoreDragStartDisp] = useState<{ x: number; y: number } | null>(null);
+  const [ignoreDragCurrDisp, setIgnoreDragCurrDisp] = useState<{ x: number; y: number } | null>(null);
   const [pageMeta, setPageMeta] = useState<{ widthMm: number; heightMm: number } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -83,6 +96,40 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
 
   const body: EnvelopeIntentBody | null =
     intent.bodies[activeBodyIndex] ?? intent.bodies[0] ?? null;
+
+  const isEnvelopeConfirmed =
+    envelopeAccepted ??
+    Boolean(
+      body &&
+        body.outline.length >= 3 &&
+        intent.confidenceTier !== 'blocked' &&
+        intent.confidenceTier !== 'low'
+    );
+
+  const canEditSkeleton = Boolean(body && body.outline.length >= 3 && isEnvelopeConfirmed);
+
+  // Auto-switch to sheet view when uncertain/blocked so user sees all candidates & notes panels
+  useEffect(() => {
+    if (
+      intent.confidenceTier === 'blocked' ||
+      intent.confidenceTier === 'low' ||
+      !body ||
+      body.outline.length < 3
+    ) {
+      setFitMode('sheet');
+    } else {
+      setFitMode('roof');
+    }
+    setZoomMult(1);
+  }, [intent.selectedPage, intent.confidenceTier, body?.id]);
+
+  // If envelope becomes unconfirmed while skeleton tool was selected, exit skeleton mode
+  useEffect(() => {
+    if (!canEditSkeleton && tool === 'skeleton') {
+      setTool('select');
+      setPendingSkelStart(null);
+    }
+  }, [canEditSkeleton, tool]);
 
   const origin = body?.sourceOriginMm ?? null;
   const pageWidthMm = origin?.pageWidthMm ?? pageMeta?.widthMm ?? 420;
@@ -116,7 +163,6 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
           heightMm: baseVp.height * MM_PER_PT
         });
 
-        // High-DPI crisp architectural raster (~1600px wide)
         const targetWidthPx = 1500;
         const scale = Math.max(1.2, Math.min(3, targetWidthPx / Math.max(1, baseVp.width)));
         const viewport = page.getViewport({ scale });
@@ -145,12 +191,22 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     };
   }, [pdfBytes, pageNumber]);
 
-  // Compute SVG viewBox in top-down display coordinates (x: mm from left, yTopDown: 0 at top -> pageHeightMm at bottom)
-  // PDF bottom-up yMm maps to top-down yDisplay = pageHeightMm - yMm.
   const toDisplayMm = (ptM: TriagePoint2D): { x: number; y: number } => {
     const xMm = originMinX + ptM.x * mmPerMetre;
     const yMm = originMinY + ptM.y * mmPerMetre;
     return { x: xMm, y: pageHeightMm - yMm };
+  };
+
+  const candToDisplayMm = (
+    cand: EnvelopeIntentCandidateOutline,
+    ptM: TriagePoint2D
+  ): { x: number; y: number } => {
+    const cOrig = cand.sourceOriginMm;
+    const ox = cOrig?.minX ?? originMinX;
+    const oy = cOrig?.minY ?? originMinY;
+    const mpm = cOrig?.mmPerMetre ?? mmPerMetre;
+    const ph = cOrig?.pageHeightMm ?? pageHeightMm;
+    return { x: ox + ptM.x * mpm, y: ph - (oy + ptM.y * mpm) };
   };
 
   const toMetresFromDisplayMm = (dispX: number, dispY: number): TriagePoint2D => {
@@ -184,7 +240,6 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     const pad = Math.max(spanW, spanH) * 0.28;
     const baseW = spanW + pad * 2;
     const baseH = spanH + pad * 2;
-    // Keep same aspect ratio as sheet so PDF canvas overlay aligns accurately
     const sheetAspect = pageWidthMm / Math.max(1, pageHeightMm);
     let boxW = baseW;
     let boxH = baseH;
@@ -200,7 +255,9 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     return { x: cx - finalW / 2, y: cy - finalH / 2, w: finalW, h: finalH };
   }, [fitMode, zoomMult, body, originMinX, originMinY, mmPerMetre, pageWidthMm, pageHeightMm]);
 
-  const getPointerDisplayMm = (e: React.PointerEvent<SVGSVGElement>): { x: number; y: number } | null => {
+  const getPointerDisplayMm = (
+    e: React.PointerEvent<SVGSVGElement>
+  ): { x: number; y: number } | null => {
     const svg = svgRef.current;
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
@@ -233,10 +290,25 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     return { x: Math.round(rawM.x * 20) / 20, y: Math.round(rawM.y * 20) / 20 };
   };
 
+  const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (tool === 'ignore' && onIgnoreRegion) {
+      const ptDisp = getPointerDisplayMm(e);
+      if (!ptDisp) return;
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      setIgnoreDragStartDisp(ptDisp);
+      setIgnoreDragCurrDisp(ptDisp);
+    }
+  };
+
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const ptDisp = getPointerDisplayMm(e);
     if (!ptDisp) return;
     setHoverSheetMm(ptDisp);
+
+    if (tool === 'ignore' && ignoreDragStartDisp) {
+      setIgnoreDragCurrDisp(ptDisp);
+      return;
+    }
 
     if (draggingVertexIdx !== null && body) {
       const snapped = snapPointMetres(toMetresFromDisplayMm(ptDisp.x, ptDisp.y));
@@ -257,10 +329,25 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     if (draggingVertexIdx !== null) {
       setDraggingVertexIdx(null);
     }
+    if (tool === 'ignore' && ignoreDragStartDisp && ignoreDragCurrDisp && onIgnoreRegion) {
+      const minX = Math.min(ignoreDragStartDisp.x, ignoreDragCurrDisp.x);
+      const maxX = Math.max(ignoreDragStartDisp.x, ignoreDragCurrDisp.x);
+      const minY = pageHeightMm - Math.max(ignoreDragStartDisp.y, ignoreDragCurrDisp.y);
+      const maxY = pageHeightMm - Math.min(ignoreDragStartDisp.y, ignoreDragCurrDisp.y);
+      setIgnoreDragStartDisp(null);
+      setIgnoreDragCurrDisp(null);
+      if (maxX - minX >= 6 && maxY - minY >= 6) {
+        onIgnoreRegion({ minX, minY, maxX, maxY });
+        setTool('select');
+      }
+      return;
+    }
+    setIgnoreDragStartDisp(null);
+    setIgnoreDragCurrDisp(null);
   };
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!body) return;
+    if (!body || tool === 'ignore') return;
     const svg = svgRef.current;
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
@@ -271,6 +358,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     const ptM = toMetresFromDisplayMm(disp.x, disp.y);
 
     if (tool === 'skeleton') {
+      if (!canEditSkeleton) return;
       const snapped = snapPointMetres(ptM);
       if (!pendingSkelStart) {
         setPendingSkelStart(snapped);
@@ -318,38 +406,34 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
 
   const handleEdgeClick = (e: React.MouseEvent, edgeIdx: number) => {
     e.stopPropagation();
-    if (!body) return;
+    if (!body || tool === 'ignore') return;
     onSelectEdgeIdx(edgeIdx);
-    if (tool === 'edge' || tool === 'select') {
+    if (tool === 'edge') {
       const currentType = body.edges[edgeIdx]?.type ?? 'unclassified';
-      const nextType =
-        tool === 'edge'
-          ? EDGE_CYCLE[(EDGE_CYCLE.indexOf(currentType) + 1) % EDGE_CYCLE.length]
-          : currentType;
-      if (tool === 'edge') {
-        onUpdateIntent((prev) => ({
-          ...prev,
-          bodies: prev.bodies.map((b, bIdx) => {
-            if (bIdx !== activeBodyIndex) return b;
-            const nextEdges = b.edges.map((ed, idx) =>
-              idx === edgeIdx
-                ? {
-                    type: nextType,
-                    ...(nextType === 'eave'
-                      ? { eaveHeightM: ed.eaveHeightM ?? prev.eaveHeightM ?? 2.7 }
-                      : {})
-                  }
-                : ed
-            );
-            return { ...b, edges: nextEdges };
-          })
-        }));
-      }
+      const nextType = EDGE_CYCLE[(EDGE_CYCLE.indexOf(currentType) + 1) % EDGE_CYCLE.length];
+      onUpdateIntent((prev) => ({
+        ...prev,
+        bodies: prev.bodies.map((b, bIdx) => {
+          if (bIdx !== activeBodyIndex) return b;
+          const nextEdges = b.edges.map((ed, idx) =>
+            idx === edgeIdx
+              ? {
+                  type: nextType,
+                  ...(nextType === 'eave'
+                    ? { eaveHeightM: ed.eaveHeightM ?? prev.eaveHeightM ?? 2.7 }
+                    : {})
+                }
+              : ed
+          );
+          return { ...b, edges: nextEdges };
+        })
+      }));
     }
   };
 
   const handleDeleteSkeleton = (e: React.MouseEvent, skelIdx: number) => {
     e.stopPropagation();
+    if (!canEditSkeleton) return;
     onUpdateIntent((prev) => ({
       ...prev,
       bodies: prev.bodies.map((b, bIdx) =>
@@ -368,9 +452,6 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     }));
   };
 
-  // Compute CSS transform so the underlying <canvas> aligns inside the SVG viewBox!
-  // Canvas natively displays the whole sheet [0..pageWidthMm, 0..pageHeightMm].
-  // Zoomed viewBox shows [viewBox.x .. viewBox.x + viewBox.w, viewBox.y .. viewBox.y + viewBox.h].
   const canvasStyle = useMemo<React.CSSProperties>(() => {
     const scaleX = pageWidthMm / Math.max(1, viewBox.w);
     const scaleY = pageHeightMm / Math.max(1, viewBox.h);
@@ -384,6 +465,11 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   }, [pageWidthMm, pageHeightMm, viewBox, showPdfLayer, pdfOpacity]);
 
   const strokeScale = Math.max(0.2, viewBox.w / 180);
+
+  const nonPrimaryCandidates = useMemo(
+    () => (intent.candidateOutlines ?? []).filter((c) => !c.isPrimary),
+    [intent.candidateOutlines]
+  );
 
   return (
     <div className="flex flex-col border border-slate-800 bg-slate-950 rounded-xl overflow-hidden">
@@ -403,7 +489,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
             }`}
           >
             <MousePointer className="w-3 h-3" />
-            <span>Select / Drag</span>
+            <span>Select / Pick</span>
           </button>
           <button
             type="button"
@@ -422,17 +508,26 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
           </button>
           <button
             type="button"
+            disabled={!canEditSkeleton}
+            title={
+              canEditSkeleton
+                ? 'Draw ridge, hip, or valley lines'
+                : 'Pick or accept the roof envelope before editing ridges, hips, or valleys'
+            }
             onClick={() => {
+              if (!canEditSkeleton) return;
               setTool('skeleton');
               setPendingSkelStart(null);
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
-              tool === 'skeleton'
-                ? 'bg-amber-600 text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              !canEditSkeleton
+                ? 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
+                : tool === 'skeleton'
+                  ? 'bg-amber-600 text-white cursor-pointer'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer'
             }`}
           >
-            <Plus className="w-3 h-3" />
+            {canEditSkeleton ? <Plus className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
             <span>Draw Line</span>
           </button>
           <button
@@ -450,6 +545,25 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
             <Scan className="w-3 h-3" />
             <span>Add Opening</span>
           </button>
+          {onIgnoreRegion && (
+            <button
+              type="button"
+              onClick={() => {
+                setTool((prev) => (prev === 'ignore' ? 'select' : 'ignore'));
+                setPendingSkelStart(null);
+                setFitMode('sheet');
+              }}
+              title="Drag a box over a notes panel or legend to exclude it from extraction"
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                tool === 'ignore'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              }`}
+            >
+              <Ban className="w-3 h-3" />
+              <span>Ignore Notes</span>
+            </button>
+          )}
         </div>
 
         {/* Layer & Zoom Controls */}
@@ -509,10 +623,39 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
         </div>
       </div>
 
-      {/* Sub-mode Contextual Options */}
-      {(tool === 'skeleton' || tool === 'opening' || intent.bodies.length > 1 || (intent.candidateOutlines && intent.candidateOutlines.length > 1)) && (
+      {/* Sub-mode Contextual Options & Envelope Acceptance Gate */}
+      {(tool === 'skeleton' ||
+        tool === 'opening' ||
+        tool === 'ignore' ||
+        !canEditSkeleton ||
+        intent.bodies.length > 1 ||
+        (intent.candidateOutlines && intent.candidateOutlines.length > 1)) && (
         <div className="px-3 py-1.5 border-b border-slate-800/80 bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          {tool === 'skeleton' && (
+          {tool === 'ignore' && (
+            <div className="flex items-center gap-1.5 text-rose-300 font-medium">
+              <Ban className="w-3.5 h-3.5 shrink-0" />
+              <span>Drag a rectangle around a notes box or title clutter to ignore it and re-extract.</span>
+            </div>
+          )}
+
+          {tool !== 'ignore' && !canEditSkeleton && body && (
+            <div className="flex items-center gap-2 text-amber-300">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Pick/accept envelope before editing ridge, hip, or valley lines</span>
+              {onAcceptEnvelope && (
+                <button
+                  type="button"
+                  onClick={onAcceptEnvelope}
+                  className="px-2 py-0.5 rounded bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/70 text-amber-100 font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Accept Envelope</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {tool === 'skeleton' && canEditSkeleton && (
             <div className="flex items-center gap-1.5">
               <span className="text-slate-400">Line type:</span>
               {(['ridge', 'hip', 'valley'] as const).map((t) => (
@@ -536,6 +679,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               </span>
             </div>
           )}
+
           {tool === 'opening' && (
             <div className="flex items-center gap-1.5">
               <span className="text-slate-400">Opening kind:</span>
@@ -584,11 +728,12 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                     intent.candidateOutlines[0].id
                   }
                   onChange={(e) => onSwitchCandidate(e.target.value)}
-                  className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-mono text-[10px] cursor-pointer"
+                  className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-mono text-[10px] cursor-pointer max-w-[220px]"
                 >
-                  {intent.candidateOutlines.map((c) => (
+                  {intent.candidateOutlines.map((c, idx) => (
                     <option key={c.id} value={c.id}>
-                      {c.label} · {c.areaM2.toFixed(1)} m²
+                      #{idx + 1} · {c.label} · {c.areaM2.toFixed(1)} m² (
+                      {Math.round(c.score * 100)}pt)
                     </option>
                   ))}
                 </select>
@@ -602,30 +747,103 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
         className="relative w-full bg-slate-950 overflow-hidden select-none"
         style={{ aspectRatio: `${pageWidthMm} / ${pageHeightMm}`, minHeight: 300, maxHeight: 460 }}
       >
-        {/* PDF Page Raster Backdrop */}
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-150"
           style={canvasStyle}
         />
 
-        {/* Subtle Dark Scrim for CAD Overlay Legibility */}
         {showPdfLayer && (
           <div className="absolute inset-0 bg-slate-950/25 pointer-events-none" />
         )}
 
-        {/* Interactive Geometry SVG Overlay */}
         <svg
           ref={svgRef}
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
           className={`absolute inset-0 w-full h-full ${
             tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
           }`}
+          onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
           onPointerUp={handleSvgPointerUp}
           onPointerLeave={handleSvgPointerUp}
           onClick={handleSvgClick}
         >
+          {/* User-Ignored Regions Overlay */}
+          {(intent.ignoredRegionsMm ?? []).map((ir, idx) => (
+            <rect
+              key={`ignored-${idx}`}
+              x={ir.minX}
+              y={pageHeightMm - ir.maxY}
+              width={Math.max(1, ir.maxX - ir.minX)}
+              height={Math.max(1, ir.maxY - ir.minY)}
+              fill="rgba(244, 63, 94, 0.14)"
+              stroke="#f43f5e"
+              strokeWidth={0.8 * strokeScale}
+              strokeDasharray={`${2 * strokeScale} ${1.5 * strokeScale}`}
+              className="pointer-events-none"
+            />
+          ))}
+
+          {/* Non-Primary Candidate Outlines (Selectable Dashed Polygons) */}
+          {nonPrimaryCandidates.map((cand, idx) => {
+            const dispPts = cand.outline.map((pt) => candToDisplayMm(cand, pt));
+            if (dispPts.length < 3) return null;
+            const xs = dispPts.map((p) => p.x);
+            const ys = dispPts.map((p) => p.y);
+            const labelX = (Math.min(...xs) + Math.max(...xs)) / 2;
+            const labelY = Math.min(...ys) + 4.5 * strokeScale;
+            const isNotes = Boolean(cand.rubric?.isNotesLike);
+            const isSec = Boolean(cand.isSelectedSecondary);
+            const strokeColor = isNotes ? '#64748b' : isSec ? '#2dd4bf' : '#fbbf24';
+            const fillColor = isNotes
+              ? 'rgba(100, 116, 139, 0.08)'
+              : isSec
+                ? 'rgba(45, 212, 191, 0.12)'
+                : 'rgba(251, 191, 36, 0.08)';
+            const rankNum =
+              (intent.candidateOutlines?.findIndex((c) => c.id === cand.id) ?? idx) + 1;
+
+            return (
+              <g
+                key={`cand-overlay-${cand.id}`}
+                onClick={(ev) => {
+                  if (tool === 'select' && onSwitchCandidate && !isNotes) {
+                    ev.stopPropagation();
+                    onSwitchCandidate(cand.id);
+                  }
+                }}
+                className={tool === 'select' && !isNotes && onSwitchCandidate ? 'cursor-pointer' : ''}
+              >
+                <polygon
+                  points={dispPts.map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill={fillColor}
+                  stroke={strokeColor}
+                  strokeWidth={(isSec ? 1.15 : 0.9) * strokeScale}
+                  strokeDasharray={`${2.4 * strokeScale} ${1.6 * strokeScale}`}
+                />
+                <text
+                  x={labelX}
+                  y={labelY}
+                  textAnchor="middle"
+                  fontSize={3.1 * strokeScale}
+                  fontFamily="monospace"
+                  fontWeight={700}
+                  fill={strokeColor}
+                  stroke="#020617"
+                  strokeWidth={0.7 * strokeScale}
+                  paintOrder="stroke"
+                >
+                  {isNotes
+                    ? `#${rankNum} Notes (${cand.areaM2.toFixed(0)} m²)`
+                    : isSec
+                      ? `#${rankNum} Sec (${cand.areaM2.toFixed(1)} m²)`
+                      : `#${rankNum} · ${cand.areaM2.toFixed(1)} m² (Click to pick)`}
+                </text>
+              </g>
+            );
+          })}
+
           {body && body.outline.length >= 3 && (
             <>
               {/* Outer Fill */}
@@ -657,7 +875,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                 />
               ))}
 
-              {/* Perimeter Edges (color-coded & clickable) */}
+              {/* Perimeter Edges */}
               {body.outline.map((pt, idx) => {
                 const next = body.outline[(idx + 1) % body.outline.length];
                 const a = toDisplayMm(pt);
@@ -673,9 +891,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   <g
                     key={`edge-${idx}`}
                     onClick={(ev) => handleEdgeClick(ev, idx)}
-                    className="cursor-pointer"
+                    className={tool === 'ignore' ? 'pointer-events-none' : 'cursor-pointer'}
                   >
-                    {/* Wide invisible hit target */}
                     <line
                       x1={a.x}
                       y1={a.y}
@@ -742,7 +959,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                     >
                       {s.type.toUpperCase()}
                     </text>
-                    {tool === 'select' && (
+                    {tool === 'select' && canEditSkeleton && (
                       <g
                         onClick={(ev) => handleDeleteSkeleton(ev, idx)}
                         className="cursor-pointer opacity-75 hover:opacity-100"
@@ -785,7 +1002,11 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                         y={c.y - hMm / 2}
                         width={Math.max(wMm, 3 * strokeScale)}
                         height={Math.max(hMm, 3 * strokeScale)}
-                        fill={op.type === 'skylight' ? 'rgba(56,189,248,0.28)' : 'rgba(244,63,94,0.28)'}
+                        fill={
+                          op.type === 'skylight'
+                            ? 'rgba(56,189,248,0.28)'
+                            : 'rgba(244,63,94,0.28)'
+                        }
                         stroke={color}
                         strokeWidth={0.9 * strokeScale}
                       />
@@ -870,6 +1091,20 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
             </>
           )}
 
+          {/* Ignore-Notes Drag Marquee */}
+          {tool === 'ignore' && ignoreDragStartDisp && ignoreDragCurrDisp && (
+            <rect
+              x={Math.min(ignoreDragStartDisp.x, ignoreDragCurrDisp.x)}
+              y={Math.min(ignoreDragStartDisp.y, ignoreDragCurrDisp.y)}
+              width={Math.abs(ignoreDragCurrDisp.x - ignoreDragStartDisp.x)}
+              height={Math.abs(ignoreDragCurrDisp.y - ignoreDragStartDisp.y)}
+              fill="rgba(244, 63, 94, 0.22)"
+              stroke="#fb7185"
+              strokeWidth={1.1 * strokeScale}
+              strokeDasharray={`${2 * strokeScale} ${1.2 * strokeScale}`}
+            />
+          )}
+
           {/* Empty Geometry Notice inside Viewport */}
           {(!body || body.outline.length < 3) && (
             <text
@@ -907,6 +1142,12 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
           <span className="flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> Valley / Void
           </span>
+          {nonPrimaryCandidates.length > 0 && (
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-0.5 border-t border-dashed border-amber-400 inline-block" />{' '}
+              Alt Candidate
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 tabular-nums">
           {body && (
@@ -915,7 +1156,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               lines
             </span>
           )}
-          {body && body.skeleton.length > 0 && (
+          {body && body.skeleton.length > 0 && canEditSkeleton && (
             <button
               type="button"
               onClick={() =>

@@ -47,7 +47,12 @@ export interface TriageDiagnosisPayload {
     heightM: number;
     areaM2: number;
     matchedBy: string;
+    score?: number;
+    isNotesLike?: boolean;
   }>;
+  confidenceTier?: EnvelopeIntent['confidenceTier'];
+  diagnosticHeadline?: string;
+  areaConflict?: NonNullable<EnvelopeIntent['diagnostics']>['areaConflict'];
   confidenceBreakdown?: TriageConfidenceBreakdown;
   pitchDeg: number | null;
   windZone: TriageWindZone | null;
@@ -62,7 +67,8 @@ Rules:
 - Prefer incomplete-but-true over guesses.
 - NEVER invent, adjust, or output outline coordinates.
 - Floor plans: interior walls are NOT ridges. If primary geometry is from a floor sheet and there is no explicit RIDGE label evidence, skeletonPolicy = empty_on_floor_proxy.
-- Never recommend site or details as geometry source when a floor or roof sheet exists.
+- Never recommend site, details, or notes sheets as geometry source when a floor or roof sheet exists.
+- If areaConflict is present (>35% mismatch between extracted loop and printed roof/coverage area), call out the mismatch and advise picking the correct candidate or verifying scale.
 - Pitch may come from explicit pitch notes or elevation notes including NZ "UNITARY PLAN HIRB … & N°".
 - When multiple conflicting scales appear on a sheet, call out the conflict clearly and suggest the scale verified by dimensions.
 - When a sheet raster image is attached, use it ONLY to verify title-block scale, sheet role, pitch callouts, wind zone, or whether internal lines are roof ridges vs floor walls.
@@ -139,10 +145,15 @@ export function buildTriageDiagnosisPayload(draft: EnvelopeIntent): TriageDiagno
             widthM: c.boundsM.widthM,
             heightM: c.boundsM.heightM,
             areaM2: c.areaM2,
-            matchedBy: c.matchedBy
+            matchedBy: c.matchedBy,
+            ...(c.score !== undefined ? { score: c.score } : {}),
+            ...(c.rubric?.isNotesLike ? { isNotesLike: true } : {})
           }))
         }
       : {}),
+    ...(draft.confidenceTier ? { confidenceTier: draft.confidenceTier } : {}),
+    ...(draft.diagnostics?.headline ? { diagnosticHeadline: draft.diagnostics.headline } : {}),
+    ...(draft.diagnostics?.areaConflict ? { areaConflict: draft.diagnostics.areaConflict } : {}),
     ...(draft.confidenceBreakdown ? { confidenceBreakdown: draft.confidenceBreakdown } : {}),
     pitchDeg: draft.pitchDeg ?? body?.pitchDeg ?? null,
     windZone: draft.windZone ?? null,
@@ -159,7 +170,7 @@ function normalizeDiagnosisRole(raw: unknown): TriageDiagnosisRole | null {
   if (lower === 'floor') return 'floor';
   if (lower === 'elevation') return 'elevation';
   if (lower === 'site') return 'site';
-  if (lower === 'details' || lower === 'other') return 'other';
+  if (lower === 'details' || lower === 'notes' || lower === 'other') return 'other';
   return null;
 }
 
@@ -201,7 +212,11 @@ export function sanitizeTriageDiagnosis(
     null;
   if (recommendedPage !== null) {
     const pageMeta = payload.pages.find((p) => p.page === recommendedPage);
-    if (pageMeta && (pageMeta.role === 'site' || pageMeta.role === 'details') && bestPlanPage) {
+    if (
+      pageMeta &&
+      (pageMeta.role === 'site' || pageMeta.role === 'details' || pageMeta.role === 'notes') &&
+      bestPlanPage
+    ) {
       recommendedPage = bestPlanPage.page;
       recommendedRole = normalizeDiagnosisRole(bestPlanPage.role);
     } else if (pageMeta && !recommendedRole) {
@@ -250,7 +265,7 @@ export function sanitizeTriageDiagnosis(
         const page = Math.round(a.page);
         if ((validPages.size === 0 || validPages.has(page)) && page !== payload.selectedPage) {
           const targetRole = payload.pages.find((p) => p.page === page)?.role;
-          if (targetRole !== 'site' && targetRole !== 'details') {
+          if (targetRole !== 'site' && targetRole !== 'details' && targetRole !== 'notes') {
             const k = `selectPage:${page}`;
             if (!seenAction.has(k)) {
               seenAction.add(k);

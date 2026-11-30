@@ -27,6 +27,14 @@ export interface ImportedEnvelopeModel {
   defaultPitchDeg: number;
   flashingHints: EnvelopeIntent['flashingHints'];
   openings: ImportedOpeningItem[];
+  intakeSource?: EnvelopeIntent['intakeSource'];
+  aerialProvenance?: EnvelopeIntent['aerialProvenance'];
+  isBestEffortPartial?: boolean;
+  importWarnings?: string[];
+}
+
+export interface ImportEnvelopeIntentOptions {
+  allowBestEffortPartial?: boolean;
 }
 
 function mapTriageEdgeTypeToEngine(type: TriageEdgeType): EdgeType {
@@ -128,21 +136,30 @@ function mapBodyToRoofLevel(
 
 /**
  * Maps a confirmed EnvelopeIntent onto ApexMap's existing RoofLevel + PlanEdge + SkeletonLine model.
- * Supports multi-body detached roofs (additionalLevels) and openings metadata.
+ * Supports multi-body detached roofs (additionalLevels), partial best-effort soft-fail, and openings metadata.
  * NEVER calls generateSkeletonLines, ensureFaces, or runTakeoffPlaybook.
  */
-export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeModel {
-  if (intent.blockers.length > 0) {
+export function importEnvelopeIntent(
+  intent: EnvelopeIntent,
+  options?: ImportEnvelopeIntentOptions
+): ImportedEnvelopeModel {
+  const allowBestEffort = Boolean(options?.allowBestEffortPartial);
+  if (!allowBestEffort && intent.blockers.length > 0) {
     throw new Error(`Cannot import EnvelopeIntent with blockers: ${intent.blockers.join(', ')}`);
   }
-  const primaryBody = intent.bodies[0];
-  if (!primaryBody || primaryBody.outline.length < 3) {
+  if (allowBestEffort && (!intent.scale || intent.blockers.includes('missing scale'))) {
+    throw new Error('Cannot import partial EnvelopeIntent without a scale.');
+  }
+
+  const activeBodies = intent.bodies.filter(
+    (b) => b.included !== false && b.outline.length >= 3
+  );
+  const primaryBody = activeBodies[0];
+  if (!primaryBody) {
     throw new Error('Cannot import EnvelopeIntent: missing primary roof body outline.');
   }
 
-  const mappedLevels = intent.bodies
-    .filter((b) => b.outline.length >= 3)
-    .map((b, idx) => mapBodyToRoofLevel(b, idx, intent));
+  const mappedLevels = activeBodies.map((b, idx) => mapBodyToRoofLevel(b, idx, intent));
 
   const level = mappedLevels[0];
   const additionalLevels = mappedLevels.slice(1);
@@ -155,6 +172,11 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
     ...(op.label ? { label: op.label } : {})
   }));
 
+  const importWarnings =
+    allowBestEffort
+      ? [...new Set([...intent.blockers, ...(intent.warnings ?? [])])]
+      : undefined;
+
   return {
     level,
     additionalLevels,
@@ -163,6 +185,9 @@ export function importEnvelopeIntent(intent: EnvelopeIntent): ImportedEnvelopeMo
     ventedRidge: intent.ventedRidge ?? 'none',
     defaultPitchDeg: primaryBody.pitchDeg ?? intent.pitchDeg ?? 22.5,
     flashingHints: intent.flashingHints,
-    openings
+    openings,
+    ...(intent.intakeSource ? { intakeSource: intent.intakeSource } : {}),
+    ...(intent.aerialProvenance ? { aerialProvenance: intent.aerialProvenance } : {}),
+    ...(allowBestEffort ? { isBestEffortPartial: true, importWarnings } : {})
   };
 }

@@ -2,9 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
   AlertTriangle,
+  Ban,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FileText,
+  Layers,
   Play,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Upload,
   X
@@ -29,7 +36,13 @@ import {
   type TriageDiagnosisAction
 } from './diagnoseWithGemini';
 import { PlanTriageOverlayEditor } from './PlanTriageOverlayEditor';
-import type { EnvelopeIntent, TriageEdgeType, TriageWindZone } from './types';
+import type {
+  EnvelopeIntent,
+  TriageBoxRegionMm,
+  TriageConfidenceTier,
+  TriageEdgeType,
+  TriageWindZone
+} from './types';
 import type { Project } from '../types/crm';
 import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
@@ -144,6 +157,9 @@ function getGuidanceCopy(role?: string | null): string {
   if (role === 'details') {
     return 'Details sheets have no roof outline. Choose the floor or roof plan page, or set the scale if it is only drawn in the title block.';
   }
+  if (role === 'notes') {
+    return 'Notes and specification sheets have no roof outline. Choose the floor or roof plan page.';
+  }
   return 'This sheet has no matching roof outline. Choose the floor or roof plan page, or check the scale.';
 }
 
@@ -159,6 +175,8 @@ function formatRoleLabel(role: string): string {
       return 'Elev';
     case 'details':
       return 'Details';
+    case 'notes':
+      return 'Notes';
     default:
       return 'Other';
   }
@@ -174,10 +192,42 @@ function getRoleBadgeStyle(role: string): string {
       return 'bg-indigo-950/70 border-indigo-500/40 text-indigo-300';
     case 'site':
       return 'bg-amber-950/70 border-amber-600/40 text-amber-300';
+    case 'notes':
+      return 'bg-rose-950/70 border-rose-600/40 text-rose-300';
     case 'details':
       return 'bg-slate-800 border-slate-700 text-slate-300';
     default:
       return 'bg-slate-800 border-slate-700 text-slate-400';
+  }
+}
+
+function getConfidenceTierMeta(tier: TriageConfidenceTier | undefined) {
+  switch (tier) {
+    case 'high':
+      return {
+        label: 'High Confidence',
+        boxClass: 'bg-emerald-950/45 border-emerald-500/50 text-emerald-100',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+      };
+    case 'medium':
+      return {
+        label: 'Review Warnings',
+        boxClass: 'bg-amber-950/45 border-amber-500/50 text-amber-100',
+        badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+      };
+    case 'low':
+      return {
+        label: 'Pick Roof Outline',
+        boxClass: 'bg-amber-950/65 border-amber-400/70 text-amber-100',
+        badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/60'
+      };
+    case 'blocked':
+    default:
+      return {
+        label: 'Blocked — Action Needed',
+        boxClass: 'bg-rose-950/65 border-rose-500/75 text-rose-100',
+        badgeClass: 'bg-rose-500/25 text-rose-200 border-rose-500/60'
+      };
   }
 }
 
@@ -233,6 +283,12 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   const [isDiagnosing, setIsDiagnosing] = useState(false);
   const [hasAttemptedDiagnosis, setHasAttemptedDiagnosis] = useState(false);
   const [appliedActions, setAppliedActions] = useState<string[]>([]);
+  const [ignoredRegionsMm, setIgnoredRegionsMm] = useState<TriageBoxRegionMm[]>([]);
+  const [includedSecondaryIds, setIncludedSecondaryIds] = useState<string[]>([]);
+  const [excludedSecondaryIds, setExcludedSecondaryIds] = useState<string[]>([]);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | undefined>(undefined);
+  const [allowAreaMismatchOverride, setAllowAreaMismatchOverride] = useState(false);
+  const [envelopeAcceptedOverride, setEnvelopeAcceptedOverride] = useState(false);
 
   const readSeqRef = useRef(0);
   const diagAbortRef = useRef<AbortController | null>(null);
@@ -337,7 +393,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   const parseBuffer = async (
     bytes: Uint8Array,
     label: string,
-    opts?: { pageNumber?: number; manualScaleDenom?: number; selectedCandidateId?: string }
+    opts?: {
+      pageNumber?: number;
+      manualScaleDenom?: number;
+      selectedCandidateId?: string;
+      ignoredRegionsMm?: TriageBoxRegionMm[];
+      includedSecondaryIds?: string[];
+      excludedSecondaryIds?: string[];
+      allowAreaMismatchOverride?: boolean;
+    }
   ) => {
     const seq = ++readSeqRef.current;
     cancelPendingDiagnosis();
@@ -351,6 +415,17 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     setReadError(null);
     setSourceName(label);
     setPdfBytes(bytes);
+
+    const effIgnored = opts?.ignoredRegionsMm ?? ignoredRegionsMm;
+    const effIncludedSec = opts?.includedSecondaryIds ?? includedSecondaryIds;
+    const effExcludedSec = opts?.excludedSecondaryIds ?? excludedSecondaryIds;
+    const effSelectedCand =
+      'selectedCandidateId' in (opts ?? {}) ? opts?.selectedCandidateId : selectedCandidateId;
+    const effAreaOverride =
+      opts?.allowAreaMismatchOverride !== undefined
+        ? opts.allowAreaMismatchOverride
+        : allowAreaMismatchOverride;
+
     try {
       const extracted = await readVectorPdf(bytes, {
         workerSrc: pdfWorkerUrl,
@@ -358,9 +433,11 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         ...(opts?.manualScaleDenom !== undefined
           ? { manualScaleDenom: opts.manualScaleDenom }
           : {}),
-        ...(opts?.selectedCandidateId !== undefined
-          ? { selectedCandidateId: opts.selectedCandidateId }
-          : {})
+        ...(effSelectedCand !== undefined ? { selectedCandidateId: effSelectedCand } : {}),
+        ...(effIgnored.length > 0 ? { ignoredRegionsMm: effIgnored } : {}),
+        ...(effIncludedSec.length > 0 ? { includedSecondaryIds: effIncludedSec } : {}),
+        ...(effExcludedSec.length > 0 ? { excludedSecondaryIds: effExcludedSec } : {}),
+        ...(effAreaOverride ? { allowAreaMismatchOverride: true } : {})
       });
       if (seq !== readSeqRef.current) return;
       setIntent(extracted);
@@ -377,6 +454,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     }
   };
 
+  const resetRecoveryState = () => {
+    setIgnoredRegionsMm([]);
+    setIncludedSecondaryIds([]);
+    setExcludedSecondaryIds([]);
+    setSelectedCandidateId(undefined);
+    setAllowAreaMismatchOverride(false);
+    setEnvelopeAcceptedOverride(false);
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -385,7 +471,14 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     setSelectedPage(undefined);
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
-    await parseBuffer(new Uint8Array(buffer), file.name);
+    resetRecoveryState();
+    await parseBuffer(new Uint8Array(buffer), file.name, {
+      ignoredRegionsMm: [],
+      includedSecondaryIds: [],
+      excludedSecondaryIds: [],
+      selectedCandidateId: undefined,
+      allowAreaMismatchOverride: false
+    });
     e.target.value = '';
   };
 
@@ -398,13 +491,20 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     setSelectedPage(undefined);
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
+    resetRecoveryState();
     try {
       const response = await fetch(fixture.url);
       if (!response.ok) {
         throw new Error(`Failed to fetch ${fixture.id} fixture PDF (${response.status}).`);
       }
       const buffer = await response.arrayBuffer();
-      await parseBuffer(new Uint8Array(buffer), fixture.fileName);
+      await parseBuffer(new Uint8Array(buffer), fixture.fileName, {
+        ignoredRegionsMm: [],
+        includedSecondaryIds: [],
+        excludedSecondaryIds: [],
+        selectedCandidateId: undefined,
+        allowAreaMismatchOverride: false
+      });
     } catch (err) {
       setIsReading(false);
       setIntent(null);
@@ -419,13 +519,22 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     setSelectedPage(pageNum);
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
-    await parseBuffer(pdfBytes, sourceName, { pageNumber: pageNum });
+    resetRecoveryState();
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: pageNum,
+      ignoredRegionsMm: [],
+      includedSecondaryIds: [],
+      excludedSecondaryIds: [],
+      selectedCandidateId: undefined,
+      allowAreaMismatchOverride: false
+    });
   };
 
   const handleApplyManualScale = async (denom: number) => {
     if (!pdfBytes || !sourceName || !Number.isFinite(denom) || denom <= 0) return;
     setManualScaleDenom(denom);
     setCustomScaleInput(String(denom));
+    setEnvelopeAcceptedOverride(false);
     await parseBuffer(pdfBytes, sourceName, {
       pageNumber: selectedPage ?? intent?.selectedPage,
       manualScaleDenom: denom
@@ -436,6 +545,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     if (!pdfBytes || !sourceName) return;
     setManualScaleDenom(undefined);
     setCustomScaleInput('');
+    setEnvelopeAcceptedOverride(false);
     await parseBuffer(pdfBytes, sourceName, {
       pageNumber: selectedPage ?? intent?.selectedPage
     });
@@ -443,6 +553,8 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
   const handleSwitchCandidate = async (candidateId: string) => {
     if (!pdfBytes || !sourceName) return;
+    setSelectedCandidateId(candidateId);
+    setEnvelopeAcceptedOverride(true);
     await parseBuffer(pdfBytes, sourceName, {
       pageNumber: selectedPage ?? intent?.selectedPage,
       ...(manualScaleDenom ? { manualScaleDenom } : {}),
@@ -450,8 +562,80 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     });
   };
 
-  const handleConfirm = async (runTakeoff: boolean) => {
-    if (!intent || intent.blockers.length > 0 || intent.bodies.length === 0 || isImporting) return;
+  const handleCycleCandidate = async (dir: -1 | 1) => {
+    const list = intent?.candidateOutlines ?? [];
+    if (list.length <= 1) return;
+    const curIdx = Math.max(
+      0,
+      list.findIndex((c) => c.isPrimary)
+    );
+    const nextIdx = (curIdx + dir + list.length) % list.length;
+    await handleSwitchCandidate(list[nextIdx].id);
+  };
+
+  const handleToggleSecondaryCandidate = async (candidateId: string, include: boolean) => {
+    if (!pdfBytes || !sourceName) return;
+    const nextInc = include
+      ? Array.from(new Set([...includedSecondaryIds, candidateId]))
+      : includedSecondaryIds.filter((id) => id !== candidateId);
+    const nextExc = include
+      ? excludedSecondaryIds.filter((id) => id !== candidateId)
+      : Array.from(new Set([...excludedSecondaryIds, candidateId]));
+    setIncludedSecondaryIds(nextInc);
+    setExcludedSecondaryIds(nextExc);
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: selectedPage ?? intent?.selectedPage,
+      ...(manualScaleDenom ? { manualScaleDenom } : {}),
+      includedSecondaryIds: nextInc,
+      excludedSecondaryIds: nextExc
+    });
+  };
+
+  const handleIgnoreRegion = async (regionMm: TriageBoxRegionMm) => {
+    if (!pdfBytes || !sourceName) return;
+    const nextIgnored = [...ignoredRegionsMm, regionMm];
+    setIgnoredRegionsMm(nextIgnored);
+    setSelectedCandidateId(undefined);
+    setEnvelopeAcceptedOverride(false);
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: selectedPage ?? intent?.selectedPage,
+      ...(manualScaleDenom ? { manualScaleDenom } : {}),
+      ignoredRegionsMm: nextIgnored,
+      selectedCandidateId: undefined
+    });
+  };
+
+  const handleClearIgnoredRegions = async () => {
+    if (!pdfBytes || !sourceName || ignoredRegionsMm.length === 0) return;
+    setIgnoredRegionsMm([]);
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: selectedPage ?? intent?.selectedPage,
+      ...(manualScaleDenom ? { manualScaleDenom } : {}),
+      ignoredRegionsMm: []
+    });
+  };
+
+  const handleOverrideAreaMismatch = async () => {
+    if (!pdfBytes || !sourceName) return;
+    setAllowAreaMismatchOverride(true);
+    setEnvelopeAcceptedOverride(true);
+    await parseBuffer(pdfBytes, sourceName, {
+      pageNumber: selectedPage ?? intent?.selectedPage,
+      ...(manualScaleDenom ? { manualScaleDenom } : {}),
+      allowAreaMismatchOverride: true
+    });
+  };
+
+  const handleConfirm = async (runTakeoff: boolean, allowBestEffortPartial = false) => {
+    if (!intent || isImporting) return;
+    const activeBodiesCount = intent.bodies.filter(
+      (b) => b.included !== false && b.outline.length >= 3
+    ).length;
+    if (activeBodiesCount === 0) return;
+    if (!allowBestEffortPartial && (intent.blockers.length > 0 || intent.confidenceTier === 'blocked' || intent.confidenceTier === 'low')) {
+      return;
+    }
+
     setIsImporting(true);
     try {
       let driveFileId: string | undefined;
@@ -473,9 +657,12 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         }
       }
 
-      const imported = importEnvelopeIntent(intent);
+      const imported = importEnvelopeIntent(
+        intent,
+        allowBestEffortPartial ? { allowBestEffortPartial: true } : undefined
+      );
       onConfirmImport(imported, intent, {
-        runTakeoff,
+        runTakeoff: allowBestEffortPartial ? false : runTakeoff,
         sourceName: sourceName ?? undefined,
         driveFileId,
         driveWebViewLink,
@@ -585,13 +772,32 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
   const customDenomParsed = Number(customScaleInput.trim());
   const isCustomValid = Number.isFinite(customDenomParsed) && customDenomParsed > 0;
 
+  const isEnvelopeAccepted = Boolean(
+    activeBody &&
+      activeBody.outline.length >= 3 &&
+      (envelopeAcceptedOverride ||
+        (intent?.confidenceTier !== 'blocked' && intent?.confidenceTier !== 'low'))
+  );
+
   const canConfirm = Boolean(
     !isReading &&
       !readError &&
       intent &&
       intent.scale &&
       intent.blockers.length === 0 &&
-      intent.bodies.length > 0
+      intent.bodies.some((b) => b.included !== false && b.outline.length >= 3) &&
+      intent.confidenceTier !== 'blocked' &&
+      intent.confidenceTier !== 'low'
+  );
+
+  const canSoftFailPartial = Boolean(
+    !canConfirm &&
+      !isReading &&
+      !readError &&
+      intent &&
+      intent.scale &&
+      !isMissingScale &&
+      intent.bodies.some((b) => b.included !== false && b.outline.length >= 3)
   );
 
   const updateEdgeAt = (
@@ -760,23 +966,110 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           )}
 
           {!isReading && intent && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* LEFT PANE: Interactive PDF Sheet + Geometry Overlay Studio */}
-              <div className="lg:col-span-7 space-y-3">
-                <PlanTriageOverlayEditor
-                  pdfBytes={pdfBytes}
-                  pageNumber={intent.selectedPage ?? 1}
-                  intent={intent}
-                  activeBodyIndex={activeBodyIndex}
-                  onSelectBodyIndex={(idx) => {
-                    setActiveBodyIndex(idx);
-                    setSelectedEdgeIdx(null);
-                  }}
-                  onUpdateIntent={(updater) => setIntent((prev) => (prev ? updater(prev) : prev))}
-                  onSwitchCandidate={handleSwitchCandidate}
-                  selectedEdgeIdx={selectedEdgeIdx}
-                  onSelectEdgeIdx={setSelectedEdgeIdx}
-                />
+            <div className="space-y-4">
+              {/* Confidence Tier & Diagnostic Banner */}
+              {intent.diagnostics && (
+                <div
+                  className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                    getConfidenceTierMeta(intent.confidenceTier).boxClass
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    {intent.confidenceTier === 'high' ? (
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : intent.confidenceTier === 'blocked' ? (
+                      <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase ${
+                            getConfidenceTierMeta(intent.confidenceTier).badgeClass
+                          }`}
+                        >
+                          {getConfidenceTierMeta(intent.confidenceTier).label}
+                        </span>
+                        {intent.diagnostics.stitchedGapsCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700 text-[10px] font-mono text-sky-300">
+                            {intent.diagnostics.stitchedGapsCount} CAD gaps stitched
+                          </span>
+                        )}
+                        {intent.diagnostics.multiBodyDetected && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700 text-[10px] font-mono text-teal-300">
+                            Multi-body roof
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-medium leading-snug">
+                        {intent.diagnostics.headline}
+                      </p>
+                      {intent.diagnostics.areaConflict && (
+                        <div className="text-[11px] font-mono text-rose-200/95 flex flex-wrap items-center gap-2 pt-0.5">
+                          <span>
+                            Extracted {intent.diagnostics.areaConflict.extractedM2.toFixed(1)} m² vs{' '}
+                            {intent.diagnostics.areaConflict.printedLabel}{' '}
+                            {intent.diagnostics.areaConflict.printedM2.toFixed(1)} m² (
+                            {intent.diagnostics.areaConflict.diffPct}% diff)
+                          </span>
+                          {intent.diagnostics.areaConflict.blocked && !allowAreaMismatchOverride && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOverrideAreaMismatch()}
+                              className="px-2 py-0.5 rounded bg-slate-900/90 hover:bg-slate-800 border border-rose-400/50 text-[10px] font-sans font-semibold text-rose-100 cursor-pointer"
+                            >
+                              Override Area Check
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {ignoredRegionsMm.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void handleClearIgnoredRegions()}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Clear {ignoredRegionsMm.length} ignored</span>
+                      </button>
+                    )}
+                    {intent.confidenceTier === 'low' && activeBody && !envelopeAcceptedOverride && (
+                      <button
+                        type="button"
+                        onClick={() => setEnvelopeAcceptedOverride(true)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        Accept Highlighted Outline
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* LEFT PANE: Interactive PDF Sheet + Geometry Overlay Studio */}
+                <div className="lg:col-span-7 space-y-3">
+                  <PlanTriageOverlayEditor
+                    pdfBytes={pdfBytes}
+                    pageNumber={intent.selectedPage ?? 1}
+                    intent={intent}
+                    activeBodyIndex={activeBodyIndex}
+                    onSelectBodyIndex={(idx) => {
+                      setActiveBodyIndex(idx);
+                      setSelectedEdgeIdx(null);
+                    }}
+                    onUpdateIntent={(updater) => setIntent((prev) => (prev ? updater(prev) : prev))}
+                    onSwitchCandidate={handleSwitchCandidate}
+                    onIgnoreRegion={(reg) => void handleIgnoreRegion(reg)}
+                    envelopeAccepted={isEnvelopeAccepted}
+                    onAcceptEnvelope={() => setEnvelopeAcceptedOverride(true)}
+                    selectedEdgeIdx={selectedEdgeIdx}
+                    onSelectEdgeIdx={setSelectedEdgeIdx}
+                  />
 
                 {/* Missing Scale Prompt */}
                 {isMissingScale && (
@@ -1012,6 +1305,162 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                               {isActive && <span className="text-sky-300">Active</span>}
                             </div>
                           </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Ranked Envelope Candidates & Multi-Body Toggles */}
+                {intent.candidateOutlines && intent.candidateOutlines.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span className="flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Envelope Candidates ({intent.candidateOutlines.length})</span>
+                      </span>
+                      {intent.candidateOutlines.length > 1 && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleCycleCandidate(-1)}
+                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-0.5 text-[10px] cursor-pointer"
+                          >
+                            <ChevronLeft className="w-3 h-3" />
+                            <span>Prev</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleCycleCandidate(1)}
+                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-0.5 text-[10px] cursor-pointer"
+                          >
+                            <span>Next</span>
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="max-h-52 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950">
+                      {intent.candidateOutlines.map((cand, idx) => {
+                        const isNotes = Boolean(cand.rubric?.isNotesLike);
+                        const reasons = cand.rubric?.reasons.slice(0, 2) ?? [];
+                        const penalties = cand.rubric?.penalties.slice(0, 2) ?? [];
+                        return (
+                          <div
+                            key={cand.id}
+                            className={`p-2.5 space-y-1.5 ${
+                              cand.isPrimary
+                                ? 'bg-sky-950/45'
+                                : cand.isSelectedSecondary
+                                  ? 'bg-teal-950/25'
+                                  : isNotes
+                                    ? 'bg-slate-950/70 opacity-80'
+                                    : 'hover:bg-slate-900/60'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex items-center gap-1.5">
+                                <span className="font-mono text-[10px] font-bold text-slate-400">
+                                  #{idx + 1}
+                                </span>
+                                <span className="font-semibold text-slate-100 truncate">
+                                  {cand.label}
+                                </span>
+                                {cand.isPrimary && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-mono text-[9px] uppercase">
+                                    Primary
+                                  </span>
+                                )}
+                                {cand.isSelectedSecondary && (
+                                  <span className="px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-500/40 text-teal-300 font-mono text-[9px] uppercase">
+                                    +Body
+                                  </span>
+                                )}
+                                {isNotes && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono text-[9px] uppercase">
+                                    Notes
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 font-mono tabular-nums text-[10px] shrink-0">
+                                <span className="text-slate-200 font-semibold">
+                                  {cand.areaM2.toFixed(1)} m²
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded border ${
+                                    cand.score >= 0.7
+                                      ? 'border-emerald-600/50 text-emerald-300'
+                                      : cand.score >= 0.45
+                                        ? 'border-amber-600/50 text-amber-300'
+                                        : 'border-rose-600/50 text-rose-300'
+                                  }`}
+                                >
+                                  {Math.round(cand.score * 100)}pt
+                                </span>
+                              </div>
+                            </div>
+
+                            {(reasons.length > 0 || penalties.length > 0) && (
+                              <div className="flex flex-wrap gap-1 text-[10px]">
+                                {reasons.map((r) => (
+                                  <span
+                                    key={r}
+                                    className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/50 text-emerald-300"
+                                  >
+                                    + {r}
+                                  </span>
+                                ))}
+                                {penalties.map((p) => (
+                                  <span
+                                    key={p}
+                                    className="px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800/50 text-rose-300"
+                                  >
+                                    - {p}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {!cand.isPrimary && (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSwitchCandidate(cand.id)}
+                                  className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold cursor-pointer"
+                                >
+                                  This is the roof
+                                </button>
+                                {cand.isSecondaryEligible && !isNotes && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleToggleSecondaryCandidate(
+                                        cand.id,
+                                        !cand.isSelectedSecondary
+                                      )
+                                    }
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
+                                      cand.isSelectedSecondary
+                                        ? 'bg-teal-950 border-teal-500/60 text-teal-200 hover:bg-teal-900/60'
+                                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                    }`}
+                                  >
+                                    {cand.isSelectedSecondary ? 'Remove Body' : '+ Add Body'}
+                                  </button>
+                                )}
+                                {cand.boundsMm && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleIgnoreRegion(cand.boundsMm!)}
+                                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Ban className="w-2.5 h-2.5" />
+                                    <span>Ignore</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -1319,6 +1768,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 </div>
               </div>
             </div>
+            </div>
           )}
         </div>
 
@@ -1327,14 +1777,14 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           <div className="text-[11px] text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-2">
             <span>
               {intent?.bodies.length
-                ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} ready`
+                ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} extracted`
                 : 'Waiting for valid roof outline'}
             </span>
             {project?.driveFolderId && getGoogleDriveAccessToken() && intent?.bodies.length ? (
               <span className="text-sky-400">· PDF saves to project Drive</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={isImporting}
@@ -1343,6 +1793,18 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
             >
               Cancel
             </button>
+            {canSoftFailPartial && (
+              <button
+                type="button"
+                disabled={isImporting}
+                onClick={() => void handleConfirm(false, true)}
+                title="Import current perimeter into ExactRoofing manual editor with triage warnings attached"
+                className="px-3.5 py-2 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/60 text-amber-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>{isImporting ? 'Importing...' : 'Import Best-Effort'}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={!canConfirm || isImporting}

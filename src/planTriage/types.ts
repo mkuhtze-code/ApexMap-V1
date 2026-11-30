@@ -27,9 +27,45 @@ export interface TriageConfidenceBreakdown {
   skeleton: number;
 }
 
+export type TriageConfidenceTier = 'high' | 'medium' | 'low' | 'blocked';
+
+export type TriageRecoveryAction =
+  | 'cycle_candidate'
+  | 'pick_on_canvas'
+  | 'ignore_region'
+  | 'manual_scale'
+  | 'switch_page'
+  | 'import_partial';
+
+export interface TriageBoxRegionMm {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export interface TriageCandidateRubric {
+  scaleEdgeScore: number;
+  areaAgreementScore: number;
+  textDensityPenalty: number;
+  dimensionProximityScore: number;
+  pageRoleScore: number;
+  structuralComplexityScore: number;
+  totalScore: number;
+  reasons: string[];
+  penalties: string[];
+  textTokensInside: number;
+  textDensityPerM2: number;
+  isNotesLike: boolean;
+  nearbyDimsM: number[];
+  areaDeltaRatio: number | null;
+}
+
 export interface EnvelopeIntentBody {
   id: string;
   label?: string;
+  candidateId?: string;
+  included?: boolean;
   outline: TriagePoint2D[];
   holes: TriagePoint2D[][];
   edges: Array<{
@@ -46,6 +82,7 @@ export interface EnvelopeIntentBody {
   pitchDeg: number | null;
   areaM2?: number;
   confidence?: number;
+  stitchedGapsCount?: number;
   sourceOriginMm?: TriageSourceOriginMm;
 }
 
@@ -62,11 +99,16 @@ export interface EnvelopeIntentCandidateOutline {
     widthM: number;
     heightM: number;
   };
+  boundsMm?: TriageBoxRegionMm;
   areaM2: number;
   vertexCount: number;
   score: number;
   matchedBy: 'tight' | 'relaxed' | 'swapped' | 'area_aspect' | 'auxiliary' | 'unconstrained';
   isPrimary?: boolean;
+  isSecondaryEligible?: boolean;
+  isSelectedSecondary?: boolean;
+  stitchedGapsCount?: number;
+  rubric?: TriageCandidateRubric;
   sourceOriginMm?: TriageSourceOriginMm;
 }
 
@@ -87,7 +129,7 @@ export interface EnvelopeIntentOpening {
   confidence?: number;
 }
 
-export type TriagePageRole = 'site' | 'floor' | 'roof' | 'elevation' | 'details' | 'other';
+export type TriagePageRole = 'site' | 'floor' | 'roof' | 'elevation' | 'details' | 'notes' | 'other';
 
 export interface EnvelopeIntentPageInfo {
   page: number;
@@ -111,9 +153,43 @@ export interface EnvelopeIntentHeightMetric {
   raw?: string;
 }
 
+export interface TriageDiagnostics {
+  confidenceTier: TriageConfidenceTier;
+  headline: string;
+  areaConflict?: {
+    extractedM2: number;
+    printedM2: number;
+    printedLabel: string;
+    diffPct: number;
+    blocked: boolean;
+  };
+  multiBodyDetected: boolean;
+  ambiguousCandidates: boolean;
+  tinyLoopSuspect: boolean;
+  stitchedGapsCount: number;
+  partialSegmentsCount?: number;
+  recoveryActions: TriageRecoveryAction[];
+  rulesTriggered: string[];
+}
+
+export interface AerialEnvelopeProvenance {
+  address?: string;
+  centerLatLng: { lat: number; lng: number };
+  selectedOutlineIds: string[];
+  outlineSource: 'linz_layer_101290' | 'manual_trace';
+  imageryAttribution: string;
+  outlineVintage?: string | null;
+  pitchAssumed: boolean;
+  typology?: 'hipped' | 'gable' | 'mono' | 'envelope_only';
+  footprintAreaM2: number;
+  capturedAt: string;
+}
+
 export interface EnvelopeIntent {
   fixtureId?: string;
   scope: 'roof_takeoff';
+  intakeSource?: 'plans' | 'linz_aerial' | 'site_measure';
+  aerialProvenance?: AerialEnvelopeProvenance;
   scale: string | null;
   scaleSource?: 'printed' | 'user' | null;
   scaleCandidates?: number[];
@@ -132,10 +208,13 @@ export interface EnvelopeIntent {
   areas?: EnvelopeIntentAreaMetric[];
   heights?: EnvelopeIntentHeightMetric[];
   confidence?: number;
+  confidenceTier?: TriageConfidenceTier;
   confidenceBreakdown?: TriageConfidenceBreakdown;
+  diagnostics?: TriageDiagnostics;
   warnings?: string[];
   bodies: EnvelopeIntentBody[];
   candidateOutlines?: EnvelopeIntentCandidateOutline[];
+  ignoredRegionsMm?: TriageBoxRegionMm[];
   flashingHints: EnvelopeIntentFlashingHint[];
   openings: EnvelopeIntentOpening[];
   evidence: Array<{ page: number; text: string }>;

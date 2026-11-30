@@ -10,6 +10,11 @@ import {
   sanitizeTriageDiagnosis,
   type TriageDiagnosisPayload
 } from './src/planTriage/triageDiagnosisShared';
+import {
+  computeLatLngCentroid,
+  computeLatLngRingsAreaM2
+} from './src/linzAerial/linzGeometry';
+import type { LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1357,6 +1362,317 @@ app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
   } catch (error) {
     console.error('Server Gemini Plan Triage diagnosis error:', error);
     return res.json({ available: false, reason: 'diagnosis_failed', diagnosis: null });
+  }
+});
+
+// ============================================================================
+// LINZ AERIAL INTELLIGENCE PROXY ROUTES (KEYS STAY STRICTLY SERVER-SIDE)
+// ============================================================================
+
+const LINZ_ATTRIBUTION = 'LINZ Data Service & LINZ Basemaps · CC BY 4.0';
+
+function getLinzKeys() {
+  return {
+    basemapsKey: (process.env.LINZ_BASEMAPS_API_KEY || '').trim(),
+    dataKey: (process.env.LINZ_DATA_API_KEY || '').trim()
+  };
+}
+
+function isValidNzCoord(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -48 &&
+    lat <= -33 &&
+    lng >= 165 &&
+    lng <= 179
+  );
+}
+
+function normalizeNzPair(pair: unknown): LatLng | null {
+  if (!Array.isArray(pair) || pair.length < 2) return null;
+  const a = Number(pair[0]);
+  const b = Number(pair[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  // GeoJSON CRS:84 is [lng, lat]; handle [lat, lng] cleanly if returned by WFS
+  if (a >= 165 && a <= 179 && b >= -48 && b <= -33) {
+    return { lat: b, lng: a };
+  }
+  if (a >= -48 && a <= -33 && b >= 165 && b <= 179) {
+    return { lat: a, lng: b };
+  }
+  return null;
+}
+
+function parseGeoJsonRings(coords: unknown): LatLng[][] {
+  if (!Array.isArray(coords)) return [];
+  return coords
+    .map((ring) =>
+      Array.isArray(ring)
+        ? ring.map(normalizeNzPair).filter((p): p is LatLng => p !== null)
+        : []
+    )
+    .filter((ring) => ring.length >= 3);
+}
+
+app.get('/api/linz/status', (_req, res) => {
+  const { basemapsKey, dataKey } = getLinzKeys();
+  return res.json({
+    hasBasemapsKey: Boolean(basemapsKey),
+    hasDataKey: Boolean(dataKey),
+    dataLayer: 101290,
+    attribution: LINZ_ATTRIBUTION
+  });
+});
+
+app.get('/api/linz/geocode', async (req, res) => {
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (rawQuery.length < 2 || rawQuery.length > 200) {
+    return res.status(400).json({ error: 'Address query must be between 2 and 200 characters.' });
+  }
+
+  const sanitizedQuery = rawQuery.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  const results: LinzGeocodeResult[] = [];
+  const { dataKey } = getLinzKeys();
+
+  // 1. Try LINZ NZ Street Address (Layer 105689) if LINZ_DATA_API_KEY is configured
+  if (dataKey) {
+    try {
+      const cqlEscaped = sanitizedQuery.replace(/['\\%_]/g, '').trim();
+      if (cqlEscaped.length >= 2) {
+        const cqlFilter = `full_address ILIKE '%${cqlEscaped}%'`;
+        const wfsUrl =
+          `https://data.linz.govt.nz/services;key=${encodeURIComponent(dataKey)}/wfs/layer-105689` +
+          `?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-105689` +
+          `&outputFormat=application/json&srsName=CRS:84&count=6&cql_filter=${encodeURIComponent(cqlFilter)}`;
+        const wfsRes = await fetch(wfsUrl, { signal: AbortSignal.timeout(6500) });
+        if (wfsRes.ok) {
+          const geo = (await wfsRes.json()) as {
+            features?: Array<{
+              geometry?: { type?: string; coordinates?: unknown };
+              properties?: Record<string, unknown>;
+            }>;
+          };
+          for (const feat of geo.features || []) {
+            const pt =
+              feat.geometry?.type === 'Point'
+                ? normalizeNzPair(feat.geometry.coordinates)
+                : null;
+            if (!pt) continue;
+            const props = feat.properties || {};
+            const label = String(props.full_address || props.address_ascii || sanitizedQuery);
+            results.push({
+              label,
+              lat: pt.lat,
+              lng: pt.lng,
+              source: 'linz_address',
+              suburb: props.suburb_locality ? String(props.suburb_locality) : null,
+              city: props.town_city ? String(props.town_city) : null
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('LINZ address WFS lookup failed, falling back to Nominatim NZ:', err);
+    }
+  }
+
+  // 2. Nominatim NZ restricted lookup (real NZ address search without exposing any keys)
+  if (results.length === 0) {
+    try {
+      const nomUrl =
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&limit=6&addressdetails=1` +
+        `&q=${encodeURIComponent(sanitizedQuery)}`;
+      const nomRes = await fetch(nomUrl, {
+        headers: {
+          'User-Agent': 'ApexMap-Archtech-NZ/1.0',
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(6500)
+      });
+      if (nomRes.ok) {
+        const items = (await nomRes.json()) as Array<{
+          display_name?: string;
+          lat?: string;
+          lon?: string;
+          address?: Record<string, string>;
+        }>;
+        for (const item of items) {
+          const lat = Number(item.lat);
+          const lng = Number(item.lon);
+          if (!isValidNzCoord(lat, lng)) continue;
+          results.push({
+            label: item.display_name || sanitizedQuery,
+            lat,
+            lng,
+            source: 'nominatim_nz',
+            suburb: item.address?.suburb || item.address?.neighbourhood || null,
+            city: item.address?.city || item.address?.town || item.address?.village || null
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('Nominatim NZ geocode failed:', err);
+    }
+  }
+
+  return res.json({
+    results,
+    available: results.length > 0,
+    attribution: LINZ_ATTRIBUTION
+  });
+});
+
+app.get('/api/linz/outlines', async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const radiusRaw = req.query.radiusM !== undefined ? Number(req.query.radiusM) : 95;
+  const radiusM = Number.isFinite(radiusRaw) ? Math.min(300, Math.max(20, radiusRaw)) : 95;
+
+  if (!isValidNzCoord(lat, lng)) {
+    return res.status(400).json({ error: 'Coordinates must lie within New Zealand bounds.' });
+  }
+
+  const { dataKey } = getLinzKeys();
+  if (!dataKey) {
+    return res.json({
+      available: false,
+      reason: 'missing_linz_data_key',
+      layerId: 101290,
+      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
+      outlines: []
+    });
+  }
+
+  const latRad = (lat * Math.PI) / 180;
+  const dLat = radiusM / 111132.92;
+  const dLng = radiusM / (111412.84 * Math.cos(latRad));
+  const minLat = (lat - dLat).toFixed(7);
+  const maxLat = (lat + dLat).toFixed(7);
+  const minLng = (lng - dLng).toFixed(7);
+  const maxLng = (lng + dLng).toFixed(7);
+
+  try {
+    const wfsUrl =
+      `https://data.linz.govt.nz/services;key=${encodeURIComponent(dataKey)}/wfs/layer-101290` +
+      `?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-101290` +
+      `&outputFormat=application/json&srsName=CRS:84` +
+      `&bbox=${minLng},${minLat},${maxLng},${maxLat},CRS:84&count=35`;
+
+    const wfsRes = await fetch(wfsUrl, { signal: AbortSignal.timeout(8000) });
+    if (!wfsRes.ok) {
+      return res.status(502).json({
+        available: false,
+        reason: `linz_wfs_${wfsRes.status}`,
+        layerId: 101290,
+        attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
+        outlines: []
+      });
+    }
+
+    const geo = (await wfsRes.json()) as {
+      features?: Array<{
+        id?: string | number;
+        geometry?: { type?: string; coordinates?: unknown };
+        properties?: Record<string, unknown>;
+      }>;
+    };
+
+    const outlines: LinzOutlineFeature[] = [];
+    for (const feat of geo.features || []) {
+      const props = feat.properties || {};
+      const baseId = String(props.building_id || feat.id || outlines.length + 1);
+      const geomType = feat.geometry?.type;
+      const polygons: LatLng[][][] = [];
+
+      if (geomType === 'Polygon') {
+        const rings = parseGeoJsonRings(feat.geometry?.coordinates);
+        if (rings.length > 0) polygons.push(rings);
+      } else if (geomType === 'MultiPolygon' && Array.isArray(feat.geometry?.coordinates)) {
+        for (const polyCoords of feat.geometry.coordinates) {
+          const rings = parseGeoJsonRings(polyCoords);
+          if (rings.length > 0) polygons.push(rings);
+        }
+      }
+
+      polygons.forEach((ringsLatLng, polyIdx) => {
+        const centroid = computeLatLngCentroid(ringsLatLng[0]);
+        const areaM2 = computeLatLngRingsAreaM2(ringsLatLng);
+        if (areaM2 < 4) return;
+        outlines.push({
+          id: polygons.length > 1 ? `${baseId}-${polyIdx + 1}` : baseId,
+          name: props.name ? String(props.name) : null,
+          use: props.use ? String(props.use) : null,
+          suburb: props.suburb_locality ? String(props.suburb_locality) : null,
+          territorialAuthority: props.territorial_authority
+            ? String(props.territorial_authority)
+            : null,
+          captureFrom: props.capture_source_from ? String(props.capture_source_from) : null,
+          captureTo: props.capture_source_to ? String(props.capture_source_to) : null,
+          lastModified: props.last_modified ? String(props.last_modified) : null,
+          ringsLatLng,
+          centroid,
+          areaM2
+        });
+      });
+    }
+
+    return res.json({
+      available: true,
+      layerId: 101290,
+      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
+      outlines
+    });
+  } catch (err) {
+    console.error('LINZ Layer 101290 WFS error:', err);
+    return res.status(502).json({
+      available: false,
+      reason: 'linz_wfs_error',
+      layerId: 101290,
+      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
+      outlines: []
+    });
+  }
+});
+
+app.get('/api/linz/tiles/:z/:x/:y', async (req, res) => {
+  const z = Number(req.params.z);
+  const x = Number(req.params.x);
+  const y = Number(req.params.y);
+
+  if (
+    !Number.isInteger(z) ||
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    z < 12 ||
+    z > 22
+  ) {
+    return res.status(400).json({ error: 'Invalid tile coordinates.' });
+  }
+  const maxIndex = 1 << z;
+  if (x < 0 || y < 0 || x >= maxIndex || y >= maxIndex) {
+    return res.status(400).json({ error: 'Tile index out of bounds.' });
+  }
+
+  const { basemapsKey } = getLinzKeys();
+  if (!basemapsKey) {
+    return res.status(503).json({ error: 'LINZ_BASEMAPS_API_KEY not configured on server.' });
+  }
+
+  try {
+    const tileUrl = `https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/${z}/${x}/${y}.webp?api=${encodeURIComponent(basemapsKey)}`;
+    const upstream = await fetch(tileUrl, { signal: AbortSignal.timeout(8000) });
+    if (!upstream.ok) {
+      return res.status(upstream.status).end();
+    }
+    const contentType = upstream.headers.get('content-type') || 'image/webp';
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buf);
+  } catch (err) {
+    console.error('LINZ tile proxy error:', err);
+    return res.status(502).end();
   }
 });
 

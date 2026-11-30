@@ -66,6 +66,7 @@ export type OperationalEventType =
   | 'project_created'
   | 'stage_changed'
   | 'plan_imported'
+  | 'aerial_measure_seeded'
   | 'model_saved'
   | 'bom_pushed_to_quote'
   | 'order_pack_exported'

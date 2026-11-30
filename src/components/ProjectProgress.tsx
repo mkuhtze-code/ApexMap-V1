@@ -47,7 +47,7 @@ interface Props {
   onSelectProject?: (id: string) => void;
   teamMembers?: TeamMember[];
   onBackToJobs?: () => void;
-  onOpenExactRoofing?: (projectId: string) => void;
+  onOpenExactRoofing?: (projectId: string, options?: { openAerial?: boolean }) => void;
   onOpenQuoteSummary?: (quoteId?: string, projectId?: string) => void;
   onOpenApprovals?: () => void;
 }
@@ -345,7 +345,11 @@ export const ProjectProgress: React.FC<Props> = ({
   const roofModelStatus = roofModel?.measureLocked
     ? 'Measured & locked'
     : hasRoofModel
-    ? 'Takeoff modeled'
+    ? roofModel?.aerialMeasure
+      ? 'LINZ Aerial takeoff (pitch assumed)'
+      : 'Takeoff modeled'
+    : roofModel?.aerialMeasure
+    ? 'LINZ Aerial envelope seeded'
     : 'Not modeled yet';
 
   // Drive URL check
@@ -813,6 +817,15 @@ export const ProjectProgress: React.FC<Props> = ({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  {onOpenExactRoofing && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenExactRoofing(selectedProject.id, { openAerial: true })}
+                      className="text-xs font-medium text-sky-700 hover:text-sky-900 cursor-pointer whitespace-nowrap"
+                    >
+                      Measure from aerial
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setActiveTab('roof_plan_map')}

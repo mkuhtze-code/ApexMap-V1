@@ -140,6 +140,7 @@ export default function App() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
+  const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
 
@@ -860,6 +861,8 @@ export default function App() {
                   onUpdateProject={handleUpdateProject}
                   onPushBomToQuote={handlePushBomToQuoteFromStudio}
                   onOpenFlashingOrders={() => setActiveTab('flashing_orders')}
+                  initialIntakeMode={exactRoofingInitialIntake}
+                  onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
                   onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
                     if (activeProject) {
                       const updatedP = {
@@ -907,10 +910,11 @@ export default function App() {
                   }}
                   teamMembers={teamMembers}
                   onBackToJobs={() => setActiveTab('status_board')}
-                  onOpenExactRoofing={(projectId) => {
+                  onOpenExactRoofing={(projectId, opts) => {
                     setSelectedProjectId(projectId);
                     setSelectedQuoteId(undefined);
                     setPrefillQuoteLead(null);
+                    setExactRoofingInitialIntake(opts?.openAerial ? 'aerial' : null);
                     setActiveTab('exact_roofing');
                   }}
                   onOpenQuoteSummary={(quoteId, projectId) => {

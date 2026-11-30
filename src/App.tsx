@@ -51,6 +51,10 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { useDeviceDetection } from './hooks/useDeviceDetection';
 import { applyBomToQuoteObject } from './utils/exactRoofingBomBridge';
 import {
+  buildBlankDraftQuoteForProject,
+  resolveProjectScopedQuote
+} from './utils/projectScoping';
+import {
   EnvelopeRevisionKind,
   EnvelopeSnapshot,
   RoofBomSummary,
@@ -138,6 +142,9 @@ export default function App() {
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+
+  const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
 
   // Deep linking via URL parameters (e.g. ?quoteId=... or ?tab=exact_roofing)
   useEffect(() => {
@@ -281,7 +288,9 @@ export default function App() {
   };
 
   const handleCreateQuoteFromLead = (lead: Lead) => {
+    setSelectedQuoteId(undefined);
     setPrefillQuoteLead(lead);
+    setIsClientPortalMode(false);
     setActiveTab('quotes');
   };
 
@@ -349,6 +358,8 @@ export default function App() {
 
   const handleOpenProjectDetails = (projectId: string) => {
     setSelectedProjectId(projectId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
     setIsClientPortalMode(false);
     setActiveTab('projects');
   };
@@ -361,15 +372,20 @@ export default function App() {
       setActiveTab('site_visit');
     } else if (role === 'client_pre') {
       setIsClientPortalMode(true);
-      const preQuote = quotes.find(q => q.status === 'sent' || q.status === 'expired') || quotes[1] || quotes[0];
-      if (preQuote) {
-        setActivePortalQuoteId(preQuote.id);
-        if (preQuote.projectId) setActivePortalProjectId(preQuote.projectId);
+      const scopedPreQuote =
+        (activeProjectQuote && (activeProjectQuote.status === 'sent' || activeProjectQuote.status === 'expired')
+          ? activeProjectQuote
+          : undefined) ||
+        quotes.find(q => q.status === 'sent' || q.status === 'expired') ||
+        quotes[0];
+      if (scopedPreQuote) {
+        setActivePortalQuoteId(scopedPreQuote.id);
+        if (scopedPreQuote.projectId) setActivePortalProjectId(scopedPreQuote.projectId);
       }
     } else if (role === 'client_active') {
       setIsClientPortalMode(true);
       setActivePortalQuoteId(undefined);
-      setActivePortalProjectId(projects[0]?.id || '');
+      setActivePortalProjectId(activeProject?.id || projects[0]?.id || '');
     }
   };
 
@@ -457,33 +473,56 @@ export default function App() {
     const effectiveEnvelope = opts.envelope;
     const effectiveBom = effectiveEnvelope.bom;
     const replaceExisting = opts.replaceExistingSections ?? true;
-    const targetProject = opts.project || projects.find((p) => p.id === selectedProjectId) || projects[0];
-    if (opts.targetQuoteId === 'new') {
-      const baseTemplate = quotes[0] || ({} as Quote);
-      const baseQuote: Quote = {
-        ...baseTemplate,
-        id: `q-${Date.now()}`,
-        quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
-        projectId: targetProject?.id,
-        clientName: targetProject?.clientName || 'New Roofing Client',
-        clientEmail: '',
-        clientPhone: '',
-        siteAddress: targetProject?.siteAddress || 'Auckland Site',
-        notes: `ApexMap Studio ${effectiveEnvelope.kind === 'measured' ? 'Measured' : 'Estimated'} Rev ${effectiveEnvelope.revision} (${effectiveEnvelope.areaM2}m² · ${effectiveEnvelope.totalSheets} sheets)`,
-        profile: opts.profile,
-        material: opts.material,
-        colorName: opts.colorName,
-        roofAreaM2: effectiveEnvelope.areaM2,
-        markupPercent: opts.markupPercent,
-        status: 'draft',
-        version: 1,
-        createdAt: new Date().toISOString().split('T')[0],
-        validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-        spreadsheetSections: [],
-        spreadsheetRows: [],
-        quoteSections: [],
-        quoteRows: []
-      };
+    const targetProject = opts.project || activeProject;
+    const matchedExisting =
+      opts.targetQuoteId !== 'new'
+        ? quotes.find(
+            (q) =>
+              q.id === opts.targetQuoteId &&
+              (!targetProject || !q.projectId || q.projectId === targetProject.id)
+          )
+        : undefined;
+
+    if (opts.targetQuoteId === 'new' || !matchedExisting) {
+      const baseQuote: Quote = buildBlankDraftQuoteForProject(
+        targetProject || {
+          id: 'standalone',
+          projectNumber: 'JOB-DRAFT',
+          title: 'New Roofing Quote',
+          clientName: 'New Roofing Client',
+          clientEmail: '',
+          architect: '',
+          headContractor: '',
+          siteAddress: 'Auckland Site',
+          region: 'Auckland',
+          roofAreaM2: effectiveEnvelope.areaM2,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          windZone: 'High',
+          exposureZone: 'Zone C (Medium)',
+          contractValueNZD: 0,
+          startDate: new Date().toISOString().split('T')[0],
+          targetCompletionDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+          progressPercent: 0,
+          status: 'pre_construction',
+          milestones: [],
+          variations: [],
+          photos: [],
+          ps3Status: 'pending'
+        },
+        {
+          id: `q-${Date.now()}`,
+          quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
+          projectId: targetProject?.id,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          roofAreaM2: effectiveEnvelope.areaM2,
+          markupPercent: opts.markupPercent,
+          notes: `ApexMap Studio ${effectiveEnvelope.kind === 'measured' ? 'Measured' : 'Estimated'} Rev ${effectiveEnvelope.revision} (${effectiveEnvelope.areaM2}m² · ${effectiveEnvelope.totalSheets} sheets)`
+        }
+      );
 
       const populated = applyBomToQuoteObject({
         quote: baseQuote,
@@ -499,34 +538,34 @@ export default function App() {
         replaceExistingSections: replaceExisting
       });
       handleAddQuote(populated);
+      setSelectedQuoteId(populated.id);
     } else {
-      const existing = quotes.find((q) => q.id === opts.targetQuoteId) || quotes[0];
-      if (existing) {
-        const updated = applyBomToQuoteObject({
-          quote: {
-            ...existing,
-            projectId: existing.projectId || targetProject?.id,
-            profile: opts.profile,
-            material: opts.material,
-            colorName: opts.colorName,
-            markupPercent: opts.markupPercent
-          },
-          envelope: effectiveEnvelope,
-          bom: effectiveBom,
-          snapshot: {
-            ...opts.snapshot,
-            envelopeSnapshot: effectiveEnvelope
-          },
-          includeHardware: opts.includeHardware,
-          includeUnderlay: opts.includeUnderlay,
-          includeLabourEstimate: opts.includeLabourEstimate,
-          replaceExistingSections: replaceExisting
-        });
-        handleUpdateQuote(updated);
-      }
+      const updated = applyBomToQuoteObject({
+        quote: {
+          ...matchedExisting,
+          projectId: matchedExisting.projectId || targetProject?.id,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          markupPercent: opts.markupPercent
+        },
+        envelope: effectiveEnvelope,
+        bom: effectiveBom,
+        snapshot: {
+          ...opts.snapshot,
+          envelopeSnapshot: effectiveEnvelope
+        },
+        includeHardware: opts.includeHardware,
+        includeUnderlay: opts.includeUnderlay,
+        includeLabourEstimate: opts.includeLabourEstimate,
+        replaceExistingSections: replaceExisting
+      });
+      handleUpdateQuote(updated);
+      setSelectedQuoteId(updated.id);
     }
 
     if (targetProject) {
+      setSelectedProjectId(targetProject.id);
       handleUpdateProject({
         ...targetProject,
         roofPlanModel: {
@@ -536,6 +575,7 @@ export default function App() {
         roofAreaM2: effectiveEnvelope.areaM2 || targetProject.roofAreaM2
       });
     }
+    setPrefillQuoteLead(null);
     setActiveTab('quotes');
   };
 
@@ -575,11 +615,15 @@ export default function App() {
     return (
       <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
         <ExactRoofingHub
-          project={projects.find((p) => p.id === selectedProjectId) || projects[0]}
+          project={activeProject}
           projects={projects}
           quotes={quotes}
-          activeQuote={quotes.find((q) => q.projectId === selectedProjectId) || quotes[0]}
-          onSelectProject={setSelectedProjectId}
+          activeQuote={activeProjectQuote}
+          onSelectProject={(id) => {
+            setSelectedProjectId(id);
+            setSelectedQuoteId(undefined);
+            setPrefillQuoteLead(null);
+          }}
           activeMemberName={teamMembers[0]?.name || 'Archtech team'}
           onOpenMobileMenu={() => setIsMobileNavOpen(true)}
           onUpdateProject={handleUpdateProject}
@@ -589,13 +633,12 @@ export default function App() {
             setActiveTab('flashing_orders');
           }}
           onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
-            const activeP = projects.find((p) => p.id === selectedProjectId) || projects[0];
-            if (activeP) {
+            if (activeProject) {
               const updatedP = {
-                ...activeP,
-                roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeP.roofAreaM2,
+                ...activeProject,
+                roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
                 roofPlanModel: {
-                  ...(activeP.roofPlanModel || {}),
+                  ...(activeProject.roofPlanModel || {}),
                   ...(snapshot || {}),
                   planes,
                   layout,
@@ -651,7 +694,7 @@ export default function App() {
       className={
         isDesktopRoofingStudio
           ? 'h-[100dvh] w-full bg-[#070b14] text-slate-900 flex font-sans antialiased overflow-hidden'
-          : 'min-h-screen bg-slate-100/70 text-slate-900 flex font-sans antialiased overflow-x-hidden'
+          : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
       }
     >
       {/* Desktop Persistent Sidebar */}
@@ -710,21 +753,36 @@ export default function App() {
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             projects={projects}
-            selectedProjectId={selectedProjectId}
+            selectedProjectId={activeProject?.id}
             quotes={quotes}
             leads={leads}
             isClientPortalMode={isClientPortalMode}
             setIsClientPortalMode={setIsClientPortalMode}
             onSelectProject={(id) => {
               setSelectedProjectId(id);
+              setSelectedQuoteId(undefined);
+              setPrefillQuoteLead(null);
               setActiveTab('projects');
             }}
             onSelectQuote={(id) => {
+              const q = quotes.find((item) => item.id === id);
+              if (q?.projectId) setSelectedProjectId(q.projectId);
               setSelectedQuoteId(id);
+              setPrefillQuoteLead(null);
               setActiveTab('quotes');
             }}
+            onBackToJob={
+              activeProject
+                ? () => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('projects');
+                  }
+                : undefined
+            }
             onQuickNewJob={() => setIsNewJobModalOpen(true)}
             onQuickNewQuote={() => {
+              setSelectedQuoteId(undefined);
+              setPrefillQuoteLead(null);
               setIsClientPortalMode(false);
               setActiveTab('quotes');
             }}
@@ -784,11 +842,15 @@ export default function App() {
 
               {activeTab === 'exact_roofing' && (
                 <ExactRoofingHub
-                  project={projects.find((p) => p.id === selectedProjectId) || projects[0]}
+                  project={activeProject}
                   projects={projects}
                   quotes={quotes}
-                  activeQuote={quotes.find((q) => q.projectId === selectedProjectId) || quotes[0]}
-                  onSelectProject={setSelectedProjectId}
+                  activeQuote={activeProjectQuote}
+                  onSelectProject={(id) => {
+                    setSelectedProjectId(id);
+                    setSelectedQuoteId(undefined);
+                    setPrefillQuoteLead(null);
+                  }}
                   activeMemberName={teamMembers[0]?.name || 'Archtech team'}
                   onOpenMobileMenu={() => setIsMobileNavOpen(true)}
                   onBackToJob={(projectId) => {
@@ -799,13 +861,12 @@ export default function App() {
                   onPushBomToQuote={handlePushBomToQuoteFromStudio}
                   onOpenFlashingOrders={() => setActiveTab('flashing_orders')}
                   onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
-                    const activeP = projects.find((p) => p.id === selectedProjectId) || projects[0];
-                    if (activeP) {
+                    if (activeProject) {
                       const updatedP = {
-                        ...activeP,
-                        roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeP.roofAreaM2,
+                        ...activeProject,
+                        roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
                         roofPlanModel: {
-                          ...(activeP.roofPlanModel || {}),
+                          ...(activeProject.roofPlanModel || {}),
                           ...(snapshot || {}),
                           planes,
                           layout,
@@ -824,7 +885,7 @@ export default function App() {
                   initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
                   projects={projects}
                   teamMembers={teamMembers}
-                  selectedProjectId={selectedProjectId}
+                  selectedProjectId={activeProject?.id}
                   inspections={inspections}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
@@ -838,17 +899,25 @@ export default function App() {
                   quotes={quotes}
                   onUpdateProject={handleUpdateProject}
                   onOpenClientPortal={handleOpenClientPortal}
-                  selectedProjectId={selectedProjectId}
-                  onSelectProject={setSelectedProjectId}
+                  selectedProjectId={activeProject?.id}
+                  onSelectProject={(id) => {
+                    setSelectedProjectId(id);
+                    setSelectedQuoteId(undefined);
+                    setPrefillQuoteLead(null);
+                  }}
                   teamMembers={teamMembers}
                   onBackToJobs={() => setActiveTab('status_board')}
                   onOpenExactRoofing={(projectId) => {
                     setSelectedProjectId(projectId);
+                    setSelectedQuoteId(undefined);
+                    setPrefillQuoteLead(null);
                     setActiveTab('exact_roofing');
                   }}
                   onOpenQuoteSummary={(quoteId, projectId) => {
-                    if (projectId) setSelectedProjectId(projectId);
+                    const targetProjectId = projectId || activeProject?.id;
+                    if (targetProjectId) setSelectedProjectId(targetProjectId);
                     setSelectedQuoteId(quoteId);
+                    setPrefillQuoteLead(null);
                     setActiveTab('quotes');
                   }}
                   onOpenApprovals={() => setActiveTab('approvals')}
@@ -865,10 +934,11 @@ export default function App() {
                   onAddQuote={handleAddQuote}
                   onUpdateProject={handleUpdateProject}
                   prefillLead={prefillQuoteLead}
+                  onClearPrefillLead={() => setPrefillQuoteLead(null)}
                   onNavigateToCatalogue={() => setActiveTab('catalogue')}
                   onOpenClientPortalQuote={handleOpenQuoteInPortal}
                   initialQuoteId={selectedQuoteId}
-                  initialProjectId={selectedProjectId}
+                  initialProjectId={activeProject?.id}
                   onBackToJob={(projectId) => {
                     setSelectedProjectId(projectId);
                     setActiveTab('projects');
@@ -955,8 +1025,8 @@ export default function App() {
       <OneDriveSyncModal
         isOpen={isOneDriveModalOpen}
         onClose={() => setIsOneDriveModalOpen(false)}
-        activeQuote={quotes[0]}
-        activeProject={projects.find(p => p.id === selectedProjectId) || projects[0]}
+        activeQuote={activeProjectQuote}
+        activeProject={activeProject}
         onSyncQuote={handleUpdateQuote}
       />
 
@@ -966,7 +1036,7 @@ export default function App() {
         onClose={() => setIsSiteApprovalsModalOpen(false)}
         projects={projects}
         onUpdateProject={handleUpdateProject}
-        activeProjectId={selectedProjectId}
+        activeProjectId={activeProject?.id}
       />
 
       {/* Global Smart Command Palette (Cmd+K / Ctrl+K) */}
@@ -977,12 +1047,17 @@ export default function App() {
         projects={projects}
         leads={leads}
         onSelectQuote={(id) => {
+          const q = quotes.find((item) => item.id === id);
+          if (q?.projectId) setSelectedProjectId(q.projectId);
           setSelectedQuoteId(id);
+          setPrefillQuoteLead(null);
           setIsClientPortalMode(false);
           setActiveTab('quotes');
         }}
         onSelectProject={(id) => {
           setSelectedProjectId(id);
+          setSelectedQuoteId(undefined);
+          setPrefillQuoteLead(null);
           setIsClientPortalMode(false);
           setActiveTab('projects');
         }}

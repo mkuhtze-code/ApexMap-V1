@@ -3,6 +3,8 @@ import {
   Project,
   FlashingProfile,
   FlashingSegment,
+  FlashingEndTreatment,
+  FlashingEndTreatmentType,
   PaintSide
 } from '../types/crm';
 import {
@@ -18,30 +20,37 @@ import {
   Maximize2,
   RotateCcw,
   Sliders,
-  ChevronRight,
   FlipHorizontal,
-  Compass,
-  Layers,
-  Sparkles,
+  ArrowLeftRight,
+  Scissors,
+  AlertTriangle,
+  CheckCircle2,
   ArrowRight
 } from 'lucide-react';
 import {
   ARCHITECTURAL_FLASHING_PRESETS,
+  STANDARD_SHEET_MATERIALS,
   calculateDevelopedBlankWidth,
   classifyGirthTier,
-  calculateFlashingEngineering
+  calculateFlashingEngineering,
+  computeUnfoldedBlankLayout,
+  validateFlashingManufacturability,
+  resolveMaterialKeyFromName,
+  resolveColorsteelHex,
+  reverseFlashingSegments,
+  splitFlashingSegment
 } from '../utils/sheetMetalGeometry';
 import {
   Point2D,
   computeLegDimensions,
   computeBendAngleAnnotations,
-  calculateProfileBounds,
   fitProfileToView,
   fitSegmentToView,
-  dist,
-  normalize
+  orthoSnapPoint,
+  dist
 } from '../utils/flashingDrawingEngine';
 import { useDeviceDetection } from '../hooks/useDeviceDetection';
+import { FlashingThreeViewer } from './flashing/FlashingThreeViewer';
 
 interface Props {
   project: Project;
@@ -61,16 +70,38 @@ interface Props {
 }
 
 type Mode = 'draw' | 'edit';
-type ViewMode = 'profile' | '3d';
+type ViewMode = 'profile' | 'blank' | '3d';
+type SnapAngleMode = 'free' | 'angle45' | 'ortho90';
+type InspectorTab = 'geometry' | 'spec' | 'bends';
 
 const SEGMENT_KINDS: { value: FlashingSegment['kind']; label: string; defaultMm: number }[] = [
   { value: 'leg', label: 'Standard Leg', defaultMm: 100 },
-  { value: 'open_hem', label: 'Open Hem (Cleat/Hook)', defaultMm: 12 },
-  { value: 'closed_hem', label: 'Closed Hem', defaultMm: 12 },
-  { value: 'crush_fold', label: 'Crush Fold / Safety', defaultMm: 6 },
-  { value: 'drip', label: 'Drip Edge / Kick', defaultMm: 20 },
+  { value: 'open_hem', label: 'Open Hem (Cleat/Hook)', defaultMm: 15 },
+  { value: 'closed_hem', label: 'Closed Hem', defaultMm: 14 },
+  { value: 'crush_fold', label: 'Crush Fold / Safety', defaultMm: 14 },
+  { value: 'drip', label: 'Drip Edge / Kick', defaultMm: 18 },
   { value: 'return', label: 'Return Upstand', defaultMm: 15 },
   { value: 'safety_fold', label: 'Safety Edge', defaultMm: 15 }
+];
+
+const END_TREATMENT_OPTIONS: { type: FlashingEndTreatmentType; label: string; defaultTurnMm?: number }[] = [
+  { type: 'square', label: 'Square Cut (0mm)' },
+  { type: 'mitre_left_45', label: '45° Left Mitre' },
+  { type: 'mitre_right_45', label: '45° Right Mitre' },
+  { type: 'stop_end', label: '25mm Folded Stop-End', defaultTurnMm: 25 },
+  { type: 'kick_out', label: '20mm Kick-Out Apron', defaultTurnMm: 20 }
+];
+
+const COLORSTEEL_SWATCH_OPTIONS = [
+  'FlaxPod',
+  'Ebony',
+  'Slate Grey',
+  'Grey Friars',
+  'Titania',
+  'Sandstone',
+  'Ironsand',
+  'Karaka',
+  'Thunder'
 ];
 
 function uid(prefix: string) {
@@ -80,9 +111,9 @@ function uid(prefix: string) {
 function angleBetween(a: Point2D, b: Point2D, c: Point2D): number {
   const v1 = { x: a.x - b.x, y: a.y - b.y };
   const v2 = { x: c.x - b.x, y: c.y - b.y };
-  const dot = v1.x * v2.x + v1.y * v2.y;
-  const cross = v1.x * v2.y - v1.y * v2.x;
-  let ang = (Math.atan2(Math.abs(cross), dot) * 180) / Math.PI;
+  const dotVal = v1.x * v2.x + v1.y * v2.y;
+  const crossVal = v1.x * v2.y - v1.y * v2.x;
+  const ang = (Math.atan2(Math.abs(crossVal), dotVal) * 180) / Math.PI;
   return Math.round(Math.abs(ang));
 }
 
@@ -184,11 +215,34 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   const [mode, setMode] = useState<Mode>(initialProfileId ? 'edit' : 'draw');
   const [viewMode, setViewMode] = useState<ViewMode>('profile');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('geometry');
   const [profileName, setProfileName] = useState(
     selected?.name || assignmentContext?.defaultName || ''
   );
   const [points, setPoints] = useState<Point2D[]>([]);
+  const [undoPointsStack, setUndoPointsStack] = useState<Point2D[][]>([]);
   const [cursor, setCursor] = useState<Point2D | null>(null);
+
+  // Material, colour & end-treatment state synced to active profile
+  const [materialKey, setMaterialKey] = useState<string>(() =>
+    selected?.materialKey ||
+    resolveMaterialKeyFromName(selected?.material || project.material, selected?.thicknessMm)
+  );
+  const [colorName, setColorName] = useState<string>(
+    selected?.colorName || project.colorName || 'FlaxPod'
+  );
+  const [paintSide, setPaintSide] = useState<PaintSide>(
+    selected?.paintSide === 'inside' ? 'inside' : 'outside'
+  );
+  const [libraryScope, setLibraryScope] = useState<'company' | 'job'>(
+    selected?.libraryScope || 'job'
+  );
+  const [leftEnd, setLeftEnd] = useState<FlashingEndTreatment>(
+    selected?.endTreatments?.left || { type: 'square', label: 'Square Cut' }
+  );
+  const [rightEnd, setRightEnd] = useState<FlashingEndTreatment>(
+    selected?.endTreatments?.right || { type: 'square', label: 'Square Cut' }
+  );
 
   // Active selection
   const [selectedSegIndex, setSelectedSegIndex] = useState<number | null>(null);
@@ -201,34 +255,34 @@ export const FlashingDesigner: React.FC<Props> = ({
     basePoints: Point2D[];
     baseSegments: FlashingSegment[];
   } | null>(null);
+  const [inlineBendOverlay, setInlineBendOverlay] = useState<{
+    bendIndex: number;
+    value: string;
+    leftPx: number;
+    topPx: number;
+  } | null>(null);
 
   const { isMobile } = useDeviceDetection();
 
-  // Inspector panel visibility (Open docked on Desktop, collapsed Bottom-Sheet on Mobile)
   const [showInspector, setShowInspector] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   useEffect(() => {
     setShowInspector(!isMobile);
   }, [isMobile]);
+
   const [showPresetsModal, setShowPresetsModal] = useState(false);
+  const [presetCategoryFilter, setPresetCategoryFilter] = useState<string>('all');
   const [showSavedSheet, setShowSavedSheet] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Drawing constraints
-  const [snapAngles, setSnapAngles] = useState(true);
+  const [snapAngleMode, setSnapAngleMode] = useState<SnapAngleMode>('angle45');
   const [snapToGrid, setSnapToGrid] = useState(true);
-  const [paintSide, setPaintSide] = useState<PaintSide>(
-    selected?.paintSide === 'inside' ? 'inside' : 'outside'
-  );
 
-  // Viewport & Zoom (Variobend separation of model vs screen)
+  // Viewport & Zoom
   const [viewBox, setViewBox] = useState({ x: -50, y: -50, w: 500, h: 400 });
   const [zoomPercent, setZoomPercent] = useState(100);
-
-  // 3D View rotation & zoom
-  const [rotation, setRotation] = useState({ yaw: -0.55, pitch: 0.45 });
-  const [zoom3d, setZoom3d] = useState(1);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -245,11 +299,6 @@ export const FlashingDesigner: React.FC<Props> = ({
   const panStart = useRef<{ x: number; y: number; viewBoxX: number; viewBoxY: number } | null>(null);
   const pendingDrawTap = useRef<{ pointerId: number; point: Point2D } | null>(null);
 
-  // 3D Model rotation & pinch zoom interaction refs
-  const rotateStart = useRef<{ pointerId: number; x: number; y: number } | null>(null);
-  const rotatePointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinchStart3d = useRef<{ distance: number; zoom: number } | null>(null);
-
   const toast = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice(null), 2800);
@@ -257,6 +306,11 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   const persistProfiles = (next: FlashingProfile[]) => {
     onUpdateProject({ ...project, flashingProfiles: next } as Project);
+  };
+
+  const pushUndoSnapshot = (pts: Point2D[]) => {
+    if (pts.length === 0) return;
+    setUndoPointsStack((prev) => [...prev.slice(-19), pts.map((pt) => ({ ...pt }))]);
   };
 
   const [svgClientWidth, setSvgClientWidth] = useState<number>(600);
@@ -277,12 +331,10 @@ export const FlashingDesigner: React.FC<Props> = ({
     return () => window.removeEventListener('resize', measure);
   }, [viewMode, showInspector]);
 
-  // Model-to-screen scale factor (model units per screen pixel, stays screen-constant across resize & zoom)
   const modelUnitsPerScreenPixel = useMemo(() => {
     return viewBox.w / Math.max(1, svgClientWidth);
   }, [viewBox.w, svgClientWidth]);
 
-  // Convert client viewport coordinates to SVG model coordinates
   const clientToSvg = useCallback(
     (clientX: number, clientY: number): Point2D | null => {
       const svg = svgRef.current;
@@ -298,7 +350,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     []
   );
 
-  // Adaptive technical grid step in model coordinates
   const gridStep = useMemo(() => {
     const targetMm = modelUnitsPerScreenPixel * 28;
     const magnitude = Math.pow(10, Math.floor(Math.log10(Math.max(1, targetMm))));
@@ -315,7 +366,7 @@ export const FlashingDesigner: React.FC<Props> = ({
     };
   };
 
-  // Load selected profile into model points
+  // Load selected profile into model points & state
   useEffect(() => {
     if (!selected) {
       if (profiles.length > 0 && !selectedId) {
@@ -325,16 +376,24 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
     setProfileName(selected.name);
     setPaintSide(selected.paintSide === 'inside' ? 'inside' : 'outside');
+    setMaterialKey(
+      selected.materialKey ||
+        resolveMaterialKeyFromName(selected.material || project.material, selected.thicknessMm)
+    );
+    setColorName(selected.colorName || project.colorName || 'FlaxPod');
+    setLibraryScope(selected.libraryScope || (selected.isTemplate ? 'company' : 'job'));
+    setLeftEnd(selected.endTreatments?.left || { type: 'square', label: 'Square Cut' });
+    setRightEnd(selected.endTreatments?.right || { type: 'square', label: 'Square Cut' });
     setSelectedSegIndex(0);
     setSelectedBendIndex(null);
 
     const origin = { x: 50, y: 150 };
-    const pts = selected.geometryPointsMm?.length === selected.segments.length + 1
-      ? geometryMmToPoints(selected.geometryPointsMm, origin, 1.0)
-      : segmentsToPoints(selected.segments, origin, 1.0, selected.startHeadingDeg ?? 0);
+    const pts =
+      selected.geometryPointsMm?.length === selected.segments.length + 1
+        ? geometryMmToPoints(selected.geometryPointsMm, origin, 1.0)
+        : segmentsToPoints(selected.segments, origin, 1.0, selected.startHeadingDeg ?? 0);
     setPoints(pts);
 
-    // Auto-fit profile to canvas on selection
     if (pts.length >= 2) {
       setTimeout(() => {
         handleFitToProfile(pts);
@@ -342,7 +401,9 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
   }, [selectedId]);
 
-  // Fit Entire Profile to Canvas (Variobend Core UX)
+  const activeMaterialSpec = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
+  const paintedHex = useMemo(() => resolveColorsteelHex(colorName, '#2c2f2c'), [colorName]);
+
   const handleFitToProfile = (pts: Point2D[] = points) => {
     if (pts.length < 2 || !svgRef.current) return;
     const clientW = svgRef.current.clientWidth || window.innerWidth;
@@ -352,7 +413,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     setZoomPercent(fit.zoomPercent);
   };
 
-  // Fit Selected Segment or Bend
   const handleFitSelected = () => {
     if (selectedSegIndex === null || points.length < 2 || !svgRef.current) {
       handleFitToProfile();
@@ -369,7 +429,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     toast(`Focused on Edge ${selectedSegIndex + 1}`);
   };
 
-  // Reset 1:1 Default View
   const handleResetView = () => {
     if (points.length >= 2) {
       handleFitToProfile();
@@ -379,7 +438,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
   };
 
-  // Zoom In / Out by factor centered on viewport
   const handleZoom = (factor: number) => {
     setViewBox((v) => {
       const newW = Math.max(60, Math.min(6000, v.w * factor));
@@ -393,16 +451,27 @@ export const FlashingDesigner: React.FC<Props> = ({
     });
   };
 
-  // Commit points into FlashingProfile segments
-  const commitPointsAsProfile = (pts: Point2D[]): FlashingProfile | null => {
+  const commitPointsAsProfile = (
+    pts: Point2D[],
+    overrides?: Partial<FlashingProfile>
+  ): FlashingProfile | null => {
     if (pts.length < 2) return null;
     const segs = pointsToSegments(pts, 1.0).map((segment, index) => ({
       ...segment,
       id: selected?.segments[index]?.id || segment.id,
-      kind: selected?.segments[index]?.kind || segment.kind
+      kind: selected?.segments[index]?.kind || segment.kind,
+      hemGapMm: selected?.segments[index]?.hemGapMm
     }));
-    const blank = calculateDevelopedBlankWidth(segs, selected?.thicknessMm || 0.55);
+
+    const matKey = overrides?.materialKey || materialKey;
+    const matSpec = STANDARD_SHEET_MATERIALS[matKey] || activeMaterialSpec;
+    const blank = calculateDevelopedBlankWidth(segs, matSpec.thicknessMm, matKey);
     const tier = classifyGirthTier(blank);
+
+    const endPayload = overrides?.endTreatments || {
+      left: leftEnd,
+      right: rightEnd
+    };
 
     if (selected) {
       const updatedProfile: FlashingProfile = {
@@ -414,16 +483,25 @@ export const FlashingDesigner: React.FC<Props> = ({
         startHeadingDeg:
           pts.length >= 2
             ? (Math.atan2(-(pts[1].y - pts[0].y), pts[1].x - pts[0].x) * 180) / Math.PI
-            : (selected.startHeadingDeg ?? 0),
+            : selected.startHeadingDeg ?? 0,
+        material: matSpec.name,
+        materialKey: matKey,
+        thicknessMm: matSpec.thicknessMm,
+        insideRadiusMm: matSpec.defaultInsideRadiusMm,
+        kFactor: matSpec.kFactor,
+        colorName,
         paintSide,
+        libraryScope,
+        linkedProjectId: libraryScope === 'job' ? project.id : selected.linkedProjectId,
+        endTreatments: endPayload,
         developedLengthMm: blank,
         developedBlankWidthMm: blank,
         girthTier: tier,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        ...overrides
       };
       const next = profiles.map((p) => (p.id === selected.id ? updatedProfile : p));
       persistProfiles(next);
-      toast('Profile updated');
       return updatedProfile;
     } else {
       const profile: FlashingProfile = {
@@ -439,19 +517,26 @@ export const FlashingDesigner: React.FC<Props> = ({
           pts.length >= 2
             ? (Math.atan2(-(pts[1].y - pts[0].y), pts[1].x - pts[0].x) * 180) / Math.PI
             : 0,
-        material: project.material || '0.55mm ColorCote Vitor+',
-        colorName: project.colorName || 'FlaxPod',
-        thicknessMm: 0.55,
+        material: matSpec.name,
+        materialKey: matKey,
+        colorName,
+        thicknessMm: matSpec.thicknessMm,
+        insideRadiusMm: matSpec.defaultInsideRadiusMm,
+        kFactor: matSpec.kFactor,
         paintSide,
+        libraryScope,
+        linkedProjectId: libraryScope === 'job' ? project.id : undefined,
+        endTreatments: endPayload,
         developedLengthMm: blank,
         developedBlankWidthMm: blank,
         girthTier: tier,
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        ...overrides
       };
       persistProfiles([profile, ...profiles]);
       setSelectedId(profile.id);
-      toast('Profile saved');
+      toast('Profile created');
       return profile;
     }
   };
@@ -466,20 +551,54 @@ export const FlashingDesigner: React.FC<Props> = ({
         ...selected,
         name: profileName.trim() || selected.name,
         category: selected.category || assignmentContext?.defaultCategory,
+        material: activeMaterialSpec.name,
+        materialKey,
+        thicknessMm: activeMaterialSpec.thicknessMm,
+        colorName,
+        paintSide,
+        libraryScope,
+        endTreatments: { left: leftEnd, right: rightEnd },
         updatedAt: new Date().toISOString()
       };
     }
     if (!built) {
-      toast('Draw at least 2 points or choose an E2/AS1 preset first');
+      toast('Draw at least 2 points or load an E2/AS1 preset first');
       return;
     }
     onSaveToLibrary?.(built);
     onAssignProfile(built);
   };
 
-  // Update a single segment's length, angle or kind with instant geometry regeneration
+  const updateSelectedSpecMetadata = (patch: Partial<FlashingProfile>) => {
+    if (!selected) return;
+    const matKey = patch.materialKey || materialKey;
+    const matSpec = STANDARD_SHEET_MATERIALS[matKey] || activeMaterialSpec;
+    const blank = calculateDevelopedBlankWidth(selected.segments, matSpec.thicknessMm, matKey);
+    const tier = classifyGirthTier(blank);
+    persistProfiles(
+      profiles.map((p) =>
+        p.id === selected.id
+          ? {
+              ...p,
+              ...patch,
+              material: matSpec.name,
+              materialKey: matKey,
+              thicknessMm: matSpec.thicknessMm,
+              insideRadiusMm: matSpec.defaultInsideRadiusMm,
+              kFactor: matSpec.kFactor,
+              developedLengthMm: blank,
+              developedBlankWidthMm: blank,
+              girthTier: tier,
+              updatedAt: new Date().toISOString()
+            }
+          : p
+      )
+    );
+  };
+
   const updateSegmentAt = (index: number, patch: Partial<FlashingSegment>) => {
     if (!selected || index < 0 || index >= selected.segments.length) return;
+    pushUndoSnapshot(points);
     const safePatch = { ...patch };
     if (typeof safePatch.lengthMm === 'number') {
       safePatch.lengthMm = Math.max(1, Math.min(10000, safePatch.lengthMm));
@@ -496,12 +615,12 @@ export const FlashingDesigner: React.FC<Props> = ({
     const startHeadingDeg =
       points.length >= 2
         ? (Math.atan2(-(points[1].y - points[0].y), points[1].x - points[0].x) * 180) / Math.PI
-        : (selected.startHeadingDeg ?? 0);
+        : selected.startHeadingDeg ?? 0;
 
     const newPts = segmentsToPoints(segs, origin, 1.0, startHeadingDeg);
     setPoints(newPts);
 
-    const blank = calculateDevelopedBlankWidth(segs, selected.thicknessMm || 0.55);
+    const blank = calculateDevelopedBlankWidth(segs, activeMaterialSpec.thicknessMm, materialKey);
     const tier = classifyGirthTier(blank);
 
     const next = profiles.map((p) =>
@@ -522,7 +641,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     persistProfiles(next);
   };
 
-  // Immediate coordinate geometry update from a baseline snapshot (works in both Draw & Edit modes)
   const applySegmentLengthFromBaseline = (
     index: number,
     newLengthMm: number,
@@ -538,12 +656,12 @@ export const FlashingDesigner: React.FC<Props> = ({
       const startHeadingDeg =
         basePts.length >= 2
           ? (Math.atan2(-(basePts[1].y - basePts[0].y), basePts[1].x - basePts[0].x) * 180) / Math.PI
-          : (selected.startHeadingDeg ?? 0);
+          : selected.startHeadingDeg ?? 0;
 
       const newPts = segmentsToPoints(segs, origin, 1.0, startHeadingDeg);
       setPoints(newPts);
 
-      const blank = calculateDevelopedBlankWidth(segs, selected.thicknessMm || 0.55);
+      const blank = calculateDevelopedBlankWidth(segs, activeMaterialSpec.thicknessMm, materialKey);
       const tier = classifyGirthTier(blank);
       const next = profiles.map((p) =>
         p.id === selected.id
@@ -564,7 +682,6 @@ export const FlashingDesigner: React.FC<Props> = ({
       return;
     }
 
-    // Freehand draw mode (uncommitted polyline): adjust target vertex along edge unit vector and translate downstream vertices
     const pA = basePts[index];
     const pB = basePts[index + 1];
     const curD = dist(pA, pB);
@@ -581,14 +698,7 @@ export const FlashingDesigner: React.FC<Props> = ({
     setPoints(updatedPts);
   };
 
-  const openInlineLengthOverlay = (
-    segIndex: number,
-    lengthMm: number,
-    anchorSvgPt: Point2D
-  ) => {
-    setSelectedSegIndex(segIndex);
-    setSelectedBendIndex(null);
-
+  const projectSvgAnchorToOverlayPx = (anchorSvgPt: Point2D) => {
     let leftPx = 180;
     let topPx = 120;
     const svg = svgRef.current;
@@ -608,7 +718,18 @@ export const FlashingDesigner: React.FC<Props> = ({
         topPx = Math.max(54, cRect.height / 2);
       }
     }
+    return { leftPx, topPx };
+  };
 
+  const openInlineLengthOverlay = (
+    segIndex: number,
+    lengthMm: number,
+    anchorSvgPt: Point2D
+  ) => {
+    setInlineBendOverlay(null);
+    setSelectedSegIndex(segIndex);
+    setSelectedBendIndex(null);
+    const { leftPx, topPx } = projectSvgAnchorToOverlayPx(anchorSvgPt);
     const baseSegs = selected?.segments
       ? selected.segments.map((s) => ({ ...s }))
       : pointsToSegments(points, 1.0);
@@ -622,13 +743,32 @@ export const FlashingDesigner: React.FC<Props> = ({
     });
   };
 
-  // Load an architectural preset
+  const openInlineBendOverlay = (
+    bendIndex: number,
+    interiorAngleDeg: number,
+    anchorSvgPt: Point2D
+  ) => {
+    setInlineLengthOverlay(null);
+    setSelectedBendIndex(bendIndex);
+    setSelectedSegIndex(bendIndex);
+    const { leftPx, topPx } = projectSvgAnchorToOverlayPx(anchorSvgPt);
+    setInlineBendOverlay({
+      bendIndex,
+      value: String(Math.round(interiorAngleDeg)),
+      leftPx,
+      topPx
+    });
+  };
+
   const handleLoadPreset = (preset: typeof ARCHITECTURAL_FLASHING_PRESETS[0]) => {
     const newId = uid('prof');
     const segs = (preset.segments || []).map((s) => ({ ...s, id: uid('seg') }));
-    const blankMm = calculateDevelopedBlankWidth(segs, 0.55);
+    const matKey = preset.materialKey || preset.defaultMaterial || 'vitor_055';
+    const matSpec = STANDARD_SHEET_MATERIALS[matKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
+    const blankMm = calculateDevelopedBlankWidth(segs, matSpec.thicknessMm, matKey);
     const tier = classifyGirthTier(blankMm);
     const side: PaintSide = preset.paintSide === 'inside' ? 'inside' : 'outside';
+    const nextColor = project.colorName || preset.colorName || 'FlaxPod';
 
     const newProf: FlashingProfile = {
       id: newId,
@@ -639,10 +779,17 @@ export const FlashingDesigner: React.FC<Props> = ({
       girthTier: tier,
       paintSide: side,
       category: preset.category,
-      material: preset.material || '0.55mm ColorCote Vitor+',
-      colorName: preset.colorName || 'Ebony / FlaxPod',
-      insideRadiusMm: preset.insideRadiusMm,
-      kFactor: preset.kFactor,
+      material: matSpec.name,
+      materialKey: matKey,
+      thicknessMm: matSpec.thicknessMm,
+      insideRadiusMm: matSpec.defaultInsideRadiusMm,
+      kFactor: matSpec.kFactor,
+      colorName: nextColor,
+      tags: preset.tags,
+      libraryScope: 'job',
+      linkedProjectId: project.id,
+      endTreatments: preset.endTreatments,
+      notes: `${preset.description} (${preset.nzbcStandard})`,
       status: 'approved',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -652,10 +799,15 @@ export const FlashingDesigner: React.FC<Props> = ({
     setSelectedId(newId);
     setProfileName(preset.name);
     setPaintSide(side);
+    setMaterialKey(matKey);
+    setColorName(nextColor);
+    setLeftEnd(preset.endTreatments?.left || { type: 'square', label: 'Square Cut' });
+    setRightEnd(preset.endTreatments?.right || { type: 'square', label: 'Square Cut' });
 
     const pts = segmentsToPoints(segs, { x: 50, y: 150 }, 1.0, 0);
     setPoints(pts);
     setMode('edit');
+    setViewMode('profile');
     setSelectedSegIndex(0);
     setSelectedBendIndex(null);
     setShowPresetsModal(false);
@@ -666,20 +818,99 @@ export const FlashingDesigner: React.FC<Props> = ({
     }, 50);
   };
 
-  // Flip Profile horizontally (Variobend mirror tool)
   const flipProfile = () => {
-    if (!selected || points.length < 2) return;
+    if (points.length < 2) return;
+    pushUndoSnapshot(points);
     const xs = points.map((p) => p.x);
     const centreX = (Math.min(...xs) + Math.max(...xs)) / 2;
     const flippedPoints = points.map((p) => ({ x: 2 * centreX - p.x, y: p.y }));
     setPoints(flippedPoints);
-    commitPointsAsProfile(flippedPoints);
+    if (selected) commitPointsAsProfile(flippedPoints);
     toast('Profile mirrored horizontally');
   };
 
-  // Delete last edge
-  const deleteLastEdge = () => {
+  const reverseProfileDirection = () => {
+    if (points.length < 2) return;
+    pushUndoSnapshot(points);
+    if (selected) {
+      const reversedSegs = reverseFlashingSegments(selected.segments);
+      const origin = points[points.length - 1] || { x: 50, y: 150 };
+      const pPrev = points[points.length - 2];
+      const startHeading =
+        pPrev && origin
+          ? (Math.atan2(-(pPrev.y - origin.y), pPrev.x - origin.x) * 180) / Math.PI
+          : 0;
+      const revPts = segmentsToPoints(reversedSegs, origin, 1.0, startHeading);
+      setPoints(revPts);
+      const blank = calculateDevelopedBlankWidth(reversedSegs, activeMaterialSpec.thicknessMm, materialKey);
+      persistProfiles(
+        profiles.map((p) =>
+          p.id === selected.id
+            ? {
+                ...p,
+                segments: reversedSegs,
+                geometryPointsMm: pointsToGeometryMm(revPts, 1.0),
+                startHeadingDeg: startHeading,
+                developedLengthMm: blank,
+                developedBlankWidthMm: blank,
+                girthTier: classifyGirthTier(blank),
+                updatedAt: new Date().toISOString()
+              }
+            : p
+        )
+      );
+      setSelectedSegIndex(0);
+    } else {
+      setPoints([...points].reverse());
+    }
+    toast('Reversed leg sequence (L1 ↔ Last)');
+  };
+
+  const handleSplitSelectedEdge = () => {
+    if (selectedSegIndex === null || !selected || selected.segments.length >= 16) return;
+    pushUndoSnapshot(points);
+    const splitSegs = splitFlashingSegment(selected.segments, selectedSegIndex, 0.5);
+    const origin = points[0] || { x: 50, y: 150 };
+    const startHeading =
+      points.length >= 2
+        ? (Math.atan2(-(points[1].y - points[0].y), points[1].x - points[0].x) * 180) / Math.PI
+        : selected.startHeadingDeg ?? 0;
+    const newPts = segmentsToPoints(splitSegs, origin, 1.0, startHeading);
+    setPoints(newPts);
+    const blank = calculateDevelopedBlankWidth(splitSegs, activeMaterialSpec.thicknessMm, materialKey);
+    persistProfiles(
+      profiles.map((p) =>
+        p.id === selected.id
+          ? {
+              ...p,
+              segments: splitSegs,
+              geometryPointsMm: pointsToGeometryMm(newPts, 1.0),
+              developedLengthMm: blank,
+              developedBlankWidthMm: blank,
+              girthTier: classifyGirthTier(blank),
+              updatedAt: new Date().toISOString()
+            }
+          : p
+      )
+    );
+    toast(`Split Edge ${selectedSegIndex + 1} into two legs`);
+  };
+
+  const handleUndo = () => {
+    if (undoPointsStack.length === 0) return;
+    const prev = undoPointsStack[undoPointsStack.length - 1];
+    setUndoPointsStack((s) => s.slice(0, -1));
+    setPoints(prev);
+    if (selected && prev.length >= 2) {
+      commitPointsAsProfile(prev);
+    }
+    toast('Undid last geometry change');
+  };
+
+  const deleteEdgeAt = (targetIdx?: number) => {
     if (mode === 'draw') {
+      if (points.length === 0) return;
+      pushUndoSnapshot(points);
       setPoints((prev) => prev.slice(0, -1));
       return;
     }
@@ -687,12 +918,17 @@ export const FlashingDesigner: React.FC<Props> = ({
       toast('Cannot delete the only edge');
       return;
     }
-    const nextSegments = selected.segments.slice(0, -1);
+    pushUndoSnapshot(points);
+    const idxToRemove =
+      typeof targetIdx === 'number' && targetIdx >= 0 && targetIdx < selected.segments.length
+        ? targetIdx
+        : selected.segments.length - 1;
+    const nextSegments = selected.segments.filter((_, idx) => idx !== idxToRemove);
     const origin = points[0] || { x: 50, y: 150 };
     const nextPoints = segmentsToPoints(nextSegments, origin, 1.0, selected.startHeadingDeg ?? 0);
     setPoints(nextPoints);
 
-    const blank = calculateDevelopedBlankWidth(nextSegments, 0.55);
+    const blank = calculateDevelopedBlankWidth(nextSegments, activeMaterialSpec.thicknessMm, materialKey);
     const updated: FlashingProfile = {
       ...selected,
       segments: nextSegments,
@@ -703,11 +939,11 @@ export const FlashingDesigner: React.FC<Props> = ({
       updatedAt: new Date().toISOString()
     };
     persistProfiles(profiles.map((p) => (p.id === selected.id ? updated : p)));
-    setSelectedSegIndex(Math.max(0, nextSegments.length - 1));
-    toast('Last edge removed');
+    setSelectedSegIndex(Math.max(0, Math.min(idxToRemove, nextSegments.length - 1)));
+    toast(`Removed Edge ${idxToRemove + 1}`);
   };
 
-  // Canvas pointer event handlers (draw, drag vertices, pan, pinch)
+  // Canvas pointer event handlers
   const handlePointerDown = (e: React.PointerEvent) => {
     const svg = svgRef.current;
     if (svg) {
@@ -719,7 +955,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
     activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Multi-touch pinch zoom gesture
     if (activePointers.current.size >= 2) {
       pendingDrawTap.current = null;
       isPanning.current = false;
@@ -735,26 +970,30 @@ export const FlashingDesigner: React.FC<Props> = ({
     const p = clientToSvg(e.clientX, e.clientY);
     if (!p) return;
 
-    // Check if middle-click or spacebar active for panning
     if (e.button === 1 || e.buttons === 4) {
       isPanning.current = true;
       panStart.current = { x: e.clientX, y: e.clientY, viewBoxX: viewBox.x, viewBoxY: viewBox.y };
       return;
     }
 
+    if (viewMode === 'blank') {
+      isPanning.current = true;
+      panStart.current = { x: e.clientX, y: e.clientY, viewBoxX: viewBox.x, viewBoxY: viewBox.y };
+      return;
+    }
+
     if (mode === 'draw') {
-      if (inlineLengthOverlay) {
-        setInlineLengthOverlay(null);
-      }
+      if (inlineLengthOverlay) setInlineLengthOverlay(null);
+      if (inlineBendOverlay) setInlineBendOverlay(null);
       pendingDrawTap.current = { pointerId: e.pointerId, point: snapPoint(p) };
       return;
     }
 
     if (mode === 'edit') {
       const hitR = 14 * modelUnitsPerScreenPixel;
-      // 1. Check click on vertices to select bend or drag vertex
       for (let i = 0; i < points.length; i++) {
         if (dist(points[i], p) < hitR) {
+          pushUndoSnapshot(points);
           draggedVertex.current = i;
           if (i > 0 && i < points.length) {
             setSelectedBendIndex(i - 1);
@@ -766,9 +1005,11 @@ export const FlashingDesigner: React.FC<Props> = ({
         }
       }
 
-      // 2. Check click near segments
       for (let i = 0; i < points.length - 1; i++) {
-        const d = dist({ x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2 }, p);
+        const d = dist(
+          { x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2 },
+          p
+        );
         if (d < hitR + 8 * modelUnitsPerScreenPixel) {
           setSelectedSegIndex(i);
           setSelectedBendIndex(null);
@@ -776,7 +1017,6 @@ export const FlashingDesigner: React.FC<Props> = ({
         }
       }
 
-      // Otherwise pan the canvas
       isPanning.current = true;
       panStart.current = { x: e.clientX, y: e.clientY, viewBoxX: viewBox.x, viewBoxY: viewBox.y };
     }
@@ -787,7 +1027,6 @@ export const FlashingDesigner: React.FC<Props> = ({
       activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
 
-    // Two-finger pinch to zoom
     const svg = svgRef.current;
     const gesture = gestureStart.current;
     if (svg && gesture && activePointers.current.size >= 2) {
@@ -809,17 +1048,19 @@ export const FlashingDesigner: React.FC<Props> = ({
       return;
     }
 
-    // Single-finger / pointer pan
     if (isPanning.current && panStart.current && svg) {
+      const pan = panStart.current;
       const rect = svg.getBoundingClientRect();
-      const dxPx = e.clientX - panStart.current.x;
-      const dyPx = e.clientY - panStart.current.y;
-      const dxModel = (dxPx / rect.width) * viewBox.w;
-      const dyModel = (dyPx / rect.height) * viewBox.h;
+      const dxPx = e.clientX - pan.x;
+      const dyPx = e.clientY - pan.y;
+      const dxModel = (dxPx / Math.max(1, rect.width)) * viewBox.w;
+      const dyModel = (dyPx / Math.max(1, rect.height)) * viewBox.h;
+      const nextX = pan.viewBoxX - dxModel;
+      const nextY = pan.viewBoxY - dyModel;
       setViewBox((v) => ({
         ...v,
-        x: panStart.current!.viewBoxX - dxModel,
-        y: panStart.current!.viewBoxY - dyModel
+        x: nextX,
+        y: nextY
       }));
       return;
     }
@@ -829,7 +1070,15 @@ export const FlashingDesigner: React.FC<Props> = ({
 
     if (mode === 'edit' && draggedVertex.current !== null) {
       const vIndex = draggedVertex.current;
-      const nextPt = snapPoint(p);
+      let nextPt = snapPoint(p);
+      if (snapAngleMode !== 'free' && vIndex > 0) {
+        nextPt = orthoSnapPoint(
+          points[vIndex - 1],
+          nextPt,
+          snapAngleMode === 'ortho90' ? 'ortho90' : 'angle45',
+          10
+        );
+      }
       setPoints((prev) => prev.map((pt, idx) => (idx === vIndex ? nextPt : pt)));
       return;
     }
@@ -849,36 +1098,28 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
 
     const pending = pendingDrawTap.current;
-    if (pending && pending.pointerId === e.pointerId && mode === 'draw') {
+    if (pending && pending.pointerId === e.pointerId && mode === 'draw' && viewMode === 'profile') {
       pendingDrawTap.current = null;
       let nextPt = pending.point;
 
-      // 45-degree angle snapping relative to previous point
-      if (snapAngles && points.length > 0) {
-        const prev = points[points.length - 1];
-        const rad = Math.atan2(-(nextPt.y - prev.y), nextPt.x - prev.x);
-        let deg = (rad * 180) / Math.PI;
-        const nearest45 = Math.round(deg / 45) * 45;
-        const delta = Math.abs((((deg - nearest45) % 360) + 540) % 360 - 180);
-        if (delta <= 8) {
-          const l = dist(prev, nextPt);
-          const snapRad = (nearest45 * Math.PI) / 180;
-          nextPt = { x: prev.x + Math.cos(snapRad) * l, y: prev.y - Math.sin(snapRad) * l };
-        }
+      if (snapAngleMode !== 'free' && points.length > 0) {
+        nextPt = orthoSnapPoint(
+          points[points.length - 1],
+          nextPt,
+          snapAngleMode === 'ortho90' ? 'ortho90' : 'angle45',
+          12
+        );
       }
 
+      pushUndoSnapshot(points);
       setPoints((prev) => [...prev, nextPt]);
       setSelectedSegIndex(points.length > 0 ? points.length - 1 : 0);
     }
   };
 
-  // Wheel zoom centered on pointer
   const handleWheel = (e: React.WheelEvent) => {
+    if (viewMode === '3d') return;
     e.preventDefault();
-    if (viewMode === '3d') {
-      setZoom3d((z) => Math.max(0.4, Math.min(3.5, z * (e.deltaY < 0 ? 1.12 : 0.89))));
-      return;
-    }
     const p = clientToSvg(e.clientX, e.clientY);
     if (!p) return;
     const factor = e.deltaY < 0 ? 0.88 : 1.14;
@@ -897,139 +1138,117 @@ export const FlashingDesigner: React.FC<Props> = ({
     });
   };
 
-  // 3D Model Pointer Handlers (Smooth trackball rotation and pinch zoom)
-  const handle3dPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {}
-    rotatePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (rotatePointers.current.size >= 2) {
-      const pair = Array.from(rotatePointers.current.values()).slice(0, 2);
-      pinchStart3d.current = { distance: Math.max(1, dist(pair[0], pair[1])), zoom: zoom3d };
-      rotateStart.current = null;
-    } else {
-      rotateStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    }
-  };
-
-  const handle3dPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (!rotatePointers.current.has(event.pointerId)) return;
-    rotatePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (rotatePointers.current.size >= 2 && pinchStart3d.current) {
-      const pair = Array.from(rotatePointers.current.values()).slice(0, 2);
-      const distance = Math.max(1, dist(pair[0], pair[1]));
-      setZoom3d(Math.max(0.4, Math.min(3.5, (pinchStart3d.current.zoom * distance) / pinchStart3d.current.distance)));
-      return;
-    }
-    const start = rotateStart.current;
-    if (!start || start.pointerId !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    rotateStart.current = { ...start, x: event.clientX, y: event.clientY };
-    // Trackball: dragging right turns the model toward the right
-    setRotation((prev) => ({
-      yaw: prev.yaw - dx * 0.012,
-      pitch: Math.max(-1.35, Math.min(1.35, prev.pitch + dy * 0.01))
-    }));
-  };
-
-  const handle3dPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
-    rotatePointers.current.delete(event.pointerId);
-    if (rotatePointers.current.size < 2) pinchStart3d.current = null;
-    if (rotateStart.current?.pointerId === event.pointerId) rotateStart.current = null;
-    if (rotatePointers.current.size === 1) {
-      const [pointerId, point] = Array.from(rotatePointers.current.entries())[0];
-      rotateStart.current = { pointerId, x: point.x, y: point.y };
-    }
-    try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }
-    } catch {}
-  };
-
-  // Keyboard navigation & shortcuts
+  // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
 
-      if (e.key === 'f' || e.key === 'F') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+      } else if (e.key === 'f' || e.key === 'F') {
         handleFitToProfile();
       } else if (e.key === 'Escape') {
         setSelectedSegIndex(null);
         setSelectedBendIndex(null);
+        setInlineLengthOverlay(null);
+        setInlineBendOverlay(null);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        deleteLastEdge();
+        deleteEdgeAt(selectedSegIndex ?? undefined);
       } else if (e.key === 'Tab') {
         e.preventDefault();
         if (selected && selected.segments.length > 0) {
           setSelectedSegIndex((prev) =>
-            prev === null ? 0 : (prev + (e.shiftKey ? -1 : 1) + selected.segments.length) % selected.segments.length
+            prev === null
+              ? 0
+              : (prev + (e.shiftKey ? -1 : 1) + selected.segments.length) %
+                selected.segments.length
           );
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [points, selected, selectedSegIndex]);
+  }, [points, selected, selectedSegIndex, undoPointsStack]);
 
   // Derived engineering calculations
   const segments = useMemo(() => {
     return selected?.segments || pointsToSegments(points, 1.0);
   }, [selected, points]);
 
-  const developedBlankWidth = useMemo(() => {
-    return calculateDevelopedBlankWidth(segments, selected?.thicknessMm || 0.55);
-  }, [segments, selected?.thicknessMm]);
+  const legsForEng = useMemo(
+    () =>
+      segments.map((s, idx) => ({
+        id: s.id || `l-${idx}`,
+        lengthMm: s.lengthMm,
+        interiorAngleDeg: idx < segments.length - 1 ? s.angleDeg ?? 90 : undefined,
+        turnDirection: s.turnDirection ?? 1,
+        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+        hemGapMm: s.hemGapMm
+      })),
+    [segments]
+  );
 
-  const girthTier = useMemo(() => {
-    return classifyGirthTier(developedBlankWidth);
-  }, [developedBlankWidth]);
+  const pieceLengthForValidation = assignmentContext?.trueSlopeLengthM
+    ? Math.min(6, Math.max(0.5, assignmentContext.trueSlopeLengthM))
+    : 3.0;
 
   const engineeringSummary = useMemo(() => {
-    if (!segments.length) return null;
-    const legs = segments.map((s, idx) => ({
-      id: `l-${idx}`,
-      lengthMm: s.lengthMm,
-      interiorAngleDeg: s.angleDeg ?? 90,
-      turnDirection: s.turnDirection ?? 1,
-      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
-    }));
-    return calculateFlashingEngineering(legs, 'vitor_055', 3.0, 1);
-  }, [segments]);
+    if (!legsForEng.length) return null;
+    return calculateFlashingEngineering(legsForEng, materialKey, pieceLengthForValidation, 1, {
+      paintSide,
+      endTreatments: { left: leftEnd, right: rightEnd }
+    });
+  }, [legsForEng, materialKey, pieceLengthForValidation, paintSide, leftEnd, rightEnd]);
 
-  // Compute Variobend Technical Dimension Annotations
+  const validationReport = useMemo(() => {
+    if (!legsForEng.length) return null;
+    return validateFlashingManufacturability(legsForEng, materialKey, pieceLengthForValidation);
+  }, [legsForEng, materialKey, pieceLengthForValidation]);
+
+  const unfoldedBlank = useMemo(() => {
+    return computeUnfoldedBlankLayout(
+      legsForEng,
+      materialKey,
+      paintSide,
+      Math.round(pieceLengthForValidation * 1000),
+      { left: leftEnd, right: rightEnd }
+    );
+  }, [legsForEng, materialKey, paintSide, pieceLengthForValidation, leftEnd, rightEnd]);
+
+  const developedBlankWidth = engineeringSummary?.developedBlankWidthMm ?? 0;
+  const girthTier = engineeringSummary?.girthTier ?? '0-150mm';
+
   const legDimensions = useMemo(() => {
     return computeLegDimensions(points, segments, modelUnitsPerScreenPixel, selectedSegIndex);
   }, [points, segments, modelUnitsPerScreenPixel, selectedSegIndex]);
 
-  // Compute Variobend Bend Angle Arcs
   const bendAngles = useMemo(() => {
-    return computeBendAngleAnnotations(points, segments, modelUnitsPerScreenPixel);
-  }, [points, segments, modelUnitsPerScreenPixel]);
+    return computeBendAngleAnnotations(points, segments, modelUnitsPerScreenPixel, selectedBendIndex);
+  }, [points, segments, modelUnitsPerScreenPixel, selectedBendIndex]);
 
-  // Profile path string
   const profilePath = useMemo(() => {
     if (points.length < 2) return '';
     return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
   }, [points]);
 
-  // Live snapped endpoint & length while drawing in Draw 2D mode
   const liveDrawSegment = useMemo(() => {
-    if (mode !== 'draw' || points.length === 0 || !cursor) return null;
+    if (mode !== 'draw' || viewMode !== 'profile' || points.length === 0 || !cursor) return null;
     const prev = points[points.length - 1];
     let nextPt = snapPoint(cursor);
-    if (snapAngles) {
-      const rad = Math.atan2(-(nextPt.y - prev.y), nextPt.x - prev.x);
-      const deg = (rad * 180) / Math.PI;
-      const nearest45 = Math.round(deg / 45) * 45;
-      const delta = Math.abs((((deg - nearest45) % 360) + 540) % 360 - 180);
-      if (delta <= 8) {
-        const l = dist(prev, nextPt);
-        const snapRad = (nearest45 * Math.PI) / 180;
-        nextPt = { x: prev.x + Math.cos(snapRad) * l, y: prev.y - Math.sin(snapRad) * l };
-      }
+    if (snapAngleMode !== 'free') {
+      nextPt = orthoSnapPoint(
+        prev,
+        nextPt,
+        snapAngleMode === 'ortho90' ? 'ortho90' : 'angle45',
+        12
+      );
     }
     const lengthMm = Math.max(1, Math.round(dist(prev, nextPt)));
     return {
@@ -1039,11 +1258,8 @@ export const FlashingDesigner: React.FC<Props> = ({
       lengthMm,
       path: `M ${prev.x} ${prev.y} L ${nextPt.x} ${nextPt.y}`
     };
-  }, [mode, points, cursor, snapToGrid, gridStep, snapAngles]);
+  }, [mode, viewMode, points, cursor, snapToGrid, gridStep, snapAngleMode]);
 
-  const liveDrawPath = liveDrawSegment?.path || '';
-
-  // Painted face parallel offset path
   const paintedFacePath = useMemo(() => {
     if (points.length < 2) return '';
     const offsetMm = (paintSide === 'outside' ? 2.5 : -2.5) * modelUnitsPerScreenPixel;
@@ -1071,114 +1287,18 @@ export const FlashingDesigner: React.FC<Props> = ({
     return offsetPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
   }, [points, paintSide, modelUnitsPerScreenPixel]);
 
-  // 3D Solid Folded-Metal Extrusion Engine
-  const paintFaceColor = '#ef4444'; // Red finish
-  const oppositeFaceColor = '#9ca3af'; // Grey unpainted finish
-
-  const modelFaces = useMemo(() => {
-    if (points.length < 2) return [];
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    // Extrusion depth of sheet in model units
-    const width = Math.max(90, Math.min(240, (Math.max(...xs) - Math.min(...xs)) * 0.5));
-    const cosY = Math.cos(rotation.yaw);
-    const sinY = Math.sin(rotation.yaw);
-    const cosP = Math.cos(rotation.pitch);
-    const sinP = Math.sin(rotation.pitch);
-
-    // Compute vertex normals for sheet metal thickness (2.2 model units)
-    const normals = points.map((p, i) => {
-      const prev = points[Math.max(0, i - 1)];
-      const next = points[Math.min(points.length - 1, i + 1)];
-      const dx = next.x - prev.x;
-      const dy = next.y - prev.y;
-      const len = Math.max(0.001, Math.hypot(dx, dy));
-      return { x: (-dy / len) * 2.2, y: (dx / len) * 2.2 };
-    });
-
-    const vertices = points.flatMap((p, i) => [
-      { x: p.x - cx, y: -(p.y - cy), z: -width / 2 },
-      { x: p.x - cx, y: -(p.y - cy), z: width / 2 },
-      { x: p.x + normals[i].x - cx, y: -(p.y + normals[i].y - cy), z: -width / 2 },
-      { x: p.x + normals[i].x - cx, y: -(p.y + normals[i].y - cy), z: width / 2 }
-    ]);
-
-    const transformed = vertices.map((v) => {
-      const x1 = v.x * cosY - v.z * sinY;
-      const z1 = v.x * sinY + v.z * cosY;
-      return {
-        x: x1,
-        y: v.y * cosP - z1 * sinP,
-        z: v.y * sinP + z1 * cosP
-      };
-    });
-
-    const minX = Math.min(...transformed.map((v) => v.x));
-    const maxX = Math.max(...transformed.map((v) => v.x));
-    const minY = Math.min(...transformed.map((v) => v.y));
-    const maxY = Math.max(...transformed.map((v) => v.y));
-    const scale =
-      Math.min(viewBox.w / Math.max(1, maxX - minX), viewBox.h / Math.max(1, maxY - minY)) * 0.7 * zoom3d;
-
-    const project = (index: number) => {
-      const v = transformed[index];
-      return {
-        x: viewBox.x + viewBox.w / 2 + v.x * scale,
-        y: viewBox.y + viewBox.h / 2 - v.y * scale,
-        z: v.z
-      };
-    };
-
-    const faces: { key: string; points: Point2D[]; depth: number; fill: string; stroke: string }[] = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const baseA = project(i * 4);
-      const baseB = project((i + 1) * 4);
-      const baseFrontA = project(i * 4 + 1);
-      const baseFrontB = project((i + 1) * 4 + 1);
-      const reverseA = project(i * 4 + 2);
-      const reverseB = project((i + 1) * 4 + 2);
-      const reverseFrontA = project(i * 4 + 3);
-      const reverseFrontB = project((i + 1) * 4 + 3);
-
-      // Outside face is painted when paintSide === 'outside'
-      const painted = paintSide === 'outside' ? paintFaceColor : oppositeFaceColor;
-      const unpainted = paintSide === 'outside' ? oppositeFaceColor : paintFaceColor;
-
-      faces.push({
-        key: 'paint-' + i,
-        points: [baseFrontA, baseFrontB, baseB, baseA],
-        depth: (baseFrontA.z + baseFrontB.z + baseB.z + baseA.z) / 4,
-        fill: painted,
-        stroke: '#f3f4f6'
-      });
-      faces.push({
-        key: 'reverse-' + i,
-        points: [reverseFrontA, reverseFrontB, reverseB, reverseA],
-        depth: (reverseFrontA.z + reverseFrontB.z + reverseB.z + reverseA.z) / 4,
-        fill: unpainted,
-        stroke: '#6b7280'
-      });
-      faces.push({
-        key: 'edge-' + i,
-        points: [baseFrontB, reverseFrontB, reverseB, baseB],
-        depth: (baseFrontB.z + reverseFrontB.z + reverseB.z + baseB.z) / 4,
-        fill: '#737b86',
-        stroke: '#d1d5db'
-      });
-    }
-
-    return faces.sort((a, b) => a.depth - b.depth);
-  }, [points, rotation, viewBox.x, viewBox.y, viewBox.w, viewBox.h, zoom3d, paintSide]);
-
-  // Selected Segment & Bend objects
   const activeSegment = selectedSegIndex !== null ? segments[selectedSegIndex] : null;
-  const activeBend = selectedBendIndex !== null ? bendAngles.find((b) => b.bendIndex === selectedBendIndex) : null;
+  const activeBend =
+    selectedBendIndex !== null ? bendAngles.find((b) => b.bendIndex === selectedBendIndex) : null;
+
+  const filteredPresets = useMemo(() => {
+    if (presetCategoryFilter === 'all') return ARCHITECTURAL_FLASHING_PRESETS;
+    return ARCHITECTURAL_FLASHING_PRESETS.filter((p) => p.category === presetCategoryFilter);
+  }, [presetCategoryFilter]);
 
   return (
     <div className="fixed inset-0 z-[90] bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden">
-      {/* TOP HEADER: Responsive on both mobile and desktop */}
+      {/* TOP HEADER */}
       <header className="min-h-12 border-b border-slate-800 bg-slate-950 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
           <button
@@ -1201,17 +1321,19 @@ export const FlashingDesigner: React.FC<Props> = ({
               onBlur={() => {
                 if (selected && profileName.trim()) {
                   persistProfiles(
-                    profiles.map((p) => (p.id === selected.id ? { ...p, name: profileName.trim() } : p))
+                    profiles.map((p) =>
+                      p.id === selected.id ? { ...p, name: profileName.trim() } : p
+                    )
                   );
                 }
               }}
               placeholder="Flashing Profile Name"
-              className="bg-transparent font-bold text-xs sm:text-sm text-white placeholder-slate-500 outline-none min-w-0 w-full sm:w-44 border-b border-transparent focus:border-sky-500 px-1 py-0.5"
+              className="bg-transparent font-bold text-xs sm:text-sm text-white placeholder-slate-500 outline-none min-w-0 w-full sm:w-48 border-b border-transparent focus:border-sky-500 px-1 py-0.5"
             />
           </div>
         </div>
 
-        {/* Mode Switcher: Draw 2D / Edit / 3D */}
+        {/* Mode Switcher: Draw 2D / Edit mm / Flat Blank / 3D Fold */}
         <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 bg-slate-900 border border-slate-800 p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold">
           <button
             onClick={() => {
@@ -1247,15 +1369,30 @@ export const FlashingDesigner: React.FC<Props> = ({
               if (points.length >= 2 && !selected) {
                 commitPointsAsProfile(points);
               }
+              setViewMode('blank');
+            }}
+            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+              viewMode === 'blank'
+                ? 'bg-emerald-500 text-slate-950 font-bold shadow-xs'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Flat Blank
+          </button>
+          <button
+            onClick={() => {
+              if (points.length >= 2 && !selected) {
+                commitPointsAsProfile(points);
+              }
               setViewMode('3d');
             }}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === '3d'
                 ? 'bg-sky-500 text-slate-950 font-bold shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <span>3D Fold</span>
+            3D Fold
           </button>
         </div>
 
@@ -1298,7 +1435,9 @@ export const FlashingDesigner: React.FC<Props> = ({
           <button
             onClick={() => setShowInspector(!showInspector)}
             className={`min-h-9 min-w-9 flex items-center justify-center p-1.5 rounded-lg border transition-colors cursor-pointer ${
-              showInspector ? 'bg-sky-950 border-sky-700 text-sky-200' : 'bg-slate-900 border-slate-800 text-slate-300'
+              showInspector
+                ? 'bg-sky-950 border-sky-700 text-sky-200'
+                : 'bg-slate-900 border-slate-800 text-slate-300'
             }`}
             title="Toggle Properties Inspector"
             aria-label="Toggle Properties Inspector"
@@ -1308,135 +1447,182 @@ export const FlashingDesigner: React.FC<Props> = ({
         </div>
       </header>
 
-      {/* SUB-HEADER / HUD STRIP */}
-      {viewMode === '3d' ? (
-        <div className="h-9 border-b border-slate-800/80 bg-slate-900/60 px-3 flex items-center justify-between text-xs text-slate-400 shrink-0 z-10">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-slate-400">Paint Side:</span>
-            <button
-              onClick={() => {
-                setPaintSide('outside');
-                if (selected) {
-                  persistProfiles(
-                    profiles.map((p) =>
-                      p.id === selected.id ? { ...p, paintSide: 'outside', updatedAt: new Date().toISOString() } : p
-                    )
-                  );
-                }
-              }}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded transition-colors cursor-pointer ${
-                paintSide === 'outside'
-                  ? 'bg-red-500 text-white shadow-xs'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              Outside (Red)
-            </button>
-            <button
-              onClick={() => {
-                setPaintSide('inside');
-                if (selected) {
-                  persistProfiles(
-                    profiles.map((p) =>
-                      p.id === selected.id ? { ...p, paintSide: 'inside', updatedAt: new Date().toISOString() } : p
-                    )
-                  );
-                }
-              }}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded transition-colors cursor-pointer ${
-                paintSide === 'inside'
-                  ? 'bg-red-500 text-white shadow-xs'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              Inside (Red)
-            </button>
-            <span className="hidden md:inline text-[11px] text-slate-500 font-mono ml-2">
-              Drag trackball to rotate · Pinch or wheel to zoom
-            </span>
-          </div>
+      {/* SUB-HEADER / CAD HUD STRIP */}
+      <div className="min-h-9 border-b border-slate-800/80 bg-slate-900/60 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 shrink-0 z-10">
+        {viewMode === '3d' ? (
+          <div className="flex flex-wrap items-center gap-2 w-full justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-slate-400">Weather / Paint Side:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaintSide('outside');
+                  updateSelectedSpecMetadata({ paintSide: 'outside' });
+                }}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-colors cursor-pointer ${
+                  paintSide === 'outside'
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                Outside
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaintSide('inside');
+                  updateSelectedSpecMetadata({ paintSide: 'inside' });
+                }}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded transition-colors cursor-pointer ${
+                  paintSide === 'inside'
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                Inside
+              </button>
+            </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setZoom3d((z) => Math.max(0.4, z / 1.25))}
-              className="px-2 py-1 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded transition-colors"
-              title="Zoom Out 3D"
-            >
-              −
-            </button>
-            <span className="text-[10px] font-mono text-slate-400 min-w-10 text-center">
-              {Math.round(zoom3d * 100)}%
-            </span>
-            <button
-              onClick={() => setZoom3d((z) => Math.min(3.5, z * 1.25))}
-              className="px-2 py-1 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded transition-colors"
-              title="Zoom In 3D"
-            >
-              +
-            </button>
-            <button
-              onClick={() => {
-                setRotation({ yaw: -0.55, pitch: 0.45 });
-                setZoom3d(1);
-              }}
-              className="px-2 py-1 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-sky-400 rounded transition-colors"
-              title="Reset 3D Trackball Rotation"
-            >
-              Reset 3D
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="h-9 border-b border-slate-800/80 bg-slate-900/60 px-3 flex items-center justify-between text-xs text-slate-400 shrink-0 z-10">
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={snapToGrid}
-                onChange={(e) => setSnapToGrid(e.target.checked)}
-                className="accent-sky-500 w-3.5 h-3.5"
-              />
-              <span className="text-[11px]">Snap Grid ({Math.round(gridStep)}mm)</span>
-            </label>
-
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={snapAngles}
-                onChange={(e) => setSnapAngles(e.target.checked)}
-                className="accent-sky-500 w-3.5 h-3.5"
-              />
-              <span className="text-[11px]">Snap 45°</span>
-            </label>
-
-            <div className="hidden sm:flex items-center gap-1 text-[11px] font-mono text-slate-500">
-              <span>Blank:</span>
-              <strong className="text-white font-bold">{developedBlankWidth}mm</strong>
-              <span className="text-sky-400 font-semibold">({girthTier})</span>
+            <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+              <span className="text-slate-400">Blank:</span>
+              <strong className="text-white">{developedBlankWidth}mm</strong>
+              <span className="text-sky-400">({girthTier})</span>
+              <span className="text-slate-600">·</span>
+              <span className="text-slate-300">{colorName}</span>
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={flipProfile}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-              title="Mirror profile"
-            >
-              <FlipHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Mirror</span>
-            </button>
-
-            <button
-              onClick={() => handleFitToProfile()}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-              title="Fit whole profile into view (F key)"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
-              <span>Fit Profile</span>
-            </button>
+        ) : viewMode === 'blank' ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums">
+              <span>
+                Flat Blank:{' '}
+                <strong className="text-emerald-400">{unfoldedBlank.totalBlankWidthMm}mm</strong>
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>
+                Master Slit:{' '}
+                <strong className="text-white">{unfoldedBlank.recommendedSlitWidthMm}mm</strong>{' '}
+                (waste {unfoldedBlank.slittingWasteMm}mm)
+              </span>
+              <span className="text-slate-600 hidden sm:inline">·</span>
+              <span className="hidden sm:inline text-slate-300">
+                {unfoldedBlank.bendLines.length} fold lines
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Backgauge cumulative flat pattern (BD -{unfoldedBlank.totalBendDeductionMm}mm)
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={snapToGrid}
+                  onChange={(e) => setSnapToGrid(e.target.checked)}
+                  className="accent-sky-500 w-3.5 h-3.5"
+                />
+                <span className="text-[11px]">Grid ({Math.round(gridStep)}mm)</span>
+              </label>
+
+              <div className="flex items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-md p-0.5">
+                {(
+                  [
+                    { id: 'free', label: 'Free' },
+                    { id: 'angle45', label: '45°' },
+                    { id: 'ortho90', label: 'Ortho 90°' }
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSnapAngleMode(opt.id)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                      snapAngleMode === opt.id
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono tabular-nums">
+                <span>Blank:</span>
+                <strong className="text-white">{developedBlankWidth}mm</strong>
+                <span className="text-sky-400">({girthTier})</span>
+              </div>
+
+              {validationReport && (!validationReport.isValid || validationReport.hasWarnings) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowInspector(true);
+                    setInspectorTab('bends');
+                  }}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                    !validationReport.isValid
+                      ? 'bg-rose-950/90 border border-rose-600/60 text-rose-200'
+                      : 'bg-amber-950/80 border border-amber-600/50 text-amber-200'
+                  }`}
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  <span>
+                    {validationReport.errors.length > 0
+                      ? `${validationReport.errors.length} brake error`
+                      : `${validationReport.warnings.length} shop check`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoPointsStack.length === 0}
+                className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 rounded transition-colors cursor-pointer"
+                title="Undo geometry edit (Ctrl+Z)"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Undo</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={flipProfile}
+                className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                title="Mirror profile horizontally"
+              >
+                <FlipHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Mirror</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={reverseProfileDirection}
+                className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                title="Reverse leg order (swap start and end)"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Reverse</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleFitToProfile()}
+                className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                title="Fit whole profile into view (F key)"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
+                <span>Fit</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* TOAST NOTICE */}
       {notice && (
@@ -1448,562 +1634,754 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* MAIN HERO VIEWPORT + INSPECTOR LAYOUT */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        {/* SVG TECHNICAL DRAWING HERO CANVAS */}
-        <div
-          ref={containerRef}
-          className="flex-1 h-full relative overflow-hidden bg-[#070b12] touch-none cursor-crosshair"
-          onWheel={handleWheel}
-        >
-          <svg
-            ref={svgRef}
-            viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
-            className="w-full h-full touch-none select-none"
-            onPointerDown={viewMode === '3d' ? handle3dPointerDown : handlePointerDown}
-            onPointerMove={viewMode === '3d' ? handle3dPointerMove : handlePointerMove}
-            onPointerUp={viewMode === '3d' ? handle3dPointerUp : handlePointerUp}
-            onPointerCancel={viewMode === '3d' ? handle3dPointerUp : handlePointerUp}
-          >
-            <defs>
-              {/* Technical Precision Coordinate Grid */}
-              <pattern
-                id="tech-grid-minor"
-                width={gridStep}
-                height={gridStep}
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d={`M ${gridStep} 0 L 0 0 0 ${gridStep}`}
-                  fill="none"
-                  stroke="#172033"
-                  strokeWidth={0.5 * modelUnitsPerScreenPixel}
-                />
-              </pattern>
-              <pattern
-                id="tech-grid-major"
-                width={gridStep * 5}
-                height={gridStep * 5}
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d={`M ${gridStep * 5} 0 L 0 0 0 ${gridStep * 5}`}
-                  fill="none"
-                  stroke="#23324d"
-                  strokeWidth={1.0 * modelUnitsPerScreenPixel}
-                />
-              </pattern>
-            </defs>
+        {viewMode === '3d' ? (
+          <div className="flex-1 h-full relative overflow-hidden">
+            <FlashingThreeViewer
+              points={points}
+              thicknessMm={activeMaterialSpec.thicknessMm}
+              paintSide={paintSide}
+              colorName={colorName}
+              leftEnd={leftEnd}
+              rightEnd={rightEnd}
+              developedBlankWidthMm={developedBlankWidth}
+            />
+          </div>
+        ) : viewMode === 'blank' ? (
+          /* UNFOLDED FLAT BLANK PATTERN VIEW */
+          <div className="flex-1 h-full relative overflow-auto bg-[#070b12] flex flex-col items-center justify-center p-4 sm:p-8">
+            {unfoldedBlank.legSpans.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                Draw or load a flashing profile to view the unfolded sheet blank.
+              </p>
+            ) : (
+              <div className="w-full max-w-4xl bg-[#0b101d] border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5 shadow-2xl">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div>
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                      Unfolded Flat Pattern · Workshop Slit &amp; Backgauge Sheet
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-white mt-0.5">
+                      {profileName || 'Custom Architectural Profile'} · {activeMaterialSpec.name} ({activeMaterialSpec.thicknessMm}mm)
+                    </h3>
+                  </div>
+                  <div className="text-right font-mono text-xs tabular-nums">
+                    <div className="text-emerald-400 font-bold">
+                      Developed Blank: {unfoldedBlank.totalBlankWidthMm} mm
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Recommended Slit: {unfoldedBlank.recommendedSlitWidthMm} mm · Paint Side:{' '}
+                      {unfoldedBlank.paintSide.toUpperCase()}
+                    </div>
+                  </div>
+                </div>
 
-            {/* Background Grid */}
-            <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="#070b12" />
-            <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-minor)" />
-            <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-major)" />
-
-            {/* ============================================================ */}
-            {/* 3D SOLID FOLDED METAL PROFILE RENDER                         */}
-            {/* ============================================================ */}
-            {viewMode === '3d' && points.length >= 2 && (
-              <g>
-                {modelFaces.map((face) => (
-                  <polygon
-                    key={face.key}
-                    points={face.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                    fill={face.fill}
-                    stroke={face.stroke}
-                    strokeWidth={1.2 * modelUnitsPerScreenPixel}
-                    strokeLinejoin="round"
-                  />
-                ))}
-
-                {/* 3D Model HUD & Finish Indicator */}
-                <g pointerEvents="none">
-                  <rect
-                    x={viewBox.x + 16}
-                    y={viewBox.y + 16}
-                    width={220 * modelUnitsPerScreenPixel}
-                    height={64 * modelUnitsPerScreenPixel}
-                    rx={6 * modelUnitsPerScreenPixel}
-                    fill="#0b0f19"
-                    fillOpacity="0.88"
-                    stroke="#1e293b"
-                    strokeWidth={1 * modelUnitsPerScreenPixel}
-                  />
-                  <text
-                    x={viewBox.x + 28}
-                    y={viewBox.y + 36}
-                    fill="#ef4444"
-                    fontSize={12 * modelUnitsPerScreenPixel}
-                    fontWeight="800"
-                    fontFamily="system-ui, sans-serif"
+                {/* SVG Unfolded Flat Sheet Strip */}
+                <div className="w-full overflow-x-auto">
+                  <svg
+                    viewBox={`-30 -45 ${Math.max(200, unfoldedBlank.recommendedSlitWidthMm + 60)} 180`}
+                    className="w-full min-w-[540px] h-56"
                   >
-                    PAINTED FACE · {paintSide.toUpperCase()} (RED)
-                  </text>
-                  <text
-                    x={viewBox.x + 28}
-                    y={viewBox.y + 54}
-                    fill="#9ca3af"
-                    fontSize={11 * modelUnitsPerScreenPixel}
-                    fontWeight="700"
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    UNPAINTED REVERSE · GREY
-                  </text>
-                  <text
-                    x={viewBox.x + 28}
-                    y={viewBox.y + 70}
-                    fill="#64748b"
-                    fontSize={9.5 * modelUnitsPerScreenPixel}
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    Solid Folded Metal · {points.length - 1} Segment Profile
-                  </text>
-
-                  <text
-                    x={viewBox.x + viewBox.w - 18}
-                    y={viewBox.y + viewBox.h - 18}
-                    textAnchor="end"
-                    fill="#64748b"
-                    fontSize={11 * modelUnitsPerScreenPixel}
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    Trackball: drag to rotate · Scroll or pinch to zoom
-                  </text>
-                </g>
-              </g>
-            )}
-
-            {/* ============================================================ */}
-            {/* 2D VARIOBEND PROFILE DRAWING & TECHNICAL DIMENSIONING        */}
-            {/* ============================================================ */}
-            {viewMode === 'profile' && (
-              <>
-                {/* In-progress drawing preview line */}
-                {liveDrawPath && (
-                  <path
-                    d={liveDrawPath}
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth={2.5 * modelUnitsPerScreenPixel}
-                    strokeDasharray={`${6 * modelUnitsPerScreenPixel} ${4 * modelUnitsPerScreenPixel}`}
-                  />
-                )}
-
-                {/* Subtle painted face indicator line */}
-                {paintedFacePath && (
-                  <path
-                    d={paintedFacePath}
-                    fill="none"
-                    stroke="#ef4444"
-                    strokeWidth={1.5 * modelUnitsPerScreenPixel}
-                    opacity={0.85}
-                  />
-                )}
-
-                {/* HERO PROFILE OUTLINE: Dominant visual element */}
-                {profilePath && (
-                  <path
-                    d={profilePath}
-                    fill="none"
-                    stroke="#f8fafc"
-                    strokeWidth={3.5 * modelUnitsPerScreenPixel}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-
-                {/* ACTIVE SEGMENT HIGHLIGHT GLOW */}
-                {selectedSegIndex !== null && points[selectedSegIndex] && points[selectedSegIndex + 1] && (
-                  <g pointerEvents="none">
-                    <line
-                      x1={points[selectedSegIndex].x}
-                      y1={points[selectedSegIndex].y}
-                      x2={points[selectedSegIndex + 1].x}
-                      y2={points[selectedSegIndex + 1].y}
-                      stroke="#38bdf8"
-                      strokeWidth={9 * modelUnitsPerScreenPixel}
-                      strokeLinecap="round"
-                      opacity={0.3}
-                    />
-                    <line
-                      x1={points[selectedSegIndex].x}
-                      y1={points[selectedSegIndex].y}
-                      x2={points[selectedSegIndex + 1].x}
-                      y2={points[selectedSegIndex + 1].y}
-                      stroke="#38bdf8"
-                      strokeWidth={4.5 * modelUnitsPerScreenPixel}
-                      strokeLinecap="round"
-                    />
-                  </g>
-                )}
-
-                {/* LIVE RUBBER-BAND LENGTH BADGE WHILE DRAWING */}
-                {liveDrawSegment && (
-                  <g
-                    transform={`translate(${liveDrawSegment.midpoint.x} ${liveDrawSegment.midpoint.y}) scale(${modelUnitsPerScreenPixel})`}
-                    pointerEvents="none"
-                  >
+                    {/* Master Slit Coil Strip Shadow */}
                     <rect
-                      x={-(Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20) / 2)}
-                      y="-9.5"
-                      width={Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20)}
-                      height="19"
-                      rx="5"
-                      fill="#0c4a6e"
-                      stroke="#38bdf8"
+                      x={0}
+                      y={20}
+                      width={unfoldedBlank.recommendedSlitWidthMm}
+                      height={74}
+                      fill="#111827"
+                      stroke="#334155"
+                      strokeDasharray="4 4"
                       strokeWidth="1.2"
                     />
                     <text
-                      x="0"
-                      y="3.5"
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="10.5"
+                      x={unfoldedBlank.recommendedSlitWidthMm - 4}
+                      y={14}
+                      textAnchor="end"
+                      fill="#64748b"
+                      fontSize="9"
                       fontFamily="ui-monospace, monospace"
-                      fontWeight="bold"
                     >
-                      {liveDrawSegment.lengthMm}mm
+                      Slit coil {unfoldedBlank.recommendedSlitWidthMm}mm (trim {unfoldedBlank.slittingWasteMm}mm)
                     </text>
-                  </g>
-                )}
 
-                {/* LIVE EDGE LENGTH LABELS ON ALL PROFILE EDGES (CLICK TO EDIT IMMEDIATELY) */}
-                {legDimensions.map((dim) => {
-                  const isSelected = selectedSegIndex === dim.segIndex;
-                  const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
-                  const u = modelUnitsPerScreenPixel;
-                  const labelText = `${Math.round(dim.lengthMm)}mm`;
-                  const badgeW = Math.max(44, labelText.length * 7.2 + 14);
-                  const badgeH = 19;
-                  const anchorPt = !dim.visible && dim.isShortSegment ? dim.textAnchor : dim.midpoint;
-
-                  return (
-                    <g key={`dim-${dim.segIndex}`}>
-                      {!dim.visible && dim.isShortSegment && dim.arrowLeaderPath && (
-                        <path
-                          d={`M ${dim.midpoint.x} ${dim.midpoint.y} L ${anchorPt.x} ${anchorPt.y}`}
-                          stroke={isSelected || isEditingThis ? '#38bdf8' : '#475569'}
-                          strokeWidth={1 * u}
-                          strokeDasharray={`${2 * u} ${2 * u}`}
-                          pointerEvents="none"
-                        />
-                      )}
-                      <g
-                        transform={`translate(${anchorPt.x} ${anchorPt.y}) scale(${u})`}
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openInlineLengthOverlay(dim.segIndex, dim.lengthMm, anchorPt);
-                        }}
-                        className="cursor-pointer group"
-                      >
+                    {/* Active Blank Sheet with leg span fills */}
+                    {unfoldedBlank.legSpans.map((span, idx) => (
+                      <g key={span.segIndex}>
                         <rect
-                          x={-badgeW / 2}
-                          y={-badgeH / 2}
-                          width={badgeW}
-                          height={badgeH}
-                          rx="5"
-                          fill={isEditingThis ? '#0369a1' : isSelected ? '#0284c7' : '#0b0f19'}
-                          stroke={isEditingThis ? '#ffffff' : isSelected ? '#7dd3fc' : '#475569'}
-                          strokeWidth={isEditingThis ? '1.6' : '1.2'}
-                          className="transition-colors group-hover:stroke-sky-400"
-                        />
-                        <text
-                          x="0"
-                          y="3.5"
-                          textAnchor="middle"
-                          fill="#ffffff"
-                          fontSize="10.5"
-                          fontFamily="ui-monospace, monospace"
-                          fontWeight="bold"
-                          pointerEvents="none"
-                        >
-                          {labelText}
-                        </text>
-                      </g>
-                    </g>
-                  );
-                })}
-
-                {/* VARIOBEND COMPACT BEND ANGLE INDICATORS */}
-                {bendAngles.map((bend) => {
-                  const isSelected = selectedBendIndex === bend.bendIndex;
-                  // Zoom-level visibility: hide cramped angle badges on zoom out unless selected
-                  if (!bend.visible && !isSelected) return null;
-
-                  const arcColor = isSelected ? '#38bdf8' : '#64748b';
-                  const textColor = isSelected ? '#ffffff' : '#94a3b8';
-                  const u = modelUnitsPerScreenPixel;
-
-                  return (
-                    <g
-                      key={`bend-${bend.bendIndex}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedBendIndex(bend.bendIndex);
-                        setSelectedSegIndex(bend.bendIndex);
-                      }}
-                      className="cursor-pointer"
-                    >
-                      {/* Geometric Circular Arc at Fold Vertex */}
-                      <path
-                        d={bend.arcPath}
-                        fill="none"
-                        stroke={arcColor}
-                        strokeWidth={1.5 * u}
-                        strokeDasharray={isSelected ? undefined : `${2.5 * u} ${1.5 * u}`}
-                      />
-
-                      {/* Screen-Space Angle Value */}
-                      <g transform={`translate(${bend.labelPos.x} ${bend.labelPos.y}) scale(${u})`}>
-                        <rect
-                          x={bend.interiorAngleDeg <= 2 ? '-22' : '-16'}
-                          y="-7.5"
-                          width={bend.interiorAngleDeg <= 2 ? '44' : '32'}
-                          height="15"
-                          rx="3"
-                          fill={isSelected ? '#0369a1' : '#0b0f19'}
-                          stroke={isSelected ? '#38bdf8' : '#334155'}
+                          x={span.startXMm}
+                          y={20}
+                          width={span.flatWidthMm}
+                          height={74}
+                          fill={idx % 2 === 0 ? paintedHex : '#1e293b'}
+                          fillOpacity={idx % 2 === 0 ? 0.55 : 0.75}
+                          stroke="#94a3b8"
                           strokeWidth="1"
                         />
                         <text
-                          x="0"
-                          y="3.5"
+                          x={(span.startXMm + span.endXMm) / 2}
+                          y={52}
                           textAnchor="middle"
-                          fill={textColor}
-                          fontSize="9.5"
-                          fontFamily="ui-monospace, monospace"
+                          fill="#f8fafc"
+                          fontSize="10"
                           fontWeight="bold"
+                          fontFamily="ui-monospace, monospace"
                         >
-                          {bend.interiorAngleDeg <= 2 ? 'CRUSH' : `${bend.interiorAngleDeg}°`}
+                          L{idx + 1}
+                        </text>
+                        <text
+                          x={(span.startXMm + span.endXMm) / 2}
+                          y={66}
+                          textAnchor="middle"
+                          fill="#cbd5e1"
+                          fontSize="8.5"
+                          fontFamily="ui-monospace, monospace"
+                        >
+                          {span.flatWidthMm}mm
                         </text>
                       </g>
+                    ))}
+
+                    {/* Left & Right End Treatment Markers */}
+                    {leftEnd.type !== 'square' && (
+                      <text
+                        x={0}
+                        y={108}
+                        textAnchor="start"
+                        fill="#fbbf24"
+                        fontSize="8.5"
+                        fontFamily="ui-monospace, monospace"
+                      >
+                        L-END: {leftEnd.label || leftEnd.type}
+                      </text>
+                    )}
+                    {rightEnd.type !== 'square' && (
+                      <text
+                        x={unfoldedBlank.totalBlankWidthMm}
+                        y={108}
+                        textAnchor="end"
+                        fill="#fbbf24"
+                        fontSize="8.5"
+                        fontFamily="ui-monospace, monospace"
+                      >
+                        R-END: {rightEnd.label || rightEnd.type}
+                      </text>
+                    )}
+
+                    {/* Bend Centerlines & UP/DOWN callouts */}
+                    {unfoldedBlank.bendLines.map((b) => (
+                      <g key={b.stepNumber}>
+                        <line
+                          x1={b.xMm}
+                          y1={12}
+                          x2={b.xMm}
+                          y2={104}
+                          stroke={b.bendDirection === 'UP' ? '#38bdf8' : '#f59e0b'}
+                          strokeWidth="1.5"
+                          strokeDasharray="3 2"
+                        />
+                        <text
+                          x={b.xMm}
+                          y={-6}
+                          textAnchor="middle"
+                          fill={b.bendDirection === 'UP' ? '#38bdf8' : '#fbbf24'}
+                          fontSize="8.5"
+                          fontWeight="bold"
+                          fontFamily="ui-monospace, monospace"
+                        >
+                          #{b.stepNumber} {b.bendDirection} {b.bendAngleDeg}°
+                        </text>
+                        <text
+                          x={b.xMm}
+                          y={118}
+                          textAnchor="middle"
+                          fill="#94a3b8"
+                          fontSize="8"
+                          fontFamily="ui-monospace, monospace"
+                        >
+                          {b.xMm}mm
+                        </text>
+                      </g>
+                    ))}
+
+                    {/* Overall Developed Blank Width Dimension Line */}
+                    <line
+                      x1={0}
+                      y1={-24}
+                      x2={unfoldedBlank.totalBlankWidthMm}
+                      y2={-24}
+                      stroke="#10b981"
+                      strokeWidth="1.5"
+                    />
+                    <line x1={0} y1={-30} x2={0} y2={16} stroke="#10b981" strokeWidth="1" />
+                    <line
+                      x1={unfoldedBlank.totalBlankWidthMm}
+                      y1={-30}
+                      x2={unfoldedBlank.totalBlankWidthMm}
+                      y2={16}
+                      stroke="#10b981"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={unfoldedBlank.totalBlankWidthMm / 2}
+                      y={-29}
+                      textAnchor="middle"
+                      fill="#34d399"
+                      fontSize="10"
+                      fontWeight="bold"
+                      fontFamily="ui-monospace, monospace"
+                    >
+                      TOTAL BLANK WIDTH = {unfoldedBlank.totalBlankWidthMm} mm (NOM {unfoldedBlank.nominalSumMm} mm)
+                    </text>
+                  </svg>
+                </div>
+
+                {/* Bend Sequence Quick Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono tabular-nums">
+                  {engineeringSummary?.bendSteps.map((st) => (
+                    <div
+                      key={st.stepNumber}
+                      className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white">Step {st.stepNumber}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            st.bendDirection === 'UP'
+                              ? 'bg-sky-950 text-sky-300'
+                              : 'bg-amber-950 text-amber-300'
+                          }`}
+                        >
+                          {st.bendDirection} {st.bendAngleDeg}°
+                        </span>
+                      </div>
+                      <div className="text-slate-400 text-[10px]">
+                        Stop: {st.stopPositionMm}mm · BD -{st.bendDeductionMm}mm
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* 2D PROFILE CAD CANVAS */
+          <div
+            ref={containerRef}
+            className="flex-1 h-full relative overflow-hidden bg-[#070b12] touch-none cursor-crosshair"
+            onWheel={handleWheel}
+          >
+            <svg
+              ref={svgRef}
+              viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+              className="w-full h-full touch-none select-none"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+            >
+              <defs>
+                <pattern
+                  id="tech-grid-minor"
+                  width={gridStep}
+                  height={gridStep}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d={`M ${gridStep} 0 L 0 0 0 ${gridStep}`}
+                    fill="none"
+                    stroke="#172033"
+                    strokeWidth={0.5 * modelUnitsPerScreenPixel}
+                  />
+                </pattern>
+                <pattern
+                  id="tech-grid-major"
+                  width={gridStep * 5}
+                  height={gridStep * 5}
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d={`M ${gridStep * 5} 0 L 0 0 0 ${gridStep * 5}`}
+                    fill="none"
+                    stroke="#23324d"
+                    strokeWidth={1.0 * modelUnitsPerScreenPixel}
+                  />
+                </pattern>
+              </defs>
+
+              <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="#070b12" />
+              <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-minor)" />
+              <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-major)" />
+
+              {liveDrawPathFallback(liveDrawSegment)}
+
+              {paintedFacePath && (
+                <path
+                  d={paintedFacePath}
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth={1.6 * modelUnitsPerScreenPixel}
+                  opacity={0.85}
+                />
+              )}
+
+              {profilePath && (
+                <path
+                  d={profilePath}
+                  fill="none"
+                  stroke="#f8fafc"
+                  strokeWidth={3.5 * modelUnitsPerScreenPixel}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+
+              {selectedSegIndex !== null && points[selectedSegIndex] && points[selectedSegIndex + 1] && (
+                <g pointerEvents="none">
+                  <line
+                    x1={points[selectedSegIndex].x}
+                    y1={points[selectedSegIndex].y}
+                    x2={points[selectedSegIndex + 1].x}
+                    y2={points[selectedSegIndex + 1].y}
+                    stroke="#38bdf8"
+                    strokeWidth={9 * modelUnitsPerScreenPixel}
+                    strokeLinecap="round"
+                    opacity={0.3}
+                  />
+                  <line
+                    x1={points[selectedSegIndex].x}
+                    y1={points[selectedSegIndex].y}
+                    x2={points[selectedSegIndex + 1].x}
+                    y2={points[selectedSegIndex + 1].y}
+                    stroke="#38bdf8"
+                    strokeWidth={4.5 * modelUnitsPerScreenPixel}
+                    strokeLinecap="round"
+                  />
+                </g>
+              )}
+
+              {liveDrawSegment && (
+                <g
+                  transform={`translate(${liveDrawSegment.midpoint.x} ${liveDrawSegment.midpoint.y}) scale(${modelUnitsPerScreenPixel})`}
+                  pointerEvents="none"
+                >
+                  <rect
+                    x={-(Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20) / 2)}
+                    y="-9.5"
+                    width={Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20)}
+                    height="19"
+                    rx="5"
+                    fill="#0c4a6e"
+                    stroke="#38bdf8"
+                    strokeWidth="1.2"
+                  />
+                  <text
+                    x="0"
+                    y="3.5"
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="10.5"
+                    fontFamily="ui-monospace, monospace"
+                    fontWeight="bold"
+                  >
+                    {liveDrawSegment.lengthMm}mm
+                  </text>
+                </g>
+              )}
+
+              {legDimensions.map((dim) => {
+                const isSelected = selectedSegIndex === dim.segIndex;
+                const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
+                const u = modelUnitsPerScreenPixel;
+                const labelText = `${Math.round(dim.lengthMm)}mm`;
+                const badgeW = Math.max(44, labelText.length * 7.2 + 14);
+                const badgeH = 19;
+                const anchorPt = !dim.visible && dim.isShortSegment ? dim.textAnchor : dim.midpoint;
+
+                return (
+                  <g key={`dim-${dim.segIndex}`}>
+                    {!dim.visible && dim.isShortSegment && dim.arrowLeaderPath && (
+                      <path
+                        d={`M ${dim.midpoint.x} ${dim.midpoint.y} L ${anchorPt.x} ${anchorPt.y}`}
+                        stroke={isSelected || isEditingThis ? '#38bdf8' : '#475569'}
+                        strokeWidth={1 * u}
+                        strokeDasharray={`${2 * u} ${2 * u}`}
+                        pointerEvents="none"
+                      />
+                    )}
+                    <g
+                      transform={`translate(${anchorPt.x} ${anchorPt.y}) scale(${u})`}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openInlineLengthOverlay(dim.segIndex, dim.lengthMm, anchorPt);
+                      }}
+                      className="cursor-pointer group"
+                    >
+                      <rect
+                        x={-badgeW / 2}
+                        y={-badgeH / 2}
+                        width={badgeW}
+                        height={badgeH}
+                        rx="5"
+                        fill={isEditingThis ? '#0369a1' : isSelected ? '#0284c7' : '#0b0f19'}
+                        stroke={isEditingThis ? '#ffffff' : isSelected ? '#7dd3fc' : '#475569'}
+                        strokeWidth={isEditingThis ? '1.6' : '1.2'}
+                        className="transition-colors group-hover:stroke-sky-400"
+                      />
+                      <text
+                        x="0"
+                        y="3.5"
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="10.5"
+                        fontFamily="ui-monospace, monospace"
+                        fontWeight="bold"
+                        pointerEvents="none"
+                      >
+                        {labelText}
+                      </text>
                     </g>
+                  </g>
+                );
+              })}
+
+              {bendAngles.map((bend) => {
+                const isSelected = selectedBendIndex === bend.bendIndex;
+                if (!bend.visible && !isSelected) return null;
+
+                const arcColor = isSelected ? '#38bdf8' : '#64748b';
+                const textColor = isSelected ? '#ffffff' : '#94a3b8';
+                const u = modelUnitsPerScreenPixel;
+
+                return (
+                  <g
+                    key={`bend-${bend.bendIndex}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openInlineBendOverlay(bend.bendIndex, bend.interiorAngleDeg, bend.labelPos);
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <path
+                      d={bend.arcPath}
+                      fill="none"
+                      stroke={arcColor}
+                      strokeWidth={1.5 * u}
+                      strokeDasharray={isSelected ? undefined : `${2.5 * u} ${1.5 * u}`}
+                    />
+                    <g transform={`translate(${bend.labelPos.x} ${bend.labelPos.y}) scale(${u})`}>
+                      <rect
+                        x={bend.interiorAngleDeg <= 2 ? '-22' : '-16'}
+                        y="-7.5"
+                        width={bend.interiorAngleDeg <= 2 ? '44' : '32'}
+                        height="15"
+                        rx="3"
+                        fill={isSelected ? '#b45309' : '#0b0f19'}
+                        stroke={isSelected ? '#fbbf24' : '#334155'}
+                        strokeWidth="1"
+                      />
+                      <text
+                        x="0"
+                        y="3.5"
+                        textAnchor="middle"
+                        fill={textColor}
+                        fontSize="9.5"
+                        fontFamily="ui-monospace, monospace"
+                        fontWeight="bold"
+                      >
+                        {bend.interiorAngleDeg <= 2 ? 'CRUSH' : `${bend.interiorAngleDeg}°`}
+                      </text>
+                    </g>
+                  </g>
+                );
+              })}
+
+              {mode === 'edit' &&
+                points.map((pt, i) => {
+                  const isSelected =
+                    selectedSegIndex === i || (i > 0 && selectedSegIndex === i - 1);
+                  const u = modelUnitsPerScreenPixel;
+                  return (
+                    <circle
+                      key={`vtx-${i}`}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isSelected ? 5 * u : 3.5 * u}
+                      fill={isSelected ? '#38bdf8' : '#0f172a'}
+                      stroke={isSelected ? '#ffffff' : '#64748b'}
+                      strokeWidth={1.5 * u}
+                      className="hover:scale-125 transition-transform cursor-grab active:cursor-grabbing"
+                    />
                   );
                 })}
 
-                {/* EDITABLE VERTEX HANDLES */}
-                {mode === 'edit' &&
-                  points.map((pt, i) => {
-                    const isSelected = selectedSegIndex === i || (i > 0 && selectedSegIndex === i - 1);
-                    const u = modelUnitsPerScreenPixel;
-                    return (
-                      <circle
-                        key={`vtx-${i}`}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isSelected ? 5 * u : 3.5 * u}
-                        fill={isSelected ? '#38bdf8' : '#0f172a'}
-                        stroke={isSelected ? '#ffffff' : '#64748b'}
-                        strokeWidth={1.5 * u}
-                        className="hover:scale-125 transition-transform cursor-grab active:cursor-grabbing"
-                      />
-                    );
-                  })}
-
-                {/* Empty State Instruction */}
-                {points.length === 0 && mode === 'draw' && (
-                  <text
-                    x={viewBox.x + viewBox.w / 2}
-                    y={viewBox.y + viewBox.h / 2}
-                    textAnchor="middle"
-                    fill="#64748b"
-                    fontSize={13 * modelUnitsPerScreenPixel}
-                    fontFamily="system-ui, sans-serif"
-                  >
-                    Tap or click anywhere to begin sketching your architectural flashing profile.
-                  </text>
-                )}
-              </>
-            )}
-          </svg>
-
-          {/* SMALL ANCHORED NUMERICAL INPUT OVERLAY FOR EDGE LENGTHS */}
-          {inlineLengthOverlay && viewMode === 'profile' && (
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                left: `${inlineLengthOverlay.leftPx}px`,
-                top: `${inlineLengthOverlay.topPx}px`,
-                transform: 'translate(-50%, -100%) translateY(-14px)'
-              }}
-              className="absolute z-40 w-48 rounded-xl bg-[#0b101d]/95 backdrop-blur-md border border-sky-500/70 shadow-2xl p-2.5 space-y-2 animate-in fade-in zoom-in-95"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
-                  Edge {inlineLengthOverlay.segIndex + 1} Length
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setInlineLengthOverlay(null)}
-                  className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
-                  title="Close"
+              {points.length === 0 && mode === 'draw' && (
+                <text
+                  x={viewBox.x + viewBox.w / 2}
+                  y={viewBox.y + viewBox.h / 2}
+                  textAnchor="middle"
+                  fill="#64748b"
+                  fontSize={13 * modelUnitsPerScreenPixel}
+                  fontFamily="system-ui, sans-serif"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                  Tap or click anywhere to begin sketching your architectural flashing profile.
+                </text>
+              )}
+            </svg>
 
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="1"
-                    max="10000"
-                    autoFocus
-                    onFocus={(e) => e.currentTarget.select()}
-                    value={inlineLengthOverlay.value}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setInlineLengthOverlay((prev) => (prev ? { ...prev, value: raw } : null));
-                      const parsed = parseFloat(raw);
-                      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10000) {
+            {/* INLINE EDGE LENGTH POPOVER */}
+            {inlineLengthOverlay && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  left: `${inlineLengthOverlay.leftPx}px`,
+                  top: `${inlineLengthOverlay.topPx}px`,
+                  transform: 'translate(-50%, -100%) translateY(-14px)'
+                }}
+                className="absolute z-40 w-48 rounded-xl bg-[#0b101d]/95 backdrop-blur-md border border-sky-500/70 shadow-2xl p-2.5 space-y-2 animate-in fade-in zoom-in-95"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
+                    Edge {inlineLengthOverlay.segIndex + 1} Length
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setInlineLengthOverlay(null)}
+                    className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="1"
+                      max="10000"
+                      autoFocus
+                      onFocus={(e) => e.currentTarget.select()}
+                      value={inlineLengthOverlay.value}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setInlineLengthOverlay((prev) => (prev ? { ...prev, value: raw } : null));
+                        const parsed = parseFloat(raw);
+                        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10000) {
+                          applySegmentLengthFromBaseline(
+                            inlineLengthOverlay.segIndex,
+                            Math.round(parsed),
+                            inlineLengthOverlay.basePoints,
+                            inlineLengthOverlay.baseSegments
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') setInlineLengthOverlay(null);
+                        else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setInlineLengthOverlay(null);
+                        }
+                      }}
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                    />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
+                      mm
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInlineLengthOverlay(null)}
+                    className="p-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1">
+                  {[-10, -1, 1, 10].map((step) => (
+                    <button
+                      key={step}
+                      type="button"
+                      onClick={() => {
+                        const cur =
+                          parseFloat(inlineLengthOverlay.value) ||
+                          inlineLengthOverlay.baseSegments[inlineLengthOverlay.segIndex]?.lengthMm ||
+                          50;
+                        const next = Math.max(1, Math.min(10000, Math.round(cur + step)));
+                        setInlineLengthOverlay((prev) =>
+                          prev ? { ...prev, value: String(next) } : null
+                        );
                         applySegmentLengthFromBaseline(
                           inlineLengthOverlay.segIndex,
-                          Math.round(parsed),
+                          next,
                           inlineLengthOverlay.basePoints,
                           inlineLengthOverlay.baseSegments
                         );
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        setInlineLengthOverlay(null);
-                      } else if (e.key === 'Escape') {
-                        e.stopPropagation();
-                        if (!selected) {
-                          setPoints(inlineLengthOverlay.basePoints);
-                        } else {
-                          const origPtLen =
-                            inlineLengthOverlay.baseSegments[inlineLengthOverlay.segIndex]?.lengthMm;
-                          if (origPtLen) {
-                            applySegmentLengthFromBaseline(
-                              inlineLengthOverlay.segIndex,
-                              origPtLen,
-                              inlineLengthOverlay.basePoints,
-                              inlineLengthOverlay.baseSegments
-                            );
-                          }
-                        }
-                        setInlineLengthOverlay(null);
-                      }
-                    }}
-                    className="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
-                  />
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
-                    mm
-                  </span>
+                      }}
+                      className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold tabular-nums cursor-pointer"
+                    >
+                      {step > 0 ? `+${step}` : step}
+                    </button>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setInlineLengthOverlay(null)}
-                  className="p-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0"
-                  title="Done (Enter)"
-                >
-                  <Check className="w-4 h-4" />
-                </button>
               </div>
+            )}
 
-              <div className="grid grid-cols-4 gap-1">
-                {[-10, -1, 1, 10].map((step) => (
+            {/* INLINE BEND ANGLE POPOVER */}
+            {inlineBendOverlay && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  left: `${inlineBendOverlay.leftPx}px`,
+                  top: `${inlineBendOverlay.topPx}px`,
+                  transform: 'translate(-50%, -100%) translateY(-14px)'
+                }}
+                className="absolute z-40 w-52 rounded-xl bg-[#0b101d]/95 backdrop-blur-md border border-amber-500/70 shadow-2xl p-2.5 space-y-2 animate-in fade-in zoom-in-95"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+                    Bend {inlineBendOverlay.bendIndex + 1} Angle
+                  </span>
                   <button
-                    key={step}
                     type="button"
-                    onClick={() => {
-                      const cur =
-                        parseFloat(inlineLengthOverlay.value) ||
-                        inlineLengthOverlay.baseSegments[inlineLengthOverlay.segIndex]?.lengthMm ||
-                        50;
-                      const next = Math.max(1, Math.min(10000, Math.round(cur + step)));
-                      setInlineLengthOverlay((prev) =>
-                        prev ? { ...prev, value: String(next) } : null
-                      );
-                      applySegmentLengthFromBaseline(
-                        inlineLengthOverlay.segIndex,
-                        next,
-                        inlineLengthOverlay.basePoints,
-                        inlineLengthOverlay.baseSegments
-                      );
-                    }}
-                    className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold tabular-nums cursor-pointer"
+                    onClick={() => setInlineBendOverlay(null)}
+                    className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
                   >
-                    {step > 0 ? `+${step}` : step}
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <input
+                      type="number"
+                      min="0"
+                      max="179"
+                      autoFocus
+                      onFocus={(e) => e.currentTarget.select()}
+                      value={inlineBendOverlay.value}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setInlineBendOverlay((prev) => (prev ? { ...prev, value: raw } : null));
+                        const parsed = parseFloat(raw);
+                        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 179 && selected) {
+                          updateSegmentAt(inlineBendOverlay.bendIndex, { angleDeg: Math.round(parsed) });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          setInlineBendOverlay(null);
+                        }
+                      }}
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                    />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
+                      deg
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInlineBendOverlay(null)}
+                    className="p-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white cursor-pointer shrink-0"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-5 gap-1">
+                  {[0, 45, 90, 135, 150].map((ang) => (
+                    <button
+                      key={ang}
+                      type="button"
+                      onClick={() => {
+                        setInlineBendOverlay((prev) => (prev ? { ...prev, value: String(ang) } : null));
+                        if (selected) {
+                          updateSegmentAt(inlineBendOverlay.bendIndex, {
+                            angleDeg: ang,
+                            ...(ang === 0 ? { kind: 'crush_fold' } : {})
+                          });
+                        }
+                      }}
+                      className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold cursor-pointer"
+                    >
+                      {ang === 0 ? 'Hem' : `${ang}°`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* CONTEXTUAL GUIDE */}
+            <div className="absolute bottom-4 left-3 sm:left-4 z-20 max-w-[58vw] sm:max-w-md pointer-events-none">
+              <div className="bg-slate-900/85 border border-slate-800 px-3 py-1.5 rounded-xl text-[11px] text-slate-300 shadow-lg">
+                {mode === 'draw'
+                  ? 'Tap grid points to draw legs · Red trace marks painted face'
+                  : 'Tap any mm length or bend° badge to edit · Drag corners to adjust'}
               </div>
             </div>
-          )}
 
-          {/* CONTEXTUAL GUIDE & BLANK WIDTH HUD (BOTTOM LEFT) */}
-          <div className="absolute bottom-4 left-3 sm:left-4 z-20 max-w-[58vw] sm:max-w-md pointer-events-none">
-            <div className="bg-slate-900/85 border border-slate-800 backdrop-blur-md px-3 py-1.5 rounded-xl text-[11px] text-slate-300 shadow-lg">
-              {viewMode === '3d'
-                ? 'Drag to orbit 3D folded sheet · Switch painted face above'
-                : mode === 'draw'
-                ? 'Tap grid points to draw legs · Tap any mm badge to edit exact size'
-                : 'Tap any mm length or bend° badge to adjust · Drag points to reshape'}
+            {/* FLOATING VIEWPORT HUD */}
+            <div className="absolute bottom-4 right-3 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 bg-slate-900/90 border border-slate-800 p-1 rounded-xl shadow-xl">
+              <button
+                onClick={() => handleZoom(1.25)}
+                className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Zoom Out (−)"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+
+              <span className="font-mono text-[11px] font-bold text-slate-200 px-1.5 min-w-10 text-center tabular-nums">
+                {zoomPercent}%
+              </span>
+
+              <button
+                onClick={() => handleZoom(0.8)}
+                className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Zoom In (+)"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+
+              <div className="h-4 w-px bg-slate-800 mx-0.5" />
+
+              <button
+                onClick={() => handleFitToProfile()}
+                className="p-2 text-sky-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Fit Entire Profile (F key)"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={handleResetView}
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Reset View"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
             </div>
           </div>
-
-          {/* FLOATING VIEWPORT HUD (VARIOBEND NAVIGATION CONTROLS) */}
-          <div className="absolute bottom-4 right-3 sm:right-4 z-20 flex items-center gap-0.5 sm:gap-1 bg-slate-900/90 border border-slate-800 backdrop-blur-md p-1 rounded-xl shadow-xl">
-            <button
-              onClick={() => handleZoom(1.25)}
-              className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-              title="Zoom Out (−)"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-
-            <span className="font-mono text-[11px] font-bold text-slate-200 px-1.5 min-w-10 text-center tabular-nums">
-              {zoomPercent}%
-            </span>
-
-            <button
-              onClick={() => handleZoom(0.8)}
-              className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-              title="Zoom In (+)"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-
-            <div className="h-4 w-px bg-slate-800 mx-0.5" />
-
-            <button
-              onClick={() => handleFitToProfile()}
-              className="p-2 text-sky-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors"
-              title="Fit Entire Profile (F key)"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={handleResetView}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-              title="Reset View"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* MOBILE BACKDROP FOR INSPECTOR SHEET */}
         {isMobile && showInspector && (
           <div
             onClick={() => setShowInspector(false)}
-            className="fixed inset-0 bg-black/55 backdrop-blur-2xs z-20"
+            className="fixed inset-0 bg-black/55 z-20"
             aria-hidden="true"
           />
         )}
 
-        {/* COLLAPSIBLE PROPERTIES INSPECTOR: Bottom-Sheet on Mobile, Side Panel on Desktop */}
+        {/* COLLAPSIBLE PROPERTIES INSPECTOR */}
         {showInspector && (
           <aside
             className={
               isMobile
-                ? 'fixed inset-x-0 bottom-0 max-h-[68dvh] rounded-t-3xl border-t border-slate-700 bg-slate-950/98 backdrop-blur-md flex flex-col overflow-y-auto z-30 shadow-2xl pb-[env(safe-area-inset-bottom)]'
-                : 'w-80 border-l border-slate-800 bg-slate-950 flex flex-col shrink-0 overflow-y-auto z-20'
+                ? 'fixed inset-x-0 bottom-0 max-h-[70dvh] rounded-t-3xl border-t border-slate-700 bg-slate-950 flex flex-col overflow-hidden z-30 shadow-2xl pb-[env(safe-area-inset-bottom)]'
+                : 'w-84 border-l border-slate-800 bg-slate-950 flex flex-col shrink-0 overflow-hidden z-20'
             }
           >
             {isMobile && (
@@ -2011,237 +2389,529 @@ export const FlashingDesigner: React.FC<Props> = ({
                 <div className="w-10 h-1.5 rounded-full bg-slate-700" />
               </div>
             )}
-            {/* Inspector Title */}
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-sky-400" />
-                Geometry Inspector
-              </span>
-              <button
-                onClick={() => setShowInspector(false)}
-                className="min-h-9 min-w-9 flex items-center justify-center text-slate-400 hover:text-white rounded-lg"
-                aria-label="Close Inspector"
-              >
-                <X className="w-4 h-4" />
-              </button>
+
+            {/* Inspector Header + Segmented Tabs */}
+            <div className="px-3.5 py-2.5 border-b border-slate-800 space-y-2 shrink-0">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
+                  Inspector
+                </span>
+                <button
+                  onClick={() => setShowInspector(false)}
+                  className="min-h-8 min-w-8 flex items-center justify-center text-slate-400 hover:text-white rounded-lg cursor-pointer"
+                  aria-label="Close Inspector"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px] font-semibold">
+                {(
+                  [
+                    { id: 'geometry', label: 'Geometry' },
+                    { id: 'spec', label: 'Spec & Ends' },
+                    { id: 'bends', label: 'Bends & Checks' }
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setInspectorTab(t.id)}
+                    className={`py-1 rounded-md cursor-pointer transition-colors ${
+                      inspectorTab === t.id
+                        ? 'bg-slate-800 text-white font-bold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="p-4 space-y-4 flex-1">
-              {/* Selected Leg Editor Card */}
-              {activeSegment && selectedSegIndex !== null && (
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
-                      EDGE {selectedSegIndex + 1} OF {segments.length}
-                    </span>
-                    <button
-                      onClick={handleFitSelected}
-                      className="text-[11px] font-semibold text-sky-400 hover:underline flex items-center gap-0.5"
-                    >
-                      Focus <ArrowRight className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  {/* Dimension input with step nudges */}
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
-                      Leg Length (mm)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="1"
-                        max="10000"
-                        value={activeSegment.lengthMm}
-                        onChange={(e) => updateSegmentAt(selectedSegIndex, { lengthMm: Number(e.target.value) })}
-                        className="flex-1 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-2 font-mono text-base font-bold text-white outline-none"
-                      />
-                      <span className="text-xs font-mono text-slate-500 px-1">mm</span>
-                    </div>
-
-                    <div className="grid grid-cols-4 gap-1 mt-1.5">
-                      {[-10, -1, +1, +10].map((step) => (
+            <div className="p-3.5 space-y-3.5 flex-1 overflow-y-auto">
+              {inspectorTab === 'geometry' && (
+                <>
+                  {/* Selected Leg Editor Card */}
+                  {activeSegment && selectedSegIndex !== null ? (
+                    <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
+                          EDGE {selectedSegIndex + 1} OF {segments.length}
+                        </span>
                         <button
-                          key={step}
-                          onClick={() =>
+                          type="button"
+                          onClick={handleFitSelected}
+                          className="text-[11px] font-semibold text-sky-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Focus <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
+                          Leg Length (mm)
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="1"
+                            max="10000"
+                            value={activeSegment.lengthMm}
+                            onChange={(e) =>
+                              updateSegmentAt(selectedSegIndex, {
+                                lengthMm: Number(e.target.value)
+                              })
+                            }
+                            className="flex-1 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-1.5 font-mono text-sm font-bold text-white outline-none tabular-nums"
+                          />
+                          <span className="text-xs font-mono text-slate-500 px-1">mm</span>
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-1 mt-1.5">
+                          {[-10, -1, 1, 10].map((step) => (
+                            <button
+                              key={step}
+                              type="button"
+                              onClick={() =>
+                                updateSegmentAt(selectedSegIndex, {
+                                  lengthMm: Math.max(1, activeSegment.lengthMm + step)
+                                })
+                              }
+                              className="py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded font-mono text-xs font-semibold cursor-pointer tabular-nums"
+                            >
+                              {step > 0 ? `+${step}` : step}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
+                          Edge Detail Type
+                        </label>
+                        <select
+                          value={activeSegment.kind || 'leg'}
+                          onChange={(e) => {
+                            const kind = e.target.value as FlashingSegment['kind'];
+                            const defaults = SEGMENT_KINDS.find((k) => k.value === kind);
                             updateSegmentAt(selectedSegIndex, {
-                              lengthMm: Math.max(1, activeSegment.lengthMm + step)
+                              kind,
+                              lengthMm: defaults ? defaults.defaultMm : activeSegment.lengthMm
+                            });
+                          }}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold text-white outline-none"
+                        >
+                          {SEGMENT_KINDS.map((item) => (
+                            <option key={item.value} value={item.value}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {selected && (
+                        <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                          <button
+                            type="button"
+                            onClick={handleSplitSelectedEdge}
+                            className="py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Scissors className="w-3 h-3 text-sky-400" />
+                            Split Leg
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteEdgeAt(selectedSegIndex)}
+                            className="py-1.5 px-2 bg-slate-800 hover:bg-rose-950 text-rose-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete Edge
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
+                      Click any leg or vertex on the drawing canvas to inspect or edit exact mm dimensions.
+                    </div>
+                  )}
+
+                  {/* Selected Bend Angle Card */}
+                  {activeBend && (
+                    <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
+                          BEND {activeBend.bendIndex + 1}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          Fold: <strong>{activeBend.bendAngleDeg}°</strong>
+                        </span>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
+                          Interior Corner Angle (°)
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max="179"
+                            value={activeBend.interiorAngleDeg}
+                            onChange={(e) =>
+                              updateSegmentAt(activeBend.bendIndex, {
+                                angleDeg: Number(e.target.value)
+                              })
+                            }
+                            className="flex-1 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 font-mono text-sm font-bold text-white outline-none tabular-nums"
+                          />
+                          <span className="text-xs font-mono text-slate-500 px-1">deg</span>
+                        </div>
+
+                        <div className="grid grid-cols-5 gap-1 mt-1.5">
+                          {[0, 45, 90, 135, 150].map((ang) => (
+                            <button
+                              key={ang}
+                              type="button"
+                              onClick={() =>
+                                updateSegmentAt(activeBend.bendIndex, {
+                                  angleDeg: ang,
+                                  ...(ang === 0 ? { kind: 'crush_fold' } : {})
+                                })
+                              }
+                              className={`py-1 rounded font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                                activeBend.interiorAngleDeg === ang
+                                  ? 'bg-amber-500 text-slate-950 font-bold'
+                                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                              }`}
+                            >
+                              {ang === 0 ? 'Crush' : `${ang}°`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[11px] text-slate-400 font-semibold">
+                          Turn Direction
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSegmentAt(activeBend.bendIndex, {
+                              turnDirection: activeBend.turnDirection === 1 ? -1 : 1
                             })
                           }
-                          className="py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded font-mono text-xs font-semibold cursor-pointer"
+                          className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg cursor-pointer"
                         >
-                          {step > 0 ? `+${step}` : step}
+                          {activeBend.turnDirection === 1 ? 'UP (CCW)' : 'DOWN (CW)'}
                         </button>
-                      ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Edge Kind selector */}
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
-                      Edge Detail Type
-                    </label>
+                  {/* Quick Summary Strip */}
+                  {engineeringSummary && (
+                    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs font-mono tabular-nums">
+                      <div className="flex justify-between text-slate-300">
+                        <span>Nominal Leg Sum:</span>
+                        <strong className="text-white">{engineeringSummary.nominalSumMm} mm</strong>
+                      </div>
+                      <div className="flex justify-between text-slate-300">
+                        <span>Bend Deduction:</span>
+                        <strong className="text-amber-400">
+                          -{engineeringSummary.totalBendDeductionMm} mm
+                        </strong>
+                      </div>
+                      <div className="flex justify-between text-slate-300">
+                        <span>Developed Blank:</span>
+                        <strong className="text-emerald-400">
+                          {engineeringSummary.developedBlankWidthMm} mm
+                        </strong>
+                      </div>
+                      <div className="flex justify-between text-slate-300">
+                        <span>Girth Tier / Slit:</span>
+                        <strong className="text-sky-400">
+                          {engineeringSummary.girthTier} ({engineeringSummary.recommendedSlitWidthMm}mm)
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {inspectorTab === 'spec' && (
+                <div className="space-y-3 text-xs">
+                  {/* Material Gauge */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                      Coil Material &amp; Gauge
+                    </span>
                     <select
-                      value={activeSegment.kind || 'leg'}
+                      value={materialKey}
                       onChange={(e) => {
-                        const kind = e.target.value as FlashingSegment['kind'];
-                        const defaults = SEGMENT_KINDS.find((k) => k.value === kind);
-                        updateSegmentAt(selectedSegIndex, {
-                          kind,
-                          lengthMm: defaults ? defaults.defaultMm : activeSegment.lengthMm
-                        });
+                        const nextKey = e.target.value;
+                        setMaterialKey(nextKey);
+                        updateSelectedSpecMetadata({ materialKey: nextKey });
                       }}
                       className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold text-white outline-none"
                     >
-                      {SEGMENT_KINDS.map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {item.label}
+                      {Object.values(STANDARD_SHEET_MATERIALS).map((mat) => (
+                        <option key={mat.id} value={mat.id}>
+                          {mat.name} ({mat.thicknessMm.toFixed(2)}mm)
                         </option>
                       ))}
                     </select>
-                  </div>
-                </div>
-              )}
 
-              {/* Selected Bend Angle Card */}
-              {activeBend && (
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
-                      BEND {activeBend.bendIndex + 1}
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      Fold: <strong>{activeBend.bendAngleDeg}°</strong>
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
-                      Interior Corner Angle (Degrees)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        max="179"
-                        value={activeBend.interiorAngleDeg}
-                        onChange={(e) =>
-                          updateSegmentAt(activeBend.bendIndex, { angleDeg: Number(e.target.value) })
-                        }
-                        className="flex-1 bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 font-mono text-base font-bold text-white outline-none"
-                      />
-                      <span className="text-xs font-mono text-slate-500 px-1">deg</span>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1 mt-1.5">
-                      {[0, 45, 90, 135, 150].map((ang) => (
-                        <button
-                          key={ang}
-                          onClick={() =>
-                            updateSegmentAt(activeBend.bendIndex, {
-                              angleDeg: ang,
-                              ...(ang === 0 ? { kind: 'crush_fold' } : {})
-                            })
-                          }
-                          className={`py-1 rounded font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                            activeBend.interiorAngleDeg === ang
-                              ? 'bg-amber-500 text-slate-950 font-bold'
-                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                          }`}
+                    {/* Colour & Paint Side */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                          Finish Colour
+                        </label>
+                        <select
+                          value={colorName}
+                          onChange={(e) => {
+                            const nextCol = e.target.value;
+                            setColorName(nextCol);
+                            updateSelectedSpecMetadata({ colorName: nextCol });
+                          }}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-semibold text-white outline-none"
                         >
-                          {ang === 0 ? 'Crush' : `${ang}°`}
-                        </button>
-                      ))}
+                          {COLORSTEEL_SWATCH_OPTIONS.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                          {!COLORSTEEL_SWATCH_OPTIONS.includes(colorName) && (
+                            <option value={colorName}>{colorName}</option>
+                          )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                          Paint Face
+                        </label>
+                        <div className="flex gap-1">
+                          {(['outside', 'inside'] as const).map((side) => (
+                            <button
+                              key={side}
+                              type="button"
+                              onClick={() => {
+                                setPaintSide(side);
+                                updateSelectedSpecMetadata({ paintSide: side });
+                              }}
+                              className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold capitalize cursor-pointer ${
+                                paintSide === side
+                                  ? 'bg-red-500 text-white'
+                                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                              }`}
+                            >
+                              {side}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Turn direction toggle */}
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] text-slate-400 font-semibold">Turn Direction</span>
-                    <button
-                      onClick={() =>
-                        updateSegmentAt(activeBend.bendIndex, {
-                          turnDirection: activeBend.turnDirection === 1 ? -1 : 1
-                        })
-                      }
-                      className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      {activeBend.turnDirection === 1 ? 'UP (CCW)' : 'DOWN (CW)'}
-                    </button>
+                  {/* End Treatments & Mitres */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                      End Treatments (Mitre / Stop-End)
+                    </span>
+                    <div className="space-y-2">
+                      <div>
+                        <label className="text-[10px] text-slate-400 block mb-1">
+                          Start / Left End
+                        </label>
+                        <select
+                          value={leftEnd.type}
+                          onChange={(e) => {
+                            const opt = END_TREATMENT_OPTIONS.find((o) => o.type === e.target.value);
+                            const nextLeft: FlashingEndTreatment = {
+                              type: (opt?.type || 'square') as FlashingEndTreatmentType,
+                              turnMm: opt?.defaultTurnMm,
+                              label: opt?.label
+                            };
+                            setLeftEnd(nextLeft);
+                            updateSelectedSpecMetadata({
+                              endTreatments: { left: nextLeft, right: rightEnd }
+                            });
+                          }}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none"
+                        >
+                          {END_TREATMENT_OPTIONS.map((opt) => (
+                            <option key={opt.type} value={opt.type}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] text-slate-400 block mb-1">
+                          Finish / Right End
+                        </label>
+                        <select
+                          value={rightEnd.type}
+                          onChange={(e) => {
+                            const opt = END_TREATMENT_OPTIONS.find((o) => o.type === e.target.value);
+                            const nextRight: FlashingEndTreatment = {
+                              type: (opt?.type || 'square') as FlashingEndTreatmentType,
+                              turnMm: opt?.defaultTurnMm,
+                              label: opt?.label
+                            };
+                            setRightEnd(nextRight);
+                            updateSelectedSpecMetadata({
+                              endTreatments: { left: leftEnd, right: nextRight }
+                            });
+                          }}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none"
+                        >
+                          {END_TREATMENT_OPTIONS.map((opt) => (
+                            <option key={opt.type} value={opt.type}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Library Scope */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                      Library Ownership
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLibraryScope('job');
+                          updateSelectedSpecMetadata({
+                            libraryScope: 'job',
+                            linkedProjectId: project.id
+                          });
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          libraryScope === 'job'
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        This Job Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLibraryScope('company');
+                          updateSelectedSpecMetadata({ libraryScope: 'company' });
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          libraryScope === 'company'
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        Company Library
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Material & Finish Spec Card */}
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
-                  Material & Paint Face
-                </span>
+              {inspectorTab === 'bends' && (
+                <div className="space-y-3 text-xs">
+                  {/* Brake Limit Validation */}
+                  {validationReport && (
+                    <div className="space-y-2">
+                      {validationReport.isValid && !validationReport.hasWarnings ? (
+                        <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-700/50 text-emerald-200 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span className="text-[11px] font-semibold">
+                            Passes NZ brake press limits ({activeMaterialSpec.thicknessMm}mm gauge).
+                          </span>
+                        </div>
+                      ) : (
+                        validationReport.issues.map((issue) => (
+                          <div
+                            key={issue.id}
+                            className={`p-2.5 rounded-xl border space-y-1 ${
+                              issue.severity === 'error'
+                                ? 'bg-rose-950/50 border-rose-700/60 text-rose-200'
+                                : 'bg-amber-950/40 border-amber-700/50 text-amber-200'
+                            }`}
+                          >
+                            <div className="flex items-start gap-1.5 font-bold text-[11px]">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{issue.message}</span>
+                            </div>
+                            <p className="text-[10px] opacity-85 pl-5">{issue.remedy}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
 
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Finished Face</span>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => setPaintSide('outside')}
-                      className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer ${
-                        paintSide === 'outside'
-                          ? 'bg-red-500 text-white'
-                          : 'bg-slate-800 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Outside
-                    </button>
-                    <button
-                      onClick={() => setPaintSide('inside')}
-                      className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer ${
-                        paintSide === 'inside'
-                          ? 'bg-red-500 text-white'
-                          : 'bg-slate-800 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Inside
-                    </button>
-                  </div>
-                </div>
+                  {/* Step-by-Step Bend Schedule */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                        Bend Sequence ({engineeringSummary?.bendSteps.length || 0} folds)
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                        K={activeMaterialSpec.kFactor} · R={activeMaterialSpec.defaultInsideRadiusMm}mm
+                      </span>
+                    </div>
 
-                <div className="text-[11px] text-slate-400 pt-1">
-                  Coil Spec: <strong className="text-slate-200">{selected?.material || project.material}</strong>
-                </div>
-              </div>
-
-              {/* Engineering Calculations Summary */}
-              {engineeringSummary && (
-                <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs font-mono">
-                  <span className="text-[10px] font-sans font-bold text-slate-400 uppercase tracking-wide block mb-1">
-                    Fabrication Summary
-                  </span>
-                  <div className="flex justify-between text-slate-300">
-                    <span>Nominal Leg Sum:</span>
-                    <strong className="text-white">{engineeringSummary.nominalSumMm} mm</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-300">
-                    <span>Total Bend Deduction:</span>
-                    <strong className="text-amber-400">-{engineeringSummary.totalBendDeductionMm} mm</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-300">
-                    <span>Developed Flat Blank:</span>
-                    <strong className="text-emerald-400">{engineeringSummary.developedBlankWidthMm} mm</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-300">
-                    <span>Girth Tier:</span>
-                    <strong className="text-sky-400">{engineeringSummary.girthTier}</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-300">
-                    <span>Master Slit Width:</span>
-                    <strong className="text-white">{engineeringSummary.recommendedSlitWidthMm} mm</strong>
+                    {engineeringSummary && engineeringSummary.bendSteps.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {engineeringSummary.bendSteps.map((step) => (
+                          <div
+                            key={step.stepNumber}
+                            onClick={() => {
+                              setSelectedBendIndex(step.legIndex);
+                              setSelectedSegIndex(step.legIndex);
+                            }}
+                            className="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-600 cursor-pointer transition-colors space-y-0.5 font-mono text-[11px] tabular-nums"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-white">
+                                #{step.stepNumber} {step.foldType}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  step.bendDirection === 'UP'
+                                    ? 'bg-sky-900 text-sky-200'
+                                    : 'bg-amber-900 text-amber-200'
+                                }`}
+                              >
+                                {step.bendDirection} {step.bendAngleDeg}°
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-400">
+                              <span>Stop: {step.stopPositionMm}mm</span>
+                              <span>BD: -{step.bendDeductionMm}mm · {step.faceOrientation}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">No folds on this profile yet.</p>
+                    )}
                   </div>
                 </div>
               )}
 
-              {/* Action Buttons */}
-              <div className="pt-2 space-y-2">
+              {/* Persistent Save / Assign Actions at bottom of Inspector */}
+              <div className="pt-2 space-y-2 border-t border-slate-800">
                 {assignmentContext && onAssignProfile && (
                   <button
+                    type="button"
                     onClick={handleCommitAndAssign}
                     disabled={points.length < 2 && !selected}
                     className={`w-full py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
@@ -2255,21 +2925,27 @@ export const FlashingDesigner: React.FC<Props> = ({
                   </button>
                 )}
 
-                <button
-                  onClick={deleteLastEdge}
-                  className="w-full py-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-red-900/50 text-red-400 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete Last Edge
-                </button>
+                {mode === 'draw' && points.length >= 2 && !selected && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const saved = commitPointsAsProfile(points);
+                      if (saved) setMode('edit');
+                    }}
+                    className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    Finish Drawing &amp; Save Profile
+                  </button>
+                )}
 
                 {onSaveToLibrary && (selected || points.length >= 2) && (
                   <button
+                    type="button"
                     onClick={() => {
                       const saved = selected || commitPointsAsProfile(points);
                       if (saved) {
                         onSaveToLibrary(saved);
-                        toast('Saved profile to library');
+                        toast('Saved profile to Flashing Library');
                       }
                     }}
                     className="w-full py-2 bg-sky-950 hover:bg-sky-900 border border-sky-800 text-sky-200 rounded-xl text-xs font-bold transition-colors cursor-pointer"
@@ -2285,51 +2961,69 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* NZBC E2/AS1 ARCHITECTURAL PRESETS MODAL */}
       {showPresetsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-lg w-full max-h-[85vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+          <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-2xl w-full max-h-[85vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-sky-400" />
-                  Standard Architectural Presets
+                  NZBC E2/AS1 &amp; NZMRM Flashing Presets ({filteredPresets.length})
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Pre-engineered architectural profiles with exact bend sequences and nominal girths.
+                  Pre-engineered profiles with true bend deductions, hem reliefs, and end details.
                 </p>
               </div>
-              <button
-                onClick={() => setShowPresetsModal(false)}
-                className="text-slate-400 hover:text-white p-1 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <select
+                  value={presetCategoryFilter}
+                  onChange={(e) => setPresetCategoryFilter(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold text-white outline-none"
+                >
+                  <option value="all">All Categories</option>
+                  <option value="Apron & Abutment">Apron &amp; Abutment</option>
+                  <option value="Barge & Edge">Barge &amp; Edge</option>
+                  <option value="Ridge & Hip">Ridge &amp; Hip</option>
+                  <option value="Valley & Gutter">Valley &amp; Gutter</option>
+                  <option value="Parapet & Cap">Parapet &amp; Cap</option>
+                  <option value="Window & Penetration">Window &amp; Penetration</option>
+                </select>
+                <button
+                  onClick={() => setShowPresetsModal(false)}
+                  className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {ARCHITECTURAL_FLASHING_PRESETS.map((preset) => {
-                const blank = calculateDevelopedBlankWidth(preset.segments || [], 0.55);
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {filteredPresets.map((preset) => {
+                const matKey = preset.materialKey || preset.defaultMaterial || 'vitor_055';
+                const mat = STANDARD_SHEET_MATERIALS[matKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
+                const blank = calculateDevelopedBlankWidth(
+                  preset.segments || [],
+                  mat.thicknessMm,
+                  matKey
+                );
                 return (
                   <button
                     key={preset.id}
                     onClick={() => handleLoadPreset(preset)}
                     className="p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 hover:border-sky-500 text-left transition-all space-y-1.5 cursor-pointer group"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors">
                         {preset.name}
                       </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-900 text-sky-300 font-mono">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-900 text-sky-300 font-mono shrink-0">
                         {preset.girthTier || '301-450mm'}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 font-mono">
-                      Blank: {blank} mm · {(preset.segments || []).length} legs
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      Material: {preset.material || '0.55mm ColorCote Vitor+'}
-                    </div>
-                    <div className="text-[10px] text-emerald-400 font-medium">
-                      Paint side: {preset.paintSide}
+                    <p className="text-[11px] text-slate-400 line-clamp-2">
+                      {preset.description}
+                    </p>
+                    <div className="text-[10px] text-slate-300 font-mono tabular-nums pt-0.5">
+                      Blank {blank}mm · {(preset.segments || []).length} legs · {mat.thicknessMm}mm
                     </div>
                   </button>
                 );
@@ -2341,18 +3035,23 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* SAVED PROFILES SHEET */}
       {showSavedSheet && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
           <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-md w-full max-h-[80vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <span className="text-sm font-bold text-white">Saved Project Profiles</span>
-              <button onClick={() => setShowSavedSheet(false)} className="text-slate-400 hover:text-white p-1">
+              <button
+                onClick={() => setShowSavedSheet(false)}
+                className="text-slate-400 hover:text-white p-1 cursor-pointer"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <ul className="divide-y divide-slate-800">
               {profiles.length === 0 ? (
-                <li className="py-8 text-center text-xs text-slate-500">No saved profiles yet.</li>
+                <li className="py-8 text-center text-xs text-slate-500">
+                  No saved profiles yet.
+                </li>
               ) : (
                 profiles.map((p) => (
                   <li key={p.id}>
@@ -2364,8 +3063,9 @@ export const FlashingDesigner: React.FC<Props> = ({
                       className="w-full text-left py-2.5 px-2 hover:bg-slate-800/60 rounded-lg transition-colors cursor-pointer"
                     >
                       <div className="text-xs font-bold text-white">{p.name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                        {p.segments.length} legs · Blank {p.developedLengthMm || 0}mm · {p.girthTier || 'Standard'}
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5 tabular-nums">
+                        {p.segments.length} legs · Blank {p.developedBlankWidthMm || p.developedLengthMm || 0}mm ·{' '}
+                        {p.girthTier || 'Standard'}
                       </div>
                     </button>
                   </li>
@@ -2377,4 +3077,17 @@ export const FlashingDesigner: React.FC<Props> = ({
       )}
     </div>
   );
+
+  function liveDrawPathFallback(seg: typeof liveDrawSegment) {
+    if (!seg) return null;
+    return (
+      <path
+        d={seg.path}
+        fill="none"
+        stroke="#38bdf8"
+        strokeWidth={2.5 * modelUnitsPerScreenPixel}
+        strokeDasharray={`${6 * modelUnitsPerScreenPixel} ${4 * modelUnitsPerScreenPixel}`}
+      />
+    );
+  }
 };

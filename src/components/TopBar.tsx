@@ -10,7 +10,8 @@ import {
   Check,
   Menu,
   LogOut,
-  Database
+  Database,
+  ArrowLeft
 } from 'lucide-react';
 import { Project, Quote, Lead } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
@@ -35,6 +36,7 @@ interface TopBarProps {
   onQuickNewJob: () => void;
   onQuickNewQuote?: () => void;
   onQuickNewLead?: () => void;
+  onBackToJob?: () => void;
   onOpenOneDrive?: () => void;
   onOpenSiteApprovals?: () => void;
   onSwitchPersona?: (role: 'pm' | 'site_staff' | 'client_pre' | 'client_active') => void;
@@ -53,6 +55,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectProject,
   onSelectQuote,
   onQuickNewJob,
+  onBackToJob,
   onOpenSiteApprovals,
   onSwitchPersona,
   onOpenMobileMenu
@@ -175,11 +178,18 @@ export const TopBar: React.FC<TopBarProps> = ({
             : 'Job Home'
         };
       case 'quotes':
-        return { section: 'Jobs', detail: 'Quote' };
+        return {
+          section: 'Jobs',
+          detail: activeProject
+            ? `${activeProject.projectNumber} · ${activeProject.clientName} — Quote`
+            : 'Quote'
+        };
       case 'exact_roofing':
         return {
           section: 'Jobs',
-          detail: activeProject ? `${activeProject.projectNumber} · Studio` : 'Roof Studio'
+          detail: activeProject
+            ? `${activeProject.projectNumber} · ${activeProject.clientName} — Studio`
+            : 'Roof Studio'
         };
       case 'schedule':
       case 'site_visit':
@@ -198,11 +208,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   const breadcrumb = getBreadcrumbParts();
+  const isInJobSubRoom =
+    !isClientPortalMode && (activeTab === 'quotes' || activeTab === 'exact_roofing');
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
-      {/* Left: Mobile Drawer Toggle + Clean Context Breadcrumb */}
-      <div className="flex items-center gap-2 min-w-0">
+    <header className="h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-2xs">
+      {/* Left: Mobile Drawer Toggle + Clean Context Breadcrumb + Sticky Job Context */}
+      <div className="flex items-center gap-2.5 min-w-0">
         {onOpenMobileMenu && (
           <button
             type="button"
@@ -213,6 +225,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Menu className="w-5 h-5" />
           </button>
         )}
+
+        {isInJobSubRoom && activeProject && onBackToJob && (
+          <button
+            type="button"
+            onClick={onBackToJob}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            title={`Return to ${activeProject.projectNumber} · ${activeProject.title}`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-slate-600" />
+            <span className="hidden sm:inline">Back to Job</span>
+          </button>
+        )}
+
         <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium min-w-0">
           {breadcrumb.detail ? (
             <>
@@ -232,9 +257,26 @@ export const TopBar: React.FC<TopBarProps> = ({
               </span>
             </>
           ) : (
-            <span className="text-sm font-semibold text-slate-900 truncate">
-              {breadcrumb.section}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold text-slate-900 truncate">
+                {breadcrumb.section}
+              </span>
+              {activeProject && activeTab !== 'status_board' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('projects');
+                  }}
+                  className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200/80 text-[11px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer truncate max-w-[230px]"
+                  title="Jump back to active job"
+                >
+                  <span className="font-mono text-slate-700">{activeProject.projectNumber}</span>
+                  <span>·</span>
+                  <span className="truncate">{activeProject.clientName}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -461,9 +503,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               ? 'Create a new job'
               : `Role "${ROLE_LABELS[activeRole]}" cannot create jobs`
           }
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-2xs ${
             canCreate
-              ? 'text-white bg-slate-900 hover:bg-slate-800 cursor-pointer'
+              ? 'text-white bg-sky-700 hover:bg-sky-800 cursor-pointer'
               : 'text-slate-400 bg-slate-100 cursor-not-allowed'
           }`}
         >

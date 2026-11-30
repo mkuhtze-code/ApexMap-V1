@@ -61,7 +61,13 @@ const LIBRARY_PRESET_IDS = [
   { id: 'preset-ventilated-ridge', label: 'Ventilated Ridge / Hip Cap' },
   { id: 'preset-barge-roll', label: 'Barge Flashing / Roll' },
   { id: 'preset-valley-gutter', label: 'Valley Gutter' },
-  { id: 'preset-apron-kick', label: 'Apron Flashing w/ Kick' }
+  { id: 'preset-apron-kick', label: 'Apron Flashing w/ Kick' },
+  { id: 'preset-standing-seam-soaker', label: 'Standing Seam Soaker Apron' },
+  { id: 'preset-penetration-back-tray', label: 'Skylight / Penetration Back-Tray' },
+  { id: 'preset-saddle-collar', label: 'Pipe / Flue Saddle Apron Collar' },
+  { id: 'preset-eave-drip-starter', label: 'Eave Drip Starter' },
+  { id: 'preset-parapet-capping', label: 'Parapet Box Capping' },
+  { id: 'preset-window-head', label: 'Window Head & Anti-Capillary' }
 ];
 
 export const FlashingRulesModal: React.FC<Props> = ({
@@ -588,6 +594,76 @@ export const FlashingRulesModal: React.FC<Props> = ({
                         })
                       }
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold outline-none disabled:opacity-60"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-400">Pitch Min (° optional)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={85}
+                      step={0.5}
+                      placeholder="Any"
+                      disabled={readOnly}
+                      value={activeRule.pitchMinDeg ?? ''}
+                      onChange={(e) =>
+                        updateRule(activeRule.id, {
+                          pitchMinDeg: e.target.value === '' ? null : Number(e.target.value)
+                        })
+                      }
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold outline-none disabled:opacity-60"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-400">Pitch Max (° optional)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={85}
+                      step={0.5}
+                      placeholder="Any"
+                      disabled={readOnly}
+                      value={activeRule.pitchMaxDeg ?? ''}
+                      onChange={(e) =>
+                        updateRule(activeRule.id, {
+                          pitchMaxDeg: e.target.value === '' ? null : Number(e.target.value)
+                        })
+                      }
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold outline-none disabled:opacity-60"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-400">Abutment Cladding (optional)</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. weatherboard, brick, plaster, *"
+                      disabled={readOnly}
+                      value={activeRule.abutmentCladding ?? ''}
+                      onChange={(e) =>
+                        updateRule(activeRule.id, {
+                          abutmentCladding: e.target.value.trim() ? e.target.value : null
+                        })
+                      }
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-semibold outline-none disabled:opacity-60"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-400">Recommendation Rationale</span>
+                    <input
+                      type="text"
+                      placeholder="Plain-language E2/AS1 reason shown to detailers"
+                      disabled={readOnly}
+                      value={activeRule.reason ?? ''}
+                      onChange={(e) =>
+                        updateRule(activeRule.id, {
+                          reason: e.target.value || undefined
+                        })
+                      }
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-sans outline-none disabled:opacity-60"
                     />
                   </label>
 

@@ -1,6 +1,11 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { FlashingProfile, Project } from '../../types/crm';
-import { AssignableRoofLine, RoofFlashingAssignment } from '../../types/exactRoofing';
+import {
+  AssignableRoofLine,
+  FlashingRuleContext,
+  FlashingRuleSet,
+  RoofFlashingAssignment
+} from '../../types/exactRoofing';
 import { ProfileThumbnail } from '../FlashingWorkshop';
 import {
   extractAssignmentFlashingSpecs,
@@ -9,7 +14,8 @@ import {
   getFlashingKindDisplayLabel
 } from '../../utils/exactRoofingFlashingBridge';
 import { computeFlashingPieceBreakdown } from '../../utils/exactRoofingEngine';
-import { Check, Pencil, PenTool, Search, Trash2, X } from 'lucide-react';
+import { loadFlashingRuleSet, recommendFlashingForRoofLine } from '../../utils/flashingRules';
+import { Check, Pencil, PenTool, Search, Sparkles, Trash2, X } from 'lucide-react';
 
 interface Props {
   isOpen: boolean;
@@ -17,6 +23,9 @@ interface Props {
   existingAssignment?: RoofFlashingAssignment;
   libraryProfiles: FlashingProfile[];
   project?: Project;
+  flashingRuleSet?: FlashingRuleSet;
+  flashingRuleContext?: Pick<FlashingRuleContext, 'roofProfileFamily' | 'windZone' | 'ventedRidge'> &
+    Partial<Pick<FlashingRuleContext, 'pitchDeg' | 'abutmentCladding'>>;
   onClose: () => void;
   onOpenDrawingSuite: (line: AssignableRoofLine, seedProfileId?: string | null) => void;
   onSaveAssignment: (assignment: RoofFlashingAssignment) => void;
@@ -29,6 +38,8 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
   existingAssignment,
   libraryProfiles,
   project,
+  flashingRuleSet,
+  flashingRuleContext,
   onClose,
   onOpenDrawingSuite,
   onSaveAssignment,
@@ -41,8 +52,20 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
   const [colorName, setColorName] = useState<string>(project?.colorName || 'FlaxPod');
   const [notes, setNotes] = useState<string>('');
 
+  const recommendation = useMemo(() => {
+    if (!line) return null;
+    const rules = flashingRuleSet?.rules || loadFlashingRuleSet().rules;
+    const ctx = flashingRuleContext || {
+      roofProfileFamily: project?.profile || 'corrugate',
+      windZone: project?.windZone || 'H',
+      ventedRidge: 'none' as const
+    };
+    return recommendFlashingForRoofLine(line, ctx as any, rules, libraryProfiles);
+  }, [line, flashingRuleSet, flashingRuleContext, project?.profile, project?.windZone, libraryProfiles]);
+
   const sortedProfiles = useMemo(() => {
     if (!line) return libraryProfiles;
+    const recId = recommendation?.profile?.id;
     const filtered = libraryProfiles.filter((p) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -53,13 +76,17 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
       );
     });
     return [...filtered].sort((a, b) => {
+      if (recId) {
+        if (a.id === recId && b.id !== recId) return -1;
+        if (b.id === recId && a.id !== recId) return 1;
+      }
       const rankDiff =
         findMatchingCategoryRank(a.category, line.suggestedCategory) -
         findMatchingCategoryRank(b.category, line.suggestedCategory);
       if (rankDiff !== 0) return rankDiff;
       return a.name.localeCompare(b.name);
     });
-  }, [libraryProfiles, line, searchQuery]);
+  }, [libraryProfiles, line, searchQuery, recommendation?.profile?.id]);
 
   // Initialize form whenever line or existing assignment changes
   useEffect(() => {
@@ -72,12 +99,12 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
       setColorName(existingAssignment.colorName || project?.colorName || 'FlaxPod');
       setNotes(existingAssignment.notes || getDefaultMitreNotes(line.flashingKind));
     } else {
-      const firstBest = sortedProfiles[0];
+      const firstBest = recommendation?.profile || sortedProfiles[0];
       setSelectedProfileId(firstBest?.id || '');
-      setStickLengthM(line.recommendedPieceLengthM);
-      setQuantity(line.recommendedQuantity);
+      setStickLengthM(recommendation?.stickPlan.pieceLengthLm || line.recommendedPieceLengthM);
+      setQuantity(recommendation?.stickPlan.quantity || line.recommendedQuantity);
       setColorName(project?.colorName || firstBest?.colorName || 'FlaxPod');
-      setNotes(getDefaultMitreNotes(line.flashingKind));
+      setNotes(recommendation?.shopNotes || getDefaultMitreNotes(line.flashingKind));
     }
     setSearchQuery('');
   }, [isOpen, line?.lineId]);
@@ -99,12 +126,24 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
     setStickLengthM(breakdown.recommendedPieceLengthM);
   };
 
+  const handleApplyRecommendation = () => {
+    if (!recommendation?.profile) return;
+    setSelectedProfileId(recommendation.profile.id);
+    setStickLengthM(recommendation.stickPlan.pieceLengthLm);
+    setQuantity(recommendation.stickPlan.quantity);
+    if (recommendation.shopNotes) setNotes(recommendation.shopNotes);
+  };
+
   const handleConfirm = () => {
     if (!selectedProfile) return;
     const specs = extractAssignmentFlashingSpecs(selectedProfile, line.flashingKind);
     const pieceLengthMm = Math.max(100, Math.round(Number(stickLengthM) * 1000));
     const cleanLenLm = +(pieceLengthMm / 1000).toFixed(3);
     const qty = Math.max(1, Math.round(quantity));
+    const avgPitchDeg =
+      line.pitchesDeg.length > 0
+        ? +(line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length).toFixed(1)
+        : undefined;
 
     onSaveAssignment({
       id: existingAssignment?.id || `assign-${line.lineId}`,
@@ -131,7 +170,18 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
       source: 'user',
       assignedAt: new Date().toISOString(),
       orderedToWorkshop: false,
-      orderedToCrm: false
+      orderedToCrm: false,
+      ...(typeof avgPitchDeg === 'number' ? { pitchDeg: avgPitchDeg } : {}),
+      ...(recommendation
+        ? {
+            recommendationReason: recommendation.reason,
+            recommendationConfidence: recommendation.confidence,
+            leftEndTreatment:
+              selectedProfile.endTreatments?.left?.type || recommendation.leftEndTreatment,
+            rightEndTreatment:
+              selectedProfile.endTreatments?.right?.type || recommendation.rightEndTreatment
+          }
+        : {})
     });
     onClose();
   };
@@ -188,6 +238,31 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {recommendation?.profile && (
+            <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 text-[11px] font-bold text-emerald-300">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Recommended ({recommendation.confidence === 'high' ? 'High Match' : recommendation.confidence === 'medium' ? 'Good Match' : 'Fallback'}): {recommendation.profile.name}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  {recommendation.reason} · Cut {recommendation.stickPlan.quantity} × {recommendation.stickPlan.pieceLengthLm}m ({recommendation.stickPlan.totalLinearMetres} lm)
+                </p>
+              </div>
+              {selectedProfile?.id !== recommendation.profile.id && (
+                <button
+                  type="button"
+                  onClick={handleApplyRecommendation}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer shrink-0"
+                >
+                  Use Recommended
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Primary CTA: Launch Flashing Drawing Suite */}
           <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">

@@ -25,7 +25,7 @@ import {
   WallPlan,
   WindZoneCode
 } from '../../types/exactRoofing';
-import { resolveMatchingFlashingRule } from '../../utils/flashingRules';
+import { resolveMatchingFlashingRule, StaleFlashingReport } from '../../utils/flashingRules';
 import {
   X,
   Sliders,
@@ -41,6 +41,7 @@ import {
   Plus,
   Building2,
   AlertTriangle,
+  RefreshCw,
   Undo2
 } from 'lucide-react';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
@@ -172,6 +173,8 @@ interface Props {
   roofProfileFamily?: Exclude<RoofProfileFamily, '*'>;
   ventedRidge?: VentedRidgeOption;
   flashingRuleSet?: FlashingRuleSet;
+  staleFlashingReport?: StaleFlashingReport;
+  onSyncStaleFlashings?: () => void;
   onChangeWindZoneCode?: (wz: WindZoneCode) => void;
   onChangeRoofProfileFamily?: (pf: Exclude<RoofProfileFamily, '*'>) => void;
   onChangeVentedRidge?: (vr: VentedRidgeOption) => void;
@@ -262,6 +265,8 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
   roofProfileFamily = 'corrugate',
   ventedRidge = 'none',
   flashingRuleSet,
+  staleFlashingReport,
+  onSyncStaleFlashings,
   onChangeWindZoneCode,
   onChangeRoofProfileFamily,
   onChangeVentedRidge,
@@ -3167,10 +3172,36 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       </div>
                     )}
 
+                {!isLockedView && staleFlashingReport?.hasChanges && onSyncStaleFlashings && (
+                  <div className="p-2.5 rounded-xl bg-amber-950/45 border border-amber-500/45 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="min-w-0 text-amber-200">
+                      <span className="font-bold block">
+                        {staleFlashingReport.staleItems.length > 0
+                          ? `${staleFlashingReport.staleItems.length} roof edge${staleFlashingReport.staleItems.length === 1 ? '' : 's'} changed`
+                          : `${staleFlashingReport.orphanAssignments.length} removed edge assignment`}
+                      </span>
+                      <span className="text-[10px] text-amber-300/80 block truncate">
+                        Recalculate stick cuts &amp; drop orphans cleanly
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onSyncStaleFlashings}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Sync</span>
+                    </button>
+                  </div>
+                )}
+
                 {keyLines.length > 0 && (
                   <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
                     {keyLines.map((line) => {
                       const assigned = flashingAssignments.find((a) => a.lineId === line.lineId);
+                      const isStale = staleFlashingReport?.staleItems.some(
+                        (s) => s.assignment.lineId === line.lineId
+                      );
                       const hasMatchingRule = flashingRuleSet
                         ? Boolean(
                             resolveMatchingFlashingRule(flashingRuleSet.rules, line.flashingKind, {
@@ -3189,7 +3220,9 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           className={`w-full text-left p-2 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
                             isLockedView || !onSelectLineForFlashing ? 'cursor-default' : 'cursor-pointer'
                           } ${
-                            assigned
+                            isStale
+                              ? 'bg-amber-950/35 border-amber-500/50'
+                              : assigned
                               ? 'bg-emerald-950/35 border-emerald-500/40'
                               : !hasMatchingRule
                               ? 'bg-rose-950/25 border-rose-500/45'
@@ -3206,7 +3239,11 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                 : `${getFlashingKindDisplayLabel(line.flashingKind)} · ${line.trueSlopeLengthM.toFixed(2)}m`}
                             </div>
                           </div>
-                          {assigned ? (
+                          {isStale ? (
+                            <span className="text-amber-300 font-bold text-[10px] shrink-0">
+                              Drifted
+                            </span>
+                          ) : assigned ? (
                             <span className="text-emerald-400 font-bold text-[10px] flex items-center gap-0.5 shrink-0">
                               <Check className="w-3 h-3" />
                               <span>Set</span>

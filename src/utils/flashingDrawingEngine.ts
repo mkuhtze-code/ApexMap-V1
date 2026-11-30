@@ -532,3 +532,65 @@ export function computeBendAngleAnnotations(
 
   return annotations;
 }
+
+/**
+ * Snaps a candidate point relative to an anchor vertex either strictly orthogonally (0/90/180/270°)
+ * or at 45° architectural increments within a tolerance.
+ */
+export function orthoSnapPoint(
+  anchor: Point2D,
+  target: Point2D,
+  mode: 'ortho90' | 'angle45' = 'angle45',
+  snapThresholdDeg: number = 10
+): Point2D {
+  const dx = target.x - anchor.x;
+  const dy = target.y - anchor.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-4) return target;
+
+  const angleRad = Math.atan2(-dy, dx);
+  const angleDeg = (angleRad * 180) / Math.PI;
+  const step = mode === 'ortho90' ? 90 : 45;
+  const nearest = Math.round(angleDeg / step) * step;
+  const delta = Math.abs((((angleDeg - nearest) % 360) + 540) % 360 - 180);
+
+  if (mode === 'ortho90' || delta <= snapThresholdDeg) {
+    const snappedRad = (nearest * Math.PI) / 180;
+    return {
+      x: anchor.x + Math.cos(snappedRad) * len,
+      y: anchor.y - Math.sin(snappedRad) * len
+    };
+  }
+  return target;
+}
+
+/**
+ * Converts a segment array to SVG-space points (mm coordinates, origin top-left oriented).
+ */
+export function segmentsToGeometryPoints(
+  segments: FlashingSegment[],
+  origin: Point2D = { x: 50, y: 150 },
+  startHeadingDeg: number = 0
+): Point2D[] {
+  const pts: Point2D[] = [{ ...origin }];
+  let x = origin.x;
+  let y = origin.y;
+  let heading = startHeadingDeg;
+
+  segments.forEach((seg, i) => {
+    const len = Math.max(1, seg.lengthMm);
+    const rad = (heading * Math.PI) / 180;
+    x = x + Math.cos(rad) * len;
+    y = y - Math.sin(rad) * len;
+    pts.push({ x, y });
+
+    if (i < segments.length - 1) {
+      const interior = seg.angleDeg !== undefined ? seg.angleDeg : 90;
+      const turn = 180 - interior;
+      heading = heading + turn * (seg.turnDirection === -1 ? -1 : 1);
+    }
+  });
+
+  return pts;
+}
+

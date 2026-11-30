@@ -4,6 +4,7 @@ import {
   FlashingRule,
   FlashingRuleContext,
   FlashingRuleSet,
+  RoofAsset,
   RoofFlashingAssignment,
   RoofLineFlashingKind,
   RoofProfileFamily,
@@ -316,12 +317,13 @@ function mapDormerFallbackKind(kind: RoofLineFlashingKind): RoofLineFlashingKind
 /**
  * Deterministic rule matcher:
  * filters enabled rules -> scores specificity (exact profileFamily, exact lineKind,
- * exact ventedRidge, narrower wind span) + priority -> returns single winner or null.
+ * exact ventedRidge, pitch bounds, abutment cladding, narrower wind span) + priority -> returns single winner or null.
  */
 export function resolveMatchingFlashingRule(
   rules: FlashingRule[],
   lineKind: RoofLineFlashingKind,
-  context: Pick<FlashingRuleContext, 'roofProfileFamily' | 'windZone' | 'ventedRidge'>
+  context: Pick<FlashingRuleContext, 'roofProfileFamily' | 'windZone' | 'ventedRidge'> &
+    Partial<Pick<FlashingRuleContext, 'pitchDeg' | 'abutmentCladding'>>
 ): FlashingRule | null {
   const family =
     context.roofProfileFamily === '*'
@@ -331,12 +333,19 @@ export function resolveMatchingFlashingRule(
   const windPos = windIndex(wind);
   const vented = context.ventedRidge || 'none';
   const baseKind = mapDormerFallbackKind(lineKind);
+  const pitchDeg =
+    typeof context.pitchDeg === 'number' && Number.isFinite(context.pitchDeg)
+      ? context.pitchDeg
+      : null;
+  const abutment = (context.abutmentCladding || '').trim().toLowerCase();
 
   const candidates: Array<{
     rule: FlashingRule;
     exactProfile: number;
     exactKind: number;
     exactVented: number;
+    exactCladding: number;
+    boundedPitch: number;
     boundedWind: number;
     negWindSpan: number;
     priority: number;
@@ -369,13 +378,31 @@ export function resolveMatchingFlashingRule(
       rule.ventedRidge === null || rule.ventedRidge === '*' || rule.ventedRidge === vented;
     if (!ventedMatch) return;
 
+    // Optional pitch filtering when caller provides roof line pitch
+    const hasPitchMin = typeof rule.pitchMinDeg === 'number' && Number.isFinite(rule.pitchMinDeg);
+    const hasPitchMax = typeof rule.pitchMaxDeg === 'number' && Number.isFinite(rule.pitchMaxDeg);
+    if (pitchDeg !== null) {
+      if (hasPitchMin && pitchDeg < (rule.pitchMinDeg as number)) return;
+      if (hasPitchMax && pitchDeg > (rule.pitchMaxDeg as number)) return;
+    }
+
+    // Optional wall abutment cladding filter
+    const ruleCladding = (rule.abutmentCladding || '').trim().toLowerCase();
+    if (ruleCladding && ruleCladding !== '*' && abutment && ruleCladding !== abutment) {
+      return;
+    }
+
     const isBoundedWind = rule.windMin !== null || rule.windMax !== null ? 1 : 0;
+    const isBoundedPitch = hasPitchMin || hasPitchMax ? 1 : 0;
+    const exactCladding = ruleCladding && ruleCladding !== '*' && ruleCladding === abutment ? 1 : 0;
 
     candidates.push({
       rule,
       exactProfile: rule.profileFamily === family ? 1 : 0,
       exactKind: kindMatch,
       exactVented: rule.ventedRidge === vented ? 1 : 0,
+      exactCladding,
+      boundedPitch: isBoundedPitch,
       boundedWind: isBoundedWind,
       negWindSpan: -(hi - lo),
       priority: Number.isFinite(rule.priority) ? rule.priority : 0,
@@ -386,8 +413,10 @@ export function resolveMatchingFlashingRule(
   if (candidates.length === 0) return null;
 
   candidates.sort((a, b) => {
-    if (b.exactProfile !== a.exactProfile) return b.exactProfile - a.exactProfile;
     if (b.exactKind !== a.exactKind) return b.exactKind - a.exactKind;
+    if (b.exactCladding !== a.exactCladding) return b.exactCladding - a.exactCladding;
+    if (b.boundedPitch !== a.boundedPitch) return b.boundedPitch - a.boundedPitch;
+    if (b.exactProfile !== a.exactProfile) return b.exactProfile - a.exactProfile;
     if (b.exactVented !== a.exactVented) return b.exactVented - a.exactVented;
     if (b.boundedWind !== a.boundedWind) return b.boundedWind - a.boundedWind;
     if (b.negWindSpan !== a.negWindSpan) return b.negWindSpan - a.negWindSpan;
@@ -478,6 +507,224 @@ function resolveLibraryProfileForRule(
   return sorted[0] || null;
 }
 
+function defaultEndTreatmentsForKind(kind: RoofLineFlashingKind): {
+  leftEndTreatment: string;
+  rightEndTreatment: string;
+} {
+  switch (kind) {
+    case 'barge':
+    case 'dormer_barge':
+      return { leftEndTreatment: 'mitre_left_45', rightEndTreatment: 'stop_end' };
+    case 'valley':
+    case 'dormer_valley':
+      return { leftEndTreatment: 'mitre_left_45', rightEndTreatment: 'kick_out' };
+    case 'apron':
+    case 'dormer_apron':
+      return { leftEndTreatment: 'stop_end', rightEndTreatment: 'kick_out' };
+    case 'eave':
+      return { leftEndTreatment: 'square', rightEndTreatment: 'square' };
+    case 'ridge':
+    case 'dormer_ridge':
+    case 'hip':
+    default:
+      return { leftEndTreatment: 'stop_end', rightEndTreatment: 'stop_end' };
+  }
+}
+
+export interface FlashingLineRecommendation {
+  rule: FlashingRule | null;
+  profile: FlashingProfile | null;
+  stickPlan: RuleStickPlan;
+  confidence: 'high' | 'medium' | 'low';
+  reason: string;
+  shopNotes: string;
+  leftEndTreatment: string;
+  rightEndTreatment: string;
+}
+
+/**
+ * Recommends the best NZBC E2/AS1-aligned flashing profile & stick plan for a roof line,
+ * returning confidence + plain-language rationale for the detailer.
+ */
+export function recommendFlashingForRoofLine(
+  line: AssignableRoofLine,
+  context: Pick<FlashingRuleContext, 'roofProfileFamily' | 'windZone' | 'ventedRidge'> &
+    Partial<Pick<FlashingRuleContext, 'pitchDeg' | 'abutmentCladding'>>,
+  rules: FlashingRule[],
+  libraryProfiles: FlashingProfile[]
+): FlashingLineRecommendation {
+  const family =
+    context.roofProfileFamily === '*'
+      ? 'corrugate'
+      : normalizeProfileFamily(context.roofProfileFamily);
+  const wind = normalizeWindZoneCode(context.windZone);
+  const avgPitchDeg =
+    line.pitchesDeg.length > 0
+      ? line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length
+      : context.pitchDeg;
+  const ends = defaultEndTreatmentsForKind(line.flashingKind);
+
+  const isPenetrationKit =
+    line.suggestedCategory === 'Window & Penetration' || line.lineId.endsWith('-kit');
+
+  if (isPenetrationKit) {
+    const preferredPenId =
+      line.trueSlopeLengthM >= 1.2 || line.label.toLowerCase().includes('skylight')
+        ? 'preset-penetration-back-tray'
+        : 'preset-saddle-collar';
+    const penProfile =
+      libraryProfiles.find((p) => p.id === preferredPenId) ||
+      libraryProfiles.find((p) => p.id === 'preset-penetration-back-tray') ||
+      libraryProfiles.find((p) => p.category === 'Window & Penetration') ||
+      libraryProfiles[0] ||
+      null;
+    const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, {
+      preferredStickMm: 2400,
+      maxStickMm: 3000,
+      joinAllowanceMm: 100,
+      endAllowanceMm: 50
+    });
+    return {
+      rule: null,
+      profile: penProfile,
+      stickPlan,
+      confidence: penProfile ? 'high' : 'medium',
+      reason: `Penetration detail (${line.label}): NZBC E2/AS1 Fig. 52 diverter back-tray + welded/folded collar to shed water clear of cladding pans.`,
+      shopNotes: `Solder/seal corner stop-ends; 50mm side ribs & 150mm upslope back-tray apron.`,
+      leftEndTreatment: 'stop_end',
+      rightEndTreatment: 'stop_end'
+    };
+  }
+
+  const matchedRule = resolveMatchingFlashingRule(rules, line.flashingKind, {
+    ...context,
+    pitchDeg: avgPitchDeg
+  });
+
+  // Standing seam apron override when library provides dedicated pan soaker and rule uses generic apron
+  let profile = matchedRule
+    ? resolveLibraryProfileForRule(matchedRule, line, libraryProfiles)
+    : [...libraryProfiles].sort(
+        (a, b) =>
+          findMatchingCategoryRank(a.category, line.suggestedCategory) -
+          findMatchingCategoryRank(b.category, line.suggestedCategory)
+      )[0] || null;
+
+  if (
+    family === 'standing_seam' &&
+    (line.flashingKind === 'apron' || line.flashingKind === 'dormer_apron') &&
+    (!matchedRule || matchedRule.libraryProfileId === 'preset-apron-kick')
+  ) {
+    const ssSoaker = libraryProfiles.find((p) => p.id === 'preset-standing-seam-soaker');
+    if (ssSoaker) profile = ssSoaker;
+  }
+
+  if (line.flashingKind === 'eave' && !matchedRule) {
+    const eaveDrip = libraryProfiles.find((p) => p.id === 'preset-eave-drip-starter');
+    if (eaveDrip) profile = eaveDrip;
+  }
+
+  const stickPlan = computeRuleStickPlan(
+    line.trueSlopeLengthM,
+    matchedRule || {
+      preferredStickMm: 2400,
+      maxStickMm: 3000,
+      joinAllowanceMm: 150,
+      endAllowanceMm: 30
+    }
+  );
+
+  const reasons: string[] = [];
+  if (matchedRule?.reason?.trim()) {
+    reasons.push(matchedRule.reason.trim());
+  } else {
+    if (matchedRule) {
+      reasons.push(`Matched rule "${matchedRule.label || matchedRule.productCode}" (${matchedRule.coverMm}mm cover)`);
+    } else {
+      reasons.push(`Matched by line category "${line.suggestedCategory}"`);
+    }
+    if (wind === 'H' || wind === 'VH' || wind === 'EH') {
+      reasons.push(`${wind} wind zone: verify 150–200mm cover & anti-capillary hem`);
+    }
+    if (typeof avgPitchDeg === 'number' && avgPitchDeg < 10 && (line.flashingKind === 'valley' || line.flashingKind === 'apron')) {
+      reasons.push(`Low pitch (${avgPitchDeg.toFixed(1)}°): widen tray/upstand & seal laps`);
+    }
+    if (context.ventedRidge === 'RV10P' && (line.flashingKind === 'ridge' || line.flashingKind === 'dormer_ridge')) {
+      reasons.push('RV10P passive ridge vent clearance');
+    }
+    if (family === 'standing_seam' && (line.flashingKind === 'apron' || line.flashingKind === 'dormer_apron')) {
+      reasons.push('Standing seam 175mm deep pan soaker apron');
+    }
+  }
+
+  const confidence: FlashingLineRecommendation['confidence'] =
+    matchedRule && profile
+      ? matchedRule.lineKind === line.flashingKind || matchedRule.profileFamily === family
+        ? 'high'
+        : 'medium'
+      : profile
+      ? 'medium'
+      : 'low';
+
+  return {
+    rule: matchedRule,
+    profile,
+    stickPlan,
+    confidence,
+    reason: reasons.join(' · '),
+    shopNotes: matchedRule?.shopNotes?.trim() || getDefaultMitreNotes(line.flashingKind),
+    ...ends
+  };
+}
+
+export interface PenetrationFlashingSuggestion {
+  assetId: string;
+  assetLabel: string;
+  assetType: RoofAsset['type'];
+  recommendedProfileId: string;
+  recommendedProfileName: string;
+  perimeterM: number;
+  backTrayWidthMm: number;
+  notes: string;
+}
+
+/**
+ * Generates NZBC E2/AS1 flashing collar & back-tray suggestions for modeled skylights & chimneys.
+ */
+export function generatePenetrationFlashingSuggestions(
+  assets: RoofAsset[],
+  roofProfileFamily: RoofProfileFamily,
+  windZone: WindZoneCode | string,
+  libraryProfiles: FlashingProfile[]
+): PenetrationFlashingSuggestion[] {
+  const family =
+    roofProfileFamily === '*' ? 'corrugate' : normalizeProfileFamily(roofProfileFamily);
+  const wind = normalizeWindZoneCode(windZone);
+  const backTray =
+    libraryProfiles.find((p) => p.id === 'preset-penetration-back-tray') || libraryProfiles[0];
+  const collar =
+    libraryProfiles.find((p) => p.id === 'preset-saddle-collar') || backTray || libraryProfiles[0];
+
+  return assets
+    .filter((a) => a.type === 'skylight' || a.type === 'chimney')
+    .map((asset) => {
+      const isWide = asset.widthM >= 0.7 || asset.type === 'skylight';
+      const chosen = isWide ? backTray : collar;
+      const perimeterM = +(2 * (asset.widthM + asset.depthM) + 0.4).toFixed(2);
+      const backTrayWidthMm = Math.round(asset.widthM * 1000 + 300);
+      return {
+        assetId: asset.id,
+        assetLabel: asset.label || (asset.type === 'skylight' ? 'Skylight' : 'Chimney'),
+        assetType: asset.type,
+        recommendedProfileId: chosen?.id || 'preset-penetration-back-tray',
+        recommendedProfileName: chosen?.name || 'Skylight / Penetration Back-Tray Diverter',
+        perimeterM,
+        backTrayWidthMm,
+        notes: `${family} · Wind ${wind}: Full over-sheet diverter back-tray (${backTrayWidthMm}mm blank span) + soldered saddle corners.`
+      };
+    });
+}
+
 export interface AssignStandardFlashingsResult {
   assignments: RoofFlashingAssignment[];
   appliedRuleIds: string[];
@@ -537,12 +784,21 @@ export function assignStandardFlashings(
       return;
     }
 
-    const matchedRule = resolveMatchingFlashingRule(ruleSet.rules, line.flashingKind, context);
+    const avgPitchDeg =
+      line.pitchesDeg.length > 0
+        ? +(line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length).toFixed(1)
+        : context.pitchDeg;
+
+    const matchedRule = resolveMatchingFlashingRule(ruleSet.rules, line.flashingKind, {
+      ...context,
+      pitchDeg: avgPitchDeg
+    });
     if (!matchedRule) {
       unresolvedLineIds.push(line.lineId);
       return;
     }
 
+    const recommendation = recommendFlashingForRoofLine(line, context, ruleSet.rules, libraryProfiles);
     const profile = resolveLibraryProfileForRule(matchedRule, line, libraryProfiles);
     const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, matchedRule);
     const extracted = profile
@@ -579,7 +835,7 @@ export function assignStandardFlashings(
       keyAnglesDeg: extracted.keyAnglesDeg,
       hasHemCrush: extracted.hasHemCrush,
       material:
-        context.material || profile?.material || '0.55mm ColorCote Vitor+',
+        context.material || context.materialName || profile?.material || '0.55mm ColorCote Vitor+',
       colorName: context.colorName || profile?.colorName || 'FlaxPod',
       planLengthM: line.planLengthM,
       trueSlopeLengthM: line.trueSlopeLengthM,
@@ -598,7 +854,12 @@ export function assignStandardFlashings(
       maxStickMm: matchedRule.maxStickMm,
       joinAllowanceMm: matchedRule.joinAllowanceMm,
       endAllowanceMm: matchedRule.endAllowanceMm,
-      shopNotes: matchedRule.shopNotes
+      shopNotes: matchedRule.shopNotes,
+      ...(typeof avgPitchDeg === 'number' ? { pitchDeg: avgPitchDeg } : {}),
+      recommendationReason: recommendation.reason,
+      recommendationConfidence: recommendation.confidence,
+      leftEndTreatment: recommendation.leftEndTreatment,
+      rightEndTreatment: recommendation.rightEndTreatment
     });
   });
 
@@ -614,5 +875,99 @@ export function assignStandardFlashings(
     appliedRuleIds: Array.from(appliedRuleIds),
     unresolvedLineIds,
     ruleSet
+  };
+}
+
+export interface StaleFlashingItem {
+  assignment: RoofFlashingAssignment;
+  line: AssignableRoofLine;
+  reasons: string[];
+  deltaLengthM: number;
+}
+
+export interface StaleFlashingReport {
+  staleItems: StaleFlashingItem[];
+  orphanAssignments: RoofFlashingAssignment[];
+  syncedAssignments: RoofFlashingAssignment[];
+  hasChanges: boolean;
+}
+
+/**
+ * Detects flashing assignments whose underlying ExactRoofing edge length, kind, or pitch drifted
+ * after assignment, and builds a safe 1-click synced assignment list preserving manual profile choices.
+ */
+export function detectStaleFlashingAssignments(
+  assignableLines: AssignableRoofLine[],
+  assignments: RoofFlashingAssignment[]
+): StaleFlashingReport {
+  const lineById = new Map(assignableLines.map((l) => [l.lineId, l]));
+  const staleItems: StaleFlashingItem[] = [];
+  const orphanAssignments: RoofFlashingAssignment[] = [];
+  const syncedAssignments: RoofFlashingAssignment[] = [];
+
+  assignments.forEach((assign) => {
+    const line = lineById.get(assign.lineId);
+    if (!line) {
+      orphanAssignments.push(assign);
+      return;
+    }
+
+    const reasons: string[] = [];
+    const deltaLengthM = +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3);
+    if (Math.abs(deltaLengthM) > 0.04) {
+      reasons.push(
+        `Slope run changed ${assign.trueSlopeLengthM.toFixed(2)}m -> ${line.trueSlopeLengthM.toFixed(2)}m`
+      );
+    }
+    if (line.flashingKind !== assign.flashingKind) {
+      reasons.push(`Edge role changed ${assign.flashingKind} -> ${line.flashingKind}`);
+    }
+
+    const avgPitch =
+      line.pitchesDeg.length > 0
+        ? +(line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length).toFixed(1)
+        : undefined;
+    if (
+      typeof avgPitch === 'number' &&
+      typeof assign.pitchDeg === 'number' &&
+      Math.abs(avgPitch - assign.pitchDeg) > 1.5
+    ) {
+      reasons.push(`Pitch changed ${assign.pitchDeg.toFixed(1)}° -> ${avgPitch.toFixed(1)}°`);
+    }
+
+    if (reasons.length === 0) {
+      syncedAssignments.push(assign);
+      return;
+    }
+
+    staleItems.push({ assignment: assign, line, reasons, deltaLengthM });
+
+    const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, {
+      preferredStickMm: assign.preferredStickMm || Math.round(assign.pieceLengthLm * 1000) || 2400,
+      maxStickMm: assign.maxStickMm || Math.max(3000, Math.round(assign.pieceLengthLm * 1000)),
+      joinAllowanceMm: assign.joinAllowanceMm ?? 150,
+      endAllowanceMm: assign.endAllowanceMm ?? 30
+    });
+
+    syncedAssignments.push({
+      ...assign,
+      lineLabel: line.label,
+      flashingKind: line.flashingKind,
+      planLengthM: line.planLengthM,
+      trueSlopeLengthM: line.trueSlopeLengthM,
+      pieceLengthLm: stickPlan.pieceLengthLm,
+      pieceLengthMm: stickPlan.pieceLengthMm,
+      quantity: stickPlan.quantity,
+      totalLinearMetres: stickPlan.totalLinearMetres,
+      ...(typeof avgPitch === 'number' ? { pitchDeg: avgPitch } : {}),
+      assignedAt: new Date().toISOString()
+    });
+  });
+
+  return {
+    staleItems,
+    orphanAssignments,
+    syncedAssignments,
+    hasChanges: staleItems.length > 0 || orphanAssignments.length > 0
   };
 }

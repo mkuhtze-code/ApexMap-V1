@@ -98,6 +98,7 @@ import {
 } from '../../utils/roofPipeline';
 import {
   assignStandardFlashings,
+  detectStaleFlashingAssignments,
   loadFlashingRuleSet,
   normalizeProfileFamily,
   normalizeWindZoneCode,
@@ -153,6 +154,7 @@ import { PWAInstallButton } from '../PWAInstallButton';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { useAuth } from '../../contexts/AuthContext';
 import { logProjectEvent } from '../../lib/projectsRepository';
+import { getQuotesForProject } from '../../utils/projectScoping';
 import {
   Box,
   Building2,
@@ -301,19 +303,11 @@ function normalizeLevelsFromState(
   ];
 }
 
-function getInitialRoofState(): SavedRoofState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as SavedRoofState;
-      if (parsed && parsed.outline && Array.isArray(parsed.planes)) {
-        return parsed;
-      }
-    }
-  } catch {
-    // ignore storage parse failure
-  }
+function getProjectStorageKey(projectId?: string): string {
+  return projectId ? `${STORAGE_KEY}:${projectId}` : STORAGE_KEY;
+}
 
+function buildFreshStarterRoofState(): SavedRoofState {
   const initPipe = buildPresetPipelineState('rectangle_14x10', 22.5);
   const initLvl = initPipe.levels[0];
   const initPlanes = initPipe.planes.map((p, idx) => ({
@@ -337,10 +331,33 @@ function getInitialRoofState(): SavedRoofState {
     levels: initPipe.levels,
     activeLevelId: 'level-1',
     startPlaneId: null,
+    assets: [],
+    pitchBreaks: [],
+    flashingAssignments: [],
     stage: 'measuring',
     measureLocked: false,
-    installProgress: DEFAULT_INSTALL_PROGRESS
+    installProgress: DEFAULT_INSTALL_PROGRESS,
+    planUnderlay: null,
+    wallPlan: null,
+    envelopeSnapshot: null,
+    envelopeHistory: []
   };
+}
+
+function getInitialRoofState(projectId?: string): SavedRoofState {
+  try {
+    const raw = localStorage.getItem(getProjectStorageKey(projectId));
+    if (raw) {
+      const parsed = JSON.parse(raw) as SavedRoofState;
+      if (parsed && parsed.outline && Array.isArray(parsed.planes)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore storage parse failure
+  }
+
+  return buildFreshStarterRoofState();
 }
 
 export const ExactRoofingHub: React.FC<Props> = ({
@@ -363,7 +380,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
 }) => {
   const { isMobile } = useDeviceDetection();
   const { supabaseUser, profile } = useAuth();
-  const [initialState] = useState<SavedRoofState>(getInitialRoofState);
+  const projectScopedQuotes = useMemo(
+    () => (project ? getQuotesForProject(quotes, project) : quotes),
+    [quotes, project]
+  );
+  const [initialState] = useState<SavedRoofState>(() => getInitialRoofState(project?.id));
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   // 0. Project Lifecycle Stage ('quoting' | 'measuring' | 'installing') & Lock State
@@ -738,18 +759,62 @@ export const ExactRoofingHub: React.FC<Props> = ({
       } else if (initialTab === 'canvas_plan') {
         setActiveTab(resolveDefaultTabForStage(hydratedStage, Boolean(snap.measureLocked)));
       }
-    } else if (initialStage) {
-      setEnvelopeSnapshot(null);
-      setEnvelopeHistory([]);
-      setLifecycleStage(initialStage);
+    } else {
+      const fresh = getInitialRoofState(project?.id);
+      const nextLevels = normalizeLevelsFromState(
+        fresh.outline,
+        fresh.skeleton || [],
+        fresh.planes,
+        fresh.levels
+      );
+      const nextActiveLvl =
+        fresh.activeLevelId || (nextLevels.length > 1 ? 'all' : nextLevels[0]?.id || 'level-1');
+      const targetLvl = nextLevels.find((l) => l.id === nextActiveLvl) || nextLevels[0];
+
+      setSelectedPreset(fresh.selectedPreset);
+      setLevels(nextLevels);
+      setActiveLevelId(nextActiveLvl);
+      setOutline(targetLvl?.outline || fresh.outline);
+      setSkeleton(targetLvl?.skeleton || fresh.skeleton || []);
+      setPlanes(fresh.planes);
+      setStartPlaneId(fresh.startPlaneId || null);
+      setAssets(Array.isArray(fresh.assets) ? fresh.assets : []);
+      setPitchBreaks(Array.isArray(fresh.pitchBreaks) ? fresh.pitchBreaks : []);
+      setFlashingAssignments(Array.isArray(fresh.flashingAssignments) ? fresh.flashingAssignments : []);
+      setPlanUnderlay(fresh.planUnderlay || null);
+      setWallPlan(
+        fresh.wallPlan
+          ? { ...fresh.wallPlan, facets: ensureUniqueWallFacetIds(fresh.wallPlan.facets || []) }
+          : null
+      );
+      setFrozenOrderPack(null);
+      setMeasureLocked(Boolean(fresh.measureLocked));
+      setEnvelopeSnapshot(fresh.envelopeSnapshot ?? null);
+      setEnvelopeHistory(Array.isArray(fresh.envelopeHistory) ? fresh.envelopeHistory : []);
+      setSheetOrderMode(fresh.sheetOrderMode || 'practical');
+      setInstallProgress(fresh.installProgress || DEFAULT_INSTALL_PROGRESS);
+      setAppliedRulesSnapshot(fresh.appliedRulesSnapshot || null);
+      setRuleSetVersion(fresh.ruleSetVersion);
+      setRuleSetCapturedAt(fresh.ruleSetCapturedAt);
+      setRuleSetRevision(fresh.ruleSetRevision);
+      setWindZoneCode(normalizeWindZoneCode(fresh.windZoneCode || project?.windZone));
+      setRoofProfileFamily(normalizeProfileFamily(fresh.roofProfileFamily || project?.profile));
+      setVentedRidge(fresh.ventedRidge || 'none');
+      setOutOfScopeLineIds(fresh.outOfScopeLineIds || []);
+      setOutOfScopeKinds(fresh.outOfScopeKinds || []);
+
+      const nextStage: RoofLifecycleStage = initialStage || fresh.stage || 'measuring';
+      setLifecycleStage(nextStage);
       if (initialTab === 'canvas_plan') {
-        setActiveTab(resolveDefaultTabForStage(initialStage, false));
+        setActiveTab(resolveDefaultTabForStage(nextStage, Boolean(fresh.measureLocked)));
       }
     }
   }, [project?.id, activeQuote?.id, initialStage]);
 
-  // Persist offline working roof state cleanly to localStorage
+  // Persist offline working roof state cleanly to per-project localStorage
   useEffect(() => {
+    const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
+    if (lastHydratedKeyRef.current !== entityKey) return;
     try {
       const payload: SavedRoofState = {
         selectedPreset,
@@ -780,11 +845,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
         envelopeSnapshot,
         envelopeHistory
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(getProjectStorageKey(project?.id), JSON.stringify(payload));
     } catch {
       // ignore quota error
     }
   }, [
+    project?.id,
+    activeQuote?.id,
     selectedPreset,
     outline,
     skeleton,
@@ -3034,6 +3101,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
     [windZoneCode, roofProfileFamily, ventedRidge, project?.colorName, project?.material, outOfScopeLineIds, outOfScopeKinds]
   );
 
+  const staleFlashingReport = useMemo(
+    () => detectStaleFlashingAssignments(assignableLines, flashingAssignments),
+    [assignableLines, flashingAssignments]
+  );
+
   const completenessReport = useMemo(
     () =>
       evaluateTakeoffCompleteness({
@@ -3430,6 +3502,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
         manualCount > 0 ? ` · ${manualCount} manual kept` : ''
       }${res.unresolvedLineIds.length > 0 ? ` · ${res.unresolvedLineIds.length} unmatched` : ''}`
     );
+  };
+
+  const handleSyncStaleFlashings = () => {
+    if (isReadOnlyGeometry || !staleFlashingReport.hasChanges) return;
+    setFlashingAssignments(staleFlashingReport.syncedAssignments);
+    const updatedCount =
+      staleFlashingReport.staleItems.length + staleFlashingReport.orphanAssignments.length;
+    triggerNotice(`✓ Synced ${updatedCount} changed roof flashing edge${updatedCount === 1 ? '' : 's'}`);
   };
 
   const handleRunTakeoffPlaybook = () => {
@@ -4615,28 +4695,40 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       </button>
                     )}
 
-                    {/* 2. Project Switcher */}
-                    {projects.length > 0 && onSelectProject && (
+                    {/* 2. Active Job Context (Locked when entered from Job Home; selectable only in standalone) */}
+                    {project && onBackToJob && !embedded ? (
                       <div className="space-y-1">
                         <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
                           Active Job
                         </div>
-                        <select
-                          value={project?.id || ''}
-                          onChange={(e) => {
-                            onSelectProject(e.target.value);
-                            setIsMobileHubMenuOpen(false);
-                          }}
-                          className="w-full min-h-10 bg-slate-900 border border-slate-800 rounded-xl px-2.5 text-xs font-bold text-slate-200 outline-none"
-                          aria-label="Select Project"
-                        >
-                          {projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.projectNumber} · {p.title}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-200 truncate">
+                          {project.projectNumber} · {project.clientName} — {project.title}
+                        </div>
                       </div>
+                    ) : (
+                      projects.length > 0 &&
+                      onSelectProject && (
+                        <div className="space-y-1">
+                          <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
+                            Active Job
+                          </div>
+                          <select
+                            value={project?.id || ''}
+                            onChange={(e) => {
+                              onSelectProject(e.target.value);
+                              setIsMobileHubMenuOpen(false);
+                            }}
+                            className="w-full min-h-10 bg-slate-900 border border-slate-800 rounded-xl px-2.5 text-xs font-bold text-slate-200 outline-none"
+                            aria-label="Select Project"
+                          >
+                            {projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.projectNumber} · {p.title}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )
                     )}
 
                     {lifecycleStage !== 'installing' && (
@@ -5778,6 +5870,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           roofProfileFamily={roofProfileFamily}
           ventedRidge={ventedRidge}
           flashingRuleSet={effectiveRuleSet}
+          staleFlashingReport={staleFlashingReport}
+          onSyncStaleFlashings={handleSyncStaleFlashings}
           onChangeWindZoneCode={setWindZoneCode}
           onChangeRoofProfileFamily={setRoofProfileFamily}
           onChangeVentedRidge={setVentedRidge}
@@ -5875,6 +5969,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           )}
           libraryProfiles={libraryProfiles}
           project={project}
+          flashingRuleSet={effectiveRuleSet}
+          flashingRuleContext={flashingRuleContext}
           onClose={() => setActiveFlashingLineId(null)}
           onOpenDrawingSuite={(line, seedProfileId = null) => {
             setActiveFlashingLineId(null);
@@ -5895,7 +5991,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             setOrderModalTab(undefined);
           }}
           project={project}
-          quotes={quotes}
+          quotes={projectScopedQuotes}
           activeQuote={activeQuote}
           lifecycleStage={lifecycleStage}
           measureLocked={measureLocked}
@@ -5921,6 +6017,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           }
           flashingRuleSet={effectiveRuleSet}
           flashingRuleContext={flashingRuleContext}
+          staleFlashingReport={staleFlashingReport}
+          onSyncStaleFlashings={handleSyncStaleFlashings}
           sheetOrderMode={sheetOrderMode}
           onChangeSheetOrderMode={
             measureLocked || lifecycleStage === 'installing'
@@ -6144,6 +6242,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     roofProfileFamily,
     ventedRidge,
     flashingRuleSet: effectiveRuleSet,
+    staleFlashingReport,
+    onSyncStaleFlashings: handleSyncStaleFlashings,
     onChangeWindZoneCode: setWindZoneCode,
     onChangeRoofProfileFamily: setRoofProfileFamily,
     onChangeVentedRidge: setVentedRidge,
@@ -6405,19 +6505,42 @@ export const ExactRoofingHub: React.FC<Props> = ({
               ))}
             </div>
 
-            {projects.length > 0 && onSelectProject && (
-              <select
-                value={project?.id || ''}
-                onChange={(e) => onSelectProject(e.target.value)}
-                className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 max-w-[180px] xl:max-w-[240px] truncate outline-none cursor-pointer"
-                aria-label="Active Project"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.projectNumber} · {p.title}
-                  </option>
-                ))}
-              </select>
+            {project && onBackToJob && !embedded ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onBackToJob(project.id)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  title={`Back to ${project.projectNumber} · ${project.title}`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Job</span>
+                </button>
+                <div
+                  className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800/80 text-xs font-semibold text-slate-200 max-w-[230px] xl:max-w-[300px] truncate"
+                  title={`${project.projectNumber} · ${project.clientName} — ${project.title}`}
+                >
+                  <span className="font-mono text-sky-300 shrink-0">{project.projectNumber}</span>
+                  <span className="text-slate-600 shrink-0">·</span>
+                  <span className="truncate">{project.clientName}</span>
+                </div>
+              </div>
+            ) : (
+              projects.length > 0 &&
+              onSelectProject && (
+                <select
+                  value={project?.id || ''}
+                  onChange={(e) => onSelectProject(e.target.value)}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 max-w-[180px] xl:max-w-[240px] truncate outline-none cursor-pointer"
+                  aria-label="Active Project"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.projectNumber} · {p.title}
+                    </option>
+                  ))}
+                </select>
+              )
             )}
           </div>
 
@@ -7814,6 +7937,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
         )}
         libraryProfiles={libraryProfiles}
         project={project}
+        flashingRuleSet={effectiveRuleSet}
+        flashingRuleContext={flashingRuleContext}
         onClose={() => setActiveFlashingLineId(null)}
         onOpenDrawingSuite={(line, seedProfileId = null) => {
           setActiveFlashingLineId(null);
@@ -7835,7 +7960,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           setOrderModalTab(undefined);
         }}
         project={project}
-        quotes={quotes}
+        quotes={projectScopedQuotes}
         activeQuote={activeQuote}
         lifecycleStage={lifecycleStage}
         measureLocked={measureLocked}
@@ -7861,6 +7986,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
         }
         flashingRuleSet={effectiveRuleSet}
         flashingRuleContext={flashingRuleContext}
+        staleFlashingReport={staleFlashingReport}
+        onSyncStaleFlashings={handleSyncStaleFlashings}
         sheetOrderMode={sheetOrderMode}
         onChangeSheetOrderMode={
           measureLocked || lifecycleStage === 'installing'

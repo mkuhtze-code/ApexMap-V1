@@ -138,7 +138,11 @@ const KNOWN_PRODUCT_CODE_BY_PRESET_ID: Record<string, string> = {
   'preset-barge-roll': 'FL-BRG-120',
   'preset-ventilated-ridge': 'FL-RDG-V140',
   'preset-valley-gutter': 'FL-VAL-150',
-  'preset-window-head': 'FL-WHD-075'
+  'preset-window-head': 'FL-WHD-075',
+  'preset-standing-seam-soaker': 'FL-APR-SS175',
+  'preset-penetration-back-tray': 'FL-PEN-TRAY',
+  'preset-eave-drip-starter': 'FL-EAV-DRP',
+  'preset-saddle-collar': 'FL-PEN-COL'
 };
 
 /**
@@ -420,4 +424,96 @@ export function buildCombinedRoofingMaterialOrder(params: {
     status: 'Draft',
     deliveryEta: urgency === 'Urgent Same-Day HIAB' ? 'Same Day HIAB' : '2 business days'
   };
+}
+
+export interface FlashingOrderRollupItem {
+  rollupKey: string;
+  profileId: string;
+  profileName: string;
+  material: string;
+  colorName: string;
+  blankWidthMm: number;
+  girthTier: string;
+  recommendedSlitWidthMm: number;
+  totalPieces: number;
+  totalLinearMetres: number;
+  estimatedWeightKg: number;
+  stickBreakdown: string[];
+}
+
+export function summarizeWorkshopOrderRollup(
+  items: Array<{
+    profileId: string;
+    profileName: string;
+    material?: string;
+    colorName?: string;
+    developedBlankWidthMm?: number;
+    girthTier?: string;
+    quantity: number;
+    pieceLengthLm: number;
+    totalLinearMetres: number;
+  }>,
+  libraryProfiles: FlashingProfile[] = []
+): FlashingOrderRollupItem[] {
+  const SLIT_WIDTHS = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 750, 900, 1200];
+  const profileMap = new Map(libraryProfiles.map((p) => [p.id, p]));
+  const map = new Map<string, FlashingOrderRollupItem & { pieceLengths: Map<string, number> }>();
+
+  items.forEach((item) => {
+    const profile = profileMap.get(item.profileId);
+    const blankWidthMm = Math.round(
+      item.developedBlankWidthMm ||
+        profile?.developedBlankWidthMm ||
+        profile?.developedLengthMm ||
+        profile?.segments?.reduce((s, seg) => s + seg.lengthMm, 0) ||
+        300
+    );
+    const material = (item.material || profile?.material || '0.55mm ColorCote Vitor+').trim();
+    const colorName = (item.colorName || profile?.colorName || 'FlaxPod').trim();
+    const girthTier = item.girthTier || profile?.girthTier || (blankWidthMm <= 300 ? '151-300mm' : '301-450mm');
+    const slitMm = SLIT_WIDTHS.find((w) => w >= blankWidthMm) || 1200;
+    const thicknessMm = profile?.thicknessMm || (material.includes('0.75') ? 0.75 : 0.55);
+    const density = material.toLowerCase().includes('alu')
+      ? 2.7
+      : material.toLowerCase().includes('copper')
+      ? 8.96
+      : 7.85;
+    const lm = Number(item.totalLinearMetres) || item.quantity * item.pieceLengthLm;
+    const weightKg = ((blankWidthMm / 1000) * lm * 10000 * (thicknessMm / 10) * density) / 1000;
+
+    const key = `${item.profileId}::${colorName.toLowerCase()}::${material.toLowerCase()}::${blankWidthMm}`;
+    const lenLabel = `${Number(item.pieceLengthLm).toFixed(2)}m`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.totalPieces += item.quantity;
+      existing.totalLinearMetres = Math.round((existing.totalLinearMetres + lm) * 100) / 100;
+      existing.estimatedWeightKg = Math.round((existing.estimatedWeightKg + weightKg) * 10) / 10;
+      existing.pieceLengths.set(lenLabel, (existing.pieceLengths.get(lenLabel) || 0) + item.quantity);
+    } else {
+      const pieceLengths = new Map<string, number>();
+      pieceLengths.set(lenLabel, item.quantity);
+      map.set(key, {
+        rollupKey: key,
+        profileId: item.profileId,
+        profileName: profile?.name || item.profileName,
+        material,
+        colorName,
+        blankWidthMm,
+        girthTier,
+        recommendedSlitWidthMm: slitMm,
+        totalPieces: item.quantity,
+        totalLinearMetres: Math.round(lm * 100) / 100,
+        estimatedWeightKg: Math.round(weightKg * 10) / 10,
+        stickBreakdown: [],
+        pieceLengths
+      });
+    }
+  });
+
+  return Array.from(map.values())
+    .map(({ pieceLengths, ...rest }) => ({
+      ...rest,
+      stickBreakdown: Array.from(pieceLengths.entries()).map(([len, qty]) => `${qty} × ${len}`)
+    }))
+    .sort((a, b) => b.totalLinearMetres - a.totalLinearMetres);
 }

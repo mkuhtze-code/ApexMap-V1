@@ -1,32 +1,38 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { 
-  BookOpen, 
-  Check, 
-  ClipboardList, 
-  Plus, 
-  Ruler, 
-  ShoppingCart, 
-  Pencil, 
-  X, 
-  Printer, 
-  Download, 
-  FileSpreadsheet, 
-  ShieldCheck, 
+import {
+  AlertTriangle,
+  BookOpen,
+  ClipboardList,
+  Plus,
+  Ruler,
+  ShoppingCart,
+  Pencil,
+  X,
+  Printer,
+  Download,
+  FolderUp,
   Layers,
-  ArrowRight,
-  Info,
   RotateCcw,
-  MapPin
+  MapPin,
+  Search,
+  FileText
 } from 'lucide-react';
 import { FlashingDesigner } from './FlashingDesigner';
 import { FlashingProfile, Project, FlashingGirthTier } from '../types/crm';
 import { RoofFlashingAssignment } from '../types/exactRoofing';
-import { 
-  DEFAULT_ARCHITECTURAL_PROFILES, 
-  calculateFlashingEngineering, 
+import {
+  DEFAULT_ARCHITECTURAL_PROFILES,
+  calculateFlashingEngineering,
   FlashingCalculationSummary,
-  classifyGirthTier
+  classifyGirthTier,
+  computeUnfoldedBlankLayout,
+  resolveMaterialKeyFromName,
+  validateFlashingManufacturability
 } from '../utils/sheetMetalGeometry';
+import { summarizeWorkshopOrderRollup } from '../utils/exactRoofingFlashingBridge';
+import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
+import { getGoogleDriveAccessToken } from '../lib/googleAuth';
+import { uploadJobFile } from '../lib/googleDrive';
 
 type WorkshopView = 'library' | 'orders';
 
@@ -162,7 +168,13 @@ export const FlashingWorkshop: React.FC<Props> = ({
 }) => {
   const [library, setLibrary] = useState<FlashingProfile[]>(() => {
     const stored = readStoredArray<FlashingProfile>(LIBRARY_STORAGE_KEY);
-    return stored.length > 0 ? stored : DEFAULT_ARCHITECTURAL_PROFILES;
+    if (stored.length === 0) return DEFAULT_ARCHITECTURAL_PROFILES;
+    const byId = new Map<string, FlashingProfile>();
+    stored.forEach((p) => byId.set(p.id, p));
+    DEFAULT_ARCHITECTURAL_PROFILES.forEach((def) => {
+      if (!byId.has(def.id)) byId.set(def.id, def);
+    });
+    return Array.from(byId.values());
   });
 
   const [orders, setOrders] = useState<FlashingOrderLine[]>(() => readStoredArray<FlashingOrderLine>(ORDER_STORAGE_KEY));
@@ -171,12 +183,19 @@ export const FlashingWorkshop: React.FC<Props> = ({
   const [initialProfileId, setInitialProfileId] = useState<string | null>(null);
   const [designerInstance, setDesignerInstance] = useState(0);
 
-  // Order creation form state
+  // Library filtering state
+  const [libraryScope, setLibraryScope] = useState<'all' | 'job' | 'company'>('all');
+  const [librarySearch, setLibrarySearch] = useState('');
+  const [libraryCategory, setLibraryCategory] = useState<string>('all');
+
+  // Order creation & export state
   const [orderProfileId, setOrderProfileId] = useState('');
   const [quantity, setQuantity] = useState('4');
   const [pieceLengthLm, setPieceLengthLm] = useState('3.0');
   const [orderNotes, setOrderNotes] = useState('');
   const [orderMessage, setOrderMessage] = useState('');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isSavingPdfToDrive, setIsSavingPdfToDrive] = useState(false);
 
   // Workshop Cut Sheet Modal State
   const [cutSheetModalProfile, setCutSheetModalProfile] = useState<{
@@ -194,15 +213,68 @@ export const FlashingWorkshop: React.FC<Props> = ({
     localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(orders));
   }, [orders]);
 
-  useEffect(() => {
-    if (!orderProfileId && library.length > 0) setOrderProfileId(library[0].id);
-    if (orderProfileId && !library.some((profile) => profile.id === orderProfileId)) {
-      setOrderProfileId(library[0]?.id || '');
-    }
-  }, [library, orderProfileId]);
-
   const baseProject = project || projects[0];
   const visibleOrders = project ? orders.filter((line) => line.projectId === project.id) : orders;
+
+  const jobProfileIds = useMemo(() => {
+    const ids = new Set<string>();
+    (project?.flashingProfiles || []).forEach((p) => ids.add(p.id));
+    roofAssignments.forEach((a) => ids.add(a.profileId));
+    visibleOrders.forEach((o) => ids.add(o.profileId));
+    return ids;
+  }, [project?.flashingProfiles, roofAssignments, visibleOrders]);
+
+  const mergedLibrary = useMemo(() => {
+    const map = new Map<string, FlashingProfile>();
+    (project?.flashingProfiles || []).forEach((p) =>
+      map.set(p.id, { ...p, libraryScope: p.libraryScope || 'job' })
+    );
+    library.forEach((p) => {
+      if (!map.has(p.id)) {
+        map.set(p.id, { ...p, libraryScope: p.libraryScope || 'company' });
+      }
+    });
+    return Array.from(map.values());
+  }, [project?.flashingProfiles, library]);
+
+  const libraryCategories = useMemo(() => {
+    const cats = new Set<string>();
+    mergedLibrary.forEach((p) => {
+      if (p.category) cats.add(p.category);
+    });
+    return Array.from(cats).sort();
+  }, [mergedLibrary]);
+
+  const filteredLibrary = useMemo(() => {
+    return mergedLibrary.filter((p) => {
+      const isJobScoped = p.libraryScope === 'job' || jobProfileIds.has(p.id);
+      if (libraryScope === 'job' && !isJobScoped) return false;
+      if (libraryScope === 'company' && p.libraryScope === 'job' && !(p.id || '').startsWith('preset-')) return false;
+      if (libraryCategory !== 'all' && (p.category || '') !== libraryCategory) return false;
+      if (librarySearch.trim()) {
+        const q = librarySearch.trim().toLowerCase();
+        const match =
+          p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          (p.girthTier || '').toLowerCase().includes(q) ||
+          (p.tags || []).some((t) => t.toLowerCase().includes(q));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [mergedLibrary, jobProfileIds, libraryScope, libraryCategory, librarySearch]);
+
+  const orderRollup = useMemo(
+    () => summarizeWorkshopOrderRollup(visibleOrders, mergedLibrary),
+    [visibleOrders, mergedLibrary]
+  );
+
+  useEffect(() => {
+    if (!orderProfileId && mergedLibrary.length > 0) setOrderProfileId(mergedLibrary[0].id);
+    if (orderProfileId && !mergedLibrary.some((profile) => profile.id === orderProfileId)) {
+      setOrderProfileId(mergedLibrary[0]?.id || '');
+    }
+  }, [mergedLibrary, orderProfileId]);
 
   const designerProject = useMemo(() => ({
     ...(baseProject || {}),
@@ -242,7 +314,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
   const handleResetToStandards = () => {
     setLibrary(DEFAULT_ARCHITECTURAL_PROFILES);
-    setOrderMessage('Reset library to 6 pre-engineered NZBC E2/AS1 standard profiles.');
+    setOrderMessage(`Reset company standards library to ${DEFAULT_ARCHITECTURAL_PROFILES.length} pre-engineered NZBC E2/AS1 profiles.`);
   };
 
   const addOrderLine = (event: React.FormEvent) => {
@@ -365,10 +437,182 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
   };
 
+  const handleDownloadShopPackPdf = async () => {
+    if (visibleOrders.length === 0 || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const targetProj = project || baseProject;
+      const pdfBytes = await generateFlashingShopPackPdf({
+        projectNumber: targetProj?.projectNumber,
+        projectTitle: targetProj?.title,
+        clientName: targetProj?.clientName,
+        siteAddress: targetProj?.siteAddress,
+        generatedBy: activeMemberName,
+        profiles: mergedLibrary,
+        lines: visibleOrders.map((o) => {
+          const prof = mergedLibrary.find((p) => p.id === o.profileId);
+          return {
+            profileId: o.profileId,
+            profileName: o.profileName,
+            colorName: prof?.colorName || targetProj?.colorName || 'FlaxPod',
+            material: prof?.material || targetProj?.material || '0.55mm ColorCote Vitor+',
+            quantity: o.quantity,
+            pieceLengthLm: o.pieceLengthLm,
+            totalLinearMetres: o.totalLinearMetres,
+            girthTier: o.girthTier,
+            developedBlankWidthMm: o.developedBlankWidthMm,
+            notes: o.notes,
+            leftEndTreatment: prof?.endTreatments?.left?.type,
+            rightEndTreatment: prof?.endTreatments?.right?.type
+          };
+        })
+      });
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setOrderMessage('Downloaded multi-page Flashing Shop Fabrication Pack PDF.');
+    } catch (err) {
+      setOrderMessage(err instanceof Error ? err.message : 'Unable to generate Shop Pack PDF.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const handleSaveShopPackToDrive = async () => {
+    const targetProj = project || baseProject;
+    if (!targetProj?.driveFolderId || visibleOrders.length === 0 || isSavingPdfToDrive) return;
+    const token = getGoogleDriveAccessToken();
+    if (!token) {
+      setOrderMessage('Sign in to Google Drive on the project Files panel to save PDF directly to the job folder.');
+      return;
+    }
+    setIsSavingPdfToDrive(true);
+    try {
+      const pdfBytes = await generateFlashingShopPackPdf({
+        projectNumber: targetProj.projectNumber,
+        projectTitle: targetProj.title,
+        clientName: targetProj.clientName,
+        siteAddress: targetProj.siteAddress,
+        generatedBy: activeMemberName,
+        profiles: mergedLibrary,
+        lines: visibleOrders.map((o) => {
+          const prof = mergedLibrary.find((p) => p.id === o.profileId);
+          return {
+            profileId: o.profileId,
+            profileName: o.profileName,
+            colorName: prof?.colorName || targetProj.colorName || 'FlaxPod',
+            material: prof?.material || targetProj.material || '0.55mm ColorCote Vitor+',
+            quantity: o.quantity,
+            pieceLengthLm: o.pieceLengthLm,
+            totalLinearMetres: o.totalLinearMetres,
+            girthTier: o.girthTier,
+            developedBlankWidthMm: o.developedBlankWidthMm,
+            notes: o.notes,
+            leftEndTreatment: prof?.endTreatments?.left?.type,
+            rightEndTreatment: prof?.endTreatments?.right?.type
+          };
+        })
+      });
+      const filename = `${(targetProj.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack_${new Date().toISOString().slice(0, 10)}.pdf`;
+      const file = new File([new Uint8Array(pdfBytes)], filename, { type: 'application/pdf' });
+      await uploadJobFile(targetProj.driveFolderId, file);
+      setOrderMessage(`Saved ${filename} directly to job Google Drive folder.`);
+    } catch (err) {
+      setOrderMessage(err instanceof Error ? err.message : 'Unable to upload PDF to Google Drive.');
+    } finally {
+      setIsSavingPdfToDrive(false);
+    }
+  };
+
+  const handleDownloadSingleCutSheetPdf = async () => {
+    if (!cutSheetModalProfile || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const targetProj = project || baseProject;
+      const { profile, pieceCount, pieceLengthLm, orderNotes: sheetNotes } = cutSheetModalProfile;
+      const pdfBytes = await generateFlashingShopPackPdf({
+        projectNumber: targetProj?.projectNumber,
+        projectTitle: targetProj?.title,
+        clientName: targetProj?.clientName,
+        siteAddress: targetProj?.siteAddress,
+        generatedBy: activeMemberName,
+        profiles: [profile],
+        lines: [
+          {
+            profileId: profile.id,
+            profileName: profile.name,
+            colorName: profile.colorName || targetProj?.colorName || 'FlaxPod',
+            material: profile.material || targetProj?.material || '0.55mm ColorCote Vitor+',
+            quantity: pieceCount,
+            pieceLengthLm,
+            totalLinearMetres: +(pieceCount * pieceLengthLm).toFixed(2),
+            girthTier: cutSheetEngineering?.girthTier,
+            developedBlankWidthMm: cutSheetEngineering?.developedBlankWidthMm,
+            notes: sheetNotes,
+            leftEndTreatment: profile.endTreatments?.left?.type,
+            rightEndTreatment: profile.endTreatments?.right?.type
+          }
+        ]
+      });
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${profile.name.replace(/\s+/g, '_')}_Cut_Sheet.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const cutSheetUnfolded = useMemo(() => {
+    if (!cutSheetModalProfile) return null;
+    const { profile, pieceLengthLm } = cutSheetModalProfile;
+    const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
+    const legs = profile.segments.map((s) => ({
+      id: s.id,
+      lengthMm: s.lengthMm,
+      interiorAngleDeg: s.angleDeg,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+    }));
+    return computeUnfoldedBlankLayout(
+      legs,
+      matKey,
+      profile.paintSide,
+      Math.round(pieceLengthLm * 1000),
+      profile.endTreatments
+    );
+  }, [cutSheetModalProfile]);
+
+  const cutSheetValidation = useMemo(() => {
+    if (!cutSheetModalProfile) return null;
+    const { profile, pieceLengthLm } = cutSheetModalProfile;
+    const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
+    const legs = profile.segments.map((s) => ({
+      id: s.id,
+      lengthMm: s.lengthMm,
+      interiorAngleDeg: s.angleDeg,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+    }));
+    return validateFlashingManufacturability(legs, matKey, pieceLengthLm);
+  }, [cutSheetModalProfile]);
+
   // Compute engineering for cut sheet modal
   const cutSheetEngineering: FlashingCalculationSummary | null = useMemo(() => {
     if (!cutSheetModalProfile) return null;
     const { profile, pieceCount, pieceLengthLm } = cutSheetModalProfile;
+    const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
     const legs = profile.segments.map(s => ({
       id: s.id,
       lengthMm: s.lengthMm,
@@ -376,7 +620,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
       turnDirection: s.turnDirection,
       kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
     }));
-    return calculateFlashingEngineering(legs, 'vitor_055', pieceLengthLm, pieceCount);
+    return calculateFlashingEngineering(legs, matKey, pieceLengthLm, pieceCount, {
+      paintSide: profile.paintSide,
+      endTreatments: profile.endTreatments
+    });
   }, [cutSheetModalProfile]);
 
   const isDark = theme === 'dark';
@@ -579,8 +826,74 @@ export const FlashingWorkshop: React.FC<Props> = ({
       {/* Tab 1: Library View */}
       {view === 'library' ? (
         <section className="space-y-4">
+          {/* Scope Separation & Search Bar */}
+          <div
+            className={`p-3 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 ${
+              isDark ? 'bg-[#0b101d] border-slate-800' : 'bg-white border-slate-200 shadow-2xs'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `All (${mergedLibrary.length})` },
+                  { id: 'job', label: `This Job (${jobProfileIds.size})` },
+                  { id: 'company', label: 'Company Standards' }
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLibraryScope(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    libraryScope === tab.id
+                      ? 'bg-sky-600 text-white'
+                      : isDark
+                      ? 'bg-slate-900 text-slate-400 hover:text-white'
+                      : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={librarySearch}
+                  onChange={(e) => setLibrarySearch(e.target.value)}
+                  placeholder="Filter name, girth, tag..."
+                  className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                    isDark
+                      ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500 focus:border-sky-500'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-sky-500'
+                  }`}
+                />
+              </div>
+
+              <select
+                value={libraryCategory}
+                onChange={(e) => setLibraryCategory(e.target.value)}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold outline-none cursor-pointer ${
+                  isDark
+                    ? 'bg-slate-950 border-slate-800 text-slate-200'
+                    : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <option value="all">All Categories</option>
+                {libraryCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {library.map((profile) => {
+            {filteredLibrary.map((profile) => {
               const legs = profile.segments.map(s => ({
                 id: s.id,
                 lengthMm: s.lengthMm,
@@ -588,7 +901,12 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 turnDirection: s.turnDirection,
                 kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
               }));
-              const eng = calculateFlashingEngineering(legs, 'vitor_055', 3.0, 1);
+              const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
+              const eng = calculateFlashingEngineering(legs, matKey, 3.0, 1, {
+                paintSide: profile.paintSide,
+                endTreatments: profile.endTreatments
+              });
+              const isUsedOnJob = jobProfileIds.has(profile.id);
 
               return (
                 <article
@@ -613,6 +931,13 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           {profile.name}
                         </h3>
                       </div>
+                      {isUsedOnJob && (
+                        <span className={`text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-md ${
+                          isDark ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/60' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}>
+                          Used on job
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-3">
@@ -773,7 +1098,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                       : 'bg-white border-slate-300 text-slate-900'
                   }`}
                 >
-                  {library.map((p) => (
+                  {mergedLibrary.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.segments.length} legs · blank {developedLength(p)}mm)
                     </option>
@@ -865,6 +1190,100 @@ export const FlashingWorkshop: React.FC<Props> = ({
             )}
           </form>
 
+          {/* Grouped Shop Roll-Up & Coil Pack Export */}
+          {orderRollup.length > 0 && (
+            <div
+              className={`rounded-2xl border overflow-hidden ${
+                isDark
+                  ? 'border-slate-800 bg-[#0b101d] text-slate-100'
+                  : 'border-slate-200 bg-white text-slate-900 shadow-2xs'
+              }`}
+            >
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-xs font-bold ${
+                  isDark
+                    ? 'border-slate-800 bg-slate-900/70 text-slate-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>Shop Coil &amp; Profile Roll-Up ({orderRollup.length} spec{orderRollup.length === 1 ? '' : 's'})</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span className={`font-mono tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                    {orderRollup.reduce((s, r) => s + r.estimatedWeightKg, 0).toFixed(1)} kg est. mass
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isExportingPdf}
+                    onClick={() => void handleDownloadShopPackPdf()}
+                    className="min-h-9 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5 text-xs transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{isExportingPdf ? 'Building PDF...' : 'Download Shop Pack PDF'}</span>
+                  </button>
+                  {(project || baseProject)?.driveFolderId && (
+                    <button
+                      type="button"
+                      disabled={isSavingPdfToDrive}
+                      onClick={() => void handleSaveShopPackToDrive()}
+                      className={`min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        isDark
+                          ? 'border-slate-700 bg-slate-900 text-sky-300 hover:bg-slate-800'
+                          : 'border-slate-300 bg-white text-sky-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <FolderUp className="w-3.5 h-3.5" />
+                      <span>{isSavingPdfToDrive ? 'Uploading...' : 'Save PDF to Drive'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className={`text-[10px] uppercase font-bold border-b ${
+                    isDark ? 'bg-slate-950/60 text-slate-400 border-slate-800' : 'bg-slate-50 text-slate-500 border-slate-200'
+                  }`}>
+                    <tr>
+                      <th className="py-2 px-4">Profile</th>
+                      <th className="py-2 px-3">Colour &amp; Material</th>
+                      <th className="py-2 px-3 text-right">Blank / Slit</th>
+                      <th className="py-2 px-3">Cut Breakdown</th>
+                      <th className="py-2 px-3 text-right">Total lm</th>
+                      <th className="py-2 px-4 text-right">Est. Mass</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y font-mono tabular-nums ${isDark ? 'divide-slate-800/70' : 'divide-slate-100'}`}>
+                    {orderRollup.map((item) => (
+                      <tr key={item.rollupKey}>
+                        <td className={`py-2 px-4 font-sans font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                          {item.profileName}
+                        </td>
+                        <td className={`py-2 px-3 font-sans ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                          {item.colorName} · {item.material}
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          {item.blankWidthMm}mm / {item.recommendedSlitWidthMm}mm
+                        </td>
+                        <td className={`py-2 px-3 ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                          {item.stickBreakdown.join(', ')}
+                        </td>
+                        <td className={`py-2 px-3 text-right font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                          {item.totalLinearMetres.toFixed(2)} lm
+                        </td>
+                        <td className="py-2 px-4 text-right">
+                          {item.estimatedWeightKg.toFixed(1)} kg
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Order Lines Register */}
           <div
             className={`rounded-2xl border overflow-hidden ${
@@ -905,7 +1324,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             ) : (
               <div className={`divide-y ${isDark ? 'divide-slate-800' : 'divide-slate-100'}`}>
                 {visibleOrders.map((line) => {
-                  const orderedProfile = library.find((p) => p.id === line.profileId);
+                  const orderedProfile = mergedLibrary.find((p) => p.id === line.profileId);
                   return (
                     <div key={line.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                       <div className="flex items-start gap-3 min-w-0">
@@ -1017,22 +1436,68 @@ export const FlashingWorkshop: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Profile Large Cross-Section Drawing */}
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col items-center">
-              <ProfileThumbnail profile={cutSheetModalProfile.profile} large />
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-[11px] tabular-nums">
-                <span className="text-slate-600">
-                  Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm}mm</strong>
-                </span>
-                <span className="text-slate-400" aria-hidden="true">·</span>
-                <span className="text-emerald-700 font-bold">
-                  True Blank: {cutSheetEngineering.developedBlankWidthMm}mm (BD: -{cutSheetEngineering.totalBendDeductionMm}mm)
-                </span>
-                <span className="text-slate-400" aria-hidden="true">·</span>
-                <span className="text-sky-800 font-bold">
-                  {cutSheetEngineering.girthTier}
-                </span>
+            {/* Profile Large Cross-Section Drawing & Unfolded Blank Strip */}
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+              <div className="flex flex-col items-center">
+                <ProfileThumbnail profile={cutSheetModalProfile.profile} large />
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-[11px] tabular-nums">
+                  <span className="text-slate-600">
+                    Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm}mm</strong>
+                  </span>
+                  <span className="text-slate-400" aria-hidden="true">·</span>
+                  <span className="text-emerald-700 font-bold">
+                    True Blank: {cutSheetEngineering.developedBlankWidthMm}mm (BD: -{cutSheetEngineering.totalBendDeductionMm}mm)
+                  </span>
+                  <span className="text-slate-400" aria-hidden="true">·</span>
+                  <span className="text-sky-800 font-bold">
+                    {cutSheetEngineering.girthTier}
+                  </span>
+                </div>
               </div>
+
+              {cutSheetUnfolded && cutSheetUnfolded.legSpans.length > 0 && (
+                <div className="border-t border-slate-200 pt-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase text-slate-500">
+                    <span>
+                      Unfolded Flat Blank ({cutSheetUnfolded.totalBlankWidthMm}mm × {cutSheetUnfolded.pieceLengthMm}mm) · Paint:{' '}
+                      {cutSheetUnfolded.paintSide === 'inside' ? 'Inside' : 'Outside'}
+                    </span>
+                    <span className="font-mono text-slate-600">
+                      Ends: L={cutSheetUnfolded.leftEnd?.type || 'square'} · R={cutSheetUnfolded.rightEnd?.type || 'square'}
+                    </span>
+                  </div>
+                  <div className="flex w-full h-7 rounded-md overflow-hidden border border-slate-300 bg-white font-mono text-[9px]">
+                    {cutSheetUnfolded.legSpans.map((span, idx) => {
+                      const pct = Math.max(4, (span.flatWidthMm / Math.max(1, cutSheetUnfolded.totalBlankWidthMm)) * 100);
+                      return (
+                        <div
+                          key={span.segIndex}
+                          style={{ width: `${pct}%` }}
+                          className={`flex items-center justify-center px-1 truncate ${
+                            idx > 0 ? 'border-l border-dashed border-sky-500' : ''
+                          } ${idx % 2 === 0 ? 'bg-slate-50 text-slate-800' : 'bg-sky-50/70 text-sky-900'}`}
+                          title={`Leg ${idx + 1}: ${span.flatWidthMm}mm flat (${span.nominalLengthMm}mm nominal)`}
+                        >
+                          {span.flatWidthMm}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {cutSheetValidation && !cutSheetValidation.isValid && (
+                <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cutSheetValidation.errors[0]?.message}</span>
+                </div>
+              )}
+              {cutSheetValidation && cutSheetValidation.isValid && cutSheetValidation.hasWarnings && (
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cutSheetValidation.warnings[0]?.message}</span>
+                </div>
+              )}
             </div>
 
             {/* Material & Coil Specification */}
@@ -1104,7 +1569,15 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <span className="text-[11px] text-slate-500 font-mono tabular-nums">
                 Order: {cutSheetModalProfile.pieceCount} pcs × {cutSheetModalProfile.pieceLengthLm}m = {cutSheetEngineering.totalLinearMetres} lm
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isExportingPdf}
+                  onClick={() => void handleDownloadSingleCutSheetPdf()}
+                  className="min-h-9 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" /> Download PDF
+                </button>
                 <button
                   type="button"
                   onClick={() => {

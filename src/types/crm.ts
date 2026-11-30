@@ -1152,6 +1152,15 @@ export interface SiteTask {
 export type FlashingSegmentKind = 'leg' | 'open_hem' | 'closed_hem' | 'crush_fold' | 'drip' | 'return' | 'hem' | 'safety_fold';
 export type PaintSide = 'left' | 'right' | 'outside' | 'inside';
 
+export type FlashingEndTreatmentType = 'square' | 'mitre_left_45' | 'mitre_right_45' | 'stop_end' | 'kick_out';
+
+export interface FlashingEndTreatment {
+  type: FlashingEndTreatmentType;
+  angleDeg?: number;
+  turnMm?: number;
+  label?: string;
+}
+
 export interface FlashingSegment {
   id: string;
   lengthMm: number;
@@ -1171,6 +1180,7 @@ export interface FlashingProfile {
   /** Direction of the first drawn leg in degrees; fallback for legacy profiles without geometryPointsMm. */
   startHeadingDeg?: number;
   material?: string;
+  materialKey?: string;
   thicknessMm?: number;
   insideRadiusMm?: number;
   kFactor?: number;
@@ -1178,6 +1188,12 @@ export interface FlashingProfile {
   /** Which face of the sheet is painted / finished when looking along the drawn path */
   paintSide?: PaintSide;
   notes?: string;
+  tags?: string[];
+  libraryScope?: 'company' | 'job';
+  endTreatments?: {
+    left?: FlashingEndTreatment;
+    right?: FlashingEndTreatment;
+  };
   isTemplate?: boolean;
   category?: string;
   developedLengthMm?: number;

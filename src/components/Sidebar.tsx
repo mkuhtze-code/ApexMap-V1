@@ -173,8 +173,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-colors text-left cursor-pointer group ${
                 item.active
-                  ? 'bg-sky-600 text-white font-semibold'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  ? 'bg-sky-600/95 text-white font-semibold shadow-2xs ring-1 ring-sky-400/30'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
               }`}
               title={isCollapsed ? item.label : undefined}
             >

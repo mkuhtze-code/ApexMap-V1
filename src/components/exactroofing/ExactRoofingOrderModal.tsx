@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CoilMaterial,
   FlashingProfile,
@@ -28,7 +28,7 @@ import {
   WallPlan
 } from '../../types/exactRoofing';
 import { captureRoofStillDataUrl } from '../../utils/canvasStillCapture';
-import { resolveMatchingFlashingRule } from '../../utils/flashingRules';
+import { resolveMatchingFlashingRule, StaleFlashingReport } from '../../utils/flashingRules';
 import { ProfileThumbnail } from '../FlashingWorkshop';
 import {
   getFlashingKindDisplayLabel,
@@ -53,6 +53,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { getGoogleDriveAccessToken } from '../../lib/googleAuth';
 import { uploadJobFile } from '../../lib/googleDrive';
 import { logProjectEvent } from '../../lib/projectsRepository';
+import { getQuotesForProject } from '../../utils/projectScoping';
 import {
   AlertTriangle,
   Check,
@@ -65,6 +66,7 @@ import {
   FolderUp,
   Lock,
   PenTool,
+  RefreshCw,
   Send,
   ShoppingCart,
   Trash2,
@@ -102,6 +104,8 @@ interface Props {
   orderPack?: OrderPack | null;
   flashingRuleSet?: FlashingRuleSet;
   flashingRuleContext?: Pick<FlashingRuleContext, 'roofProfileFamily' | 'windZone' | 'ventedRidge'>;
+  staleFlashingReport?: StaleFlashingReport;
+  onSyncStaleFlashings?: () => void;
   sheetOrderMode?: SheetOrderMode;
   onChangeSheetOrderMode?: (mode: SheetOrderMode) => void;
   sheetOrderComparison?: SheetOrderComparisonSummary;
@@ -152,6 +156,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   orderPack: propOrderPack = null,
   flashingRuleSet,
   flashingRuleContext,
+  staleFlashingReport,
+  onSyncStaleFlashings,
   sheetOrderMode,
   onChangeSheetOrderMode,
   sheetOrderComparison,
@@ -184,19 +190,21 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   const [includeHardware, setIncludeHardware] = useState<boolean>(true);
   const [includeUnderlay, setIncludeUnderlay] = useState<boolean>(true);
 
-  // Quote push tab state
+  // Quote push tab state (strictly scoped to the active project)
   const openQuotes = useMemo(() => {
     const unlocked = quotes.filter((q) => !q.isLocked && q.status !== 'superseded');
     if (project) {
-      const sameProj = unlocked.filter((q) => q.projectId === project.id);
-      const others = unlocked.filter((q) => q.projectId !== project.id);
-      return [...sameProj, ...others];
+      return getQuotesForProject(unlocked, project);
     }
     return unlocked;
   }, [quotes, project]);
 
   const [targetQuoteId, setTargetQuoteId] = useState<string | 'new'>(
-    activeQuote?.id || openQuotes[0]?.id || 'new'
+    (activeQuote && (!project || !activeQuote.projectId || activeQuote.projectId === project.id)
+      ? activeQuote.id
+      : undefined) ||
+      openQuotes[0]?.id ||
+      'new'
   );
   const [quoteProfile, setQuoteProfile] = useState<RoofingProfile>(
     activeQuote?.profile || project?.profile || 'TRS Corrugate 0.55mm'
@@ -217,6 +225,24 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   const [quoteIncLabour, setQuoteIncLabour] = useState<boolean>(true);
   const [replaceQuoteSections, setReplaceQuoteSections] = useState<boolean>(true);
   const [isPushingQuote, setIsPushingQuote] = useState<boolean>(false);
+
+  useEffect(() => {
+    const validActiveQuote =
+      activeQuote &&
+      (!project || !activeQuote.projectId || activeQuote.projectId === project.id) &&
+      openQuotes.some((q) => q.id === activeQuote.id)
+        ? activeQuote
+        : undefined;
+    setTargetQuoteId(validActiveQuote?.id || openQuotes[0]?.id || 'new');
+    setQuoteProfile(validActiveQuote?.profile || project?.profile || 'TRS Corrugate 0.55mm');
+    setQuoteMaterial(
+      validActiveQuote?.material ||
+        project?.material ||
+        'Kiwicolour® Vitor+ PVDF (The Roofing Store)'
+    );
+    setQuoteColor(validActiveQuote?.colorName || project?.colorName || 'FlaxPod');
+    setQuoteMarkupPct(validActiveQuote?.markupPercent || 18);
+  }, [project?.id, activeQuote?.id, openQuotes]);
 
   const [dispatchedNotice, setDispatchedNotice] = useState<string | null>(null);
   const [expandedOrderPackGroupMm, setExpandedOrderPackGroupMm] = useState<number | null>(null);
@@ -1507,16 +1533,28 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       Includes ridge, hip, valley, barge, and apron lengths measured from roof slopes
                     </p>
                   </div>
-                  {assignments.length > 0 && !isInstalling && (
-                    <button
-                      type="button"
-                      onClick={handleSendToWorkshop}
-                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Send to CNC Folding</span>
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!measureLocked && !isInstalling && staleFlashingReport?.hasChanges && onSyncStaleFlashings && (
+                      <button
+                        type="button"
+                        onClick={onSyncStaleFlashings}
+                        className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Sync {staleFlashingReport.staleItems.length + staleFlashingReport.orphanAssignments.length} Changed Edge(s)</span>
+                      </button>
+                    )}
+                    {assignments.length > 0 && !isInstalling && (
+                      <button
+                        type="button"
+                        onClick={handleSendToWorkshop}
+                        className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Send to CNC Folding</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {assignments.length === 0 ? (

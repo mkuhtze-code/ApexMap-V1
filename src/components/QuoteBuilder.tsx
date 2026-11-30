@@ -115,6 +115,11 @@ import {
 import { evaluateTakeoffCompleteness } from '../utils/takeoffCompleteness';
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
+import {
+  buildBlankDraftQuoteForProject,
+  buildBlankDraftQuoteFromLead,
+  getQuotesForProject
+} from '../utils/projectScoping';
 
 interface Props {
   quotes: Quote[];
@@ -125,6 +130,7 @@ interface Props {
   onAddQuote: (quote: Quote) => void;
   onUpdateProject?: (project: Project) => void;
   prefillLead?: Lead | null;
+  onClearPrefillLead?: () => void;
   onNavigateToCatalogue?: () => void;
   onOpenClientPortalQuote?: (quoteId: string, projectId?: string) => void;
   initialQuoteId?: string;
@@ -141,34 +147,149 @@ export const QuoteBuilder: React.FC<Props> = ({
   onAddQuote,
   onUpdateProject,
   prefillLead,
+  onClearPrefillLead,
   onNavigateToCatalogue,
   onOpenClientPortalQuote,
   initialQuoteId,
   initialProjectId,
   onBackToJob
 }) => {
+  const scopedProject = useMemo(
+    () => (initialProjectId ? projects.find((p) => p.id === initialProjectId) : undefined),
+    [initialProjectId, projects]
+  );
+
+  const projectQuotes = useMemo(
+    () => (scopedProject ? getQuotesForProject(quotes, scopedProject) : quotes),
+    [quotes, scopedProject]
+  );
+
+  const pendingProjectDraft = useMemo(
+    () =>
+      scopedProject && projectQuotes.length === 0
+        ? buildBlankDraftQuoteForProject(scopedProject)
+        : undefined,
+    [scopedProject, projectQuotes.length]
+  );
+
+  const pendingLeadDraft = useMemo(
+    () => (prefillLead ? buildBlankDraftQuoteFromLead(prefillLead) : undefined),
+    [prefillLead]
+  );
+
   const resolveInitialQuoteId = () => {
+    if (pendingLeadDraft) return pendingLeadDraft.id;
+    if (scopedProject) {
+      if (initialQuoteId && projectQuotes.some((q) => q.id === initialQuoteId)) {
+        return initialQuoteId;
+      }
+      return projectQuotes[0]?.id || pendingProjectDraft?.id || '';
+    }
     if (initialQuoteId && quotes.some((q) => q.id === initialQuoteId)) {
       return initialQuoteId;
-    }
-    if (initialProjectId) {
-      const match = quotes.find((q) => q.projectId === initialProjectId);
-      if (match) return match.id;
     }
     return quotes[0]?.id || '';
   };
 
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>(resolveInitialQuoteId);
-  const activeQuote = quotes.find(q => q.id === selectedQuoteId) || quotes[0];
+
+  const activeQuote: Quote = useMemo(() => {
+    if (pendingLeadDraft && (!initialQuoteId || selectedQuoteId === pendingLeadDraft.id)) {
+      return pendingLeadDraft;
+    }
+    if (scopedProject) {
+      const matched =
+        projectQuotes.find((q) => q.id === selectedQuoteId) ||
+        (initialQuoteId ? projectQuotes.find((q) => q.id === initialQuoteId) : undefined) ||
+        projectQuotes[0] ||
+        pendingProjectDraft;
+      if (matched) return matched;
+    }
+    return (
+      quotes.find((q) => q.id === selectedQuoteId) ||
+      quotes[0] ||
+      buildBlankDraftQuoteForProject({
+        id: 'standalone',
+        projectNumber: 'JOB-DRAFT',
+        title: 'Roofing Quote',
+        clientName: 'Client',
+        clientEmail: '',
+        siteAddress: 'Site Address',
+        region: 'Auckland',
+        architect: '',
+        headContractor: '',
+        profile: 'Archtech Super Seam 38mm',
+        material: 'The Roofing Store MagnaFlow®',
+        colorName: 'FlaxPod',
+        roofAreaM2: 0,
+        roofPitchDegrees: 15,
+        windZone: 'High',
+        exposureZone: 'Zone C (Medium)',
+        contractValueNZD: 0,
+        startDate: new Date().toISOString().split('T')[0],
+        targetCompletionDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+        status: 'pre_construction',
+        progressPercent: 0,
+        estimatedCompletionDate: '',
+        milestones: [],
+        variations: [],
+        photos: [],
+        ps3Status: 'pending',
+        activityFeed: []
+      })
+    );
+  }, [
+    pendingLeadDraft,
+    initialQuoteId,
+    selectedQuoteId,
+    scopedProject,
+    projectQuotes,
+    pendingProjectDraft,
+    quotes
+  ]);
 
   useEffect(() => {
+    if (pendingLeadDraft) {
+      setSelectedQuoteId(pendingLeadDraft.id);
+      return;
+    }
+    if (scopedProject) {
+      if (initialQuoteId && projectQuotes.some((q) => q.id === initialQuoteId)) {
+        setSelectedQuoteId(initialQuoteId);
+      } else if (projectQuotes.some((q) => q.id === selectedQuoteId)) {
+        // Keep user's selected quote within the same active project
+      } else {
+        setSelectedQuoteId(projectQuotes[0]?.id || pendingProjectDraft?.id || '');
+      }
+      return;
+    }
     if (initialQuoteId && quotes.some((q) => q.id === initialQuoteId)) {
       setSelectedQuoteId(initialQuoteId);
-    } else if (initialProjectId) {
-      const match = quotes.find((q) => q.projectId === initialProjectId);
-      if (match) setSelectedQuoteId(match.id);
     }
-  }, [initialQuoteId, initialProjectId]);
+  }, [
+    initialQuoteId,
+    initialProjectId,
+    scopedProject?.id,
+    projectQuotes,
+    pendingProjectDraft?.id,
+    pendingLeadDraft?.id
+  ]);
+
+  const persistQuoteUpdate = (updated: Quote) => {
+    const exists = quotes.some((q) => q.id === updated.id);
+    if (exists) {
+      onUpdateQuote(updated);
+    } else {
+      const boundQuote: Quote = scopedProject
+        ? { ...updated, projectId: updated.projectId || scopedProject.id }
+        : updated;
+      onAddQuote(boundQuote);
+      setSelectedQuoteId(boundQuote.id);
+      if (prefillLead && onClearPrefillLead) {
+        onClearPrefillLead();
+      }
+    }
+  };
 
   // Primary View Mode: Calm Commercial Summary default -> Full Takeoff Editor -> Proposal Preview
   const [viewMode, setViewMode] = useState<'summary' | 'spreadsheet' | 'client_portal'>('summary');
@@ -268,13 +389,13 @@ export const QuoteBuilder: React.FC<Props> = ({
       totalNZD: newTotal,
       notes: summary
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
     showMatrixToast(`Applied Smart Scope (${newSections.length} packages, ${newRows.length} items, total ${formatNZD(newTotal)})!`, 'success');
   };
 
   const handleApplyFixPatch = (patch: Partial<Quote>, successMessage: string) => {
     const updated = { ...activeQuote, ...patch };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
     showMatrixToast(successMessage, 'success');
   };
 
@@ -288,7 +409,7 @@ export const QuoteBuilder: React.FC<Props> = ({
     if (!patched.validUntil && !patched.expiresAt) {
       patched.validUntil = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
     }
-    onUpdateQuote(patched);
+    persistQuoteUpdate(patched);
     showMatrixToast('Applied all automated architectural compliance fixes!', 'success');
   };
 
@@ -846,7 +967,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       ...activeQuote,
       status: activeQuote.status === 'sent' || activeQuote.status === 'accepted' ? activeQuote.status : 'draft'
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
     showMatrixToast(`Quote draft saved successfully (${activeQuote.quoteNumber}).`);
   };
 
@@ -863,7 +984,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       validUntil: activeQuote.validUntil || expiryDate,
       clientToken: token
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
 
     navigator.clipboard?.writeText(url);
     showMatrixToast(`Quote issued and set to Sent! Secure client proposal link copied to clipboard.`, 'success');
@@ -884,7 +1005,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         timestamp: nowIso
       }
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
     setIsAcceptModalOpen(false);
     showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
   };
@@ -895,7 +1016,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       status: 'declined',
       declinedReason: reason
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
     setIsDeclineModalOpen(false);
     showMatrixToast(`Quote ${activeQuote.quoteNumber} marked as declined.`);
   };
@@ -908,21 +1029,33 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast(`Copied secure client portal link (${activeQuote.quoteNumber}) to clipboard!`, 'info');
   };
 
-  // Matching Project & Takeoff Import Modal State
-  const matchingProject = projects.find(p =>
-    (activeQuote.projectId && p.id === activeQuote.projectId) ||
-    (p.clientName && activeQuote.clientName && p.clientName.toLowerCase() === activeQuote.clientName.toLowerCase()) ||
-    (p.siteAddress && activeQuote.siteAddress && (
-      p.siteAddress.toLowerCase().includes(activeQuote.siteAddress.toLowerCase()) ||
-      activeQuote.siteAddress.toLowerCase().includes(p.siteAddress.toLowerCase())
-    ))
-  ) || projects[0];
+  // Matching Project & Takeoff Import Modal State (Scoped hard to initialProjectId when present)
+  const matchingProject =
+    scopedProject ||
+    projects.find(
+      (p) =>
+        (activeQuote.projectId && p.id === activeQuote.projectId) ||
+        (p.clientName &&
+          activeQuote.clientName &&
+          p.clientName.toLowerCase() === activeQuote.clientName.toLowerCase()) ||
+        (p.siteAddress &&
+          activeQuote.siteAddress &&
+          (p.siteAddress.toLowerCase().includes(activeQuote.siteAddress.toLowerCase()) ||
+            activeQuote.siteAddress.toLowerCase().includes(p.siteAddress.toLowerCase())))
+    );
 
   const [selectedTakeoffProjectId, setSelectedTakeoffProjectId] = useState<string>(matchingProject?.id || '');
   const [isTakeoffModalOpen, setIsTakeoffModalOpen] = useState(false);
   const [takeoffToast, setTakeoffToast] = useState<string | null>(null);
 
-  const activeTakeoffProject = projects.find(p => p.id === selectedTakeoffProjectId) || matchingProject;
+  useEffect(() => {
+    if (matchingProject?.id) {
+      setSelectedTakeoffProjectId(matchingProject.id);
+    }
+  }, [matchingProject?.id]);
+
+  const activeTakeoffProject =
+    scopedProject || projects.find((p) => p.id === selectedTakeoffProjectId) || matchingProject;
 
   const handlePushBomFromApex = (opts: {
     targetQuoteId: string | 'new';
@@ -948,29 +1081,36 @@ export const QuoteBuilder: React.FC<Props> = ({
       );
       return;
     }
-    const targetProject = opts.project || activeTakeoffProject || matchingProject;
+    const targetProject = scopedProject || opts.project || activeTakeoffProject || matchingProject;
     const replaceSections = opts.replaceExistingSections ?? true;
     if (opts.targetQuoteId === 'new') {
-      const baseNewQuote: Quote = {
-        ...activeQuote,
-        id: `q-${Date.now()}`,
-        quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
-        projectId: targetProject?.id || activeQuote.projectId,
-        clientName: targetProject?.clientName || activeQuote.clientName,
-        siteAddress: targetProject?.siteAddress || activeQuote.siteAddress,
-        profile: opts.profile,
-        material: opts.material,
-        colorName: opts.colorName,
-        markupPercent: opts.markupPercent,
-        status: 'draft',
-        version: 1,
-        createdAt: new Date().toISOString().split('T')[0],
-        validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-        spreadsheetSections: [],
-        spreadsheetRows: [],
-        quoteSections: [],
-        quoteRows: []
-      };
+      const baseNewQuote: Quote = targetProject
+        ? buildBlankDraftQuoteForProject(targetProject, {
+            id: `q-${Date.now()}`,
+            quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
+            profile: opts.profile,
+            material: opts.material,
+            colorName: opts.colorName,
+            markupPercent: opts.markupPercent
+          })
+        : {
+            ...activeQuote,
+            id: `q-${Date.now()}`,
+            quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
+            projectId: activeQuote.projectId,
+            profile: opts.profile,
+            material: opts.material,
+            colorName: opts.colorName,
+            markupPercent: opts.markupPercent,
+            status: 'draft',
+            version: 1,
+            createdAt: new Date().toISOString().split('T')[0],
+            validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+            spreadsheetSections: [],
+            spreadsheetRows: [],
+            quoteSections: [],
+            quoteRows: []
+          };
       const populated = applyBomToQuoteObject({
         quote: baseNewQuote,
         envelope: opts.envelope,
@@ -996,7 +1136,8 @@ export const QuoteBuilder: React.FC<Props> = ({
         'success'
       );
     } else {
-      const target = quotes.find(q => q.id === opts.targetQuoteId) || activeQuote;
+      const target =
+        projectQuotes.find((q) => q.id === opts.targetQuoteId) || activeQuote;
       const updated = applyBomToQuoteObject({
         quote: {
           ...target,
@@ -1014,7 +1155,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         includeLabourEstimate: opts.includeLabourEstimate,
         replaceExistingSections: replaceSections
       });
-      onUpdateQuote(updated);
+      persistQuoteUpdate(updated);
       setSelectedQuoteId(updated.id);
       if (targetProject && onUpdateProject) {
         onUpdateProject({
@@ -1119,7 +1260,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         includeLabourEstimate: true,
         replaceExistingSections: true
       });
-      onUpdateQuote(populated);
+      persistQuoteUpdate(populated);
       setIsTakeoffModalOpen(false);
       showMatrixToast(
         `Imported ApexMap envelope rev ${envelope.revision} (${envelope.areaM2} m², ${envelope.totalSheets} sheets) into ${activeQuote.quoteNumber}.`,
@@ -1274,18 +1415,40 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast('Scope inclusions and exclusions reset to standard architectural defaults.', 'info');
   };
 
+  // Sync quote-derived UI states when activeQuote changes
+  useEffect(() => {
+    const nextTemplate =
+      (activeQuote.proposalTemplate as any) ||
+      (activeQuote.category === 'Residential Re-Roof' || activeQuote.profile?.includes('Corrugate')
+        ? 'residential_reroof'
+        : 'architectural');
+    setProposalTemplate(nextTemplate);
+    setCoverLetterText(
+      activeQuote.proposalCoverLetter ||
+        (activeQuote.category === 'Residential Re-Roof' || activeQuote.profile?.includes('Corrugate')
+          ? `Thank you for inviting Archtech to provide a comprehensive re-roofing proposal for your home at ${activeQuote.siteAddress || 'your property'}.\n\nArchtech specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and pets safe.\n\nYour new ${activeQuote.profile || 'profiled metal'} roof in ${activeQuote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a 10-Year Archtech Workmanship Guarantee supervised by Licensed Building Practitioner Marcus Kuhtze (BP134821).`
+          : `Thank you for the opportunity to present our comprehensive quotation for the profiled metal roofing package at ${activeQuote.siteAddress || 'the specified site'}.\n\nArchtech is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of Marcus Kuhtze (BP134821), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
+    );
+    setScopeInclusions(activeQuote.proposalInclusions || DEFAULT_SCOPE_INCLUSIONS);
+    setScopeExclusions(activeQuote.proposalExclusions || DEFAULT_SCOPE_EXCLUSIONS);
+    setPaymentMilestones(activeQuote.proposalPaymentMilestones || DEFAULT_PAYMENT_MILESTONES);
+    setSwitchProfile(activeQuote.profile || 'Archtech Super Seam 38mm');
+    setSwitchMaterial(activeQuote.material || 'The Roofing Store MagnaFlow®');
+    setSwitchPanSizeMm((activeQuote as any).panWidthMm || 450);
+    setSignerNameInput(activeQuote.clientName || '');
+    setCompareTargetQuoteId('');
+  }, [activeQuote.id]);
+
   const handleSaveProposalPreferences = () => {
-    if (onUpdateQuote) {
-      onUpdateQuote({
-        ...activeQuote,
-        proposalTemplate,
-        proposalDetailLevel: detailLevel,
-        proposalInclusions: scopeInclusions,
-        proposalExclusions: scopeExclusions,
-        proposalCoverLetter: coverLetterText,
-        proposalPaymentMilestones: paymentMilestones
-      });
-    }
+    persistQuoteUpdate({
+      ...activeQuote,
+      proposalTemplate,
+      proposalDetailLevel: detailLevel,
+      proposalInclusions: scopeInclusions,
+      proposalExclusions: scopeExclusions,
+      proposalCoverLetter: coverLetterText,
+      proposalPaymentMilestones: paymentMilestones
+    });
     setIsCustomizerModalOpen(false);
     showMatrixToast('Proposal template and scope customization preferences saved!', 'success');
   };
@@ -1693,7 +1856,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       markupPercent: newCost > 0 ? Math.round(((newSubtotal - newCost) / newCost) * 100) : 18,
       marginPercent: newSubtotal > 0 ? Math.round(((newSubtotal - newCost) / newSubtotal) * 100) : 15
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
   };
 
   // Cell Edit Handler (Real Excel inline editing)
@@ -2022,23 +2185,40 @@ export const QuoteBuilder: React.FC<Props> = ({
       clientSignature: clientSignerName,
       signedAt: new Date().toISOString()
     };
-    onUpdateQuote(updated);
+    persistQuoteUpdate(updated);
   };
 
+  const compareCandidates = useMemo(
+    () =>
+      (scopedProject ? projectQuotes : quotes).filter((q) => q.id !== activeQuote.id),
+    [scopedProject, projectQuotes, quotes, activeQuote.id]
+  );
+
   return (
-    <div className="space-y-4">
-      {/* Calm Quote Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        {onBackToJob && matchingProject && (
-          <div>
-            <button
-              type="button"
-              onClick={() => onBackToJob(matchingProject.id)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to {matchingProject.projectNumber} · {matchingProject.title}</span>
-            </button>
+    <div className="space-y-5">
+      {/* Persistent Job Context Header */}
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 space-y-4">
+        {matchingProject && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-block w-2 h-2 rounded-full bg-sky-600 shrink-0" />
+              <span className="text-xs font-semibold text-slate-900 truncate">
+                Quoting: {matchingProject.clientName} — {matchingProject.title}
+              </span>
+              <span className="hidden sm:inline text-xs font-mono text-slate-500 shrink-0">
+                ({matchingProject.projectNumber})
+              </span>
+            </div>
+            {onBackToJob && (
+              <button
+                type="button"
+                onClick={() => onBackToJob(matchingProject.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Job</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -2052,7 +2232,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsComplianceAuditorOpen(true)}
-                className="font-mono text-slate-700 hover:text-slate-900 underline underline-offset-2 cursor-pointer tabular-nums"
+                className="font-mono text-sky-700 hover:text-sky-900 underline underline-offset-2 cursor-pointer tabular-nums"
                 title="Inspect NZBC E2/AS1 Code & Durability Audit"
               >
                 NZBC {liveAuditResult.overallScore}%
@@ -2084,21 +2264,23 @@ export const QuoteBuilder: React.FC<Props> = ({
 
           {/* Primary Action Zone */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <select
-              aria-label="Select quote"
-              value={selectedQuoteId}
-              onChange={(e) => setSelectedQuoteId(e.target.value)}
-              className="bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer max-w-[220px]"
-            >
-              {quotes.map((q) => {
-                const effStatus = getEffectiveQuoteStatus(q);
-                return (
-                  <option key={q.id} value={q.id}>
-                    {q.quoteNumber} — {q.clientName} ({effStatus})
-                  </option>
-                );
-              })}
-            </select>
+            {(!scopedProject || projectQuotes.length > 1) && (
+              <select
+                aria-label="Select quote"
+                value={activeQuote.id}
+                onChange={(e) => setSelectedQuoteId(e.target.value)}
+                className="bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer max-w-[220px]"
+              >
+                {(scopedProject ? projectQuotes : quotes).map((q) => {
+                  const effStatus = getEffectiveQuoteStatus(q);
+                  return (
+                    <option key={q.id} value={q.id}>
+                      {q.quoteNumber} v{q.version || 1}.0 ({effStatus})
+                    </option>
+                  );
+                })}
+              </select>
+            )}
 
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
               <button
@@ -2140,7 +2322,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsNewVersionModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Version</span>
@@ -2149,7 +2331,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleIssueAndSend}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
                 title="Issue quote, set to Sent, and copy secure client portal link"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -2405,7 +2587,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       {viewMode === 'summary' && (
         <div className="space-y-6">
           {/* Commercial KPI Strip */}
-          <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
             <div className="p-5">
               <span className="text-xs font-medium text-slate-500 block">Total Incl. GST</span>
               <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-1 block">
@@ -2452,54 +2634,93 @@ export const QuoteBuilder: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Left 2 Columns: Clean Package Breakdown */}
-            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 space-y-4">
+              <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">Scope Packages</h2>
                   <p className="text-xs text-slate-500">
-                    {sections.length} packages · {rows.length} line items
+                    {sections.length} package{sections.length === 1 ? '' : 's'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setViewMode('spreadsheet')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-slate-600" />
                   <span>Open Full Takeoff Editor</span>
                 </button>
               </div>
 
-              <div className="divide-y divide-slate-100">
-                {sections.map((section) => {
-                  const sectionRows = rows.filter((r) => r.sectionId === section.id);
-                  const sectionSell = sectionRows.reduce((sum, r) => sum + (r.totalNZD || 0), 0);
-                  return (
-                    <div
-                      key={section.id}
-                      className="py-3.5 flex items-center justify-between gap-4 text-xs"
+              {rows.length === 0 ? (
+                <div className="py-8 px-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 text-center space-y-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Draft quote ready for {activeQuote.clientName}
+                    </h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      No line items added yet. Push a modeled BOM from ExactRoofing Studio, run Smart Scope Takeoff, or add lines directly in the editor.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsApexStudioModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg transition-colors cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">{section.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                          {sectionRows.length} line item{sectionRows.length === 1 ? '' : 's'}
-                          {section.totalM2 ? ` · ${section.totalM2} m²` : ''}
-                          {section.defaultMaterial
-                            ? ` · ${section.defaultMaterial.replace(' (The Roofing Store)', '')}`
-                            : ''}
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>Open ExactRoofing Studio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsSmartTakeoffModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Smart Scope Takeoff</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('spreadsheet')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Lines Manually</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {sections.map((section) => {
+                    const sectionRows = rows.filter((r) => r.sectionId === section.id);
+                    const sectionSell = sectionRows.reduce((sum, r) => sum + (r.totalNZD || 0), 0);
+                    return (
+                      <div
+                        key={section.id}
+                        className="py-3.5 flex items-center justify-between gap-4 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{section.title}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                            {sectionRows.length} line item{sectionRows.length === 1 ? '' : 's'}
+                            {section.totalM2 ? ` · ${section.totalM2} m²` : ''}
+                            {section.defaultMaterial
+                              ? ` · ${section.defaultMaterial.replace(' (The Roofing Store)', '')}`
+                              : ''}
+                          </div>
                         </div>
+                        <span className="font-mono font-semibold text-slate-900 text-sm shrink-0 tabular-nums">
+                          {formatNZD(sectionSell)}
+                        </span>
                       </div>
-                      <span className="font-mono font-semibold text-slate-900 text-sm shrink-0 tabular-nums">
-                        {formatNZD(sectionSell)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Right Column: Delivery & Tools */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-5 self-start">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 space-y-5 self-start">
               <div className="space-y-1">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
                   Client &amp; Delivery
@@ -2519,7 +2740,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={handleIssueAndSend}
-                    className="w-full py-2.5 px-3 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-3 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Issue &amp; Copy Client Link</span>
@@ -3293,11 +3514,11 @@ export const QuoteBuilder: React.FC<Props> = ({
               clientSignature: signatureName,
               signedAt: new Date().toISOString()
             };
-            onUpdateQuote(updated);
+            persistQuoteUpdate(updated);
             showMatrixToast(`Quote ${activeQuote.quoteNumber} accepted & digitally executed!`, 'success');
           }}
           onUpdateQuote={(updated) => {
-            onUpdateQuote(updated);
+            persistQuoteUpdate(updated);
             showMatrixToast('Proposal updated successfully', 'success');
           }}
           onSwitchToMatrix={() => setViewMode('spreadsheet')}
@@ -3370,23 +3591,29 @@ export const QuoteBuilder: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Project Picker */}
-            <div>
-              <label className="block font-medium text-slate-700 mb-1 text-[11px]">
-                Source Project / Job:
-              </label>
-              <select
-                value={selectedTakeoffProjectId}
-                onChange={(e) => setSelectedTakeoffProjectId(e.target.value)}
-                className="w-full p-2 border border-slate-300 rounded bg-white text-slate-900 font-medium text-xs focus:ring-1 focus:ring-sky-500 focus:outline-none"
-              >
-                {projects.map((proj) => (
-                  <option key={proj.id} value={proj.id}>
-                    {proj.projectNumber} - {proj.title} ({proj.siteAddress})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Project Picker (Locked when scoped to active job) */}
+            {scopedProject ? (
+              <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800">
+                Source Job: <span className="font-mono font-semibold">{scopedProject.projectNumber}</span> · {scopedProject.title}
+              </div>
+            ) : (
+              <div>
+                <label className="block font-medium text-slate-700 mb-1 text-[11px]">
+                  Source Project / Job:
+                </label>
+                <select
+                  value={selectedTakeoffProjectId}
+                  onChange={(e) => setSelectedTakeoffProjectId(e.target.value)}
+                  className="w-full p-2 border border-slate-300 rounded bg-white text-slate-900 font-medium text-xs focus:ring-1 focus:ring-sky-500 focus:outline-none"
+                >
+                  {projects.map((proj) => (
+                    <option key={proj.id} value={proj.id}>
+                      {proj.projectNumber} - {proj.title} ({proj.siteAddress})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Option A: Site Survey Measures */}
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
@@ -3779,11 +4006,11 @@ export const QuoteBuilder: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-700">Compare against:</span>
                 <select
-                  value={compareTargetQuoteId || (quotes.find(q => q.id !== activeQuote.id)?.id || '')}
+                  value={compareTargetQuoteId || (compareCandidates[0]?.id || '')}
                   onChange={(e) => setCompareTargetQuoteId(e.target.value)}
                   className="bg-white border border-slate-300 text-slate-900 rounded-md px-2.5 py-1 text-xs font-semibold focus:outline-none cursor-pointer"
                 >
-                  {quotes.filter(q => q.id !== activeQuote.id).map(q => (
+                  {compareCandidates.map(q => (
                     <option key={q.id} value={q.id}>
                       {q.quoteNumber} — {q.clientName} (v{q.version || 1}.0) [{q.status.toUpperCase()}] · {formatNZD(q.totalNZD)}
                     </option>
@@ -3792,7 +4019,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               </div>
 
               {(() => {
-                const targetQ = quotes.find(q => q.id === (compareTargetQuoteId || quotes.find(o => o.id !== activeQuote.id)?.id));
+                const targetQ = compareCandidates.find(q => q.id === (compareTargetQuoteId || compareCandidates[0]?.id));
                 if (!targetQ) return null;
                 const diff = compareQuoteVersions(activeQuote, targetQ);
                 const isIncrease = diff.totalDiffNZD > 0;
@@ -3813,11 +4040,11 @@ export const QuoteBuilder: React.FC<Props> = ({
 
             {/* Diff Content Body */}
             {(() => {
-              const targetQ = quotes.find(q => q.id === (compareTargetQuoteId || quotes.find(o => o.id !== activeQuote.id)?.id));
+              const targetQ = compareCandidates.find(q => q.id === (compareTargetQuoteId || compareCandidates[0]?.id));
               if (!targetQ) {
                 return (
                   <div className="py-8 text-center text-slate-500 text-xs">
-                    No other quote version found to compare against. Create a new version first.
+                    No other quote version found for this job to compare against. Create a new version first.
                   </div>
                 );
               }
@@ -4071,7 +4298,8 @@ export const QuoteBuilder: React.FC<Props> = ({
         isOpen={isOneDriveModalOpen}
         onClose={() => setIsOneDriveModalOpen(false)}
         activeQuote={activeQuote}
-        onSyncQuote={(updated) => onUpdateQuote(updated)}
+        activeProject={matchingProject}
+        onSyncQuote={(updated) => persistQuoteUpdate(updated)}
       />
 
       {/* SMART ENGINE MODALS */}
@@ -4097,7 +4325,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         currentLetterText={coverLetterText}
         onApplyLetter={(newLetter) => {
           setCoverLetterText(newLetter);
-          onUpdateQuote({
+          persistQuoteUpdate({
             ...activeQuote,
             proposalCoverLetter: newLetter
           });
@@ -4110,7 +4338,10 @@ export const QuoteBuilder: React.FC<Props> = ({
           <div className="flex items-center justify-between px-4 py-2 bg-[#0a101d] border-b border-slate-800 text-xs text-white shrink-0">
             <div className="flex items-center gap-2 font-bold">
               <Compass className="w-4 h-4 text-emerald-400" />
-              <span>ApexMap™ Studio · Quoting Stage for {activeQuote.quoteNumber}</span>
+              <span>
+                ApexMap™ Studio · Quoting Stage for {activeQuote.quoteNumber}
+                {matchingProject ? ` (${matchingProject.projectNumber})` : ''}
+              </span>
             </div>
             <button
               type="button"
@@ -4123,12 +4354,12 @@ export const QuoteBuilder: React.FC<Props> = ({
           </div>
           <div className="flex-1 min-h-0 overflow-hidden flex flex-col p-2">
             <ExactRoofingHub
-              project={activeTakeoffProject}
-              projects={projects}
+              project={scopedProject || activeTakeoffProject}
+              projects={scopedProject ? [scopedProject] : projects}
               activeQuote={activeQuote}
-              quotes={quotes}
+              quotes={scopedProject ? projectQuotes : quotes}
               initialStage="quoting"
-              onSelectProject={(id) => setSelectedTakeoffProjectId(id)}
+              onSelectProject={scopedProject ? undefined : (id) => setSelectedTakeoffProjectId(id)}
               onUpdateProject={onUpdateProject}
               onPushBomToQuote={handlePushBomFromApex}
               onSaveToProject={(_planes, _layout, _flashings, snapshot) => {

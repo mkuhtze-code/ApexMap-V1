@@ -10,7 +10,7 @@
  * - Polyline geometry validation & developed length calculations
  */
 
-import { FlashingGirthTier } from '../types/crm';
+import { FlashingEndTreatment, FlashingGirthTier, FlashingProfile, FlashingSegment, PaintSide } from '../types/crm';
 
 export interface SheetMetalMaterialSpec {
   id: string;
@@ -20,6 +20,7 @@ export interface SheetMetalMaterialSpec {
   kFactor: number; // Neutral axis offset factor (typically 0.33 to 0.45 for air bending)
   minBendRadiusMm: number;
   maxRecommendedLengthM: number;
+  minFlangeMm: number;
   availableFinishes: string[];
 }
 
@@ -32,6 +33,7 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.38,
     minBendRadiusMm: 0.6,
     maxRecommendedLengthM: 6.0,
+    minFlangeMm: 10,
     availableFinishes: ['FlaxPod', 'Slate Grey', 'Titania', 'Ebony', 'Grey Friars', 'Sandstone']
   },
   'magnaflow_075': {
@@ -42,6 +44,7 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.40,
     minBendRadiusMm: 0.8,
     maxRecommendedLengthM: 6.0,
+    minFlangeMm: 12,
     availableFinishes: ['Slate Grey', 'FlaxPod', 'Cloud Grey', 'Lignite']
   },
   'zenex_055': {
@@ -52,6 +55,7 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.38,
     minBendRadiusMm: 0.6,
     maxRecommendedLengthM: 6.0,
+    minFlangeMm: 10,
     availableFinishes: ['Zenex Anthracite', 'Zenex Dune', 'Zenex Titanium']
   },
   'corten_070': {
@@ -62,6 +66,7 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.42,
     minBendRadiusMm: 1.2,
     maxRecommendedLengthM: 3.0,
+    minFlangeMm: 14,
     availableFinishes: ['Natural Weathered Patina']
   },
   'copper_060': {
@@ -72,6 +77,7 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.35,
     minBendRadiusMm: 0.5,
     maxRecommendedLengthM: 3.0,
+    minFlangeMm: 10,
     availableFinishes: ['Natural Bright', 'Pre-Patinated Brown']
   },
   'aluminium_080': {
@@ -82,9 +88,54 @@ export const STANDARD_SHEET_MATERIALS: Record<string, SheetMetalMaterialSpec> = 
     kFactor: 0.42,
     minBendRadiusMm: 1.0,
     maxRecommendedLengthM: 6.0,
+    minFlangeMm: 12,
     availableFinishes: ['Mill Finish', 'Powdercoated', 'Anodized 25um']
   }
 };
+
+export const NZ_COLORSTEEL_HEX: Record<string, string> = {
+  flaxpod: '#2c2f2c',
+  ebony: '#222426',
+  'slate grey': '#4b5563',
+  'grey friars': '#555b61',
+  titania: '#d6d4c7',
+  sandstone: '#9c927d',
+  'sandstone grey': '#8d8980',
+  ironsand: '#433d38',
+  karaka: '#3a4637',
+  thunder: '#4e545c',
+  'cloud grey': '#b8bec4',
+  lignite: '#4f4339',
+  'zenex anthracite': '#2f3439',
+  'zenex dune': '#b5a795',
+  'zenex titanium': '#7c8288',
+  'natural weathered patina': '#8c4a27',
+  'natural bright': '#c87344',
+  'pre-patinated brown': '#5c3c28',
+  'mill finish': '#b6bec6'
+};
+
+export function resolveColorsteelHex(colorName?: string, fallbackHex = '#2c2f2c'): string {
+  if (!colorName) return fallbackHex;
+  const normalized = colorName.trim().toLowerCase();
+  if (NZ_COLORSTEEL_HEX[normalized]) return NZ_COLORSTEEL_HEX[normalized];
+  for (const [key, hex] of Object.entries(NZ_COLORSTEEL_HEX)) {
+    if (normalized.includes(key)) return hex;
+  }
+  if (/^#[0-9a-f]{6}$/i.test(normalized)) return normalized;
+  return fallbackHex;
+}
+
+export function resolveMaterialKeyFromName(materialName?: string, thicknessMm?: number): string {
+  const raw = (materialName || '').toLowerCase();
+  if (raw.includes('magnaflow') || raw.includes('0.75')) return 'magnaflow_075';
+  if (raw.includes('zenex')) return 'zenex_055';
+  if (raw.includes('corten')) return 'corten_070';
+  if (raw.includes('copper')) return 'copper_060';
+  if (raw.includes('aluminium') || raw.includes('aluminum') || raw.includes('5005')) return 'aluminium_080';
+  if (typeof thicknessMm === 'number' && thicknessMm >= 0.72) return 'magnaflow_075';
+  return 'vitor_055';
+}
 
 export interface BendCalculationResult {
   interiorAngleDeg: number;
@@ -147,10 +198,26 @@ export interface FlashingLeg {
   hemGapMm?: number; // For open hem, gap between return and base leg (e.g. 1.5mm to 3.0mm)
 }
 
+export interface WorkshopBendStep {
+  stepNumber: number;
+  legIndex: number;
+  bendAngleDeg: number;
+  interiorAngleDeg: number;
+  bendDirection: 'UP' | 'DOWN';
+  foldType: 'Standard Bend' | 'Open Teardrop Hem' | 'Crushed Safety Hem' | 'Drip Kick';
+  stopPositionMm: number; // Backgauge position from edge
+  bendAllowanceMm: number;
+  setbackMm: number;
+  bendDeductionMm: number;
+  faceOrientation: 'Inside Paint' | 'Outside Paint';
+  notes: string;
+}
+
 export interface FlashingCalculationSummary {
   nominalSumMm: number;
   developedBlankWidthMm: number;
   totalBendDeductionMm: number;
+  endAllowanceMm: number;
   girthTier: FlashingGirthTier;
   recommendedSlitWidthMm: number;
   slittingWasteMm: number;
@@ -160,17 +227,6 @@ export interface FlashingCalculationSummary {
   totalWeightKg: number;
   materialSpec: SheetMetalMaterialSpec;
   bendSteps: WorkshopBendStep[];
-}
-
-export interface WorkshopBendStep {
-  stepNumber: number;
-  legIndex: number;
-  bendAngleDeg: number;
-  interiorAngleDeg: number;
-  bendDirection: 'UP' | 'DOWN';
-  foldType: 'Standard Bend' | 'Open Teardrop Hem' | 'Crushed Safety Hem' | 'Drip Kick';
-  stopPositionMm: number; // Backgauge position from edge
-  notes: string;
 }
 
 /**
@@ -186,10 +242,18 @@ export function classifyGirthTier(developedWidthMm: number): FlashingGirthTier {
 }
 
 /**
- * Standard standard master coil slit widths available from The Roofing Store (NZ).
+ * Standard master coil slit widths available from The Roofing Store (NZ).
  * Rollformers and slitter tables slice master 1220mm coils into these standard blanks:
  */
 export const STANDARD_SLIT_WIDTHS = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 750, 900, 1200];
+
+export function computeEndTreatmentCutAllowanceMm(end?: FlashingEndTreatment): number {
+  if (!end || end.type === 'square') return 0;
+  if (end.type === 'stop_end') return Math.max(15, Math.min(80, Number(end.turnMm) || 25));
+  if (end.type === 'kick_out') return Math.max(15, Math.min(60, Number(end.turnMm) || 20));
+  if (end.type === 'mitre_left_45' || end.type === 'mitre_right_45') return 0;
+  return 0;
+}
 
 /**
  * Calculates the complete engineering fabrication profile for a flashing.
@@ -198,10 +262,18 @@ export function calculateFlashingEngineering(
   legs: FlashingLeg[],
   materialKey: string = 'vitor_055',
   pieceLengthLm: number = 3.0,
-  pieceCount: number = 1
+  pieceCount: number = 1,
+  options?: {
+    paintSide?: PaintSide;
+    endTreatments?: {
+      left?: FlashingEndTreatment;
+      right?: FlashingEndTreatment;
+    };
+  }
 ): FlashingCalculationSummary {
   const material = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
-  
+  const paintSide = options?.paintSide === 'inside' || options?.paintSide === 'right' ? 'inside' : 'outside';
+
   // 1. Calculate nominal sum of outer legs
   const nominalSumMm = legs.reduce((acc, leg) => acc + (Number(leg.lengthMm) || 0), 0);
 
@@ -219,11 +291,21 @@ export function calculateFlashingEngineering(
         leg.kind === 'crush_fold' ||
         ((leg.kind === 'safety_fold' || leg.kind === 'hem') && leg.interiorAngleDeg <= 15);
       const isOpenHem = leg.kind === 'open_hem';
+      const isStraightSplit = !isHem && !isOpenHem && leg.interiorAngleDeg >= 179.5;
+
+      if (isStraightSplit) {
+        return;
+      }
+
+      const direction: 'UP' | 'DOWN' = leg.turnDirection === -1 ? 'DOWN' : 'UP';
+      const faceOrientation: 'Inside Paint' | 'Outside Paint' =
+        (paintSide === 'inside' && direction === 'UP') || (paintSide === 'outside' && direction === 'DOWN')
+          ? 'Inside Paint'
+          : 'Outside Paint';
 
       if (isHem) {
         // Flat crush fold: material doubles back onto itself
-        // Empirically, blank allowance for 180° crush hem is ~ 0.5 * thickness
-        const hemDeduction = 0.5 * material.thicknessMm;
+        const hemDeduction = Math.round(0.5 * material.thicknessMm * 100) / 100;
         totalBendDeductionMm += hemDeduction;
 
         bendSteps.push({
@@ -231,15 +313,18 @@ export function calculateFlashingEngineering(
           legIndex: idx,
           bendAngleDeg: 180,
           interiorAngleDeg: 0,
-          bendDirection: leg.turnDirection === -1 ? 'DOWN' : 'UP',
+          bendDirection: direction,
           foldType: 'Crushed Safety Hem',
-          stopPositionMm: Math.round(cumulativeLength * 10) / 10,
+          stopPositionMm: Math.round((cumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+          bendAllowanceMm: Math.round(material.thicknessMm * 1.1 * 100) / 100,
+          setbackMm: Math.round(material.thicknessMm * 0.8 * 100) / 100,
+          bendDeductionMm: hemDeduction,
+          faceOrientation,
           notes: 'Pre-bend 35° acute then flatten in hem bed.'
         });
       } else if (isOpenHem) {
-        // Teardrop open hem (e.g. for locking cleat or drip kick)
         const gap = leg.hemGapMm || 2.0;
-        const hemDeduction = 0.3 * material.thicknessMm + (gap * 0.2);
+        const hemDeduction = Math.round((0.3 * material.thicknessMm + gap * 0.2) * 100) / 100;
         totalBendDeductionMm += hemDeduction;
 
         bendSteps.push({
@@ -247,13 +332,16 @@ export function calculateFlashingEngineering(
           legIndex: idx,
           bendAngleDeg: 175,
           interiorAngleDeg: 5,
-          bendDirection: leg.turnDirection === -1 ? 'DOWN' : 'UP',
+          bendDirection: direction,
           foldType: 'Open Teardrop Hem',
-          stopPositionMm: Math.round(cumulativeLength * 10) / 10,
+          stopPositionMm: Math.round((cumulativeLength - totalBendDeductionMm * 0.5) * 10) / 10,
+          bendAllowanceMm: Math.round((Math.PI * (gap * 0.5 + material.kFactor * material.thicknessMm)) * 100) / 100,
+          setbackMm: Math.round((gap * 0.5 + material.thicknessMm) * 100) / 100,
+          bendDeductionMm: hemDeduction,
+          faceOrientation,
           notes: `Fold with ${gap}mm spacer cleat.`
         });
       } else {
-        // Standard angle fold
         const bendParams = calculateBendParameters(
           leg.interiorAngleDeg,
           material.thicknessMm,
@@ -269,14 +357,22 @@ export function calculateFlashingEngineering(
           legIndex: idx,
           bendAngleDeg: bendParams.bendAngleDeg,
           interiorAngleDeg: bendParams.interiorAngleDeg,
-          bendDirection: leg.turnDirection === -1 ? 'DOWN' : 'UP',
+          bendDirection: direction,
           foldType: isDrip ? 'Drip Kick' : 'Standard Bend',
           stopPositionMm: Math.round(cumulativeLength * 10) / 10,
+          bendAllowanceMm: bendParams.bendAllowanceMm,
+          setbackMm: bendParams.setbackMm,
+          bendDeductionMm: bendParams.bendDeductionMm,
+          faceOrientation,
           notes: `Bend ${bendParams.bendAngleDeg}° (Interior ${bendParams.interiorAngleDeg}°)`
         });
       }
     }
   });
+
+  const endAllowanceMm =
+    computeEndTreatmentCutAllowanceMm(options?.endTreatments?.left) +
+    computeEndTreatmentCutAllowanceMm(options?.endTreatments?.right);
 
   // True Developed Blank Width
   const developedBlankWidthMm = Math.max(10, Math.round((nominalSumMm - totalBendDeductionMm) * 10) / 10);
@@ -287,7 +383,8 @@ export function calculateFlashingEngineering(
   const slittingWasteMm = recommendedSlitWidthMm - developedBlankWidthMm;
 
   // Total Linear Metres & Total Weight
-  const totalLinearMetres = Math.round(pieceLengthLm * pieceCount * 100) / 100;
+  const effectivePieceLenLm = pieceLengthLm + endAllowanceMm / 1000;
+  const totalLinearMetres = Math.round(effectivePieceLenLm * pieceCount * 100) / 100;
 
   // Approximate weight in kg (Density: Steel ~7.85 g/cm³, Alu ~2.7 g/cm³, Copper ~8.96 g/cm³)
   let densityGcm3 = 7.85;
@@ -303,6 +400,7 @@ export function calculateFlashingEngineering(
     nominalSumMm: Math.round(nominalSumMm * 10) / 10,
     developedBlankWidthMm,
     totalBendDeductionMm: Math.round(totalBendDeductionMm * 100) / 100,
+    endAllowanceMm,
     girthTier,
     recommendedSlitWidthMm,
     slittingWasteMm: Math.round(slittingWasteMm * 10) / 10,
@@ -315,14 +413,357 @@ export function calculateFlashingEngineering(
   };
 }
 
+export interface FlashingValidationIssue {
+  id: string;
+  severity: 'error' | 'warning' | 'info';
+  code:
+    | 'COIL_LIMIT_EXCEEDED'
+    | 'WIDE_FOLDER_REQUIRED'
+    | 'FLANGE_TOO_SHORT'
+    | 'HEM_TOO_SHORT'
+    | 'ACUTE_COLLISION'
+    | 'RUN_LENGTH_EXCEEDED'
+    | 'INVALID_LEG_LENGTH';
+  legIndex?: number;
+  message: string;
+  remedy: string;
+}
+
+export interface FlashingManufacturabilityReport {
+  isValid: boolean;
+  hasWarnings: boolean;
+  errors: FlashingValidationIssue[];
+  warnings: FlashingValidationIssue[];
+  infos: FlashingValidationIssue[];
+  issues: FlashingValidationIssue[];
+}
+
+/**
+ * Validates profile geometry against NZ brake press / long-folder fabrication constraints.
+ */
+export function validateFlashingManufacturability(
+  legs: FlashingLeg[],
+  materialKey: string = 'vitor_055',
+  pieceLengthLm: number = 3.0
+): FlashingManufacturabilityReport {
+  const issues: FlashingValidationIssue[] = [];
+  const material = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
+  const summary = calculateFlashingEngineering(legs, materialKey, pieceLengthLm, 1);
+
+  if (summary.developedBlankWidthMm > 1200) {
+    issues.push({
+      id: 'coil-limit',
+      severity: 'error',
+      code: 'COIL_LIMIT_EXCEEDED',
+      message: `Blank width ${summary.developedBlankWidthMm}mm exceeds standard 1200mm master coil width.`,
+      remedy: 'Split profile into a 2-piece interlocking flashing or trim over-wide skirts.'
+    });
+  } else if (summary.developedBlankWidthMm > 900) {
+    issues.push({
+      id: 'wide-folder',
+      severity: 'warning',
+      code: 'WIDE_FOLDER_REQUIRED',
+      message: `Blank width ${summary.developedBlankWidthMm}mm enters 901–1200mm tier (heavy folder bed needed).`,
+      remedy: 'Confirm folder jaw throat depth and coil stock availability before ordering.'
+    });
+  }
+
+  legs.forEach((leg, idx) => {
+    const len = Number(leg.lengthMm) || 0;
+    const isHem =
+      leg.kind === 'open_hem' ||
+      leg.kind === 'closed_hem' ||
+      leg.kind === 'crush_fold' ||
+      leg.kind === 'hem' ||
+      leg.kind === 'safety_fold';
+
+    if (len <= 0) {
+      issues.push({
+        id: `zero-leg-${idx}`,
+        severity: 'error',
+        code: 'INVALID_LEG_LENGTH',
+        legIndex: idx,
+        message: `Leg ${idx + 1} has invalid length (${len}mm).`,
+        remedy: 'Set leg length to at least 10mm.'
+      });
+    } else if (isHem) {
+      if (len < 8) {
+        issues.push({
+          id: `short-hem-${idx}`,
+          severity: 'error',
+          code: 'HEM_TOO_SHORT',
+          legIndex: idx,
+          message: `Hem on Leg ${idx + 1} (${len}mm) is below 8mm minimum gripping flange.`,
+          remedy: 'Increase safety/crush hem return to 12–18mm so folder fingers can clamp cleanly.'
+        });
+      }
+    } else if (len < material.minFlangeMm) {
+      issues.push({
+        id: `short-flange-${idx}`,
+        severity: 'warning',
+        code: 'FLANGE_TOO_SHORT',
+        legIndex: idx,
+        message: `Leg ${idx + 1} (${len}mm) is below ${material.minFlangeMm}mm recommended V-die flange for ${material.thicknessMm}mm gauge.`,
+        remedy: `Increase leg to ≥${material.minFlangeMm}mm or mark as a safety hem.`
+      });
+    }
+
+    if (idx < legs.length - 1 && typeof leg.interiorAngleDeg === 'number') {
+      const nextLeg = legs[idx + 1];
+      if (
+        leg.interiorAngleDeg > 0 &&
+        leg.interiorAngleDeg < 28 &&
+        leg.kind !== 'closed_hem' &&
+        leg.kind !== 'crush_fold' &&
+        leg.kind !== 'open_hem'
+      ) {
+        issues.push({
+          id: `acute-col-${idx}`,
+          severity: 'warning',
+          code: 'ACUTE_COLLISION',
+          legIndex: idx,
+          message: `Bend ${idx + 1} interior angle (${leg.interiorAngleDeg}°) is very acute for ${nextLeg?.lengthMm || 0}mm adjacent leg.`,
+          remedy: 'Convert fold to Open Teardrop Hem or widen interior angle to ≥35° to avoid jaw collision.'
+        });
+      }
+    }
+  });
+
+  if (pieceLengthLm > material.maxRecommendedLengthM) {
+    issues.push({
+      id: 'max-run-length',
+      severity: 'warning',
+      code: 'RUN_LENGTH_EXCEEDED',
+      message: `Piece length ${pieceLengthLm.toFixed(2)}m exceeds ${material.maxRecommendedLengthM.toFixed(1)}m max stick limit for ${material.name}.`,
+      remedy: `Split run into ≤${material.maxRecommendedLengthM.toFixed(1)}m sticks with 150mm lap joins.`
+    });
+  }
+
+  const errors = issues.filter((i) => i.severity === 'error');
+  const warnings = issues.filter((i) => i.severity === 'warning');
+  const infos = issues.filter((i) => i.severity === 'info');
+
+  return {
+    isValid: errors.length === 0,
+    hasWarnings: warnings.length > 0,
+    errors,
+    warnings,
+    infos,
+    issues
+  };
+}
+
+export interface UnfoldedBlankLegSpan {
+  segIndex: number;
+  startXMm: number;
+  endXMm: number;
+  flatWidthMm: number;
+  nominalLengthMm: number;
+  kind: string;
+}
+
+export interface UnfoldedBlankBendLine {
+  stepNumber: number;
+  xMm: number;
+  bendDirection: 'UP' | 'DOWN';
+  bendAngleDeg: number;
+  interiorAngleDeg: number;
+  foldType: WorkshopBendStep['foldType'];
+  faceOrientation: WorkshopBendStep['faceOrientation'];
+}
+
+export interface UnfoldedBlankLayout {
+  totalBlankWidthMm: number;
+  nominalSumMm: number;
+  totalBendDeductionMm: number;
+  recommendedSlitWidthMm: number;
+  slittingWasteMm: number;
+  paintSide: 'outside' | 'inside';
+  pieceLengthMm: number;
+  leftEnd?: FlashingEndTreatment;
+  rightEnd?: FlashingEndTreatment;
+  legSpans: UnfoldedBlankLegSpan[];
+  bendLines: UnfoldedBlankBendLine[];
+}
+
+/**
+ * Generates an accurate flat pattern (unfolded sheet blank) with bend centerlines,
+ * flat segment widths after proportional bend deduction, UP/DOWN marks, and end treatments.
+ */
+export function computeUnfoldedBlankLayout(
+  legs: FlashingLeg[],
+  materialKey: string = 'vitor_055',
+  paintSide: PaintSide = 'outside',
+  pieceLengthMm: number = 3000,
+  endTreatments?: { left?: FlashingEndTreatment; right?: FlashingEndTreatment }
+): UnfoldedBlankLayout {
+  const normalizedPaint = paintSide === 'inside' || paintSide === 'right' ? 'inside' : 'outside';
+  const summary = calculateFlashingEngineering(legs, materialKey, pieceLengthMm / 1000, 1, {
+    paintSide: normalizedPaint,
+    endTreatments
+  });
+
+  if (legs.length === 0) {
+    return {
+      totalBlankWidthMm: 0,
+      nominalSumMm: 0,
+      totalBendDeductionMm: 0,
+      recommendedSlitWidthMm: 100,
+      slittingWasteMm: 100,
+      paintSide: normalizedPaint,
+      pieceLengthMm,
+      leftEnd: endTreatments?.left,
+      rightEnd: endTreatments?.right,
+      legSpans: [],
+      bendLines: []
+    };
+  }
+
+  // Distribute each bend deduction evenly (half BD) to its two adjacent legs
+  const halfBdBefore = new Array<number>(legs.length).fill(0);
+  const halfBdAfter = new Array<number>(legs.length).fill(0);
+  const stepByLegIndex = new Map<number, WorkshopBendStep>();
+
+  summary.bendSteps.forEach((step) => {
+    stepByLegIndex.set(step.legIndex, step);
+    const half = step.bendDeductionMm * 0.5;
+    halfBdAfter[step.legIndex] = half;
+    if (step.legIndex + 1 < legs.length) {
+      halfBdBefore[step.legIndex + 1] = half;
+    }
+  });
+
+  const legSpans: UnfoldedBlankLegSpan[] = [];
+  const bendLines: UnfoldedBlankBendLine[] = [];
+  let cursorX = 0;
+
+  legs.forEach((leg, idx) => {
+    const rawLen = Number(leg.lengthMm) || 0;
+    const flatW = Math.max(1, Math.round((rawLen - halfBdBefore[idx] - halfBdAfter[idx]) * 10) / 10);
+    const startXMm = Math.round(cursorX * 10) / 10;
+    const endXMm = Math.round((cursorX + flatW) * 10) / 10;
+
+    legSpans.push({
+      segIndex: idx,
+      startXMm,
+      endXMm,
+      flatWidthMm: flatW,
+      nominalLengthMm: rawLen,
+      kind: leg.kind || 'leg'
+    });
+
+    cursorX = endXMm;
+
+    const step = stepByLegIndex.get(idx);
+    if (step) {
+      bendLines.push({
+        stepNumber: step.stepNumber,
+        xMm: endXMm,
+        bendDirection: step.bendDirection,
+        bendAngleDeg: step.bendAngleDeg,
+        interiorAngleDeg: step.interiorAngleDeg,
+        foldType: step.foldType,
+        faceOrientation: step.faceOrientation
+      });
+    }
+  });
+
+  // Normalize rounding drift so last span matches exact developedBlankWidthMm
+  const totalWidth = summary.developedBlankWidthMm;
+  if (legSpans.length > 0 && Math.abs(cursorX - totalWidth) > 0.01) {
+    const last = legSpans[legSpans.length - 1];
+    last.endXMm = totalWidth;
+    last.flatWidthMm = Math.max(1, Math.round((last.endXMm - last.startXMm) * 10) / 10);
+  }
+
+  return {
+    totalBlankWidthMm: totalWidth,
+    nominalSumMm: summary.nominalSumMm,
+    totalBendDeductionMm: summary.totalBendDeductionMm,
+    recommendedSlitWidthMm: summary.recommendedSlitWidthMm,
+    slittingWasteMm: summary.slittingWasteMm,
+    paintSide: normalizedPaint,
+    pieceLengthMm,
+    leftEnd: endTreatments?.left,
+    rightEnd: endTreatments?.right,
+    legSpans,
+    bendLines
+  };
+}
+
+/**
+ * Mirrors a profile horizontally across its centerline (flips turn directions without changing dimensions).
+ */
+export function mirrorFlashingSegments(segments: FlashingSegment[]): FlashingSegment[] {
+  return segments.map((seg) => ({
+    ...seg,
+    turnDirection: seg.turnDirection === -1 ? 1 : -1
+  }));
+}
+
+/**
+ * Reverses the leg traversal order (start-to-end flip) while preserving physical shape.
+ */
+export function reverseFlashingSegments(segments: FlashingSegment[]): FlashingSegment[] {
+  if (segments.length <= 1) return segments.map((s) => ({ ...s }));
+  const n = segments.length;
+  const reversed: FlashingSegment[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const seg = segments[i];
+    const nextOrigBend = i > 0 ? segments[i - 1] : null;
+    reversed.push({
+      ...seg,
+      angleDeg: nextOrigBend ? nextOrigBend.angleDeg : 90,
+      turnDirection: nextOrigBend ? (nextOrigBend.turnDirection === -1 ? 1 : -1) : 1
+    });
+  }
+  return reversed;
+}
+
+/**
+ * Splits a segment into two co-linear segments so a vertex can be introduced mid-leg.
+ */
+export function splitFlashingSegment(
+  segments: FlashingSegment[],
+  segIndex: number,
+  ratio: number = 0.5
+): FlashingSegment[] {
+  if (segIndex < 0 || segIndex >= segments.length) return segments;
+  const target = segments[segIndex];
+  const clampedRatio = Math.max(0.15, Math.min(0.85, ratio));
+  const firstLen = Math.max(5, Math.round(target.lengthMm * clampedRatio));
+  const secondLen = Math.max(5, Math.round(target.lengthMm - firstLen));
+
+  const firstSeg: FlashingSegment = {
+    ...target,
+    lengthMm: firstLen,
+    angleDeg: 179, // virtually straight continuation until bent
+    turnDirection: target.turnDirection ?? 1
+  };
+  const secondSeg: FlashingSegment = {
+    ...target,
+    id: `${target.id}-split-${Date.now().toString(36).slice(-4)}`,
+    lengthMm: secondLen
+  };
+
+  return [
+    ...segments.slice(0, segIndex),
+    firstSeg,
+    secondSeg,
+    ...segments.slice(segIndex + 1)
+  ];
+}
+
 /**
  * Calculates true developed blank width (mm) for a set of segments and thickness.
  */
 export function calculateDevelopedBlankWidth(
   segments: { lengthMm: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
-  thicknessMm: number = 0.55
+  thicknessMm: number = 0.55,
+  materialKey?: string
 ): number {
   if (!segments || !segments.length) return 0;
+  const resolvedKey = materialKey || (thicknessMm >= 0.7 ? 'magnaflow_075' : 'vitor_055');
   const legs: FlashingLeg[] = segments.map((s, idx) => ({
     id: `leg-${idx}`,
     lengthMm: s.lengthMm,
@@ -331,7 +772,7 @@ export function calculateDevelopedBlankWidth(
     kind: s.kind === 'open_hem' ? 'open_hem' : (s.kind === 'closed_hem' || s.kind === 'crush_fold') ? 'closed_hem' : s.kind === 'drip' ? 'drip' : s.kind === 'return' ? 'return' : s.kind === 'safety_fold' ? 'safety_fold' : 'leg',
     hemGapMm: s.hemGapMm
   }));
-  const eng = calculateFlashingEngineering(legs, thicknessMm >= 0.7 ? 'magnaflow_075' : 'vitor_055');
+  const eng = calculateFlashingEngineering(legs, resolvedKey);
   return eng.developedBlankWidthMm;
 }
 
@@ -352,7 +793,8 @@ export interface FlashingProfileBendSummary {
  */
 export function summarizeFlashingProfileBends(
   segments: { lengthMm: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
-  thicknessMm: number = 0.55
+  thicknessMm: number = 0.55,
+  materialKey?: string
 ): FlashingProfileBendSummary {
   if (!segments || segments.length === 0) {
     return {
@@ -387,7 +829,8 @@ export function summarizeFlashingProfileBends(
         : 'leg',
     hemGapMm: s.hemGapMm
   }));
-  const eng = calculateFlashingEngineering(legs, thicknessMm >= 0.7 ? 'magnaflow_075' : 'vitor_055');
+  const resolvedKey = materialKey || (thicknessMm >= 0.7 ? 'magnaflow_075' : 'vitor_055');
+  const eng = calculateFlashingEngineering(legs, resolvedKey);
   const bendSegs = segments.slice(0, Math.max(0, segments.length - 1));
   const hasHemCrush = segments.some(
     (s, idx) =>
@@ -438,9 +881,9 @@ export function outlineToLegs(points: { x: number; y: number }[]): FlashingLeg[]
       const dot = v1.x * v2.x + v1.y * v2.y;
       const cross = v1.x * v2.y - v1.y * v2.x;
 
-      let angleRad = Math.atan2(Math.abs(cross), dot);
-      let angleDeg = Math.round((angleRad * 180) / Math.PI);
-      
+      const angleRad = Math.atan2(Math.abs(cross), dot);
+      const angleDeg = Math.round((angleRad * 180) / Math.PI);
+
       // Interior corner angle = 180 - angleDeg
       interiorAngleDeg = 180 - angleDeg;
       turnDirection = cross < 0 ? -1 : 1;
@@ -473,7 +916,13 @@ export interface FlashingTemplatePreset {
   developedBlankWidthMm?: number;
   paintSide?: 'inside' | 'outside' | 'left' | 'right';
   material?: string;
+  materialKey?: string;
   colorName?: string;
+  tags?: string[];
+  endTreatments?: {
+    left?: FlashingEndTreatment;
+    right?: FlashingEndTreatment;
+  };
   insideRadiusMm?: number;
   kFactor?: number;
   geometryMm?: { x: number; y: number }[];
@@ -493,9 +942,14 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     id: 'preset-apron-kick',
     name: 'E2/AS1 Roof-to-Wall Apron Flashing',
     category: 'Apron & Abutment',
-    description: '150mm vertical upstand with 25mm anti-capillary hem, 100mm cover over trays, and 15mm drip kick.',
+    description: '150mm vertical upstand with 25mm anti-capillary hem, 120mm cover over trays, and 15mm drip kick.',
     nzbcStandard: 'NZBC E2/AS1 Figure 8 (Apron detail with 150mm upstand)',
     defaultMaterial: 'vitor_055',
+    tags: ['E2/AS1', 'apron', 'wall-abutment', 'high-wind'],
+    endTreatments: {
+      left: { type: 'stop_end', turnMm: 25, label: '25mm Stop-End' },
+      right: { type: 'stop_end', turnMm: 25, label: '25mm Stop-End' }
+    },
     legs: [
       { id: 'l1', lengthMm: 20, interiorAngleDeg: 135, turnDirection: -1, kind: 'safety_fold' },
       { id: 'l2', lengthMm: 150, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
@@ -510,6 +964,7 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     description: 'Full parapet capping with 5° positive drainage slope, dual 70mm vertical skirts, and bird-beak drips.',
     nzbcStandard: 'NZBC E2/AS1 Figure 9 (Parapet with minimum 50mm cover and drip edge)',
     defaultMaterial: 'magnaflow_075',
+    tags: ['E2/AS1', 'parapet', 'dual-drip', '0.75mm'],
     legs: [
       { id: 'l1', lengthMm: 15, interiorAngleDeg: 45, turnDirection: -1, kind: 'drip' },
       { id: 'l2', lengthMm: 70, interiorAngleDeg: 95, turnDirection: 1, kind: 'leg' },
@@ -525,6 +980,11 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     description: 'Clean shadow-line barge with lock seam rebate over timber fascia and return hook hem.',
     nzbcStandard: 'NZBC E2/AS1 Figure 10 (Barge flashing with expansion tolerance)',
     defaultMaterial: 'vitor_055',
+    tags: ['E2/AS1', 'barge', 'standing-seam', 'shadow-line'],
+    endTreatments: {
+      left: { type: 'mitre_left_45', angleDeg: 45, label: '45° Apex Mitre' },
+      right: { type: 'stop_end', turnMm: 20, label: 'Eave Stop-End' }
+    },
     legs: [
       { id: 'l1', lengthMm: 18, interiorAngleDeg: 35, turnDirection: -1, kind: 'open_hem', hemGapMm: 2.0 },
       { id: 'l2', lengthMm: 90, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
@@ -540,6 +1000,7 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     description: 'Continuous ridge cap with air baffles, perforated insect mesh clearance, and dual stiffening returns.',
     nzbcStandard: 'NZBC E2/AS1 Table 21 & MRM Code of Practice Section 8.4',
     defaultMaterial: 'vitor_055',
+    tags: ['MRM', 'ridge', 'hip', 'RV10P'],
     legs: [
       { id: 'l1', lengthMm: 15, interiorAngleDeg: 135, turnDirection: -1, kind: 'drip' },
       { id: 'l2', lengthMm: 140, interiorAngleDeg: 150, turnDirection: 1, kind: 'leg' },
@@ -551,9 +1012,10 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     id: 'preset-valley-gutter',
     name: 'Concealed Valley Gutter with Safety Folds',
     category: 'Valley & Gutter',
-    description: 'Wide architectural valley trough with 30mm vertical side risers and dual 15mm crush fold returns.',
+    description: 'Wide architectural valley trough with 35mm vertical side risers and dual 15mm crush fold returns.',
     nzbcStandard: 'NZBC E2/AS1 Figure 11 (Valley gutter min 250mm width with 25mm freeboard)',
     defaultMaterial: 'magnaflow_075',
+    tags: ['E2/AS1', 'valley', 'concealed', '0.75mm'],
     legs: [
       { id: 'l1', lengthMm: 15, interiorAngleDeg: 0, turnDirection: -1, kind: 'crush_fold' },
       { id: 'l2', lengthMm: 35, interiorAngleDeg: 110, turnDirection: 1, kind: 'leg' },
@@ -570,11 +1032,84 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
     description: 'Window head flashing with 15° cross fall, 75mm upstand with sealant break, and 12mm drip edge.',
     nzbcStandard: 'NZBC E2/AS1 Table 20 & Figure 71 (Head flashing 15° slope)',
     defaultMaterial: 'vitor_055',
+    tags: ['E2/AS1', 'window-head', 'stop-end'],
+    endTreatments: {
+      left: { type: 'stop_end', turnMm: 20, label: '20mm Stop-End' },
+      right: { type: 'stop_end', turnMm: 20, label: '20mm Stop-End' }
+    },
     legs: [
       { id: 'l1', lengthMm: 15, interiorAngleDeg: 180, turnDirection: 1, kind: 'safety_fold' },
       { id: 'l2', lengthMm: 75, interiorAngleDeg: 105, turnDirection: 1, kind: 'leg' },
       { id: 'l3', lengthMm: 65, interiorAngleDeg: 75, turnDirection: 1, kind: 'drip' },
       { id: 'l4', lengthMm: 12, kind: 'safety_fold' }
+    ]
+  },
+  {
+    id: 'preset-standing-seam-soaker',
+    name: 'Standing Seam Cladding Apron / Soaker',
+    category: 'Apron & Abutment',
+    description: 'Deep 175mm vertical upstand with anti-capillary fold, 145mm tray cover, and 22mm kick return for high wind.',
+    nzbcStandard: 'NZMRM CoP Section 8.6 (High / Very High wind zone apron abutment)',
+    defaultMaterial: 'vitor_055',
+    tags: ['NZMRM', 'standing-seam', 'VH-wind', 'soaker'],
+    endTreatments: {
+      left: { type: 'stop_end', turnMm: 25, label: '25mm Cleat Stop' },
+      right: { type: 'stop_end', turnMm: 25, label: '25mm Cleat Stop' }
+    },
+    legs: [
+      { id: 'l1', lengthMm: 18, interiorAngleDeg: 35, turnDirection: -1, kind: 'open_hem', hemGapMm: 2.0 },
+      { id: 'l2', lengthMm: 175, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l3', lengthMm: 145, interiorAngleDeg: 135, turnDirection: 1, kind: 'drip' },
+      { id: 'l4', lengthMm: 22, kind: 'return' }
+    ]
+  },
+  {
+    id: 'preset-penetration-back-tray',
+    name: 'Skylight / Chimney Back-Tray Soaker',
+    category: 'Window & Penetration',
+    description: 'Stepped back-tray cricket flashing with 120mm sleeper flange, 150mm vertical collar, and top safety hem.',
+    nzbcStandard: 'NZBC E2/AS1 Figure 52 (Roof penetration back-tray above purlin)',
+    defaultMaterial: 'magnaflow_075',
+    tags: ['E2/AS1', 'skylight', 'chimney', 'penetration', 'cricket'],
+    endTreatments: {
+      left: { type: 'stop_end', turnMm: 35, label: '35mm Cheek Welted End' },
+      right: { type: 'stop_end', turnMm: 35, label: '35mm Cheek Welted End' }
+    },
+    legs: [
+      { id: 'l1', lengthMm: 15, interiorAngleDeg: 0, turnDirection: -1, kind: 'crush_fold' },
+      { id: 'l2', lengthMm: 180, interiorAngleDeg: 105, turnDirection: 1, kind: 'leg' },
+      { id: 'l3', lengthMm: 150, interiorAngleDeg: 90, turnDirection: -1, kind: 'leg' },
+      { id: 'l4', lengthMm: 25, interiorAngleDeg: 0, turnDirection: 1, kind: 'crush_fold' },
+      { id: 'l5', lengthMm: 15, kind: 'safety_fold' }
+    ]
+  },
+  {
+    id: 'preset-eave-drip-starter',
+    name: 'Eave Drip Edge & Gutter Starter',
+    category: 'Barge & Edge',
+    description: '75mm under-roof support flange with 55mm fascia turn-down and 15mm anti-capillary kick into spouting.',
+    nzbcStandard: 'NZMRM CoP Section 4.4 (Eave flashing & gutter discharge)',
+    defaultMaterial: 'vitor_055',
+    tags: ['NZMRM', 'eave', 'gutter-starter', 'drip'],
+    legs: [
+      { id: 'l1', lengthMm: 75, interiorAngleDeg: 105, turnDirection: -1, kind: 'leg' },
+      { id: 'l2', lengthMm: 55, interiorAngleDeg: 135, turnDirection: 1, kind: 'drip' },
+      { id: 'l3', lengthMm: 15, kind: 'safety_fold' }
+    ]
+  },
+  {
+    id: 'preset-saddle-collar',
+    name: 'Penetration Side & Front Collar Flashing',
+    category: 'Window & Penetration',
+    description: 'Stepped apron skirt for pipe boots, flues, and curb sides with double crush-fold water-check channels.',
+    nzbcStandard: 'NZMRM CoP Section 9.3 (Penetration curb & front apron)',
+    defaultMaterial: 'vitor_055',
+    tags: ['NZMRM', 'collar', 'penetration', 'flue'],
+    legs: [
+      { id: 'l1', lengthMm: 14, interiorAngleDeg: 0, turnDirection: -1, kind: 'crush_fold' },
+      { id: 'l2', lengthMm: 110, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l3', lengthMm: 95, interiorAngleDeg: 135, turnDirection: 1, kind: 'drip' },
+      { id: 'l4', lengthMm: 15, kind: 'safety_fold' }
     ]
   }
 ];
@@ -593,11 +1128,10 @@ ARCHITECTURAL_FLASHING_PRESETS.forEach((preset) => {
     hemGapMm: leg.hemGapMm
   }));
   preset.paintSide = 'outside';
-  preset.material = preset.defaultMaterial === 'vitor_055' ? '0.55mm ColorCote Vitor+' : '0.75mm MagnaFlow';
-  preset.colorName = 'FlaxPod / Ebony';
+  preset.materialKey = preset.defaultMaterial;
+  preset.material = eng.materialSpec.name;
+  preset.colorName = 'FlaxPod';
 });
-
-import { FlashingProfile, FlashingSegment } from '../types/crm';
 
 /**
  * Converts a preset into a rich FlashingProfile with calculated engineering properties.
@@ -619,13 +1153,17 @@ export function presetToFlashingProfile(preset: FlashingTemplatePreset): Flashin
     name: preset.name,
     category: preset.category,
     segments,
-    material: preset.defaultMaterial === 'vitor_055' ? 'Kiwicolour® Vitor+ PVDF' : 'The Roofing Store MagnaFlow®',
+    material: eng.materialSpec.name,
+    materialKey: preset.defaultMaterial,
     thicknessMm: eng.materialSpec.thicknessMm,
     insideRadiusMm: eng.materialSpec.defaultInsideRadiusMm,
     kFactor: eng.materialSpec.kFactor,
     colorName: 'FlaxPod',
     paintSide: 'outside',
     notes: `${preset.description} Standard: ${preset.nzbcStandard}`,
+    tags: preset.tags,
+    libraryScope: 'company',
+    endTreatments: preset.endTreatments,
     isTemplate: true,
     developedLengthMm: eng.nominalSumMm,
     developedBlankWidthMm: eng.developedBlankWidthMm,
@@ -637,6 +1175,7 @@ export function presetToFlashingProfile(preset: FlashingTemplatePreset): Flashin
   };
 }
 
-export const DEFAULT_ARCHITECTURAL_PROFILES: FlashingProfile[] = 
+export const DEFAULT_ARCHITECTURAL_PROFILES: FlashingProfile[] =
   ARCHITECTURAL_FLASHING_PRESETS.map(presetToFlashingProfile);
+
 

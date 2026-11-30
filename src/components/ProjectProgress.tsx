@@ -36,6 +36,7 @@ import {
 } from '../lib/authority';
 import { formatDriveFolderUrl } from '../lib/googleDrive';
 import { fetchProjectEvents, fetchProjectMembers } from '../lib/projectsRepository';
+import { resolveProjectScopedQuote } from '../utils/projectScoping';
 
 interface Props {
   projects: Project[];
@@ -335,14 +336,8 @@ export const ProjectProgress: React.FC<Props> = ({
     (s) => s.approvalStatus === 'pending'
   );
 
-  // Linked quote lookup
-  const linkedQuote =
-    quotes.find((q) => q.projectId === selectedProject.id) ||
-    quotes.find(
-      (q) =>
-        q.clientName.toLowerCase() === selectedProject.clientName.toLowerCase() ||
-        q.siteAddress.toLowerCase() === selectedProject.siteAddress.toLowerCase()
-    );
+  // Linked quote lookup (strictly scoped to selectedProject — never steals another job's quote)
+  const linkedQuote = resolveProjectScopedQuote(quotes, selectedProject);
 
   // Roof model summary
   const roofModel = selectedProject.roofPlanModel;
@@ -477,7 +472,7 @@ export const ProjectProgress: React.FC<Props> = ({
   return (
     <div className="space-y-8">
       {/* 1. SPACIOUS JOB HEADER & PROMINENT PROJECT STATUS */}
-      <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-7 space-y-6">
+      <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-6 sm:p-7 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {onBackToJobs ? (
             <button
@@ -712,7 +707,7 @@ export const ProjectProgress: React.FC<Props> = ({
         <div className="space-y-8">
           {/* Command Surface: Focal Next Action + Key Metrics Strip */}
           <section aria-label="Job command surface" className="space-y-4">
-            <div className="bg-slate-900 text-white rounded-xl p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="bg-slate-900 text-white rounded-xl shadow-sm p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-1.5 max-w-2xl">
                 <span className="text-xs font-semibold tracking-wide text-sky-300 block">
                   Next Action · {currentStageDef.label}
@@ -725,14 +720,14 @@ export const ProjectProgress: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={nextAction.onClick}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
               >
                 <span>{nextAction.ctaLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
               <div className="p-5 sm:p-6 space-y-1">
                 <span className="text-xs font-medium text-slate-500 block">
                   {linkedQuote ? `${linkedQuote.quoteNumber} (Incl. GST)` : 'Contract Value'}
@@ -802,7 +797,7 @@ export const ProjectProgress: React.FC<Props> = ({
           {/* Supporting Workspace: Calm 2-Column Split */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left: Primary Job Workspaces */}
-            <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+            <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200/90 shadow-xs divide-y divide-slate-100">
               {/* Row 1: ExactRoofing Studio & Takeoff */}
               <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
@@ -914,7 +909,7 @@ export const ProjectProgress: React.FC<Props> = ({
             </div>
 
             {/* Right: Team & Recent Activity */}
-            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-6 space-y-5">
+            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200/90 shadow-xs p-6 space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold text-slate-900 text-sm">Team &amp; Recent Activity</h3>
                 <span className="text-xs text-slate-400 tabular-nums">

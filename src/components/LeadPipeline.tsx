@@ -1,30 +1,32 @@
 import React, { useState } from 'react';
-import { 
-  Lead, 
-  LeadStage, 
-  WindZone, 
-  ExposureZone, 
-  RoofingProfile, 
-  CoilMaterial 
+import {
+  Lead,
+  LeadStage,
+  ProjectCategory,
+  WindZone,
+  ExposureZone,
+  RoofingProfile,
+  CoilMaterial
 } from '../types/crm';
 import { formatNZD, formatDate } from '../utils/formatters';
-import { 
-  Plus, 
-  Search, 
-  Building, 
-  ArrowRight, 
-  Mail, 
-  Phone, 
-  MapPin, 
-  FileText, 
+import {
+  Plus,
+  Search,
+  Building,
+  ArrowRight,
+  Mail,
+  Phone,
+  MapPin,
+  FileText,
   X,
-  Compass,
   Kanban,
   List,
   Calendar,
-  Check,
-  Sparkles
+  Sparkles,
+  AlertTriangle
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { canCreateProject, ROLE_LABELS } from '../lib/authority';
 
 interface Props {
   leads: Lead[];
@@ -48,6 +50,9 @@ export const LeadPipeline: React.FC<Props> = ({
   onAddLead,
   onCreateQuoteFromLead,
 }) => {
+  const { activeRole } = useAuth();
+  const canCreate = canCreateProject(activeRole);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [regionFilter, setRegionFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
@@ -55,24 +60,16 @@ export const LeadPipeline: React.FC<Props> = ({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newNoteText, setNewNoteText] = useState('');
 
-  // Form state for new lead
-  const [newLeadForm, setNewLeadForm] = useState<Partial<Lead>>({
-    clientName: '',
-    companyOrArchitect: '',
-    email: '',
-    phone: '',
-    projectAddress: '',
-    region: 'Auckland',
-    roofAreaM2: 240,
-    pitchDegrees: 4,
-    windZone: 'High',
-    exposureZone: 'Zone C (Medium)',
-    profilePreferred: 'Archtech Super Seam 38mm',
-    materialPreferred: 'The Roofing Store MagnaFlow®',
-    estimatedValueNZD: 65000,
-    stage: 'new_inquiry',
-    notes: []
-  });
+  // Lean enquiry form state (WHO / WHERE / WHAT)
+  const [leadClientName, setLeadClientName] = useState('');
+  const [leadProjectName, setLeadProjectName] = useState('');
+  const [leadSiteAddress, setLeadSiteAddress] = useState('');
+  const [leadPhone, setLeadPhone] = useState('');
+  const [leadEmail, setLeadEmail] = useState('');
+  const [leadJobType, setLeadJobType] = useState<'' | 'new_roof' | 're_roof' | 'cladding' | 'repair'>('');
+  const [leadProfile, setLeadProfile] = useState<RoofingProfile | ''>('');
+  const [leadMaterial, setLeadMaterial] = useState<CoilMaterial | ''>('');
+  const [leadError, setLeadError] = useState<string | null>(null);
 
   // Filtered leads
   const filteredLeads = leads.filter((lead) => {
@@ -122,34 +119,75 @@ export const LeadPipeline: React.FC<Props> = ({
     setNewNoteText('');
   };
 
+  const resetLeadForm = () => {
+    setLeadClientName('');
+    setLeadProjectName('');
+    setLeadSiteAddress('');
+    setLeadPhone('');
+    setLeadEmail('');
+    setLeadJobType('');
+    setLeadProfile('');
+    setLeadMaterial('');
+    setLeadError(null);
+  };
+
   const handleCreateLeadSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLeadForm.clientName || !newLeadForm.projectAddress) return;
+    if (!canCreate) {
+      setLeadError(`Role "${ROLE_LABELS[activeRole]}" cannot create new enquiries.`);
+      return;
+    }
+
+    const trimmedClient = leadClientName.trim();
+    const trimmedProject = leadProjectName.trim();
+    const trimmedAddress = leadSiteAddress.trim();
+
+    if (!trimmedClient) {
+      setLeadError('Please enter a customer or client name.');
+      return;
+    }
+
+    if (!trimmedProject && !trimmedAddress) {
+      setLeadError('Please enter a project name or site address.');
+      return;
+    }
+
+    const categoryMap: Record<string, ProjectCategory> = {
+      new_roof: 'New Residential Build',
+      re_roof: 'Residential Re-Roof',
+      cladding: 'Architectural Bespoke',
+      repair: 'Repairs & Maintenance'
+    };
 
     const created: Lead = {
       id: `lead-${Date.now()}`,
-      clientName: newLeadForm.clientName || 'New Client',
-      companyOrArchitect: newLeadForm.companyOrArchitect || 'Direct Client',
-      email: newLeadForm.email || 'client@example.co.nz',
-      phone: newLeadForm.phone || '+64 21 000 0000',
-      projectAddress: newLeadForm.projectAddress || 'Auckland, NZ',
-      region: newLeadForm.region || 'Auckland',
-      roofAreaM2: Number(newLeadForm.roofAreaM2) || 200,
-      pitchDegrees: Number(newLeadForm.pitchDegrees) || 4,
-      windZone: (newLeadForm.windZone as WindZone) || 'High',
-      exposureZone: (newLeadForm.exposureZone as ExposureZone) || 'Zone C (Medium)',
-      profilePreferred: (newLeadForm.profilePreferred as RoofingProfile) || 'Archtech Super Seam 38mm',
-      materialPreferred: (newLeadForm.materialPreferred as CoilMaterial) || 'The Roofing Store MagnaFlow®',
-      estimatedValueNZD: Number(newLeadForm.estimatedValueNZD) || 65000,
+      clientName: trimmedClient,
+      companyOrArchitect: trimmedProject || undefined,
+      email: leadEmail.trim(),
+      phone: leadPhone.trim(),
+      projectAddress: trimmedAddress || trimmedProject,
+      region: '',
+      roofAreaM2: 0,
+      pitchDegrees: 0,
+      windZone: 'High' as WindZone,
+      exposureZone: 'Zone C (Medium)' as ExposureZone,
+      profilePreferred: leadProfile || 'Archtech Super Seam 38mm',
+      materialPreferred: leadMaterial || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      estimatedValueNZD: 0,
       stage: 'new_inquiry',
+      category: leadJobType ? categoryMap[leadJobType] : undefined,
+      isReRoof: leadJobType === 're_roof' ? true : undefined,
       createdAt: new Date().toISOString().split('T')[0],
       nextFollowUpDate: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
       notes: [
-        `Inquiry logged: ${newLeadForm.profilePreferred} specification in ${newLeadForm.region}.`
+        trimmedProject && trimmedAddress
+          ? `Enquiry logged for ${trimmedProject} (${trimmedAddress}).`
+          : 'Enquiry logged.'
       ]
     };
 
     onAddLead(created);
+    resetLeadForm();
     setIsAddModalOpen(false);
     setSelectedLead(created);
   };
@@ -196,13 +234,19 @@ export const LeadPipeline: React.FC<Props> = ({
             </button>
           </div>
 
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Enquiry</span>
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                setLeadError(null);
+                setIsAddModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Enquiry</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -655,164 +699,169 @@ export const LeadPipeline: React.FC<Props> = ({
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* 5. STREAMLINED NEW LEAD MODAL                                 */}
+      {/* 5. LEAN NEW ENQUIRY MODAL                                     */}
       {/* ------------------------------------------------------------- */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden animate-in fade-in duration-150">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden text-xs">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">New Architectural Enquiry</h2>
-                <p className="text-xs text-slate-500">Log a new client lead, architectural scope, and contact details.</p>
+                <h2 className="text-base font-bold text-slate-900">New Enquiry</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Capture who, where, and what. Measure and pricing come next.
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateLeadSubmit} className="p-5 space-y-4 text-xs">
-              {/* Fieldset 1: Client & Contact */}
-              <div className="space-y-2">
-                <span className="font-semibold text-slate-900 uppercase tracking-wider text-[10px] block">
-                  1. Client & Contact
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Client Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. John Henderson"
-                      value={newLeadForm.clientName}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, clientName: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Architect / Company</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Fearon Hay Architects"
-                      value={newLeadForm.companyOrArchitect}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, companyOrArchitect: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Phone Number</label>
-                    <input
-                      type="tel"
-                      placeholder="+64 21 000 0000"
-                      value={newLeadForm.phone}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, phone: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Email Address</label>
-                    <input
-                      type="email"
-                      placeholder="client@domain.co.nz"
-                      value={newLeadForm.email}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, email: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                    />
-                  </div>
+            <form onSubmit={handleCreateLeadSubmit} className="p-6 space-y-4">
+              {!canCreate && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Role ({ROLE_LABELS[activeRole]}) cannot create new enquiries.
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-slate-700 font-medium mb-1">
+                  Customer / Client Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="e.g. John Henderson"
+                  value={leadClientName}
+                  onChange={(e) => setLeadClientName(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">
+                    Project Name <span className="text-slate-400 font-normal">(or enter site address below)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Omaha Beach House"
+                    value={leadProjectName}
+                    onChange={(e) => setLeadProjectName(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">
+                    Site Address <span className="text-slate-400 font-normal">(required if no project name)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 42 Omaha Drive, Omaha Beach"
+                    value={leadSiteAddress}
+                    onChange={(e) => setLeadSiteAddress(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  />
                 </div>
               </div>
 
-              {/* Fieldset 2: Project Location */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <span className="font-semibold text-slate-900 uppercase tracking-wider text-[10px] block">
-                  2. Project Location
-                </span>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="col-span-2">
-                    <label className="block text-slate-600 font-medium mb-1">Site Address *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. 42 Omaha Drive, Omaha Beach"
-                      value={newLeadForm.projectAddress}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, projectAddress: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Region</label>
-                    <select
-                      value={newLeadForm.region}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, region: e.target.value })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none cursor-pointer"
-                    >
-                      <option value="Auckland">Auckland</option>
-                      <option value="Wanaka">Wanaka</option>
-                      <option value="Waiheke">Waiheke</option>
-                      <option value="Omaha">Omaha / Matakana</option>
-                      <option value="Queenstown">Queenstown</option>
-                    </select>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    placeholder="021 000 0000"
+                    value={leadPhone}
+                    onChange={(e) => setLeadPhone(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Email</label>
+                  <input
+                    type="email"
+                    placeholder="client@domain.co.nz"
+                    value={leadEmail}
+                    onChange={(e) => setLeadEmail(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  />
                 </div>
               </div>
 
-              {/* Fieldset 3: Scope & Budget */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <span className="font-semibold text-slate-900 uppercase tracking-wider text-[10px] block">
-                  3. Specification & Budget
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Profile Preferred</label>
-                    <select
-                      value={newLeadForm.profilePreferred}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, profilePreferred: e.target.value as any })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none cursor-pointer"
-                    >
-                      <option value="Archtech Super Seam 38mm">Super Seam 38mm</option>
-                      <option value="Archtech Angle Seam">Angle Seam</option>
-                      <option value="Archtech Double Angle Seam">Double Angle Seam</option>
-                      <option value="Archtech Interlocking Panels">Interlocking Panels</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 font-medium mb-1">Roof Area (m²)</label>
-                    <input
-                      type="number"
-                      value={newLeadForm.roofAreaM2}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, roofAreaM2: Number(e.target.value) })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="block text-slate-600 font-medium mb-1">Estimated Contract Value (NZD)</label>
-                    <input
-                      type="number"
-                      step="5000"
-                      value={newLeadForm.estimatedValueNZD}
-                      onChange={(e) => setNewLeadForm({ ...newLeadForm, estimatedValueNZD: Number(e.target.value) })}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none font-mono tabular-nums"
-                    />
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Job Type</label>
+                  <select
+                    value={leadJobType}
+                    onChange={(e) => setLeadJobType(e.target.value as typeof leadJobType)}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="">Optional</option>
+                    <option value="new_roof">New roof</option>
+                    <option value="re_roof">Re-roof</option>
+                    <option value="cladding">Cladding</option>
+                    <option value="repair">Repair / other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Profile Interest</label>
+                  <select
+                    value={leadProfile}
+                    onChange={(e) => setLeadProfile(e.target.value as RoofingProfile | '')}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="">Undecided</option>
+                    <option value="Archtech Super Seam 38mm">Super Seam 38mm</option>
+                    <option value="Archtech Angle Seam">Angle Seam</option>
+                    <option value="Archtech Double Angle Seam">Double Angle Seam</option>
+                    <option value="Archtech Interlocking Panels">Interlocking Panels</option>
+                    <option value="TRS Corrugate 0.55mm">TRS Corrugate 0.55mm</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Material Interest</label>
+                  <select
+                    value={leadMaterial}
+                    onChange={(e) => setLeadMaterial(e.target.value as CoilMaterial | '')}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none cursor-pointer"
+                  >
+                    <option value="">Undecided</option>
+                    <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Vitor+ PVDF</option>
+                    <option value="Kiwicolour® Zenex+ Extreme Coastal">Zenex+ Coastal</option>
+                    <option value="The Roofing Store MagnaFlow®">MagnaFlow®</option>
+                    <option value="VMZinc® Anthra-Zinc">VMZinc®</option>
+                  </select>
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+              {leadError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                  {leadError}
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                  disabled={!canCreate}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                 >
-                  Save Enquiry
+                  Create enquiry
                 </button>
               </div>
             </form>

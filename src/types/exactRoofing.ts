@@ -421,6 +421,10 @@ export interface FlashingRule {
   endAllowanceMm: number;
   shopNotes: string;
   label?: string;
+  pitchMinDeg?: number | null;
+  pitchMaxDeg?: number | null;
+  abutmentCladding?: string | null;
+  reason?: string;
 }
 
 export interface FlashingRuleSet {
@@ -434,7 +438,10 @@ export interface FlashingRuleContext {
   windZone: WindZoneCode | string;
   ventedRidge: VentedRidgeOption;
   material?: string;
+  materialName?: string;
   colorName?: string;
+  pitchDeg?: number;
+  abutmentCladding?: string;
   outOfScopeLineIds?: string[];
   outOfScopeKinds?: RoofLineFlashingKind[];
 }
@@ -472,6 +479,11 @@ export interface RoofFlashingAssignment {
   joinAllowanceMm?: number;
   endAllowanceMm?: number;
   shopNotes?: string;
+  pitchDeg?: number;
+  recommendationReason?: string;
+  recommendationConfidence?: 'high' | 'medium' | 'low';
+  leftEndTreatment?: string;
+  rightEndTreatment?: string;
 }
 
 export type CanvasToolMode =

@@ -245,9 +245,9 @@ export const JobStatusBoard: React.FC<Props> = ({
                 ? 'Create a new job'
                 : `Role "${ROLE_LABELS[activeRole]}" cannot create jobs`
             }
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shadow-xs ${
               canCreate
-                ? 'text-white bg-slate-900 hover:bg-slate-800 cursor-pointer'
+                ? 'text-white bg-sky-700 hover:bg-sky-800 cursor-pointer'
                 : 'text-slate-400 bg-slate-200 cursor-not-allowed'
             }`}
           >
@@ -278,7 +278,7 @@ export const JobStatusBoard: React.FC<Props> = ({
           )}
 
           {/* Calm Summary Strip */}
-          <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
             <div className="p-4">
               <span className="text-xs font-medium text-slate-500 block">Active Jobs</span>
               <span className="mt-1 text-xl font-bold text-slate-900 tabular-nums block">
@@ -389,7 +389,7 @@ export const JobStatusBoard: React.FC<Props> = ({
 
           {/* DEFAULT VIEW: CALM SCANNABLE LIST */}
           {viewFormat === 'list' && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
               {filteredProjects.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
@@ -538,7 +538,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                         <div
                           key={project.id}
                           onClick={() => onOpenProjectDetails(project.id)}
-                          className="bg-white rounded-xl p-3.5 border border-slate-200 hover:border-slate-400 transition-colors cursor-pointer group space-y-2"
+                          className="bg-white rounded-xl p-3.5 border border-slate-200/90 shadow-xs hover:border-sky-300 transition-colors cursor-pointer group space-y-2"
                         >
                           <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
                             <span>{project.projectNumber}</span>

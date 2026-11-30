@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
-import { X, FolderKanban, Loader2, FolderPlus } from 'lucide-react';
-import { Project, RoofingProfile, CoilMaterial, WindZone, ExposureZone, JobWorkflowStage } from '../types/crm';
+import { X, Loader2, FolderPlus, AlertTriangle } from 'lucide-react';
+import {
+  Project,
+  ProjectCategory,
+  RoofingProfile,
+  CoilMaterial
+} from '../types/crm';
 import { useAuth } from '../contexts/AuthContext';
+import { canCreateProject, ROLE_LABELS } from '../lib/authority';
 import { generateProjectUuid } from '../lib/projectsRepository';
 
 interface Props {
@@ -13,100 +19,130 @@ interface Props {
   ) => Promise<void> | void;
 }
 
+type JobTypeOption = '' | 'new_roof' | 're_roof' | 'cladding' | 'repair';
+
+const JOB_TYPE_OPTIONS: { value: JobTypeOption; label: string; category?: ProjectCategory }[] = [
+  { value: '', label: 'Select job type (optional)' },
+  { value: 'new_roof', label: 'New roof', category: 'New Residential Build' },
+  { value: 're_roof', label: 'Re-roof', category: 'Residential Re-Roof' },
+  { value: 'cladding', label: 'Cladding', category: 'Architectural Bespoke' },
+  { value: 'repair', label: 'Repair / other', category: 'Repairs & Maintenance' }
+];
+
+const PROFILE_OPTIONS: RoofingProfile[] = [
+  'Archtech Super Seam 38mm',
+  'Archtech Angle Seam',
+  'Archtech Double Angle Seam',
+  'Archtech Snaplock 38mm',
+  'Archtech Interlocking Panels',
+  'Archtech Weatherboard Step Panels',
+  'TRS Corrugate 0.55mm',
+  'TRS Plumbdeck Trapezoidal 0.55mm'
+];
+
+const MATERIAL_OPTIONS: { value: CoilMaterial; label: string }[] = [
+  { value: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)', label: 'Kiwicolour® Vitor+ PVDF' },
+  { value: 'Kiwicolour® Zenex+ Extreme Coastal', label: 'Kiwicolour® Zenex+ Coastal' },
+  { value: 'The Roofing Store MagnaFlow®', label: 'MagnaFlow®' },
+  { value: 'VMZinc® Anthra-Zinc', label: 'VMZinc® Anthra-Zinc' },
+  { value: 'Weathering Steel (CORTEN)', label: 'Weathering Steel (CORTEN)' }
+];
+
 export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) => {
-  const { driveConnected, connectGoogleDrive, profile } = useAuth();
-  const [title, setTitle] = useState('');
+  const { driveConnected, connectGoogleDrive, profile, activeRole } = useAuth();
+  const canCreate = canCreateProject(activeRole);
+
   const [clientName, setClientName] = useState('');
-  const [clientEmail, setClientEmail] = useState('');
-  const [architect, setArchitect] = useState('Direct Architectural Specification');
-  const [headContractor, setHeadContractor] = useState('Main Contractor TBC');
+  const [title, setTitle] = useState('');
   const [siteAddress, setSiteAddress] = useState('');
-  const [region, setRegion] = useState('Auckland');
-  const [roofAreaM2, setRoofAreaM2] = useState<number>(260);
-  const [profileName, setProfileName] = useState<RoofingProfile>('Archtech Super Seam 38mm');
-  const [material, setMaterial] = useState<CoilMaterial>('Kiwicolour® Vitor+ PVDF (The Roofing Store)');
-  const [colorName, setColorName] = useState('FlaxPod (PVDF)');
-  const [windZone, setWindZone] = useState<WindZone>('Very High');
-  const [exposureZone, setExposureZone] = useState<ExposureZone>('Zone D (Severe Marine)');
-  const [contractValueNZD, setContractValueNZD] = useState<number>(75000);
-  const [jobStage, setJobStage] = useState<JobWorkflowStage>('enquiry_measure');
-  const [targetCompletionDate, setTargetCompletionDate] = useState(
-    new Date(Date.now() + 60 * 86400000).toISOString().split('T')[0]
-  );
+  const [clientPhone, setClientPhone] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [jobType, setJobType] = useState<JobTypeOption>('');
+  const [profileInterest, setProfileInterest] = useState<RoofingProfile | ''>('');
+  const [materialInterest, setMaterialInterest] = useState<CoilMaterial | ''>('');
   const [createDriveFolder, setCreateDriveFolder] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
+  const resetForm = () => {
+    setClientName('');
+    setTitle('');
+    setSiteAddress('');
+    setClientPhone('');
+    setClientEmail('');
+    setJobType('');
+    setProfileInterest('');
+    setMaterialInterest('');
+    setCreateDriveFolder(true);
+    setSubmitError(null);
+  };
+
+  const handleClose = () => {
+    if (isSubmitting) return;
+    setSubmitError(null);
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !clientName || isSubmitting) return;
+    if (isSubmitting) return;
+
+    if (!canCreate) {
+      setSubmitError(`Role "${ROLE_LABELS[activeRole]}" cannot create new enquiries or jobs.`);
+      return;
+    }
+
+    const trimmedClient = clientName.trim();
+    const trimmedTitle = title.trim();
+    const trimmedSite = siteAddress.trim();
+
+    if (!trimmedClient) {
+      setSubmitError('Please enter a customer or client name.');
+      return;
+    }
+
+    if (!trimmedTitle && !trimmedSite) {
+      setSubmitError('Please enter a project name or a site address.');
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
     const projectId = generateProjectUuid();
 
+    const resolvedTitle = trimmedTitle || trimmedSite.split(',')[0].trim() || trimmedSite;
+    const selectedType = JOB_TYPE_OPTIONS.find((opt) => opt.value === jobType);
+    const today = new Date().toISOString().split('T')[0];
+
     const newProject: Project = {
       id: projectId,
-      projectNumber: `ARCH-2026-${Math.floor(100 + Math.random() * 900)}`,
-      title,
-      clientName,
-      clientEmail: clientEmail || `${clientName.toLowerCase().replace(/\s+/g, '.')}@example.co.nz`,
-      architect,
-      headContractor,
-      siteAddress: siteAddress || 'New Zealand',
-      region,
-      roofAreaM2: Number(roofAreaM2) || 200,
-      profile: profileName,
-      material,
-      colorName,
-      windZone,
-      exposureZone,
-      contractValueNZD: Number(contractValueNZD) || 50000,
-      startDate: new Date().toISOString().split('T')[0],
-      targetCompletionDate,
-      progressPercent: jobStage === 'completed' ? 100 : jobStage === 'active_onsite' ? 45 : 10,
-      status: jobStage === 'completed' ? 'completed' : jobStage === 'active_onsite' ? 'in_progress' : 'pre_construction',
-      jobStage,
+      projectNumber: `ARCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+      title: resolvedTitle,
+      clientName: trimmedClient,
+      clientEmail: clientEmail.trim(),
+      clientPhone: clientPhone.trim() || undefined,
+      architect: '',
+      headContractor: '',
+      siteAddress: trimmedSite,
+      region: '',
+      roofAreaM2: 0,
+      category: selectedType?.category,
+      isReRoof: jobType === 're_roof' ? true : undefined,
+      profile: profileInterest || 'Archtech Super Seam 38mm',
+      material: materialInterest || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      colorName: '',
+      windZone: 'High',
+      exposureZone: 'Zone C (Medium)',
+      contractValueNZD: 0,
+      startDate: today,
+      targetCompletionDate: '',
+      progressPercent: 0,
+      status: 'pre_construction',
+      jobStage: 'enquiry_measure',
       ps3Status: 'pending',
-      milestones: [
-        {
-          id: `m-${Date.now()}-1`,
-          title: 'Pre-Start Architectural Review (Archtech & TRS)',
-          description: 'Verify architectural junction details, falls, and flashing lap clearances.',
-          completed: false,
-          signoffRequired: true
-        },
-        {
-          id: `m-${Date.now()}-2`,
-          title: 'Substrate & Plywood Moisture Inspection',
-          description: '19mm CD structural ply tested at <18% moisture content.',
-          completed: false,
-          signoffRequired: true
-        },
-        {
-          id: `m-${Date.now()}-3`,
-          title: 'The Roofing Store Synthetic Breather Underlay',
-          description: 'Thermoplastic synthetic underlay mechanically fixed with 150mm taped overlaps.',
-          completed: false,
-          signoffRequired: false
-        },
-        {
-          id: `m-${Date.now()}-4`,
-          title: `${profileName} Tray Roll-forming & Seaming`,
-          description: `Custom roll-formed pans in ${material}.`,
-          completed: false,
-          signoffRequired: true
-        },
-        {
-          id: `m-${Date.now()}-5`,
-          title: 'Archtech Job Handover & Sign-off Pack',
-          description: 'Producer statement and 25-year manufacturer durability warranty issued for client and council.',
-          completed: false,
-          signoffRequired: true
-        }
-      ],
+      milestones: [],
       variations: [],
       photos: [],
       timeEntries: [],
@@ -116,9 +152,9 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
           entityId: projectId,
           entityType: 'project',
           type: 'note',
-          title: 'Trade Job Created in Pipeline',
-          details: `Job initialised under ${jobStage} stage. Contract value $${contractValueNZD}.`,
-          author: profile?.full_name || 'Marcus Kuhtze',
+          title: 'Enquiry created',
+          details: trimmedSite ? `Site: ${trimmedSite}` : 'New enquiry logged.',
+          author: profile?.full_name || 'Operations',
           timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
         }
       ]
@@ -126,178 +162,158 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
 
     try {
       await onAddProject(newProject, { createDriveFolder });
+      resetForm();
       onClose();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
+      setSubmitError(err instanceof Error ? err.message : 'Unable to create enquiry.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-2xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-lg border border-slate-200 shadow-2xl max-w-xl w-full my-8 overflow-hidden text-xs">
-        {/* Header */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FolderKanban className="w-4 h-4 text-sky-400" />
-            <h3 className="font-bold text-sm">Create New Trade Job</h3>
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full my-8 overflow-hidden text-xs">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">New Enquiry</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Start with who, where, and what. Measure and quote details come next.
+            </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="sm:col-span-2">
-              <label className="block font-medium text-slate-700 mb-1">Project / Job Title *</label>
+          {!canCreate && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Your current role ({ROLE_LABELS[activeRole]}) does not have permission to create
+                new jobs or enquiries.
+              </span>
+            </div>
+          )}
+
+          <div>
+            <label className="block font-medium text-slate-700 mb-1">
+              Customer / Client Name *
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              placeholder="e.g. Julian & Sarah Vance"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+            />
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">
+                Project Name <span className="text-slate-400 font-normal">(or enter site address below)</span>
+              </label>
               <input
                 type="text"
-                required
-                placeholder="e.g. Takapuna Coastal Pavilion Residence"
+                placeholder="e.g. Takapuna Coastal Pavilion"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded font-bold text-slate-900 bg-white"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
               />
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Client Name *</label>
+              <label className="block font-medium text-slate-700 mb-1">
+                Site Address <span className="text-slate-400 font-normal">(required if no project name)</span>
+              </label>
               <input
                 type="text"
-                required
-                placeholder="e.g. Julian & Sarah Vance"
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                placeholder="e.g. 88 Matakana Valley Road, Matakana"
+                value={siteAddress}
+                onChange={(e) => setSiteAddress(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Client Email</label>
+              <label className="block font-medium text-slate-700 mb-1">Phone</label>
+              <input
+                type="tel"
+                placeholder="021 000 0000"
+                value={clientPhone}
+                onChange={(e) => setClientPhone(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Email</label>
               <input
                 type="email"
                 placeholder="client@domain.co.nz"
                 value={clientEmail}
                 onChange={(e) => setClientEmail(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Architectural Firm</label>
-              <input
-                type="text"
-                placeholder="e.g. Fearon Hay Architects"
-                value={architect}
-                onChange={(e) => setArchitect(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Head Contractor / Builder</label>
-              <input
-                type="text"
-                placeholder="e.g. Cook Brothers Construction"
-                value={headContractor}
-                onChange={(e) => setHeadContractor(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block font-medium text-slate-700 mb-1">Site Address *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 88 Matakana Valley Road, Matakana Coast"
-                value={siteAddress}
-                onChange={(e) => setSiteAddress(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Roofing Profile</label>
+              <label className="block font-medium text-slate-700 mb-1">Job Type</label>
               <select
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                value={jobType}
+                onChange={(e) => setJobType(e.target.value as JobTypeOption)}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                <option value="Archtech Super Seam 38mm">Archtech Super Seam 38mm</option>
-                <option value="Archtech Angle Seam">Archtech Angle Seam</option>
-                <option value="Archtech Double Angle Seam">Archtech Double Angle Seam</option>
-                <option value="Archtech Interlocking Panels">Archtech Interlocking Panels</option>
-                <option value="Archtech Weatherboard Step Panels">Archtech Weatherboard Step Panels</option>
+                {JOB_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'empty'} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">The Roofing Store Coil Alloy</label>
+              <label className="block font-medium text-slate-700 mb-1">Profile Interest</label>
               <select
-                value={material}
-                onChange={(e) => setMaterial(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                value={profileInterest}
+                onChange={(e) => setProfileInterest(e.target.value as RoofingProfile | '')}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Kiwicolour® Vitor+ PVDF</option>
-                <option value="Kiwicolour® Zenex+ Extreme Coastal">Kiwicolour® Zenex+ Coastal</option>
-                <option value="The Roofing Store MagnaFlow®">The Roofing Store MagnaFlow®</option>
-                <option value="VMZinc® Anthra-Zinc">VMZinc® Anthra-Zinc</option>
-                <option value="Weathering Steel (CORTEN)">Weathering Steel (CORTEN)</option>
+                <option value="">Undecided</option>
+                {PROFILE_OPTIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Roof Area (m²) *</label>
-              <input
-                type="number"
-                min="10"
-                required
-                value={roofAreaM2}
-                onChange={(e) => setRoofAreaM2(Number(e.target.value))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold text-slate-900 bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Contract / Estimated Value ($NZD) *</label>
-              <input
-                type="number"
-                step="500"
-                min="1000"
-                required
-                value={contractValueNZD}
-                onChange={(e) => setContractValueNZD(Number(e.target.value))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold text-slate-900 bg-white"
-              />
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Starting Pipeline Stage</label>
+              <label className="block font-medium text-slate-700 mb-1">Material Interest</label>
               <select
-                value={jobStage}
-                onChange={(e) => setJobStage(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900 font-semibold"
+                value={materialInterest}
+                onChange={(e) => setMaterialInterest(e.target.value as CoilMaterial | '')}
+                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                <option value="enquiry_measure">1. Enquiry & Measure</option>
-                <option value="quoting">2. Quoting & Scope</option>
-                <option value="quote_sent">3. Quote Sent / Review</option>
-                <option value="pre_start">4. Pre-Start & Material</option>
-                <option value="active_onsite">5. Active On-Site</option>
+                <option value="">Undecided</option>
+                {MATERIAL_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
               </select>
-            </div>
-
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Target Completion Date</label>
-              <input
-                type="date"
-                value={targetCompletionDate}
-                onChange={(e) => setTargetCompletionDate(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono text-slate-900 bg-white"
-              />
             </div>
           </div>
 
@@ -310,15 +326,13 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
                 className="rounded border-slate-300"
               />
               <FolderPlus className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-              <span>
-                Create Google Drive job folder (<span className="font-mono">Archtech / Jobs</span>)
-              </span>
+              <span>Create Google Drive folder</span>
             </label>
             {!driveConnected && createDriveFolder && (
               <button
                 type="button"
                 onClick={() => connectGoogleDrive()}
-                className="px-2.5 py-1 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer shrink-0"
+                className="px-2.5 py-1 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Connect Google
               </button>
@@ -326,27 +340,27 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
           </div>
 
           {submitError && (
-            <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700">
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
               {submitError}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={isSubmitting}
-              className="px-3 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 font-bold text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+              disabled={isSubmitting || !canCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{isSubmitting ? 'Creating Job...' : 'Create Trade Job'}</span>
+              <span>{isSubmitting ? 'Creating enquiry...' : 'Create enquiry'}</span>
             </button>
           </div>
         </form>
@@ -354,3 +368,4 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
     </div>
   );
 };
+

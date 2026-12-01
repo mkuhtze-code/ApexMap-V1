@@ -59,11 +59,17 @@ import {
 } from './linzGeometry';
 import { loadAerialLearningWorkspace, type AerialLearningWorkspaceState } from '../lib/aerialLearningRepository';
 import {
-  getSuggestedTypologyDefaultForSeed,
+  assessAerialIntakeConfidence,
   resolveActiveRegionForJob,
+  shouldRecommendSplitWing,
   suggestTypologiesForSite
 } from './learningEngine';
-import type { ResolvedRegionPrior, SuggestedTypologyOption } from './learningTypes';
+import type {
+  AerialConfidenceAssessment,
+  AerialConfidenceTier,
+  ResolvedRegionPrior,
+  SuggestedTypologyOption
+} from './learningTypes';
 import type {
   AerialRidgeHintLatLng,
   AerialTypologyTemplate,
@@ -89,6 +95,11 @@ interface Props {
       typology?: AerialTypologyTemplate;
       regionId?: string | null;
       regionName?: string | null;
+      confidenceTier?: AerialConfidenceTier;
+      confidenceScore?: number;
+      autoSeeded?: boolean;
+      overriddenAfterAutoSeed?: boolean;
+      elapsedLocateToImportMs?: number | null;
       driveSnapshotFileId?: string;
       driveSnapshotLink?: string;
       driveGeoJsonFileId?: string;
@@ -251,6 +262,11 @@ export const LinzAerialModal: React.FC<Props> = ({
     loadAerialLearningWorkspace()
   );
   const hasExplicitStyleOverrideRef = useRef<boolean>(false);
+  const locatedAtMsRef = useRef<number | null>(null);
+  const [seedReady, setSeedReady] = useState<boolean>(false);
+  const [wasAutoSeeded, setWasAutoSeeded] = useState<boolean>(false);
+  const [overriddenAfterAutoSeed, setOverriddenAfterAutoSeed] = useState<boolean>(false);
+  const [showTypologyEditor, setShowTypologyEditor] = useState<boolean>(false);
 
   const resolvedPrior = useMemo<ResolvedRegionPrior | null>(
     () =>
@@ -295,7 +311,10 @@ export const LinzAerialModal: React.FC<Props> = ({
     (
       type:
         | 'aerial_located'
+        | 'aerial_confidence_scored'
         | 'aerial_primary_selected'
+        | 'aerial_auto_seeded'
+        | 'aerial_typology_chosen'
         | 'aerial_outline_overridden',
       title: string,
       details: Record<string, unknown>,
@@ -371,6 +390,28 @@ export const LinzAerialModal: React.FC<Props> = ({
             { maxCandidates: 5, activeProfile: activePrior?.profile ?? null }
           );
           const resolved = resolvePrimaryOutlineSelection(classified);
+          const assessment = assessAerialIntakeConfidence({
+            candidates: classified,
+            primaryCandidate: resolved.primaryCandidate,
+            resolvedPrior: activePrior,
+            templates: learningWorkspace.typologies,
+            regionLinks: learningWorkspace.regionLinks
+          });
+
+          emitAerialEvent(
+            'aerial_confidence_scored',
+            `Confidence ${assessment.tier} (${assessment.score}/100): ${assessment.reasonSummary}`,
+            {
+              confidence_tier: assessment.tier,
+              confidence_score: assessment.score,
+              reason: assessment.reasonSummary,
+              footprint_class: assessment.footprintClass,
+              primary_outline_id: resolved.primaryCandidate?.id ?? null,
+              total_candidates: classified.length
+            },
+            activePrior
+          );
+
           if (resolved.primaryCandidate) {
             setPrimaryId(resolved.primaryCandidate.id);
             setIncludedIds(new Set(resolved.includedIds));
@@ -382,14 +423,83 @@ export const LinzAerialModal: React.FC<Props> = ({
                 rank: resolved.primaryCandidate.rank,
                 footprint_m2: resolved.primaryCandidate.areaM2,
                 search_radius_m: radiusUsed,
-                total_candidates: classified.length
+                total_candidates: classified.length,
+                confidence_tier: assessment.tier,
+                selection_mode:
+                  assessment.tier === 'high'
+                    ? 'auto_high'
+                    : assessment.tier === 'medium'
+                    ? 'auto_medium'
+                    : 'needs_confirm_low'
               },
               activePrior
             );
+
+            if (hasExplicitStyleOverrideRef.current) {
+              setSeedReady(true);
+            } else if (assessment.tier === 'high') {
+              const autoTypology = assessment.recommendedTypology ?? 'hipped';
+              const autoPitch = assessment.recommendedPitchDeg ?? DEFAULT_ASSUMED_PITCH_DEG;
+              setTypology(autoTypology);
+              setPitchDeg(autoPitch);
+              setSplitWing(assessment.recommendedSplitWing);
+              setSeedReady(true);
+              setWasAutoSeeded(true);
+              setOverriddenAfterAutoSeed(false);
+              setShowTypologyEditor(false);
+              setShowNearbyOutlines(false);
+
+              emitAerialEvent(
+                'aerial_auto_seeded',
+                `Auto-seeded ${autoTypology} (${autoPitch}°) at High confidence`,
+                {
+                  confidence_tier: assessment.tier,
+                  confidence_score: assessment.score,
+                  typology: autoTypology,
+                  pitch_deg: autoPitch,
+                  split_wing: assessment.recommendedSplitWing,
+                  footprint_class: assessment.footprintClass,
+                  outline_id: resolved.primaryCandidate.id
+                },
+                activePrior
+              );
+              emitAerialEvent(
+                'aerial_typology_chosen',
+                `Auto typology: ${autoTypology} @ ${autoPitch}°`,
+                {
+                  typology: autoTypology,
+                  pitch_deg: autoPitch,
+                  chosen_by: 'auto',
+                  confidence_tier: assessment.tier,
+                  split_wing: assessment.recommendedSplitWing
+                },
+                activePrior
+              );
+            } else if (assessment.tier === 'medium') {
+              const sugTypology = assessment.recommendedTypology ?? 'hipped';
+              const sugPitch = assessment.recommendedPitchDeg ?? DEFAULT_ASSUMED_PITCH_DEG;
+              setTypology(sugTypology);
+              setPitchDeg(sugPitch);
+              setSplitWing(assessment.recommendedSplitWing);
+              setSeedReady(false);
+              setWasAutoSeeded(false);
+              setOverriddenAfterAutoSeed(false);
+              setShowTypologyEditor(true);
+              setShowNearbyOutlines(false);
+            } else {
+              // Low confidence: never silently guess typology or auto-seed
+              setSeedReady(false);
+              setWasAutoSeeded(false);
+              setOverriddenAfterAutoSeed(false);
+              setShowTypologyEditor(true);
+              setShowNearbyOutlines(true);
+            }
           }
         } else {
           setPrimaryId(null);
           setIncludedIds(new Set());
+          setSeedReady(false);
+          setWasAutoSeeded(false);
         }
       } catch {
         setOutlinesAvailable(false);
@@ -402,7 +512,9 @@ export const LinzAerialModal: React.FC<Props> = ({
     [
       emitAerialEvent,
       learningWorkspace.profiles,
+      learningWorkspace.regionLinks,
       learningWorkspace.regions,
+      learningWorkspace.typologies,
       project?.siteAddress,
       resolvedAddress,
       searchQuery
@@ -415,6 +527,11 @@ export const LinzAerialModal: React.FC<Props> = ({
       options?: { queryText?: string; persistCache?: boolean; isCacheHit?: boolean }
     ) => {
       const nextCoord = { lat: match.lat, lng: match.lng };
+      locatedAtMsRef.current = Date.now();
+      hasExplicitStyleOverrideRef.current = false;
+      setWasAutoSeeded(false);
+      setOverriddenAfterAutoSeed(false);
+      setSeedReady(false);
       setCenter(nextCoord);
       setPin(nextCoord);
       setZoom(19);
@@ -562,7 +679,13 @@ export const LinzAerialModal: React.FC<Props> = ({
     setLearningWorkspace(loadAerialLearningWorkspace());
     const initialAddress = (project?.siteAddress || '').trim();
     const existingAerial = project?.roofPlanModel?.aerialMeasure;
-    hasExplicitStyleOverrideRef.current = Boolean(existingAerial?.typology);
+    const hasExistingStyle = Boolean(existingAerial?.typology);
+    hasExplicitStyleOverrideRef.current = hasExistingStyle;
+    locatedAtMsRef.current = Date.now();
+    setWasAutoSeeded(false);
+    setOverriddenAfterAutoSeed(false);
+    setSeedReady(hasExistingStyle);
+    setShowTypologyEditor(false);
     setSearchQuery(initialAddress);
     setResolvedAddress(initialAddress);
     setWindZone(mapProjectWindZone(project?.windZone));
@@ -692,14 +815,24 @@ export const LinzAerialModal: React.FC<Props> = ({
     resolvedPrior?.profile
   ]);
 
-  useEffect(() => {
-    if (!isOpen || hasExplicitStyleOverrideRef.current || !primaryCandidate) return;
-    const suggested = getSuggestedTypologyDefaultForSeed(suggestedTypologies);
-    if (suggested) {
-      setTypology(suggested.typology);
-      setPitchDeg(suggested.pitchDeg);
-    }
-  }, [isOpen, primaryCandidate?.id, suggestedTypologies]);
+  const confidenceAssessment = useMemo<AerialConfidenceAssessment | null>(() => {
+    if (classifiedCandidates.length === 0) return null;
+    return assessAerialIntakeConfidence({
+      candidates: classifiedCandidates,
+      primaryCandidate,
+      resolvedPrior,
+      templates: learningWorkspace.typologies,
+      regionLinks: learningWorkspace.regionLinks,
+      suggestedTypologies
+    });
+  }, [
+    classifiedCandidates,
+    learningWorkspace.regionLinks,
+    learningWorkspace.typologies,
+    primaryCandidate,
+    resolvedPrior,
+    suggestedTypologies
+  ]);
 
   const secondaryCandidates = useMemo(
     () => classifiedCandidates.filter((c) => c.id !== primaryCandidate?.id),
@@ -732,6 +865,10 @@ export const LinzAerialModal: React.FC<Props> = ({
     [customVoidsLatLng, ignoreVoids, ridgeOffsetM, splitWing]
   );
 
+  const hasCustomTraceReady = Boolean(customTraceLatLng && customTraceLatLng.length >= 3);
+  const effectiveTypology: AerialTypologyTemplate =
+    seedReady || hasCustomTraceReady ? typology : 'envelope_only';
+
   const seedPreview = useMemo(
     () =>
       computeAerialSeedPreview({
@@ -740,17 +877,17 @@ export const LinzAerialModal: React.FC<Props> = ({
         customTraceLatLng,
         ridgeHintLatLng,
         pitchDeg,
-        typology,
+        typology: effectiveTypology,
         refinement
       }),
     [
       customTraceLatLng,
+      effectiveTypology,
       pitchDeg,
       primaryId,
       refinement,
       ridgeHintLatLng,
-      selectedCandidates,
-      typology
+      selectedCandidates
     ]
   );
 
@@ -858,13 +995,15 @@ export const LinzAerialModal: React.FC<Props> = ({
           setRidgeHintLatLng({ from: ridgeDraftStart, to: clickedCoord });
           setRidgeDraftStart(null);
           setToolMode('select');
+          if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
           emitAerialEvent('aerial_outline_overridden', 'Applied aerial ridge hint override', {
-            override_kind: 'ridge_hint'
+            override_kind: 'ridge_hint',
+            confidence_tier: confidenceAssessment?.tier ?? null
           });
         }
       }
     },
-    [emitAerialEvent, handlePinRepositioned, ridgeDraftStart, toolMode]
+    [confidenceAssessment?.tier, emitAerialEvent, handlePinRepositioned, ridgeDraftStart, toolMode, wasAutoSeeded]
   );
 
   // LINZ Canvas pointer handlers (fallback when Google Maps not active)
@@ -915,11 +1054,14 @@ export const LinzAerialModal: React.FC<Props> = ({
     setCustomTraceLatLng(traceDraft);
     setTraceDraft([]);
     setToolMode('select');
+    setSeedReady(true);
+    if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
     const c = computeLatLngCentroid(traceDraft);
     setPin(c);
     emitAerialEvent('aerial_outline_overridden', 'Finished custom aerial trace override', {
       override_kind: 'manual_trace',
-      corners: traceDraft.length
+      corners: traceDraft.length,
+      confidence_tier: confidenceAssessment?.tier ?? null
     });
   };
 
@@ -929,14 +1071,17 @@ export const LinzAerialModal: React.FC<Props> = ({
     setIgnoreVoids(false);
     setVoidDraft([]);
     setToolMode('select');
+    if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
     emitAerialEvent('aerial_outline_overridden', 'Added custom courtyard void', {
       override_kind: 'custom_void',
-      corners: voidDraft.length
+      corners: voidDraft.length,
+      confidence_tier: confidenceAssessment?.tier ?? null
     });
   };
 
   const toggleCandidateIncluded = (id: string) => {
     setCustomTraceLatLng(null);
+    if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
     const willInclude = !includedIds.has(id);
     setIncludedIds((prev) => {
       const next = new Set(prev);
@@ -958,7 +1103,8 @@ export const LinzAerialModal: React.FC<Props> = ({
       {
         override_kind: 'attach_secondary',
         outline_id: id,
-        included: willInclude
+        included: willInclude,
+        confidence_tier: confidenceAssessment?.tier ?? null
       }
     );
   };
@@ -971,11 +1117,36 @@ export const LinzAerialModal: React.FC<Props> = ({
       next.add(id);
       return next;
     });
+    if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
     const chosen = classifiedCandidates.find((c) => c.id === id);
     emitAerialEvent('aerial_outline_overridden', `Switched primary LINZ outline to ${id}`, {
       override_kind: 'make_primary',
       outline_id: id,
-      rank: chosen?.rank ?? null
+      rank: chosen?.rank ?? null,
+      confidence_tier: confidenceAssessment?.tier ?? null
+    });
+  };
+
+  const handleConfirmReviewBuild = (
+    typologyOverride?: AerialTypologyTemplate,
+    pitchOverride?: number
+  ) => {
+    const pickedTypology = typologyOverride ?? typology;
+    const pickedPitch = pitchOverride ?? pitchDeg;
+    const fpClass = confidenceAssessment?.footprintClass ?? 'rect';
+    if (typologyOverride) setTypology(typologyOverride);
+    if (pitchOverride !== undefined) setPitchDeg(pitchOverride);
+    if (!hasExplicitStyleOverrideRef.current) {
+      setSplitWing(shouldRecommendSplitWing(fpClass, pickedTypology));
+    }
+    hasExplicitStyleOverrideRef.current = true;
+    setSeedReady(true);
+    emitAerialEvent('aerial_typology_chosen', `Confirmed typology: ${pickedTypology} @ ${pickedPitch}°`, {
+      typology: pickedTypology,
+      pitch_deg: pickedPitch,
+      chosen_by: 'user',
+      confidence_tier: confidenceAssessment?.tier ?? 'medium',
+      split_wing: shouldRecommendSplitWing(fpClass, pickedTypology)
     });
   };
 
@@ -1190,11 +1361,19 @@ export const LinzAerialModal: React.FC<Props> = ({
         }
       }
 
+      const elapsedLocateToImportMs =
+        locatedAtMsRef.current !== null ? Math.max(0, Date.now() - locatedAtMsRef.current) : null;
+
       onConfirmImport(imported, intent, {
         runTakeoff,
         typology,
         regionId: resolvedPrior?.region.id ?? null,
         regionName: resolvedPrior?.region.name ?? null,
+        confidenceTier: confidenceAssessment?.tier,
+        confidenceScore: confidenceAssessment?.score,
+        autoSeeded: wasAutoSeeded,
+        overriddenAfterAutoSeed,
+        elapsedLocateToImportMs,
         driveSnapshotFileId,
         driveSnapshotLink,
         driveGeoJsonFileId,
@@ -1210,7 +1389,8 @@ export const LinzAerialModal: React.FC<Props> = ({
   if (!isOpen) return null;
 
   const canUseTrace = Boolean(customTraceLatLng && customTraceLatLng.length >= 3);
-  const canSeed = (canUseTrace || selectedCandidates.length > 0) && !isSeeding;
+  const needsReviewConfirmation = !canUseTrace && !seedReady && selectedCandidates.length > 0;
+  const canSeed = (canUseTrace || (selectedCandidates.length > 0 && seedReady)) && !isSeeding;
   const hasRefinements =
     Math.abs(ridgeOffsetM) > 0.01 ||
     splitWing ||
@@ -1223,11 +1403,12 @@ export const LinzAerialModal: React.FC<Props> = ({
     !googleMapsLoadError &&
     basemapProvider === 'google';
 
-  const primaryCtaLabel = canUseTrace
-    ? 'Import trace to ExactRoofing'
-    : selectedCandidates.length > 1
-    ? `Import ${selectedCandidates.length} outlines to ExactRoofing`
-    : 'Import primary to ExactRoofing';
+  const activeTypologyLabel =
+    TYPOLOGY_OPTIONS.find((t) => t.id === typology)?.label || typology;
+
+  const primaryCtaLabel = needsReviewConfirmation
+    ? 'Build roof above first'
+    : 'Import to ExactRoofing';
 
   return (
     <div
@@ -2158,9 +2339,168 @@ export const LinzAerialModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Right: Confirm Primary Building + Optional Nearby + Import */}
+          {/* Right: Confidence-Gated Auto-Seed Review + Import */}
           <aside className="lg:col-span-4 flex flex-col min-h-0 bg-slate-900 overflow-y-auto">
             <div className="p-4 space-y-4 flex-1">
+              {/* Confidence-Gated Banner & Quick Review Strip */}
+              {!isLoadingOutlines && !canUseTrace && confidenceAssessment && (
+                <div
+                  className={`rounded-lg border p-3 text-xs space-y-2.5 ${
+                    confidenceAssessment.tier === 'high'
+                      ? 'border-emerald-500/45 bg-emerald-950/25'
+                      : confidenceAssessment.tier === 'medium'
+                      ? 'border-amber-500/45 bg-amber-950/25'
+                      : 'border-rose-500/45 bg-rose-950/25'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div
+                        className={`font-semibold ${
+                          confidenceAssessment.tier === 'high'
+                            ? 'text-emerald-200'
+                            : confidenceAssessment.tier === 'medium'
+                            ? 'text-amber-200'
+                            : 'text-rose-200'
+                        }`}
+                      >
+                        {confidenceAssessment.reasonSummary}
+                      </div>
+                      {confidenceAssessment.tier === 'high' && (
+                        <div className="text-[11px] text-slate-300">
+                          Auto-seeded: {activeTypologyLabel} · {pitchDeg}°
+                          {splitWing ? ' · Split wings' : ''}
+                        </div>
+                      )}
+                      {confidenceAssessment.tier === 'medium' && !seedReady && (
+                        <div className="text-[11px] text-slate-300">
+                          Primary #1 selected — pick typology &amp; tap Build roof
+                        </div>
+                      )}
+                      {confidenceAssessment.tier === 'low' && !seedReady && (
+                        <div className="text-[11px] text-slate-300">
+                          Ambiguous site — confirm primary building &amp; typology before seeding
+                        </div>
+                      )}
+                    </div>
+                    <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 shrink-0">
+                      {confidenceAssessment.score}/100
+                    </span>
+                  </div>
+
+                  {/* Secondary fast links when auto-seeded */}
+                  {seedReady && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-sky-300">
+                      <button
+                        type="button"
+                        onClick={() => setShowTypologyEditor((v) => !v)}
+                        className="hover:text-sky-200 underline cursor-pointer"
+                      >
+                        Change typology
+                      </button>
+                      <span className="text-slate-600">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowNearbyOutlines(true)}
+                        className="hover:text-sky-200 underline cursor-pointer"
+                      >
+                        Change primary
+                      </button>
+                      <span className="text-slate-600">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedOverrides(true)}
+                        className="hover:text-sky-200 underline cursor-pointer"
+                      >
+                        Refine
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Medium/Low short review action strip */}
+                  {!seedReady && (
+                    <div className="space-y-2 pt-1 border-t border-slate-800/70">
+                      {confidenceAssessment.tier === 'low' && classifiedCandidates.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-slate-300">
+                            1. Confirm Primary Outline
+                          </div>
+                          <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                            {classifiedCandidates.map((cand) => {
+                              const isPicked = cand.id === primaryCandidate?.id;
+                              return (
+                                <button
+                                  key={`low-pick-${cand.id}`}
+                                  type="button"
+                                  onClick={() => setCandidateAsPrimary(cand.id)}
+                                  className={`w-full px-2 py-1.5 rounded border text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer ${
+                                    isPicked
+                                      ? 'border-sky-500/60 bg-sky-600/20 text-white font-semibold'
+                                      : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    #{cand.rank} · {cand.label}
+                                  </span>
+                                  <span className="font-mono tabular-nums shrink-0 text-slate-300">
+                                    {cand.areaM2.toFixed(0)} m² · {cand.distanceFromPinM}m
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {suggestedTypologies.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-medium text-slate-300">
+                            {confidenceAssessment.tier === 'low' ? '2. ' : ''}Suggested pattern
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {suggestedTypologies.map((opt) => {
+                              const isPicked =
+                                typology === opt.template.seedTypology &&
+                                Math.abs(pitchDeg - opt.template.defaultPitchDeg) < 0.25;
+                              return (
+                                <button
+                                  key={`med-sug-${opt.template.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    hasExplicitStyleOverrideRef.current = true;
+                                    setTypology(opt.template.seedTypology);
+                                    setPitchDeg(opt.template.defaultPitchDeg);
+                                  }}
+                                  className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
+                                    isPicked
+                                      ? 'bg-sky-600/25 border-sky-500/60 text-sky-200 font-semibold'
+                                      : 'bg-slate-950/80 border-slate-700 text-slate-300 hover:text-white'
+                                  }`}
+                                >
+                                  {opt.template.name} ({opt.template.defaultPitchDeg}°)
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmReviewBuild()}
+                        disabled={!primaryCandidate}
+                        className="w-full py-1.5 px-3 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>
+                          Build {activeTypologyLabel} ({pitchDeg}°)
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Live Footprint vs Pitched KPI Strip */}
               <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
                 <div>
@@ -2176,7 +2516,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                     Pitched ({pitchDeg}°)
                   </div>
                   <div className="text-sm font-semibold font-mono tabular-nums text-sky-300 mt-0.5">
-                    {seedPreview.pitchedSurfaceAreaM2.toFixed(1)} m²
+                    {seedReady || canUseTrace
+                      ? `${seedPreview.pitchedSurfaceAreaM2.toFixed(1)} m²`
+                      : 'Pending build'}
                   </div>
                 </div>
                 <div>
@@ -2184,7 +2526,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                     Seed Mesh
                   </div>
                   <div className="text-sm font-semibold font-mono tabular-nums text-slate-200 mt-0.5">
-                    {seedPreview.planeCount} planes
+                    {seedReady || canUseTrace
+                      ? `${seedPreview.planeCount} planes`
+                      : 'Outline only'}
                   </div>
                 </div>
               </div>
@@ -2443,124 +2787,151 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Roof Pitch & Typology (Lightweight, no blocker) */}
-              <section className="space-y-2.5 pt-3 border-t border-slate-800">
-                {suggestedTypologies.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-medium text-slate-400">
-                      Suggested patterns
+              {/* Roof Pitch & Typology (expanded on Medium/Low or when user clicks Change typology) */}
+              {(showTypologyEditor || canUseTrace || !confidenceAssessment || confidenceAssessment.tier !== 'high') && (
+                <section className="space-y-2.5 pt-3 border-t border-slate-800">
+                  {suggestedTypologies.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-slate-400">
+                        Suggested patterns
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestedTypologies.map((opt) => {
+                          const isPicked =
+                            typology === opt.template.seedTypology &&
+                            Math.abs(pitchDeg - opt.template.defaultPitchDeg) < 0.25;
+                          return (
+                            <button
+                              key={opt.template.id}
+                              type="button"
+                              onClick={() => {
+                                hasExplicitStyleOverrideRef.current = true;
+                                if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                                setTypology(opt.template.seedTypology);
+                                setPitchDeg(opt.template.defaultPitchDeg);
+                                emitAerialEvent(
+                                  'aerial_typology_chosen',
+                                  `Selected pattern ${opt.template.name} (${opt.template.defaultPitchDeg}°)`,
+                                  {
+                                    typology: opt.template.seedTypology,
+                                    pitch_deg: opt.template.defaultPitchDeg,
+                                    chosen_by: 'user',
+                                    confidence_tier: confidenceAssessment?.tier ?? null
+                                  }
+                                );
+                              }}
+                              title={opt.reason}
+                              className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition-colors ${
+                                isPicked
+                                  ? 'bg-sky-600/20 border-sky-500/50 text-sky-200 font-semibold'
+                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              {opt.template.name} ({opt.template.defaultPitchDeg}°)
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {suggestedTypologies.map((opt) => {
-                        const isPicked =
-                          typology === opt.template.seedTypology &&
-                          Math.abs(pitchDeg - opt.template.defaultPitchDeg) < 0.25;
-                        return (
-                          <button
-                            key={opt.template.id}
-                            type="button"
-                            onClick={() => {
-                              hasExplicitStyleOverrideRef.current = true;
-                              setTypology(opt.template.seedTypology);
-                              setPitchDeg(opt.template.defaultPitchDeg);
-                            }}
-                            title={opt.reason}
-                            className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition-colors ${
-                              isPicked
-                                ? 'bg-sky-600/20 border-sky-500/50 text-sky-200 font-semibold'
-                                : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {opt.template.name} ({opt.template.defaultPitchDeg}°)
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-300">
-                      Roof Style
-                    </label>
-                    <select
-                      value={typology}
-                      onChange={(e) => {
-                        hasExplicitStyleOverrideRef.current = true;
-                        setTypology(e.target.value as AerialTypologyTemplate);
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                    >
-                      {TYPOLOGY_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-300">
-                      Assumed Pitch (°)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={60}
-                      step={0.5}
-                      value={pitchDeg}
-                      onChange={(e) => {
-                        hasExplicitStyleOverrideRef.current = true;
-                        setPitchDeg(
-                          Math.max(
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-slate-300">
+                        Roof Style
+                      </label>
+                      <select
+                        value={typology}
+                        onChange={(e) => {
+                          const next = e.target.value as AerialTypologyTemplate;
+                          hasExplicitStyleOverrideRef.current = true;
+                          if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                          setTypology(next);
+                          emitAerialEvent(
+                            'aerial_typology_chosen',
+                            `Changed typology to ${next} (${pitchDeg}°)` ,
+                            {
+                              typology: next,
+                              pitch_deg: pitchDeg,
+                              chosen_by: 'user',
+                              confidence_tier: confidenceAssessment?.tier ?? null
+                            }
+                          );
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                      >
+                        {TYPOLOGY_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-slate-300">
+                        Assumed Pitch (°)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        step={0.5}
+                        value={pitchDeg}
+                        onChange={(e) => {
+                          const nextPitch = Math.max(
                             1,
                             Math.min(60, Number(e.target.value) || DEFAULT_ASSUMED_PITCH_DEG)
-                          )
-                        );
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono tabular-nums text-white"
-                    />
+                          );
+                          hasExplicitStyleOverrideRef.current = true;
+                          if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                          setPitchDeg(nextPitch);
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono tabular-nums text-white"
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[4, 15, 22.5, 25, 30].map((preset) => (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[4, 15, 22.5, 25, 30].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          hasExplicitStyleOverrideRef.current = true;
+                          if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                          setPitchDeg(preset);
+                        }}
+                        className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums cursor-pointer ${
+                          Math.abs(pitchDeg - preset) < 0.1
+                            ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {preset}°
+                      </button>
+                    ))}
                     <button
-                      key={preset}
                       type="button"
                       onClick={() => {
                         hasExplicitStyleOverrideRef.current = true;
-                        setPitchDeg(preset);
+                        if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                        setProfileFamily(mapProjectProfileToFamily(project?.profile));
+                        setWindZone(mapProjectWindZone(project?.windZone));
+                        setTypology('hipped');
+                        setPitchDeg(15);
                       }}
-                      className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums cursor-pointer ${
-                        Math.abs(pitchDeg - preset) < 0.1
-                          ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                      }`}
+                      className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
-                      {preset}°
+                      <Sparkles className="w-3 h-3" />
+                      <span>Re-Roof 15°</span>
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hasExplicitStyleOverrideRef.current = true;
-                      setProfileFamily(mapProjectProfileToFamily(project?.profile));
-                      setWindZone(mapProjectWindZone(project?.windZone));
-                      setTypology('hipped');
-                      setPitchDeg(15);
-                    }}
-                    className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Re-Roof 15°</span>
-                  </button>
-                </div>
+                  </div>
 
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  LINZ outlines establish horizontal metre extents; verify pitch and site alterations before locking final quote.
-                </p>
-              </section>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    LINZ outlines establish horizontal metre extents; verify pitch and site alterations before locking final quote.
+                  </p>
+                </section>
+              )}
 
               {/* Collapsible Override & Advanced Geometry Drawer */}
               <section className="pt-2 border-t border-slate-800">
@@ -2650,7 +3021,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                         <div className="flex items-center gap-1 font-mono tabular-nums">
                           <button
                             type="button"
-                            onClick={() => setRidgeOffsetM((v) => +(Math.max(-3.5, v - 0.25)).toFixed(2))}
+                            onClick={() => {
+                              if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                              setRidgeOffsetM((v) => +(Math.max(-3.5, v - 0.25)).toFixed(2));
+                            }}
                             className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
                           >
                             -0.25m
@@ -2661,7 +3035,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => setRidgeOffsetM((v) => +(Math.min(3.5, v + 0.25)).toFixed(2))}
+                            onClick={() => {
+                              if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                              setRidgeOffsetM((v) => +(Math.min(3.5, v + 0.25)).toFixed(2));
+                            }}
                             className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
                           >
                             +0.25m
@@ -2673,7 +3050,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                         <button
                           type="button"
                           disabled={!seedPreview.hasReflexCorners && !splitWing}
-                          onClick={() => setSplitWing((v) => !v)}
+                          onClick={() => {
+                            if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                            setSplitWing((v) => !v);
+                          }}
                           className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                             splitWing
                               ? 'bg-sky-600/20 border-sky-500/50 text-sky-200'
@@ -2687,7 +3067,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                         {(seedPreview.hasDetectedVoids || ignoreVoids) && (
                           <button
                             type="button"
-                            onClick={() => setIgnoreVoids((v) => !v)}
+                            onClick={() => {
+                              if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                              setIgnoreVoids((v) => !v);
+                            }}
                             className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                               ignoreVoids
                                 ? 'bg-amber-600/20 border-amber-500/50 text-amber-200'
@@ -2702,7 +3085,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                         {customVoidsLatLng.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setCustomVoidsLatLng([])}
+                            onClick={() => {
+                              if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+                              setCustomVoidsLatLng([]);
+                            }}
                             className="px-2 py-1 rounded border border-slate-700 bg-slate-900 text-[11px] text-rose-300 hover:text-rose-200 cursor-pointer whitespace-nowrap"
                           >
                             Clear Voids ({customVoidsLatLng.length})

@@ -160,6 +160,7 @@ import type {
   AerialTypologyTemplate,
   AerialVsPlanComparison
 } from '../../linzAerial/types';
+import type { AerialConfidenceTier } from '../../linzAerial/learningTypes';
 import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriage/importToApexMap';
 import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -2483,6 +2484,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
       typology?: AerialTypologyTemplate;
       regionId?: string | null;
       regionName?: string | null;
+      confidenceTier?: AerialConfidenceTier;
+      confidenceScore?: number;
+      autoSeeded?: boolean;
+      overriddenAfterAutoSeed?: boolean;
+      elapsedLocateToImportMs?: number | null;
       driveSnapshotFileId?: string;
       driveSnapshotLink?: string;
       driveGeoJsonFileId?: string;
@@ -2504,6 +2510,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
         typology: options?.typology || intent.aerialProvenance?.typology || 'hipped',
         regionId: options?.regionId ?? null,
         regionName: options?.regionName ?? null,
+        confidenceTier: options?.confidenceTier ?? null,
+        confidenceScore: options?.confidenceScore ?? null,
+        autoSeeded: Boolean(options?.autoSeeded),
+        overriddenAfterAutoSeed: Boolean(options?.overriddenAfterAutoSeed),
+        elapsedLocateToImportMs: options?.elapsedLocateToImportMs ?? null,
         pitchedSurfaceAreaM2: intent.aerialProvenance?.pitchedSurfaceAreaM2 ?? null,
         searchRadiusM: intent.aerialProvenance?.searchRadiusM ?? null,
         aerialProvenance: intent.aerialProvenance || null,
@@ -2548,6 +2559,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
             typology: options?.typology ?? 'hipped',
             region_id: options?.regionId ?? null,
             region_name: options?.regionName ?? null,
+            confidence_tier: options?.confidenceTier ?? null,
+            confidence_score: options?.confidenceScore ?? null,
+            auto_seeded: Boolean(options?.autoSeeded),
+            overridden_after_auto_seed: Boolean(options?.overriddenAfterAutoSeed),
+            elapsed_locate_to_import_ms: options?.elapsedLocateToImportMs ?? null,
             run_takeoff: Boolean(options?.runTakeoff),
             drive_snapshot_file_id: options?.driveSnapshotFileId ?? null
           }
@@ -2565,6 +2581,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
             footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
             region_id: options?.regionId ?? null,
             region_name: options?.regionName ?? null,
+            confidence_tier: options?.confidenceTier ?? null,
+            confidence_score: options?.confidenceScore ?? null,
+            auto_seeded: Boolean(options?.autoSeeded),
+            overridden_after_auto_seed: Boolean(options?.overriddenAfterAutoSeed),
+            elapsed_locate_to_import_ms: options?.elapsedLocateToImportMs ?? null,
             run_takeoff: Boolean(options?.runTakeoff)
           }
         });

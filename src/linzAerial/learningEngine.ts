@@ -1,5 +1,8 @@
 import type { ProjectEventRow } from '../types/database';
 import type {
+  AerialConfidenceAssessment,
+  AerialConfidenceSignals,
+  AerialConfidenceTier,
   AerialGoldLabel,
   AerialLearningMetricsSummary,
   FootprintClass,
@@ -15,7 +18,12 @@ import type {
   TypologyRegionLink,
   TypologyTemplate
 } from './learningTypes';
-import type { AerialTypologyTemplate, LatLng, LinzOutlineFeature } from './types';
+import type {
+  AerialTypologyTemplate,
+  ClassifiedOutlineCandidate,
+  LatLng,
+  LinzOutlineFeature
+} from './types';
 import {
   classifyOutlineCandidates,
   convertLatLngRingsToNormalizedMetres,
@@ -425,6 +433,258 @@ export function getSuggestedTypologyDefaultForSeed(
   };
 }
 
+export function shouldRecommendSplitWing(
+  footprintClass: FootprintClass,
+  typology?: AerialTypologyTemplate | null
+): boolean {
+  if (footprintClass !== 'L' && footprintClass !== 'T') return false;
+  return typology === 'l_shape_hip' || typology === 'l_shape_gable' || typology === 't_shape';
+}
+
+/**
+ * Deterministic, explainable confidence model (0–100 -> high / medium / low)
+ * gating zero-touch auto-seeding vs lightweight human confirmation.
+ */
+export function assessAerialIntakeConfidence(params: {
+  candidates: ClassifiedOutlineCandidate[];
+  primaryCandidate?: ClassifiedOutlineCandidate | null;
+  resolvedPrior?: ResolvedRegionPrior | null;
+  templates?: TypologyTemplate[];
+  regionLinks?: TypologyRegionLink[];
+  suggestedTypologies?: SuggestedTypologyOption[];
+}): AerialConfidenceAssessment {
+  const { candidates, resolvedPrior, templates = [], regionLinks = [] } = params;
+  const primary = params.primaryCandidate ?? candidates[0] ?? null;
+
+  if (!primary) {
+    return {
+      score: 0,
+      tier: 'low',
+      reasonSummary: 'Low · no LINZ building matched · pick or trace footprint',
+      footprintClass: 'rect',
+      shouldAutoSelectPrimary: false,
+      shouldAutoApplyTypology: false,
+      shouldAutoBuildSeed: false,
+      recommendedTypology: null,
+      recommendedPitchDeg: null,
+      recommendedSplitWing: false,
+      signals: {
+        rankGapPts: 0,
+        regionBandPts: 0,
+        footprintClassPts: 0,
+        regionPriorPts: 0,
+        typologyAgreementPts: 0,
+        outlineQualityPts: 0
+      },
+      disqualifiers: ['no_outline_candidate']
+    };
+  }
+
+  const footprintClass = classifyFootprintShape(primary.ringsLatLng);
+  const suggested =
+    params.suggestedTypologies && params.suggestedTypologies.length > 0
+      ? params.suggestedTypologies
+      : suggestTypologiesForSite({
+          primaryRingsLatLng: primary.ringsLatLng,
+          footprintClass,
+          activeProfile: resolvedPrior?.profile ?? null,
+          templates,
+          regionLinks,
+          limit: 3
+        });
+
+  const defaultSeed = getSuggestedTypologyDefaultForSeed(suggested);
+  const recommendedTypology = defaultSeed?.typology ?? null;
+  const recommendedPitchDeg = defaultSeed?.pitchDeg ?? null;
+  const recommendedSplitWing = shouldRecommendSplitWing(footprintClass, recommendedTypology);
+
+  const disqualifiers: string[] = [];
+  const positiveReasons: string[] = [];
+
+  // 1. Primary rank gap (0..25 pts)
+  let rankGapPts = 0;
+  const runnerUp = candidates.find((c) => c.id !== primary.id) ?? null;
+  const rankGap = runnerUp ? primary.rankScore - runnerUp.rankScore : 100;
+  if (!runnerUp) {
+    rankGapPts = primary.areaM2 >= 40 ? 22 : 10;
+    if (primary.areaM2 >= 40) positiveReasons.push('single clear building');
+  } else if (rankGap >= 70) {
+    rankGapPts = 25;
+    positiveReasons.push('clear rank lead');
+  } else if (rankGap >= 38) {
+    rankGapPts = 20;
+    positiveReasons.push('clear rank lead');
+  } else if (rankGap >= 16) {
+    rankGapPts = 13;
+  } else {
+    rankGapPts = 4;
+    if (runnerUp.areaM2 >= 55) {
+      disqualifiers.push('multi-equal candidates');
+    }
+  }
+
+  // 2. Area vs region main band (0..20 pts)
+  let regionBandPts = 0;
+  const lockedBand = resolvedPrior?.profile.lockedMainAreaBand;
+  const pArea = resolvedPrior?.profile.mainRoofArea;
+  const hasRegionBand = Boolean(
+    (lockedBand && lockedBand.maxM2 > lockedBand.minM2) ||
+      (pArea && pArea.count >= 3 && pArea.p75 > pArea.p25)
+  );
+  const bandMin =
+    lockedBand && lockedBand.minM2 > 0
+      ? lockedBand.minM2
+      : pArea && pArea.count >= 3 && pArea.p25 > 0
+      ? pArea.p25
+      : 70;
+  const bandMax =
+    lockedBand && lockedBand.maxM2 > bandMin
+      ? lockedBand.maxM2
+      : pArea && pArea.count >= 3 && pArea.p75 > bandMin
+      ? pArea.p75
+      : 350;
+
+  if (primary.areaM2 < 40) {
+    regionBandPts = 0;
+    disqualifiers.push('small outline (< 40 m²)');
+  } else if (primary.areaM2 >= bandMin && primary.areaM2 <= bandMax) {
+    regionBandPts = 20;
+    positiveReasons.push('main band match');
+  } else if (primary.areaM2 >= bandMin * 0.8 && primary.areaM2 <= bandMax * 1.2) {
+    regionBandPts = 12;
+  } else if (primary.areaM2 > 540) {
+    regionBandPts = 2;
+    disqualifiers.push('oversized slab');
+  } else {
+    regionBandPts = 6;
+    if (hasRegionBand) {
+      disqualifiers.push('outside region main band');
+    }
+  }
+
+  // 3. Footprint class (0..20 pts)
+  let footprintClassPts = 0;
+  if (footprintClass === 'rect') {
+    footprintClassPts = 20;
+    positiveReasons.push('rectangular');
+  } else if (footprintClass === 'L') {
+    footprintClassPts = 17;
+    positiveReasons.push('clean L-shape');
+  } else if (footprintClass === 'T') {
+    footprintClassPts = 13;
+    positiveReasons.push('T-shape');
+  } else {
+    footprintClassPts = 5;
+    disqualifiers.push('complex outline');
+  }
+
+  // 4. Region priors matched (0..10 pts)
+  const regionPriorPts = resolvedPrior ? 10 : 3;
+  if (resolvedPrior) {
+    positiveReasons.push(`${resolvedPrior.region.name} prior`);
+  }
+
+  // 5. Typology library agreement (0..15 pts)
+  let typologyAgreementPts = 0;
+  const topSug = suggested[0] ?? null;
+  if (topSug) {
+    if (topSug.template.footprintClass === footprintClass && topSug.isRegionPreferred) {
+      typologyAgreementPts = 15;
+    } else if (topSug.template.footprintClass === footprintClass) {
+      typologyAgreementPts = 13;
+    } else {
+      typologyAgreementPts = 6;
+    }
+  }
+
+  // 6. Outline quality (0..10 pts)
+  let outlineQualityPts = 10;
+  if (primary.areaM2 < 45) {
+    outlineQualityPts -= 8;
+  }
+  if (primary.distanceFromPinM > 32) {
+    outlineQualityPts -= 5;
+    disqualifiers.push('pin far from outline');
+  }
+  if (runnerUp && runnerUp.areaM2 >= 60 && Math.abs(rankGap) < 10) {
+    outlineQualityPts -= 6;
+    if (!disqualifiers.includes('multi-equal candidates')) {
+      disqualifiers.push('multi-equal candidates');
+    }
+  }
+  outlineQualityPts = Math.max(0, Math.min(10, outlineQualityPts));
+
+  const signals: AerialConfidenceSignals = {
+    rankGapPts,
+    regionBandPts,
+    footprintClassPts,
+    regionPriorPts,
+    typologyAgreementPts,
+    outlineQualityPts
+  };
+
+  let rawScore =
+    rankGapPts +
+    regionBandPts +
+    footprintClassPts +
+    regionPriorPts +
+    typologyAgreementPts +
+    outlineQualityPts;
+
+  // Hard safety caps so low-quality or ambiguous sites never silently auto-seed
+  const forceLow =
+    primary.areaM2 < 40 ||
+    (runnerUp !== null && runnerUp.areaM2 >= 60 && rankGap < 10);
+  const capMedium = footprintClass === 'complex' || primary.distanceFromPinM > 35;
+
+  if (forceLow) {
+    rawScore = Math.min(rawScore, 41);
+  } else if (capMedium) {
+    rawScore = Math.min(rawScore, 68);
+  }
+
+  const score = Math.max(0, Math.min(100, Math.round(rawScore)));
+  const tier: AerialConfidenceTier =
+    score >= 72 ? 'high' : score >= 44 ? 'medium' : 'low';
+
+  let reasonParts: string[];
+  if (tier === 'high') {
+    const ordered: string[] = [];
+    if (positiveReasons.includes('main band match')) ordered.push('main band match');
+    const shapeLabel = positiveReasons.find((r) =>
+      r === 'rectangular' || r === 'clean L-shape' || r === 'T-shape'
+    );
+    if (shapeLabel) ordered.push(shapeLabel);
+    if (resolvedPrior) ordered.push(`${resolvedPrior.region.name} prior`);
+    else if (positiveReasons.includes('clear rank lead')) ordered.push('clear rank lead');
+    else if (positiveReasons.includes('single clear building')) ordered.push('single clear building');
+    reasonParts = ordered.slice(0, 3);
+  } else if (tier === 'medium') {
+    reasonParts = [...disqualifiers.slice(0, 2), ...positiveReasons.slice(0, 1)];
+    if (reasonParts.length === 0) reasonParts.push('confirm typology');
+  } else {
+    reasonParts = [...disqualifiers.slice(0, 2), 'confirm primary'];
+  }
+
+  const tierTitle = tier === 'high' ? 'High' : tier === 'medium' ? 'Medium' : 'Low';
+  const reasonSummary = [tierTitle, ...reasonParts].join(' · ');
+
+  return {
+    score,
+    tier,
+    reasonSummary,
+    footprintClass,
+    shouldAutoSelectPrimary: tier === 'high' || tier === 'medium',
+    shouldAutoApplyTypology: tier === 'high',
+    shouldAutoBuildSeed: tier === 'high',
+    recommendedTypology,
+    recommendedPitchDeg,
+    recommendedSplitWing,
+    signals,
+    disqualifiers
+  };
+}
+
 /**
  * Computes global or per-region learning metrics from real `aerial_*` events.
  * Groups events into sessions by projectId + 30-minute activity gaps.
@@ -445,8 +705,14 @@ export function computeAerialLearningMetrics(
     projectId: string;
     startedMs: number;
     lastMs: number;
+    locatedMs: number | null;
+    importedMs: number | null;
+    explicitElapsedMs: number | null;
     hasLocated: boolean;
+    hasScored: boolean;
     hasPrimarySelected: boolean;
+    hasAutoSeeded: boolean;
+    hasOverriddenAfterAutoSeed: boolean;
     hasPrimaryRank1Override: boolean;
     hasAnyOverride: boolean;
     hasImported: boolean;
@@ -465,8 +731,14 @@ export function computeAerialLearningMetrics(
       projectId: ev.project_id,
       startedMs: ts,
       lastMs: ts,
+      locatedMs: null,
+      importedMs: null,
+      explicitElapsedMs: null,
       hasLocated: false,
+      hasScored: false,
       hasPrimarySelected: false,
+      hasAutoSeeded: false,
+      hasOverriddenAfterAutoSeed: false,
       hasPrimaryRank1Override: false,
       hasAnyOverride: false,
       hasImported: false
@@ -474,10 +746,30 @@ export function computeAerialLearningMetrics(
     if (!existing) sessions.push(bucket);
     bucket.lastMs = Math.max(bucket.lastMs, ts);
 
-    if (ev.type === 'aerial_located') bucket.hasLocated = true;
-    if (ev.type === 'aerial_primary_selected') bucket.hasPrimarySelected = true;
+    if (ev.type === 'aerial_located') {
+      bucket.hasLocated = true;
+      if (bucket.locatedMs === null) bucket.locatedMs = ts;
+    }
+    if (ev.type === 'aerial_confidence_scored') {
+      bucket.hasScored = true;
+    }
+    if (ev.type === 'aerial_primary_selected') {
+      bucket.hasPrimarySelected = true;
+    }
+    if (ev.type === 'aerial_auto_seeded') {
+      bucket.hasAutoSeeded = true;
+    }
+    if (ev.type === 'aerial_typology_chosen') {
+      const chosenBy = String(ev.details?.chosen_by || '');
+      if (bucket.hasAutoSeeded && chosenBy === 'user') {
+        bucket.hasOverriddenAfterAutoSeed = true;
+      }
+    }
     if (ev.type === 'aerial_outline_overridden') {
       bucket.hasAnyOverride = true;
+      if (bucket.hasAutoSeeded) {
+        bucket.hasOverriddenAfterAutoSeed = true;
+      }
       const kind = String(ev.details?.override_kind || '');
       if (kind === 'make_primary' || kind === 'manual_trace') {
         bucket.hasPrimaryRank1Override = true;
@@ -485,6 +777,14 @@ export function computeAerialLearningMetrics(
     }
     if (ev.type === 'aerial_imported' || ev.type === 'aerial_measure_seeded') {
       bucket.hasImported = true;
+      bucket.importedMs = ts;
+      if (ev.details?.overridden_after_auto_seed === true && bucket.hasAutoSeeded) {
+        bucket.hasOverriddenAfterAutoSeed = true;
+      }
+      const rawElapsed = Number(ev.details?.elapsed_locate_to_import_ms);
+      if (Number.isFinite(rawElapsed) && rawElapsed >= 0) {
+        bucket.explicitElapsedMs = rawElapsed;
+      }
     }
   }
 
@@ -512,6 +812,42 @@ export function computeAerialLearningMetrics(
       ? +((importedFromLocated.length / locatedSessions.length) * 100).toFixed(1)
       : null;
 
+  const scoredBase = sessions.filter(
+    (s) => s.hasScored || s.hasAutoSeeded || s.hasPrimarySelected
+  );
+  const autoSeededSessions = scoredBase.filter((s) => s.hasAutoSeeded);
+  const autoSeededCount = autoSeededSessions.length;
+  const autoSeedRatePct =
+    scoredBase.length > 0
+      ? +((autoSeededCount / scoredBase.length) * 100).toFixed(1)
+      : null;
+
+  const autoSeedOverriddenCount = autoSeededSessions.filter(
+    (s) => s.hasOverriddenAfterAutoSeed
+  ).length;
+  const autoSeedOverriddenRatePct =
+    autoSeededCount > 0
+      ? +((autoSeedOverriddenCount / autoSeededCount) * 100).toFixed(1)
+      : null;
+
+  const locateToImportSecs = sessions
+    .map((s) => {
+      if (s.explicitElapsedMs !== null) {
+        return s.explicitElapsedMs / 1000;
+      }
+      if (s.locatedMs !== null && s.importedMs !== null && s.importedMs >= s.locatedMs) {
+        return (s.importedMs - s.locatedMs) / 1000;
+      }
+      return null;
+    })
+    .filter((sec): sec is number => sec !== null && Number.isFinite(sec) && sec <= 1800)
+    .sort((a, b) => a - b);
+
+  const medianLocateToImportSec =
+    locateToImportSecs.length > 0
+      ? +computePercentile(locateToImportSecs, 0.5).toFixed(1)
+      : null;
+
   return {
     scopeLabel: region ? region.name : 'All NZ Regions',
     ...(region ? { regionId: region.id } : {}),
@@ -522,7 +858,11 @@ export function computeAerialLearningMetrics(
     zeroOverrideRatePct,
     importCompletionRatePct,
     locatedSessionsCount: locatedSessions.length,
-    importedSessionsCount: importedFromLocated.length
+    importedSessionsCount: importedFromLocated.length,
+    autoSeedRatePct,
+    autoSeededCount,
+    autoSeedOverriddenRatePct,
+    medianLocateToImportSec
   };
 }
 

@@ -125,6 +125,32 @@ export interface SuggestedTypologyOption {
   reason: string;
 }
 
+export type AerialConfidenceTier = 'high' | 'medium' | 'low';
+
+export interface AerialConfidenceSignals {
+  rankGapPts: number;
+  regionBandPts: number;
+  footprintClassPts: number;
+  regionPriorPts: number;
+  typologyAgreementPts: number;
+  outlineQualityPts: number;
+}
+
+export interface AerialConfidenceAssessment {
+  score: number;
+  tier: AerialConfidenceTier;
+  reasonSummary: string;
+  footprintClass: FootprintClass;
+  shouldAutoSelectPrimary: boolean;
+  shouldAutoApplyTypology: boolean;
+  shouldAutoBuildSeed: boolean;
+  recommendedTypology: AerialTypologyTemplate | null;
+  recommendedPitchDeg: number | null;
+  recommendedSplitWing: boolean;
+  signals: AerialConfidenceSignals;
+  disqualifiers: string[];
+}
+
 export interface AerialLearningMetricsSummary {
   scopeLabel: string;
   regionId?: string;
@@ -136,6 +162,10 @@ export interface AerialLearningMetricsSummary {
   importCompletionRatePct: number | null;
   locatedSessionsCount: number;
   importedSessionsCount: number;
+  autoSeedRatePct: number | null;
+  autoSeededCount: number;
+  autoSeedOverriddenRatePct: number | null;
+  medianLocateToImportSec: number | null;
 }
 
 export interface RankerValidationSiteResult {

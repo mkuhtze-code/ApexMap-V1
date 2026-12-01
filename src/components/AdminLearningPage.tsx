@@ -1367,6 +1367,51 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             </div>
           </div>
 
+          {/* Confidence Auto-Seed KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Auto-Seed Rate (High Conf.)
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
+                {globalMetrics.autoSeedRatePct !== null
+                  ? `${globalMetrics.autoSeedRatePct}%`
+                  : '—'}
+              </div>
+              <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+                {globalMetrics.autoSeededCount} auto-seeded sessions
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Auto-Seed Override Rate
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-amber-700 mt-1">
+                {globalMetrics.autoSeedOverriddenRatePct !== null
+                  ? `${globalMetrics.autoSeedOverriddenRatePct}%`
+                  : '—'}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Auto-seeded then still overridden
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Median Locate → Import
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-sky-700 mt-1">
+                {globalMetrics.medianLocateToImportSec !== null
+                  ? `${globalMetrics.medianLocateToImportSec}s`
+                  : '—'}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Time from pin locate to ExactRoofing import
+              </div>
+            </div>
+          </div>
+
           {/* Training Regions Summary Table */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
@@ -2667,6 +2712,9 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               >
                 <option value="all">All Event Types</option>
                 <option value="aerial_located">aerial_located</option>
+                <option value="aerial_confidence_scored">aerial_confidence_scored</option>
+                <option value="aerial_auto_seeded">aerial_auto_seeded</option>
+                <option value="aerial_typology_chosen">aerial_typology_chosen</option>
                 <option value="aerial_primary_selected">aerial_primary_selected</option>
                 <option value="aerial_outline_overridden">aerial_outline_overridden</option>
                 <option value="aerial_measure_seeded">aerial_measure_seeded</option>

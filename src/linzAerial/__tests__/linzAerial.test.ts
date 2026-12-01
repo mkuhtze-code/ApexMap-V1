@@ -32,12 +32,14 @@ import {
 } from '../../utils/roofPipeline';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from '../../utils/sheetMetalGeometry';
 import {
+  assessAerialIntakeConfidence,
   buildRegionOutlineCacheRecords,
   classifyFootprintShape,
   computeAerialLearningMetrics,
   computeSuburbProfileFromOutlines,
   resolveActiveRegionForJob,
   sampleGoldLabelSitesFromCache,
+  shouldRecommendSplitWing,
   suggestTypologiesForSite,
   validateRankerAgainstGoldLabels
 } from '../learningEngine';
@@ -910,6 +912,306 @@ function makeLatLngPolyFromMetres(
   } finally {
     console.error = origConsoleError;
   }
+}
+
+// 11. Confidence-gated auto-seed, L/T wing split defaults, & auto-seed/timing metrics
+{
+  const origin: LatLng = { lat: -36.7795, lng: 174.7235 };
+  const toOffset = (eastM: number, southM: number): LatLng => {
+    const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(origin.lat);
+    return { lat: origin.lat - southM / mPerDegLat, lng: origin.lng + eastM / mPerDegLng };
+  };
+
+  const region: TrainingRegion = {
+    id: 'reg-glenfield',
+    name: 'Glenfield',
+    type: 'suburb',
+    bbox: { minLat: -36.8, minLng: 174.7, maxLat: -36.76, maxLng: 174.75 },
+    postalCodes: ['0629'],
+    suburbAliases: ['Glenfield'],
+    status: 'ready',
+    priorsActive: true,
+    lastIngestAt: new Date().toISOString(),
+    outlineCount: 4,
+    profileVersion: 1,
+    curatorNote: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  const rectMain: LinzOutlineFeature = {
+    id: 'rect-main',
+    ringsLatLng: [makeLatLngRect(origin, -8, -5, 16, 10)],
+    centroid: origin,
+    areaM2: 160
+  };
+  const smallGarage: LinzOutlineFeature = {
+    id: 'tiny-garage',
+    ringsLatLng: [makeLatLngRect(origin, 18, -3, 6, 6)],
+    centroid: toOffset(21, 0),
+    areaM2: 36
+  };
+  const lRing: LatLng[] = [
+    toOffset(-8, -6),
+    toOffset(8, -6),
+    toOffset(8, 0),
+    toOffset(1, 0),
+    toOffset(1, 7),
+    toOffset(-8, 7)
+  ];
+  const lMain: LinzOutlineFeature = {
+    id: 'l-main',
+    ringsLatLng: [lRing],
+    centroid: origin,
+    areaM2: 145
+  };
+
+  const suburbProfile = computeSuburbProfileFromOutlines({
+    regionId: 'reg-glenfield',
+    outlines: [
+      rectMain,
+      lMain,
+      { ...rectMain, id: 'r2', areaM2: 175 },
+      { ...lMain, id: 'l2', areaM2: 155 }
+    ]
+  });
+  suburbProfile.lockedMainAreaBand = { minM2: 120, maxM2: 230 };
+
+  const activePrior = {
+    region,
+    profile: suburbProfile,
+    matchMethod: 'bbox' as const
+  };
+
+  // 11a. Clean rectangular house in region band -> HIGH confidence & auto-seed
+  const highRectRanked = classifyOutlineCandidates([rectMain, smallGarage], origin, {
+    maxCandidates: 5,
+    activeProfile: suburbProfile
+  });
+  const highRectConf = assessAerialIntakeConfidence({
+    candidates: highRectRanked,
+    primaryCandidate: highRectRanked[0],
+    resolvedPrior: activePrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [
+      { id: 'l1', regionId: 'reg-glenfield', typologyId: 'typ-15-hip', preferenceOrder: 1 }
+    ]
+  });
+  assert.equal(highRectConf.tier, 'high');
+  assert.ok(highRectConf.score >= 72);
+  assert.equal(highRectConf.shouldAutoBuildSeed, true);
+  assert.equal(highRectConf.recommendedSplitWing, false);
+  assert.ok(highRectConf.reasonSummary.startsWith('High ·'));
+  assert.ok(highRectConf.reasonSummary.includes('Glenfield prior'));
+
+  // 11b. Clean L-shape house -> HIGH confidence + split-wing default on L/T gable/hip
+  assert.equal(shouldRecommendSplitWing('L', 'l_shape_gable'), true);
+  assert.equal(shouldRecommendSplitWing('T', 't_shape'), true);
+  assert.equal(shouldRecommendSplitWing('rect', 'hipped'), false);
+
+  const highLRanked = classifyOutlineCandidates([lMain, smallGarage], origin, {
+    maxCandidates: 5,
+    activeProfile: suburbProfile
+  });
+  const highLConf = assessAerialIntakeConfidence({
+    candidates: highLRanked,
+    primaryCandidate: highLRanked[0],
+    resolvedPrior: activePrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [
+      { id: 'l2', regionId: 'reg-glenfield', typologyId: 'typ-l-gable-wing', preferenceOrder: 1 }
+    ]
+  });
+  assert.equal(highLConf.tier, 'high');
+  assert.equal(highLConf.footprintClass, 'L');
+  assert.equal(highLConf.shouldAutoBuildSeed, true);
+  assert.equal(highLConf.recommendedSplitWing, true);
+
+  // 11c. Pin far away (> 35m) -> capped at MEDIUM (auto-select primary, manual Build roof)
+  const farPin = toOffset(48, 0);
+  const farRanked = classifyOutlineCandidates([rectMain], farPin, {
+    maxCandidates: 5,
+    activeProfile: suburbProfile
+  });
+  const medConf = assessAerialIntakeConfidence({
+    candidates: farRanked,
+    primaryCandidate: farRanked[0],
+    resolvedPrior: activePrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(medConf.tier, 'medium');
+  assert.ok(medConf.score <= 68 && medConf.score >= 44);
+  assert.equal(medConf.shouldAutoSelectPrimary, true);
+  assert.equal(medConf.shouldAutoBuildSeed, false);
+
+  // 11d. Ambiguous multi-equal neighbours (rankGap < 10) or tiny < 40 m² -> forced LOW
+  const twinA: LinzOutlineFeature = {
+    id: 'twin-a',
+    ringsLatLng: [makeLatLngRect(origin, -16, -5, 11, 10)],
+    centroid: toOffset(-10.5, 0),
+    areaM2: 110
+  };
+  const twinB: LinzOutlineFeature = {
+    id: 'twin-b',
+    ringsLatLng: [makeLatLngRect(origin, 5, -5, 11, 10)],
+    centroid: toOffset(10.5, 0),
+    areaM2: 110
+  };
+  const twinRanked = classifyOutlineCandidates([twinA, twinB], origin, {
+    maxCandidates: 5,
+    activeProfile: suburbProfile
+  });
+  const lowTwinConf = assessAerialIntakeConfidence({
+    candidates: twinRanked,
+    primaryCandidate: twinRanked[0],
+    resolvedPrior: activePrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(lowTwinConf.tier, 'low');
+  assert.ok(lowTwinConf.score <= 41);
+  assert.equal(lowTwinConf.shouldAutoApplyTypology, false);
+  assert.equal(lowTwinConf.shouldAutoBuildSeed, false);
+
+  const tinyRanked = classifyOutlineCandidates([smallGarage], toOffset(21, 0), { maxCandidates: 5 });
+  const lowTinyConf = assessAerialIntakeConfidence({
+    candidates: tinyRanked,
+    primaryCandidate: tinyRanked[0],
+    resolvedPrior: null,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(lowTinyConf.tier, 'low');
+  assert.equal(lowTinyConf.shouldAutoBuildSeed, false);
+
+  // 11e. Learning metrics compute auto-seed rate, auto-seed override rate, & median locate->import sec
+  const baseMs = Date.now();
+  const autoSeedEvents: ProjectEventRow[] = [
+    // Session 1: auto-seeded and imported clean in 6s
+    {
+      id: 'a1',
+      project_id: 'p-clean',
+      actor_id: 'u1',
+      type: 'aerial_located',
+      title: 'Located',
+      details: { region_id: 'reg-glenfield' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 60000).toISOString()
+    },
+    {
+      id: 'a2',
+      project_id: 'p-clean',
+      actor_id: 'u1',
+      type: 'aerial_confidence_scored',
+      title: 'High',
+      details: { region_id: 'reg-glenfield', tier: 'high', score: 92 },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 59000).toISOString()
+    },
+    {
+      id: 'a3',
+      project_id: 'p-clean',
+      actor_id: 'u1',
+      type: 'aerial_auto_seeded',
+      title: 'Auto-seeded',
+      details: { region_id: 'reg-glenfield', tier: 'high' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 58500).toISOString()
+    },
+    {
+      id: 'a4',
+      project_id: 'p-clean',
+      actor_id: 'u1',
+      type: 'aerial_imported',
+      title: 'Imported',
+      details: { region_id: 'reg-glenfield', elapsed_locate_to_import_ms: 6000 },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 54000).toISOString()
+    },
+    // Session 2: auto-seeded, then user overrode typology + imported in 14s
+    {
+      id: 'b1',
+      project_id: 'p-over',
+      actor_id: 'u1',
+      type: 'aerial_located',
+      title: 'Located',
+      details: { region_id: 'reg-glenfield' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 30000).toISOString()
+    },
+    {
+      id: 'b2',
+      project_id: 'p-over',
+      actor_id: 'u1',
+      type: 'aerial_confidence_scored',
+      title: 'High',
+      details: { region_id: 'reg-glenfield', tier: 'high', score: 80 },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 29500).toISOString()
+    },
+    {
+      id: 'b3',
+      project_id: 'p-over',
+      actor_id: 'u1',
+      type: 'aerial_auto_seeded',
+      title: 'Auto-seeded',
+      details: { region_id: 'reg-glenfield', tier: 'high' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 29000).toISOString()
+    },
+    {
+      id: 'b4',
+      project_id: 'p-over',
+      actor_id: 'u1',
+      type: 'aerial_typology_chosen',
+      title: 'User picked gable',
+      details: { region_id: 'reg-glenfield', chosen_by: 'user' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 24000).toISOString()
+    },
+    {
+      id: 'b5',
+      project_id: 'p-over',
+      actor_id: 'u1',
+      type: 'aerial_imported',
+      title: 'Imported',
+      details: {
+        region_id: 'reg-glenfield',
+        overridden_after_auto_seed: true,
+        elapsed_locate_to_import_ms: 14000
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 16000).toISOString()
+    },
+    // Session 3: low confidence (not auto-seeded)
+    {
+      id: 'c1',
+      project_id: 'p-low',
+      actor_id: 'u1',
+      type: 'aerial_confidence_scored',
+      title: 'Low',
+      details: { region_id: 'reg-glenfield', tier: 'low', score: 34 },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(baseMs - 5000).toISOString()
+    }
+  ];
+
+  const confMetrics = computeAerialLearningMetrics(autoSeedEvents, region);
+  assert.equal(confMetrics.autoSeededCount, 2);
+  assert.equal(confMetrics.autoSeedRatePct, 66.7);
+  assert.equal(confMetrics.autoSeedOverriddenRatePct, 50);
+  assert.equal(confMetrics.medianLocateToImportSec, 10);
 }
 
 console.log('✓ All LINZ Aerial Intelligence tests passed.');

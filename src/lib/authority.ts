@@ -18,7 +18,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: true,
     upload_files: true,
     approve_items: true,
-    manage_roles: true
+    manage_roles: true,
+    manage_learning: true
   },
   pm: {
     view_all_projects: false,
@@ -27,7 +28,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: true,
     upload_files: true,
     approve_items: true,
-    manage_roles: false
+    manage_roles: false,
+    manage_learning: false
   },
   estimator: {
     view_all_projects: false,
@@ -36,7 +38,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: false,
     upload_files: true,
     approve_items: false,
-    manage_roles: false
+    manage_roles: false,
+    manage_learning: false
   },
   site_lead: {
     view_all_projects: false,
@@ -45,7 +48,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: false,
     upload_files: true,
     approve_items: false,
-    manage_roles: false
+    manage_roles: false,
+    manage_learning: false
   },
   lbp: {
     view_all_projects: false,
@@ -54,7 +58,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: false,
     upload_files: true,
     approve_items: true,
-    manage_roles: false
+    manage_roles: false,
+    manage_learning: false
   },
   client: {
     view_all_projects: false,
@@ -63,7 +68,8 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_members: false,
     upload_files: false,
     approve_items: false,
-    manage_roles: false
+    manage_roles: false,
+    manage_learning: false
   }
 };
 
@@ -107,6 +113,11 @@ export function canManageMembers(role: AppRoleName): boolean {
 
 export function canManageUsers(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).manage_roles;
+}
+
+export function canManageLearning(role: AppRoleName): boolean {
+  const caps = getCapabilitiesForRole(role);
+  return Boolean(caps.manage_learning ?? caps.manage_roles);
 }
 
 export function canAccessAdmin(role: AppRoleName): boolean {

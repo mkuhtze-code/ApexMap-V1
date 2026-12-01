@@ -24,6 +24,7 @@ import type {
   LatLng,
   LinzOutlineFeature
 } from './types';
+import type { SuburbProfile } from './learningTypes';
 
 export const WEBMERCATOR_TILE_SIZE = 256;
 const EARTH_RADIUS_M = 6371008.8;
@@ -342,6 +343,55 @@ function scoreOutlineCandidate(params: {
   return +(distanceScore + areaBandScore + compactnessBonus + useBonus).toFixed(2);
 }
 
+function computeProfileBiasModifier(
+  params: { distanceFromPinM: number; areaM2: number },
+  activeProfile?: SuburbProfile | null
+): number {
+  if (!activeProfile || !activeProfile.overrideUseInRanking) return 0;
+
+  const { distanceFromPinM, areaM2 } = params;
+  const locked = activeProfile.lockedMainAreaBand;
+  const bandMin =
+    locked && locked.minM2 > 0
+      ? locked.minM2
+      : activeProfile.mainRoofArea.p25 > 0
+      ? activeProfile.mainRoofArea.p25 * 0.85
+      : 65;
+  const bandMax =
+    locked && locked.maxM2 > bandMin
+      ? locked.maxM2
+      : activeProfile.mainRoofArea.p75 > bandMin
+      ? activeProfile.mainRoofArea.p75 * 1.15
+      : 360;
+
+  let bias = 0;
+
+  // Main-roof area prior vs regional stock
+  if (areaM2 >= bandMin && areaM2 <= bandMax) {
+    bias += 34;
+    // Extra precision bonus near regional median (p50)
+    if (
+      activeProfile.mainRoofArea.p50 > 0 &&
+      Math.abs(areaM2 - activeProfile.mainRoofArea.p50) <= activeProfile.mainRoofArea.p50 * 0.22
+    ) {
+      bias += 12;
+    }
+  } else if (locked && (areaM2 < locked.minM2 || areaM2 > locked.maxM2)) {
+    bias -= 30;
+  } else if (areaM2 < bandMin * 0.72 || areaM2 > bandMax * 1.35) {
+    bias -= 18;
+  }
+
+  // Secondary/garage separation distance awareness
+  const typicalSepP75 =
+    activeProfile.typicalSeparationM.p75 > 0 ? activeProfile.typicalSeparationM.p75 : 30;
+  if (areaM2 >= 18 && areaM2 < bandMin * 0.7 && distanceFromPinM > typicalSepP75 + 12) {
+    bias -= 16;
+  }
+
+  return bias;
+}
+
 /**
  * Deterministically ranks LINZ building outlines around the target pin and caps
  * noisy neighborhood dumps to top 5 residential candidates by default.
@@ -349,10 +399,11 @@ function scoreOutlineCandidate(params: {
 export function classifyOutlineCandidates(
   features: LinzOutlineFeature[],
   pin: LatLng,
-  options?: { maxCandidates?: number }
+  options?: { maxCandidates?: number; activeProfile?: SuburbProfile | null }
 ): ClassifiedOutlineCandidate[] {
   if (features.length === 0) return [];
   const maxCandidates = options?.maxCandidates ?? 5;
+  const activeProfile = options?.activeProfile ?? null;
 
   const enriched = features.map((feat) => {
     const distanceFromPinM = +haversineDistanceM(feat.centroid, pin).toFixed(1);
@@ -369,12 +420,14 @@ export function classifyOutlineCandidates(
       Math.max(0, (4 * Math.PI * areaM2) / Math.max(1, perimeterM * perimeterM))
     ).toFixed(3);
 
-    const rankScore = scoreOutlineCandidate({
+    const baseScore = scoreOutlineCandidate({
       distanceFromPinM,
       areaM2,
       compactness,
       use: feat.use
     });
+    const profileBias = computeProfileBiasModifier({ distanceFromPinM, areaM2 }, activeProfile);
+    const rankScore = +(baseScore + profileBias).toFixed(2);
 
     return {
       ...feat,

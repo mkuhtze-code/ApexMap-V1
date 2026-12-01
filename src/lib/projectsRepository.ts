@@ -37,6 +37,31 @@ const localEventsStore = new Map<string, ProjectEventRow[]>();
 const localApprovalsStore = new Map<string, ApprovalRow[]>();
 const localQuotesMetaStore = new Map<string, QuoteMetaRow[]>();
 const localMembersStore = new Map<string, ProjectMemberRow[]>();
+const AERIAL_EVENTS_STORAGE_KEY = 'archtech_aerial_events_v1';
+
+function readStoredAerialEvents(): ProjectEventRow[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(AERIAL_EVENTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ProjectEventRow[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendStoredAerialEvent(ev: ProjectEventRow): void {
+  if (typeof localStorage === 'undefined') return;
+  if (!String(ev.type || '').startsWith('aerial_')) return;
+  try {
+    const existing = readStoredAerialEvents().filter((item) => item.id !== ev.id);
+    const next = [ev, ...existing].slice(0, 600);
+    localStorage.setItem(AERIAL_EVENTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+}
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -433,6 +458,7 @@ export async function logProjectEvent(opts: {
     };
     const existing = localEventsStore.get(opts.projectId) || [];
     localEventsStore.set(opts.projectId, [localEv, ...existing].slice(0, 60));
+    appendStoredAerialEvent(localEv);
     return localEv;
   }
 
@@ -451,7 +477,9 @@ export async function logProjectEvent(opts: {
     .single();
 
   if (error) return null;
-  return data as ProjectEventRow;
+  const inserted = data as ProjectEventRow;
+  appendStoredAerialEvent(inserted);
+  return inserted;
 }
 
 export async function fetchProjectEvents(
@@ -472,6 +500,31 @@ export async function fetchProjectEvents(
 
   if (error) return localEventsStore.get(projectId) || [];
   return (data ?? []) as ProjectEventRow[];
+}
+
+export async function fetchAerialLearningEvents(limit = 400): Promise<ProjectEventRow[]> {
+  const localAerial = readStoredAerialEvents();
+  if (!isSupabaseConfigured || !supabase) {
+    return localAerial.slice(0, limit);
+  }
+  const { data, error } = await supabase
+    .from('events')
+    .select('*, actor:profiles(id, full_name, email)')
+    .like('type', 'aerial_%')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error || !data) {
+    return localAerial.slice(0, limit);
+  }
+  const remoteRows = data as ProjectEventRow[];
+  const merged = new Map<string, ProjectEventRow>();
+  for (const ev of [...remoteRows, ...localAerial]) {
+    if (!merged.has(ev.id)) merged.set(ev.id, ev);
+  }
+  return Array.from(merged.values())
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .slice(0, limit);
 }
 
 export async function fetchProjectMembers(projectId: string): Promise<ProjectMemberRow[]> {

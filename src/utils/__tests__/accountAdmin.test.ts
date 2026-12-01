@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   ASSIGNABLE_ROLES,
   canAccessAdmin,
+  canManageLearning,
   canManageUsers,
   isValidAppRole
 } from '../../lib/authority';
@@ -40,12 +41,14 @@ const memStorage = new Map<string, string>();
 };
 
 async function runAccountAdminTests() {
-  // 1. Role gating: admin-only user management
+  // 1. Role gating: admin-only user & learning management
   assert.equal(canManageUsers('admin'), true);
+  assert.equal(canManageLearning('admin'), true);
   assert.equal(canAccessAdmin('admin'), true);
   for (const role of ASSIGNABLE_ROLES) {
     if (role !== 'admin') {
       assert.equal(canManageUsers(role), false, `${role} should not manage users`);
+      assert.equal(canManageLearning(role), false, `${role} should not manage aerial learning`);
       assert.equal(canAccessAdmin(role), false, `${role} should not access admin`);
     }
   }

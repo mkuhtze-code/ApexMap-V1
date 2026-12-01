@@ -2481,6 +2481,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     options?: {
       runTakeoff?: boolean;
       typology?: AerialTypologyTemplate;
+      regionId?: string | null;
+      regionName?: string | null;
       driveSnapshotFileId?: string;
       driveSnapshotLink?: string;
       driveGeoJsonFileId?: string;
@@ -2500,6 +2502,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
         windZone: imported.windZone,
         assumedPitchDeg: imported.defaultPitchDeg,
         typology: options?.typology || intent.aerialProvenance?.typology || 'hipped',
+        regionId: options?.regionId ?? null,
+        regionName: options?.regionName ?? null,
         pitchedSurfaceAreaM2: intent.aerialProvenance?.pitchedSurfaceAreaM2 ?? null,
         searchRadiusM: intent.aerialProvenance?.searchRadiusM ?? null,
         aerialProvenance: intent.aerialProvenance || null,
@@ -2542,6 +2546,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
             search_radius_m: intent.aerialProvenance?.searchRadiusM ?? null,
             pitch_deg: imported.defaultPitchDeg,
             typology: options?.typology ?? 'hipped',
+            region_id: options?.regionId ?? null,
+            region_name: options?.regionName ?? null,
             run_takeoff: Boolean(options?.runTakeoff),
             drive_snapshot_file_id: options?.driveSnapshotFileId ?? null
           }
@@ -2557,6 +2563,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
             outline_ids: intent.aerialProvenance?.selectedOutlineIds ?? [],
             outline_source: intent.aerialProvenance?.outlineSource ?? 'linz_layer_101290',
             footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
+            region_id: options?.regionId ?? null,
+            region_name: options?.regionName ?? null,
             run_takeoff: Boolean(options?.runTakeoff)
           }
         });

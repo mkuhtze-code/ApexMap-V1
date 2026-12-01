@@ -54,6 +54,13 @@ import {
   shouldRequeryOutlinesOnPinMove,
   worldPxToLatLng
 } from './linzGeometry';
+import { loadAerialLearningWorkspace, type AerialLearningWorkspaceState } from '../lib/aerialLearningRepository';
+import {
+  getSuggestedTypologyDefaultForSeed,
+  resolveActiveRegionForJob,
+  suggestTypologiesForSite
+} from './learningEngine';
+import type { ResolvedRegionPrior, SuggestedTypologyOption } from './learningTypes';
 import type {
   AerialRidgeHintLatLng,
   AerialTypologyTemplate,
@@ -77,6 +84,8 @@ interface Props {
     options?: {
       runTakeoff?: boolean;
       typology?: AerialTypologyTemplate;
+      regionId?: string | null;
+      regionName?: string | null;
       driveSnapshotFileId?: string;
       driveSnapshotLink?: string;
       driveGeoJsonFileId?: string;
@@ -217,6 +226,33 @@ export const LinzAerialModal: React.FC<Props> = ({
   const [isSeeding, setIsSeeding] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tileErrors, setTileErrors] = useState<Set<string>>(new Set());
+  const [learningWorkspace, setLearningWorkspace] = useState<AerialLearningWorkspaceState>(() =>
+    loadAerialLearningWorkspace()
+  );
+  const hasExplicitStyleOverrideRef = useRef<boolean>(false);
+
+  const resolvedPrior = useMemo<ResolvedRegionPrior | null>(
+    () =>
+      resolveActiveRegionForJob({
+        address: resolvedAddress || searchQuery || project?.siteAddress,
+        point: pin,
+        regions: learningWorkspace.regions,
+        profiles: learningWorkspace.profiles
+      }),
+    [
+      learningWorkspace.profiles,
+      learningWorkspace.regions,
+      pin,
+      project?.siteAddress,
+      resolvedAddress,
+      searchQuery
+    ]
+  );
+
+  const resolvedPriorRef = useRef<ResolvedRegionPrior | null>(resolvedPrior);
+  useEffect(() => {
+    resolvedPriorRef.current = resolvedPrior;
+  }, [resolvedPrior]);
 
   // Panning ref (LINZ fallback mode)
   const dragStateRef = useRef<{
@@ -241,26 +277,44 @@ export const LinzAerialModal: React.FC<Props> = ({
         | 'aerial_primary_selected'
         | 'aerial_outline_overridden',
       title: string,
-      details: Record<string, unknown>
+      details: Record<string, unknown>,
+      priorOverride?: ResolvedRegionPrior | null
     ) => {
       if (!project?.id) return;
+      const prior = priorOverride !== undefined ? priorOverride : resolvedPriorRef.current;
       void logProjectEvent({
         projectId: project.id,
         actorId: actorId ?? null,
         actorName: actorName || 'ApexMap Estimator',
         type,
         title,
-        details
+        details: {
+          ...details,
+          region_id: prior?.region.id ?? null,
+          region_name: prior?.region.name ?? null,
+          prior_match_method: prior?.matchMethod ?? null
+        }
       });
     },
     [actorId, actorName, project?.id]
   );
 
   const fetchOutlinesAt = useCallback(
-    async (lat: number, lng: number, requestedRadiusM?: number) => {
+    async (
+      lat: number,
+      lng: number,
+      requestedRadiusM?: number,
+      addressOverride?: string
+    ) => {
       setIsLoadingOutlines(true);
       setOutlinesReason(null);
       lastQueriedPinRef.current = { lat, lng };
+      const activePrior = resolveActiveRegionForJob({
+        address: addressOverride || resolvedAddress || searchQuery || project?.siteAddress,
+        point: { lat, lng },
+        regions: learningWorkspace.regions,
+        profiles: learningWorkspace.profiles
+      });
       try {
         const queryRadius = async (radius: number) => {
           const res = await fetch(
@@ -293,7 +347,7 @@ export const LinzAerialModal: React.FC<Props> = ({
           const classified = classifyOutlineCandidates(
             outlines,
             { lat, lng },
-            { maxCandidates: 5 }
+            { maxCandidates: 5, activeProfile: activePrior?.profile ?? null }
           );
           const resolved = resolvePrimaryOutlineSelection(classified);
           if (resolved.primaryCandidate) {
@@ -308,7 +362,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                 footprint_m2: resolved.primaryCandidate.areaM2,
                 search_radius_m: radiusUsed,
                 total_candidates: classified.length
-              }
+              },
+              activePrior
             );
           }
         } else {
@@ -323,7 +378,14 @@ export const LinzAerialModal: React.FC<Props> = ({
         setIsLoadingOutlines(false);
       }
     },
-    [emitAerialEvent]
+    [
+      emitAerialEvent,
+      learningWorkspace.profiles,
+      learningWorkspace.regions,
+      project?.siteAddress,
+      resolvedAddress,
+      searchQuery
+    ]
   );
 
   const selectGeocodeMatch = useCallback(
@@ -362,6 +424,13 @@ export const LinzAerialModal: React.FC<Props> = ({
         });
       }
 
+      const priorAtLocate = resolveActiveRegionForJob({
+        address: match.label || project?.siteAddress,
+        point: nextCoord,
+        regions: learningWorkspace.regions,
+        profiles: learningWorkspace.profiles
+      });
+
       emitAerialEvent(
         'aerial_located',
         `Aerial located: ${match.label}`,
@@ -372,12 +441,20 @@ export const LinzAerialModal: React.FC<Props> = ({
           source: options?.isCacheHit ? 'project_cache' : match.source,
           place_id: match.placeId ?? null,
           granularity: match.granularity ?? null
-        }
+        },
+        priorAtLocate
       );
 
-      void fetchOutlinesAt(nextCoord.lat, nextCoord.lng);
+      void fetchOutlinesAt(nextCoord.lat, nextCoord.lng, undefined, match.label);
     },
-    [emitAerialEvent, fetchOutlinesAt, onCacheProjectGeocode]
+    [
+      emitAerialEvent,
+      fetchOutlinesAt,
+      learningWorkspace.profiles,
+      learningWorkspace.regions,
+      onCacheProjectGeocode,
+      project?.siteAddress
+    ]
   );
 
   const runGeocodeLookup = useCallback(
@@ -461,8 +538,10 @@ export const LinzAerialModal: React.FC<Props> = ({
         }
       });
 
+    setLearningWorkspace(loadAerialLearningWorkspace());
     const initialAddress = (project?.siteAddress || '').trim();
     const existingAerial = project?.roofPlanModel?.aerialMeasure;
+    hasExplicitStyleOverrideRef.current = Boolean(existingAerial?.typology);
     setSearchQuery(initialAddress);
     setResolvedAddress(initialAddress);
     setWindZone(mapProjectWindZone(project?.windZone));
@@ -549,10 +628,14 @@ export const LinzAerialModal: React.FC<Props> = ({
     return () => ro.disconnect();
   }, [isOpen]);
 
-  // Ranked top-5 outline candidates
+  // Ranked top-5 outline candidates (with optional regional profile bias)
   const classifiedCandidates = useMemo<ClassifiedOutlineCandidate[]>(
-    () => classifyOutlineCandidates(rawOutlines, pin, { maxCandidates: 5 }),
-    [rawOutlines, pin]
+    () =>
+      classifyOutlineCandidates(rawOutlines, pin, {
+        maxCandidates: 5,
+        activeProfile: resolvedPrior?.profile ?? null
+      }),
+    [rawOutlines, pin, resolvedPrior]
   );
 
   const selectedCandidates = useMemo(
@@ -567,6 +650,35 @@ export const LinzAerialModal: React.FC<Props> = ({
       null,
     [classifiedCandidates, primaryId]
   );
+
+  const suggestedTypologies = useMemo<SuggestedTypologyOption[]>(() => {
+    const rings =
+      customTraceLatLng && customTraceLatLng.length >= 3
+        ? [customTraceLatLng]
+        : primaryCandidate?.ringsLatLng;
+    return suggestTypologiesForSite({
+      primaryRingsLatLng: rings,
+      activeProfile: resolvedPrior?.profile ?? null,
+      templates: learningWorkspace.typologies,
+      regionLinks: learningWorkspace.regionLinks,
+      limit: 3
+    });
+  }, [
+    customTraceLatLng,
+    learningWorkspace.regionLinks,
+    learningWorkspace.typologies,
+    primaryCandidate?.ringsLatLng,
+    resolvedPrior?.profile
+  ]);
+
+  useEffect(() => {
+    if (!isOpen || hasExplicitStyleOverrideRef.current || !primaryCandidate) return;
+    const suggested = getSuggestedTypologyDefaultForSeed(suggestedTypologies);
+    if (suggested) {
+      setTypology(suggested.typology);
+      setPitchDeg(suggested.pitchDeg);
+    }
+  }, [isOpen, primaryCandidate?.id, suggestedTypologies]);
 
   const secondaryCandidates = useMemo(
     () => classifiedCandidates.filter((c) => c.id !== primaryCandidate?.id),
@@ -1092,6 +1204,8 @@ export const LinzAerialModal: React.FC<Props> = ({
       onConfirmImport(imported, intent, {
         runTakeoff,
         typology,
+        regionId: resolvedPrior?.region.id ?? null,
+        regionName: resolvedPrior?.region.name ?? null,
         driveSnapshotFileId,
         driveSnapshotLink,
         driveGeoJsonFileId,
@@ -2185,8 +2299,61 @@ export const LinzAerialModal: React.FC<Props> = ({
                 )}
               </section>
 
+              {/* Soft Regional Priors Context */}
+              {resolvedPrior && (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sky-300">
+                      Priors: {resolvedPrior.region.name}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {resolvedPrior.matchMethod.replace('_', ' ')}
+                    </span>
+                  </div>
+                  {resolvedPrior.profile.humanNotes && (
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {resolvedPrior.profile.humanNotes}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Roof Pitch & Typology (Lightweight, no blocker) */}
               <section className="space-y-2.5 pt-3 border-t border-slate-800">
+                {suggestedTypologies.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-slate-400">
+                      Suggested patterns
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestedTypologies.map((opt) => {
+                        const isPicked =
+                          typology === opt.template.seedTypology &&
+                          Math.abs(pitchDeg - opt.template.defaultPitchDeg) < 0.25;
+                        return (
+                          <button
+                            key={opt.template.id}
+                            type="button"
+                            onClick={() => {
+                              hasExplicitStyleOverrideRef.current = true;
+                              setTypology(opt.template.seedTypology);
+                              setPitchDeg(opt.template.defaultPitchDeg);
+                            }}
+                            title={opt.reason}
+                            className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition-colors ${
+                              isPicked
+                                ? 'bg-sky-600/20 border-sky-500/50 text-sky-200 font-semibold'
+                                : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {opt.template.name} ({opt.template.defaultPitchDeg}°)
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="block text-xs font-medium text-slate-300">
@@ -2194,7 +2361,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                     </label>
                     <select
                       value={typology}
-                      onChange={(e) => setTypology(e.target.value as AerialTypologyTemplate)}
+                      onChange={(e) => {
+                        hasExplicitStyleOverrideRef.current = true;
+                        setTypology(e.target.value as AerialTypologyTemplate);
+                      }}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
                     >
                       {TYPOLOGY_OPTIONS.map((opt) => (
@@ -2214,11 +2384,15 @@ export const LinzAerialModal: React.FC<Props> = ({
                       max={60}
                       step={0.5}
                       value={pitchDeg}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        hasExplicitStyleOverrideRef.current = true;
                         setPitchDeg(
-                          Math.max(1, Math.min(60, Number(e.target.value) || DEFAULT_ASSUMED_PITCH_DEG))
-                        )
-                      }
+                          Math.max(
+                            1,
+                            Math.min(60, Number(e.target.value) || DEFAULT_ASSUMED_PITCH_DEG)
+                          )
+                        );
+                      }}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono tabular-nums text-white"
                     />
                   </div>
@@ -2229,7 +2403,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setPitchDeg(preset)}
+                      onClick={() => {
+                        hasExplicitStyleOverrideRef.current = true;
+                        setPitchDeg(preset);
+                      }}
                       className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums cursor-pointer ${
                         Math.abs(pitchDeg - preset) < 0.1
                           ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
@@ -2242,6 +2419,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      hasExplicitStyleOverrideRef.current = true;
                       setProfileFamily(mapProjectProfileToFamily(project?.profile));
                       setWindZone(mapProjectWindZone(project?.windZone));
                       setTypology('hipped');

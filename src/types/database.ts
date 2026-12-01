@@ -16,6 +16,7 @@ export type RolePermissions = {
   upload_files: boolean;
   approve_items: boolean;
   manage_roles: boolean;
+  manage_learning?: boolean;
 };
 
 export type RoleRow = {

@@ -1742,6 +1742,321 @@ app.get('/api/linz/outlines', async (req, res) => {
   }
 });
 
+// Resolve NZ suburb or postal_code bounding box via Nominatim NZ (no mass Google Geocode)
+app.get('/api/linz/region-bounds', async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const typeParam = typeof req.query.type === 'string' ? req.query.type.trim() : 'suburb';
+  if (!query || query.length < 2) {
+    return res.status(400).json({ error: 'Region search query is required.' });
+  }
+
+  try {
+    const cleanQ = query.replace(/[\r\n]+/g, ' ').slice(0, 120);
+    const searchQ =
+      typeParam === 'postal_code' && /^\d{4}$/.test(cleanQ)
+        ? `${cleanQ}, New Zealand`
+        : `${cleanQ}, New Zealand`;
+
+    const nomUrl =
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&limit=5&addressdetails=1` +
+      `&q=${encodeURIComponent(searchQ)}`;
+    const nomRes = await fetch(nomUrl, {
+      headers: {
+        'User-Agent': 'ApexMap-Archtech-NZ/1.0',
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!nomRes.ok) {
+      return res.status(502).json({ available: false, error: `Nominatim status ${nomRes.status}` });
+    }
+    const items = (await nomRes.json()) as Array<{
+      display_name?: string;
+      lat?: string;
+      lon?: string;
+      boundingbox?: [string, string, string, string];
+      address?: Record<string, string>;
+    }>;
+
+    const valid = items.find((item) => {
+      const lat = Number(item.lat);
+      const lng = Number(item.lon);
+      return isValidNzCoord(lat, lng);
+    });
+
+    if (!valid) {
+      return res.json({ available: false, reason: 'no_nz_match' });
+    }
+
+    const centerLat = Number(valid.lat);
+    const centerLng = Number(valid.lon);
+    let south = centerLat - 0.008;
+    let north = centerLat + 0.008;
+    let west = centerLng - 0.01;
+    let east = centerLng + 0.01;
+
+    if (Array.isArray(valid.boundingbox) && valid.boundingbox.length === 4) {
+      const s = Number(valid.boundingbox[0]);
+      const n = Number(valid.boundingbox[1]);
+      const w = Number(valid.boundingbox[2]);
+      const e = Number(valid.boundingbox[3]);
+      if (isValidNzCoord(s, w) && isValidNzCoord(n, e) && n > s && e > w) {
+        // Clamp huge regional boxes to max ~0.08 deg (~9km) for safe LINZ ingest grid
+        const spanLat = Math.min(0.08, Math.max(0.004, n - s));
+        const spanLng = Math.min(0.09, Math.max(0.005, e - w));
+        const midLat = (s + n) / 2;
+        const midLng = (w + e) / 2;
+        south = +(midLat - spanLat / 2).toFixed(6);
+        north = +(midLat + spanLat / 2).toFixed(6);
+        west = +(midLng - spanLng / 2).toFixed(6);
+        east = +(midLng + spanLng / 2).toFixed(6);
+      }
+    }
+
+    return res.json({
+      available: true,
+      bbox: { south, north, west, east },
+      center: { lat: +centerLat.toFixed(6), lng: +centerLng.toFixed(6) },
+      displayName: valid.display_name || cleanQ,
+      postcode: valid.address?.postcode || (/^\d{4}$/.test(cleanQ) ? cleanQ : null)
+    });
+  } catch (err) {
+    console.warn('Region bounds lookup failed:', err);
+    return res.status(502).json({ available: false, reason: 'bounds_lookup_failed' });
+  }
+});
+
+interface IngestJobRecord {
+  jobId: string;
+  regionId: string;
+  regionName: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  totalCells: number;
+  completedCells: number;
+  outlinesFetched: number;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  cancelRequested: boolean;
+  outlines: LinzOutlineFeature[];
+}
+
+const linzIngestJobs = new Map<string, IngestJobRecord>();
+
+async function runLinzRegionIngestJob(
+  job: IngestJobRecord,
+  bbox: { west: number; south: number; east: number; north: number },
+  dataKey: string
+): Promise<void> {
+  job.status = 'running';
+  const spanLat = Math.max(0.002, bbox.north - bbox.south);
+  const spanLng = Math.max(0.002, bbox.east - bbox.west);
+  const rows = Math.min(4, Math.max(1, Math.ceil(spanLat / 0.012)));
+  const cols = Math.min(4, Math.max(1, Math.ceil(spanLng / 0.015)));
+  const cells: Array<{ minLat: number; maxLat: number; minLng: number; maxLng: number }> = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      cells.push({
+        minLat: bbox.south + (spanLat * r) / rows,
+        maxLat: bbox.south + (spanLat * (r + 1)) / rows,
+        minLng: bbox.west + (spanLng * c) / cols,
+        maxLng: bbox.west + (spanLng * (c + 1)) / cols
+      });
+    }
+  }
+
+  job.totalCells = cells.length;
+  const deduped = new Map<string, LinzOutlineFeature>();
+
+  try {
+    for (let i = 0; i < cells.length; i++) {
+      if (job.cancelRequested) {
+        job.status = 'cancelled';
+        job.finishedAt = new Date().toISOString();
+        job.outlines = Array.from(deduped.values());
+        return;
+      }
+
+      const cell = cells[i];
+      const wfsUrl =
+        `https://data.linz.govt.nz/services;key=${encodeURIComponent(dataKey)}/wfs/layer-101290` +
+        `?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-101290` +
+        `&outputFormat=application/json&srsName=CRS:84` +
+        `&bbox=${cell.minLng.toFixed(6)},${cell.minLat.toFixed(6)},${cell.maxLng.toFixed(6)},${cell.maxLat.toFixed(6)},CRS:84&count=100`;
+
+      const wfsRes = await fetch(wfsUrl, { signal: AbortSignal.timeout(10000) });
+      if (!wfsRes.ok) {
+        throw new Error(`LINZ WFS returned HTTP ${wfsRes.status}`);
+      }
+
+      const geo = (await wfsRes.json()) as {
+        features?: Array<{
+          id?: string | number;
+          geometry?: { type?: string; coordinates?: unknown };
+          properties?: Record<string, unknown>;
+        }>;
+      };
+
+      for (const feat of geo.features || []) {
+        const props = feat.properties || {};
+        const baseId = String(props.building_id || feat.id || deduped.size + 1);
+        const geomType = feat.geometry?.type;
+        const polygons: LatLng[][][] = [];
+
+        if (geomType === 'Polygon') {
+          const rings = parseGeoJsonRings(feat.geometry?.coordinates);
+          if (rings.length > 0) polygons.push(rings);
+        } else if (geomType === 'MultiPolygon' && Array.isArray(feat.geometry?.coordinates)) {
+          for (const polyCoords of feat.geometry.coordinates) {
+            const rings = parseGeoJsonRings(polyCoords);
+            if (rings.length > 0) polygons.push(rings);
+          }
+        }
+
+        polygons.forEach((ringsLatLng, polyIdx) => {
+          const id = polygons.length > 1 ? `${baseId}-${polyIdx + 1}` : baseId;
+          if (deduped.has(id)) return;
+          const centroid = computeLatLngCentroid(ringsLatLng[0]);
+          const areaM2 = computeLatLngRingsAreaM2(ringsLatLng);
+          if (areaM2 < 4) return;
+          deduped.set(id, {
+            id,
+            name: props.name ? String(props.name) : null,
+            use: props.use ? String(props.use) : null,
+            suburb: props.suburb_locality ? String(props.suburb_locality) : null,
+            territorialAuthority: props.territorial_authority
+              ? String(props.territorial_authority)
+              : null,
+            captureFrom: props.capture_source_from ? String(props.capture_source_from) : null,
+            captureTo: props.capture_source_to ? String(props.capture_source_to) : null,
+            lastModified: props.last_modified ? String(props.last_modified) : null,
+            ringsLatLng,
+            centroid,
+            areaM2
+          });
+        });
+      }
+
+      job.completedCells = i + 1;
+      job.outlinesFetched = deduped.size;
+
+      // Polite pacing between LINZ WFS requests
+      if (i < cells.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 220));
+      }
+    }
+
+    job.outlines = Array.from(deduped.values());
+    job.outlinesFetched = job.outlines.length;
+    job.status = 'completed';
+    job.finishedAt = new Date().toISOString();
+  } catch (err) {
+    job.status = 'failed';
+    job.error = err instanceof Error ? err.message : 'LINZ region ingest failed.';
+    job.finishedAt = new Date().toISOString();
+  }
+}
+
+app.post('/api/linz/ingest/start', (req, res) => {
+  const body = (req.body || {}) as {
+    regionId?: string;
+    regionName?: string;
+    bbox?: { west?: number; south?: number; east?: number; north?: number };
+  };
+  const regionId = String(body.regionId || '').trim();
+  const regionName = String(body.regionName || regionId || 'Training region').trim();
+  const bbox = body.bbox;
+
+  if (!regionId || !bbox) {
+    return res.status(400).json({ error: 'regionId and bbox are required.' });
+  }
+
+  const west = Number(bbox.west);
+  const south = Number(bbox.south);
+  const east = Number(bbox.east);
+  const north = Number(bbox.north);
+
+  if (!isValidNzCoord(south, west) || !isValidNzCoord(north, east) || north <= south || east <= west) {
+    return res.status(400).json({ error: 'Bounding box must be a valid NZ rectangle (north > south, east > west).' });
+  }
+
+  const { dataKey } = getLinzKeys();
+  if (!dataKey) {
+    return res.status(400).json({
+      error: 'LINZ_DATA_API_KEY is not configured on the server.',
+      reason: 'missing_linz_data_key'
+    });
+  }
+
+  const jobId = `ingest-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const job: IngestJobRecord = {
+    jobId,
+    regionId,
+    regionName,
+    status: 'queued',
+    totalCells: 0,
+    completedCells: 0,
+    outlinesFetched: 0,
+    error: null,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    cancelRequested: false,
+    outlines: []
+  };
+  linzIngestJobs.set(jobId, job);
+
+  // Clean up old finished jobs if map grows
+  if (linzIngestJobs.size > 20) {
+    const oldestKey = linzIngestJobs.keys().next().value;
+    if (oldestKey && oldestKey !== jobId) linzIngestJobs.delete(oldestKey);
+  }
+
+  void runLinzRegionIngestJob(job, { west, south, east, north }, dataKey);
+
+  return res.json({
+    jobId: job.jobId,
+    regionId: job.regionId,
+    regionName: job.regionName,
+    status: job.status,
+    totalCells: job.totalCells,
+    completedCells: job.completedCells,
+    outlinesFetched: job.outlinesFetched,
+    error: job.error,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt
+  });
+});
+
+app.get('/api/linz/ingest/:jobId', (req, res) => {
+  const job = linzIngestJobs.get(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ error: 'Ingest job not found.' });
+  }
+  return res.json({
+    jobId: job.jobId,
+    regionId: job.regionId,
+    regionName: job.regionName,
+    status: job.status,
+    totalCells: job.totalCells,
+    completedCells: job.completedCells,
+    outlinesFetched: job.outlinesFetched,
+    error: job.error,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+    outlines: job.status === 'completed' || job.status === 'cancelled' ? job.outlines : undefined
+  });
+});
+
+app.post('/api/linz/ingest/:jobId/cancel', (req, res) => {
+  const job = linzIngestJobs.get(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ error: 'Ingest job not found.' });
+  }
+  job.cancelRequested = true;
+  return res.json({ ok: true, status: job.status });
+});
+
 app.get('/api/linz/tiles/:z/:x/:y', async (req, res) => {
   const z = Number(req.params.z);
   const x = Number(req.params.x);

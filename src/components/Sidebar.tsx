@@ -11,12 +11,19 @@ import {
   ChevronDown,
   Plus,
   Users,
-  LogIn
+  LogIn,
+  Database
 } from 'lucide-react';
 import { Project, Lead, Quote } from '../types/crm';
 import { ArchtechLogo } from './ArchtechLogo';
 import { useAuth } from '../contexts/AuthContext';
-import { canCreateProject, canManageUsers, ROLE_LABELS, sanitizeExternalUrl } from '../lib/authority';
+import {
+  canCreateProject,
+  canManageLearning,
+  canManageUsers,
+  ROLE_LABELS,
+  sanitizeExternalUrl
+} from '../lib/authority';
 
 export type NavTab =
   | 'status_board'
@@ -35,7 +42,8 @@ export type NavTab =
   | 'automations'
   | 'client_portal'
   | 'account'
-  | 'admin';
+  | 'admin'
+  | 'admin_learning';
 
 export type StudioSubTool = 'studio' | 'plan_triage' | 'aerial';
 
@@ -113,6 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const canCreate = canCreateProject(activeRole);
   const isAdminUser = canManageUsers(activeRole);
+  const canLearnAdmin = canManageLearning(activeRole);
 
   const computedPendingApprovals =
     pendingApprovalsCount ??
@@ -668,6 +677,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
             />
             {!isCollapsed && (
               <span className="truncate whitespace-nowrap">Users &amp; Roles</span>
+            )}
+          </button>
+        )}
+
+        {canLearnAdmin && (
+          <button
+            type="button"
+            onClick={() => navigateTo('admin_learning')}
+            title={isCollapsed ? 'Admin · Aerial Learning' : undefined}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              !isClientPortalMode && activeTab === 'admin_learning'
+                ? 'bg-slate-800 text-white font-semibold'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+            }`}
+          >
+            <Database
+              className={`w-4 h-4 shrink-0 ${isCollapsed ? 'mx-auto' : ''} ${
+                !isClientPortalMode && activeTab === 'admin_learning'
+                  ? 'text-sky-400'
+                  : 'text-slate-400'
+              }`}
+            />
+            {!isCollapsed && (
+              <span className="truncate whitespace-nowrap">Aerial Learning</span>
             )}
           </button>
         )}

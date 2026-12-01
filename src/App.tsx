@@ -44,6 +44,7 @@ import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
 import { AdminUsersPage } from './components/AdminUsersPage';
+import { AdminLearningPage } from './components/AdminLearningPage';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
 import { OneDriveSyncModal } from './components/OneDriveSyncModal';
@@ -249,7 +250,8 @@ export default function App() {
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
         tabParam === 'account' ||
-        tabParam === 'admin'
+        tabParam === 'admin' ||
+        tabParam === 'admin_learning'
       ) {
         setActiveTab(tabParam);
       }
@@ -1114,6 +1116,16 @@ export default function App() {
                   teamMembers={teamMembers}
                   onUpdateTeamMembers={setTeamMembers}
                   onReturnToJobs={() => setActiveTab('status_board')}
+                />
+              )}
+
+              {activeTab === 'admin_learning' && (
+                <AdminLearningPage
+                  projects={projects}
+                  onReturnToJobs={() => setActiveTab('status_board')}
+                  onOpenAdminUsers={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
                 />
               )}
             </>

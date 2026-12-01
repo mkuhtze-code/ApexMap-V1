@@ -26,6 +26,19 @@ import {
   runTakeoffPlaybook
 } from '../../utils/roofPipeline';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from '../../utils/sheetMetalGeometry';
+import {
+  buildRegionOutlineCacheRecords,
+  classifyFootprintShape,
+  computeAerialLearningMetrics,
+  computeSuburbProfileFromOutlines,
+  resolveActiveRegionForJob,
+  sampleGoldLabelSitesFromCache,
+  suggestTypologiesForSite,
+  validateRankerAgainstGoldLabels
+} from '../learningEngine';
+import type { AerialGoldLabel, SuburbProfile, TrainingRegion, TypologyRegionLink } from '../learningTypes';
+import { DEFAULT_TYPOLOGY_LIBRARY } from '../../lib/aerialLearningRepository';
+import type { ProjectEventRow } from '../../types/database';
 
 console.log('--- Starting LINZ Aerial Intelligence Test Suite ---');
 
@@ -511,5 +524,269 @@ function makeLatLngPolyFromMetres(
   assert.equal(selection.nearbyCandidates[0].id, 'garage-bldg');
 }
 
+// 9. Aerial Learning Engine: shape classification, profile derivation, region resolution, ranking bias, typology suggestion, metrics, gold sampling & ranker validation
+{
+  const regionOrigin: LatLng = { lat: -36.7795, lng: 174.7255 };
+  const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(regionOrigin.lat);
+  const offsetPt = (eastM: number, southM: number): LatLng => ({
+    lat: regionOrigin.lat - southM / mPerDegLat,
+    lng: regionOrigin.lng + eastM / mPerDegLng
+  });
+
+  // 9a. Footprint shape classification (rect, L, T)
+  const rectRing = makeLatLngRect(regionOrigin, 0, 0, 14, 10);
+  assert.equal(classifyFootprintShape([rectRing]), 'rect');
+
+  const lRing = makeLatLngPolyFromMetres(regionOrigin, [
+    { x: 0, y: 0 },
+    { x: 16, y: 0 },
+    { x: 16, y: 7 },
+    { x: 9, y: 7 },
+    { x: 9, y: 14 },
+    { x: 0, y: 14 }
+  ]);
+  assert.equal(classifyFootprintShape([lRing]), 'L');
+
+  const tRing = makeLatLngPolyFromMetres(regionOrigin, [
+    { x: 0, y: 0 },
+    { x: 18, y: 0 },
+    { x: 18, y: 6 },
+    { x: 12, y: 6 },
+    { x: 12, y: 15 },
+    { x: 6, y: 15 },
+    { x: 6, y: 6 },
+    { x: 0, y: 6 }
+  ]);
+  assert.equal(classifyFootprintShape([tRing]), 'T');
+
+  // 9b. Suburb profile derivation from cached outlines
+  const fRect: LinzOutlineFeature = {
+    id: 'reg-main-1',
+    ringsLatLng: [rectRing],
+    centroid: offsetPt(7, 5),
+    areaM2: 140
+  };
+  const fL: LinzOutlineFeature = {
+    id: 'reg-main-2',
+    ringsLatLng: [lRing],
+    centroid: offsetPt(30, 8),
+    areaM2: 175
+  };
+  const fGarage: LinzOutlineFeature = {
+    id: 'reg-gar-1',
+    ringsLatLng: [makeLatLngRect(regionOrigin, 16, 1, 6, 6)],
+    centroid: offsetPt(19, 4),
+    areaM2: 36
+  };
+
+  const derivedProfile: SuburbProfile = computeSuburbProfileFromOutlines({
+    regionId: 'region-north',
+    outlines: [fRect, fL, fGarage]
+  });
+  assert.equal(derivedProfile.mainRoofArea.count, 2);
+  assert.equal(derivedProfile.footprintClassMix.rect, 1);
+  assert.equal(derivedProfile.footprintClassMix.L, 1);
+  assert.ok(derivedProfile.secondaryGarageRatio.avgRatio > 0.2);
+
+  // 9c. Region resolution priority: bbox > 4-digit postcode > suburb alias
+  const activeRegion: TrainingRegion = {
+    id: 'region-north',
+    name: 'Northcote Test',
+    type: 'suburb',
+    bbox: {
+      minLat: regionOrigin.lat - 0.01,
+      maxLat: regionOrigin.lat + 0.01,
+      minLng: regionOrigin.lng - 0.01,
+      maxLng: regionOrigin.lng + 0.01
+    },
+    postalCodes: ['0627'],
+    suburbAliases: ['Birkenhead North'],
+    status: 'ready',
+    priorsActive: true,
+    lastIngestAt: new Date().toISOString(),
+    outlineCount: 3,
+    profileVersion: 1,
+    curatorNote: 'Mix of brick hips and garages.',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  const pausedRegion: TrainingRegion = {
+    ...activeRegion,
+    id: 'region-paused',
+    name: 'Paused Area',
+    priorsActive: false
+  };
+
+  const bboxMatch = resolveActiveRegionForJob({
+    address: 'Unknown Street',
+    point: regionOrigin,
+    regions: [pausedRegion, activeRegion],
+    profiles: [derivedProfile, { ...derivedProfile, id: 'p2', regionId: 'region-paused' }]
+  });
+  assert.equal(bboxMatch?.region.id, 'region-north');
+  assert.equal(bboxMatch?.matchMethod, 'bbox');
+
+  const postcodeMatch = resolveActiveRegionForJob({
+    address: '12 Ocean View Rd, Auckland 0627',
+    point: { lat: -41.2865, lng: 174.7762 }, // outside bbox
+    regions: [activeRegion],
+    profiles: [derivedProfile]
+  });
+  assert.equal(postcodeMatch?.matchMethod, 'postal_code');
+
+  const aliasMatch = resolveActiveRegionForJob({
+    address: '88 Highbury, Birkenhead North',
+    point: null,
+    regions: [activeRegion],
+    profiles: [derivedProfile]
+  });
+  assert.equal(aliasMatch?.matchMethod, 'suburb_alias');
+
+  // 9d. Profile ranking bias favors locked regional main roof area band over closer tiny outbuilding
+  const lockedProfile: SuburbProfile = {
+    ...derivedProfile,
+    lockedMainAreaBand: { minM2: 140, maxM2: 220 },
+    overrideUseInRanking: true
+  };
+  const closeLargeWarehouse: LinzOutlineFeature = {
+    id: 'huge-hall',
+    ringsLatLng: [makeLatLngRect(regionOrigin, -12, -10, 26, 20)],
+    centroid: regionOrigin,
+    areaM2: 520
+  };
+  const residentialInBand: LinzOutlineFeature = {
+    id: 'target-house',
+    ringsLatLng: [makeLatLngRect(regionOrigin, 10, 0, 14, 12)],
+    centroid: offsetPt(17, 6),
+    areaM2: 168
+  };
+  const biasedRanked = classifyOutlineCandidates([closeLargeWarehouse, residentialInBand], regionOrigin, {
+    maxCandidates: 5,
+    activeProfile: lockedProfile
+  });
+  assert.equal(
+    biasedRanked[0].id,
+    'target-house',
+    'Profile area band bias should promote typical residential house over oversized neighbor'
+  );
+
+  // 9e. Typology suggestion combines footprint shape match + ordered region links
+  const links: TypologyRegionLink[] = [
+    {
+      id: 'lnk-1',
+      regionId: 'region-north',
+      typologyId: 'typ-l-gable-wing',
+      preferenceOrder: 1
+    }
+  ];
+  const suggestions = suggestTypologiesForSite({
+    primaryRingsLatLng: [lRing],
+    activeProfile: lockedProfile,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: links,
+    limit: 3
+  });
+  assert.equal(suggestions[0].template.id, 'typ-l-gable-wing');
+  assert.equal(suggestions[0].isRegionPreferred, true);
+
+  // 9f. Metrics engine groups 30-min sessions & computes primary hit rate + zero-override rate
+  const now = Date.now();
+  const sampleEvents: ProjectEventRow[] = [
+    {
+      id: 'ev1',
+      project_id: 'proj-1',
+      actor_id: 'u1',
+      type: 'aerial_located',
+      title: 'Located 1',
+      details: { region_id: 'region-north' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(now - 60000).toISOString()
+    },
+    {
+      id: 'ev2',
+      project_id: 'proj-1',
+      actor_id: 'u1',
+      type: 'aerial_primary_selected',
+      title: 'Primary 1',
+      details: { region_id: 'region-north' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(now - 50000).toISOString()
+    },
+    {
+      id: 'ev3',
+      project_id: 'proj-1',
+      actor_id: 'u1',
+      type: 'aerial_imported',
+      title: 'Imported 1',
+      details: { region_id: 'region-north' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(now - 40000).toISOString()
+    },
+    {
+      id: 'ev4',
+      project_id: 'proj-2',
+      actor_id: 'u1',
+      type: 'aerial_primary_selected',
+      title: 'Primary 2',
+      details: { region_id: 'region-north' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(now - 30000).toISOString()
+    },
+    {
+      id: 'ev5',
+      project_id: 'proj-2',
+      actor_id: 'u1',
+      type: 'aerial_outline_overridden',
+      title: 'Switched primary',
+      details: { region_id: 'region-north', override_kind: 'make_primary' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(now - 20000).toISOString()
+    }
+  ];
+  const regMetrics = computeAerialLearningMetrics(sampleEvents, activeRegion);
+  assert.equal(regMetrics.totalSessions, 2);
+  assert.equal(regMetrics.primaryHitRatePct, 50);
+  assert.equal(regMetrics.zeroOverrideRatePct, 50);
+  assert.equal(regMetrics.importCompletionRatePct, 50);
+
+  // 9g. Gold sampling & offline ranker validation report
+  const cache = buildRegionOutlineCacheRecords('region-north', [fRect, fL, fGarage]);
+  const sampled = sampleGoldLabelSitesFromCache({
+    regionId: 'region-north',
+    cacheRecords: cache,
+    count: 2
+  });
+  assert.equal(sampled.length, 2);
+
+  const goldSite: AerialGoldLabel = {
+    id: 'gold-1',
+    regionId: 'region-north',
+    siteCentroid: residentialInBand.centroid,
+    pinPoint: regionOrigin,
+    candidateOutlines: [closeLargeWarehouse, residentialInBand],
+    confirmedPrimaryOutlineId: 'target-house',
+    footprintClass: 'rect',
+    confirmedTypology: 'hipped',
+    notes: 'Test benchmark',
+    labeledBy: 'Admin',
+    labeledAt: new Date().toISOString()
+  };
+  const report = validateRankerAgainstGoldLabels({
+    regionId: 'region-north',
+    goldLabels: [goldSite],
+    profile: lockedProfile
+  });
+  assert.equal(report.totalGoldSites, 1);
+  assert.equal(report.biasedHits, 1);
+  assert.ok(report.biasedHitRatePct >= report.baselineHitRatePct);
+}
+
 console.log('✓ All LINZ Aerial Intelligence tests passed.');
+
 

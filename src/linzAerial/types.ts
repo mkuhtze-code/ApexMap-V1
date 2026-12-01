@@ -36,6 +36,8 @@ export interface LinzOutlineFeature {
   ringsLatLng: LatLng[][];
   centroid: LatLng;
   areaM2: number;
+  linzProvidedAreaM2?: number | null;
+  sourceCrs?: string | null;
 }
 
 export type OutlineCandidateRole = 'primary_main' | 'secondary_garage' | 'outbuilding';

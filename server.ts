@@ -13,7 +13,10 @@ import {
 } from './src/planTriage/triageDiagnosisShared';
 import {
   computeLatLngCentroid,
-  computeLatLngRingsAreaM2
+  computeLatLngRingsAreaM2,
+  isValidNzWgs84Coord,
+  normalizeCoordinatePairToWgs84,
+  parseLinzRingsToWgs84
 } from './src/linzAerial/linzGeometry';
 import type { LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
 import { isValidAppRole } from './src/lib/authority';
@@ -1382,40 +1385,26 @@ function getLinzKeys() {
 }
 
 function isValidNzCoord(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -48 &&
-    lat <= -33 &&
-    lng >= 165 &&
-    lng <= 179
-  );
+  return isValidNzWgs84Coord(lat, lng);
 }
 
-function normalizeNzPair(pair: unknown): LatLng | null {
-  if (!Array.isArray(pair) || pair.length < 2) return null;
-  const a = Number(pair[0]);
-  const b = Number(pair[1]);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  // GeoJSON CRS:84 is [lng, lat]; handle [lat, lng] cleanly if returned by WFS
-  if (a >= 165 && a <= 179 && b >= -48 && b <= -33) {
-    return { lat: b, lng: a };
-  }
-  if (a >= -48 && a <= -33 && b >= 165 && b <= 179) {
-    return { lat: a, lng: b };
-  }
-  return null;
+function normalizeNzPair(pair: unknown, crsHint?: string | null): LatLng | null {
+  return normalizeCoordinatePairToWgs84(pair, crsHint).coord;
 }
 
-function parseGeoJsonRings(coords: unknown): LatLng[][] {
-  if (!Array.isArray(coords)) return [];
-  return coords
-    .map((ring) =>
-      Array.isArray(ring)
-        ? ring.map(normalizeNzPair).filter((p): p is LatLng => p !== null)
-        : []
-    )
-    .filter((ring) => ring.length >= 3);
+function parseGeoJsonRings(
+  coords: unknown,
+  crsHint?: string | null
+): { rings: LatLng[][]; convertedFromNztmCount: number; rejectedCount: number } {
+  return parseLinzRingsToWgs84(coords, crsHint);
+}
+
+function extractLinzProvidedAreaM2(props: Record<string, unknown>): number | null {
+  const raw =
+    props.shape_area ?? props.Shape_Area ?? props.area_sqm ?? props.area ?? props.footprint_area;
+  if (raw === undefined || raw === null || raw === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? +num.toFixed(2) : null;
 }
 
 app.get('/api/linz/status', (_req, res) => {
@@ -1678,6 +1667,7 @@ app.get('/api/linz/outlines', async (req, res) => {
     }
 
     const geo = (await wfsRes.json()) as {
+      crs?: { properties?: { name?: string } };
       features?: Array<{
         id?: string | number;
         geometry?: { type?: string; coordinates?: unknown };
@@ -1685,20 +1675,28 @@ app.get('/api/linz/outlines', async (req, res) => {
       }>;
     };
 
+    const crsName = geo.crs?.properties?.name || 'CRS:84';
+    let convertedNztmTotal = 0;
+    let rejectedCoordTotal = 0;
     const outlines: LinzOutlineFeature[] = [];
     for (const feat of geo.features || []) {
       const props = feat.properties || {};
       const baseId = String(props.building_id || feat.id || outlines.length + 1);
       const geomType = feat.geometry?.type;
       const polygons: LatLng[][][] = [];
+      const linzProvidedAreaM2 = extractLinzProvidedAreaM2(props);
 
       if (geomType === 'Polygon') {
-        const rings = parseGeoJsonRings(feat.geometry?.coordinates);
-        if (rings.length > 0) polygons.push(rings);
+        const parsed = parseGeoJsonRings(feat.geometry?.coordinates, crsName);
+        convertedNztmTotal += parsed.convertedFromNztmCount;
+        rejectedCoordTotal += parsed.rejectedCount;
+        if (parsed.rings.length > 0) polygons.push(parsed.rings);
       } else if (geomType === 'MultiPolygon' && Array.isArray(feat.geometry?.coordinates)) {
         for (const polyCoords of feat.geometry.coordinates) {
-          const rings = parseGeoJsonRings(polyCoords);
-          if (rings.length > 0) polygons.push(rings);
+          const parsed = parseGeoJsonRings(polyCoords, crsName);
+          convertedNztmTotal += parsed.convertedFromNztmCount;
+          rejectedCoordTotal += parsed.rejectedCount;
+          if (parsed.rings.length > 0) polygons.push(parsed.rings);
         }
       }
 
@@ -1719,9 +1717,17 @@ app.get('/api/linz/outlines', async (req, res) => {
           lastModified: props.last_modified ? String(props.last_modified) : null,
           ringsLatLng,
           centroid,
-          areaM2
+          areaM2,
+          linzProvidedAreaM2,
+          sourceCrs: convertedNztmTotal > 0 ? `${crsName}->CRS:84` : crsName
         });
       });
+    }
+
+    if (convertedNztmTotal > 0 || rejectedCoordTotal > 0) {
+      console.warn(
+        `[LINZ 101290 /outlines] CRS=${crsName}, convertedFromNztm=${convertedNztmTotal}, rejectedCoords=${rejectedCoordTotal}`
+      );
     }
 
     return res.json({
@@ -1891,6 +1897,7 @@ async function runLinzRegionIngestJob(
       }
 
       const geo = (await wfsRes.json()) as {
+        crs?: { properties?: { name?: string } };
         features?: Array<{
           id?: string | number;
           geometry?: { type?: string; coordinates?: unknown };
@@ -1898,19 +1905,28 @@ async function runLinzRegionIngestJob(
         }>;
       };
 
+      const crsName = geo.crs?.properties?.name || 'CRS:84';
+      let convertedNztmTotal = 0;
+      let rejectedCoordTotal = 0;
+
       for (const feat of geo.features || []) {
         const props = feat.properties || {};
         const baseId = String(props.building_id || feat.id || deduped.size + 1);
         const geomType = feat.geometry?.type;
         const polygons: LatLng[][][] = [];
+        const linzProvidedAreaM2 = extractLinzProvidedAreaM2(props);
 
         if (geomType === 'Polygon') {
-          const rings = parseGeoJsonRings(feat.geometry?.coordinates);
-          if (rings.length > 0) polygons.push(rings);
+          const parsed = parseGeoJsonRings(feat.geometry?.coordinates, crsName);
+          convertedNztmTotal += parsed.convertedFromNztmCount;
+          rejectedCoordTotal += parsed.rejectedCount;
+          if (parsed.rings.length > 0) polygons.push(parsed.rings);
         } else if (geomType === 'MultiPolygon' && Array.isArray(feat.geometry?.coordinates)) {
           for (const polyCoords of feat.geometry.coordinates) {
-            const rings = parseGeoJsonRings(polyCoords);
-            if (rings.length > 0) polygons.push(rings);
+            const parsed = parseGeoJsonRings(polyCoords, crsName);
+            convertedNztmTotal += parsed.convertedFromNztmCount;
+            rejectedCoordTotal += parsed.rejectedCount;
+            if (parsed.rings.length > 0) polygons.push(parsed.rings);
           }
         }
 
@@ -1933,9 +1949,17 @@ async function runLinzRegionIngestJob(
             lastModified: props.last_modified ? String(props.last_modified) : null,
             ringsLatLng,
             centroid,
-            areaM2
+            areaM2,
+            linzProvidedAreaM2,
+            sourceCrs: convertedNztmTotal > 0 ? `${crsName}->CRS:84` : crsName
           });
         });
+      }
+
+      if (convertedNztmTotal > 0 || rejectedCoordTotal > 0) {
+        console.warn(
+          `[LINZ 101290 /ingest cell=${i + 1}] CRS=${crsName}, convertedFromNztm=${convertedNztmTotal}, rejectedCoords=${rejectedCoordTotal}`
+        );
       }
 
       job.completedCells = i + 1;

@@ -4,6 +4,8 @@ import {
   classifyOutlineCandidates,
   compareAerialVsPlanArea,
   computeAerialSeedPreview,
+  computeLatLngRingsAreaM2,
+  computeWebMercatorViewport,
   convertLatLngRingsToNormalizedMetres,
   isProjectGeocodeCacheFresh,
   latLngToTileXY,
@@ -11,7 +13,10 @@ import {
   localMetreToLatLng,
   metersPerDegreeAtLat,
   metersPerPixelAtLat,
+  nztm2000ToWgs84,
+  parseLinzRingsToWgs84,
   resolvePrimaryOutlineSelection,
+  sanitizeWgs84RingsForRender,
   shouldRequeryOutlinesOnPinMove,
   simplifyNearColinearMetreRing,
   splitReflexPolygonIntoWings,
@@ -787,6 +792,127 @@ function makeLatLngPolyFromMetres(
   assert.ok(report.biasedHitRatePct >= report.baselineHitRatePct);
 }
 
+// 10. Canonical CRS & WebMercator alignment regression tests
+{
+  // 10a. Known NZ suburban WGS84 fixture ring -> exact m² within < 0.2 m² & z19/z20 viewport parity
+  const glenfieldCenter: LatLng = { lat: -36.780512, lng: 174.721345 };
+  const houseRing = makeLatLngRect(glenfieldCenter, -7.5, -5.0, 15, 10); // exact 150.0 m² footprint
+  const areaDirect = computeLatLngRingsAreaM2([houseRing]);
+  const { areaM2: areaNorm } = convertLatLngRingsToNormalizedMetres([houseRing]);
+  assert.ok(
+    Math.abs(areaDirect - 150) < 0.2,
+    `Expected computeLatLngRingsAreaM2 ~150 m², got ${areaDirect}`
+  );
+  assert.ok(
+    Math.abs(areaNorm - 150) < 0.2,
+    `Expected convertLatLngRingsToNormalizedMetres ~150 m², got ${areaNorm}`
+  );
+
+  // Viewport parity across z19 and z20 (non-460px fluid container width e.g. 684x320)
+  const vp19 = computeWebMercatorViewport({
+    center: glenfieldCenter,
+    zoom: 19,
+    width: 684,
+    height: 320
+  });
+  const vp20 = computeWebMercatorViewport({
+    center: glenfieldCenter,
+    zoom: 20,
+    width: 684,
+    height: 320
+  });
+  const centerPx19 = vp19.latLngToViewportPx(glenfieldCenter);
+  const centerPx20 = vp20.latLngToViewportPx(glenfieldCenter);
+  assert.ok(Math.abs(centerPx19.x - 342) < 1e-6 && Math.abs(centerPx19.y - 160) < 1e-6);
+  assert.ok(Math.abs(centerPx20.x - 342) < 1e-6 && Math.abs(centerPx20.y - 160) < 1e-6);
+
+  // Exact 2x scale ratio from z19 -> z20 around center
+  const v0 = houseRing[0];
+  const v0Px19 = vp19.latLngToViewportPx(v0);
+  const v0Px20 = vp20.latLngToViewportPx(v0);
+  const dx19 = v0Px19.x - centerPx19.x;
+  const dy19 = v0Px19.y - centerPx19.y;
+  const dx20 = v0Px20.x - centerPx20.x;
+  const dy20 = v0Px20.y - centerPx20.y;
+  assert.ok(Math.abs(dx20 - dx19 * 2) < 1e-4 && Math.abs(dy20 - dy19 * 2) < 1e-4);
+
+  // World->tile alignment invariant: every tile satisfies left = tile.x*256 - topLeftWorldPx.x
+  for (const tile of vp19.tiles) {
+    assert.ok(Math.abs(tile.left - (tile.x * 256 - vp19.topLeftWorldPx.x)) < 1e-9);
+    assert.ok(Math.abs(tile.top - (tile.y * 256 - vp19.topLeftWorldPx.y)) < 1e-9);
+  }
+  assert.ok(vp19.tiles.length >= 4);
+
+  // 10b. EPSG:2193 (NZTM2000) -> WGS84 once-only conversion accuracy check
+  const nztmOrigin = nztm2000ToWgs84(1600000, 10000000);
+  assert.ok(Math.abs(nztmOrigin.lat - 0) < 1e-6, `Expected 0° lat, got ${nztmOrigin.lat}`);
+  assert.ok(Math.abs(nztmOrigin.lng - 173) < 1e-6, `Expected 173° lng, got ${nztmOrigin.lng}`);
+
+  const aklWgs84 = nztm2000ToWgs84(1757417, 5920256);
+  assert.ok(
+    aklWgs84.lat > -36.87 && aklWgs84.lat < -36.83 && aklWgs84.lng > 174.74 && aklWgs84.lng < 174.78,
+    `Auckland NZTM2000 conversion out of expected range: ${JSON.stringify(aklWgs84)}`
+  );
+
+  // parseLinzRingsToWgs84 converts NZTM rings once and rejects junk coordinates
+  const nztmPoly = [
+    [
+      [1757417, 5920256],
+      [1757432, 5920256],
+      [1757432, 5920246],
+      [1757417, 5920246],
+      [1757417, 5920256]
+    ]
+  ];
+  const parsedNztm = parseLinzRingsToWgs84(nztmPoly, 'EPSG:2193');
+  assert.equal(parsedNztm.convertedFromNztmCount, 5);
+  assert.equal(parsedNztm.rejectedCount, 0);
+  assert.equal(parsedNztm.rings.length, 1);
+  const parsedArea = computeLatLngRingsAreaM2(parsedNztm.rings);
+  assert.ok(Math.abs(parsedArea - 150) < 0.25, `15m x 10m NZTM polygon must measure ~150 m², got ${parsedArea}`);
+
+  // 10c. Hard runtime coordinate guards reject raw NZTM / non-WGS84 values
+  const origConsoleError = console.error;
+  let errorCalls = 0;
+  console.error = () => {
+    errorCalls++;
+  };
+  try {
+    assert.throws(
+      () => latLngToWorldPx(5920000, 1754000, 19),
+      /non-WGS84/i,
+      'latLngToWorldPx must throw on raw NZTM coordinates instead of clamping to 85 deg'
+    );
+    assert.throws(
+      () =>
+        convertLatLngRingsToNormalizedMetres([
+          [
+            { lat: 5920000, lng: 1754000 },
+            { lat: 5920010, lng: 1754000 },
+            { lat: 5920010, lng: 1754010 }
+          ]
+        ]),
+      /non-WGS84/i,
+      'convertLatLngRingsToNormalizedMetres must throw on raw NZTM coordinates'
+    );
+    const sanitized = sanitizeWgs84RingsForRender(
+      [
+        [
+          { lat: 5920000, lng: 1754000 },
+          { lat: 5920010, lng: 1754000 },
+          { lat: 5920010, lng: 1754010 }
+        ]
+      ],
+      'unit-test'
+    );
+    assert.equal(sanitized.length, 0, 'sanitizeWgs84RingsForRender must reject NZTM rings');
+    assert.ok(errorCalls >= 3, 'Coordinate guard must log errors when rejecting raw NZTM');
+  } finally {
+    console.error = origConsoleError;
+  }
+}
+
 console.log('✓ All LINZ Aerial Intelligence tests passed.');
+
 
 

@@ -187,8 +187,8 @@ export function saveOutlineCacheByRegion(
         ...rec.feature,
         ringsLatLng: rec.feature.ringsLatLng.map((ring) =>
           ring.map((pt) => ({
-            lat: +pt.lat.toFixed(6),
-            lng: +pt.lng.toFixed(6)
+            lat: +pt.lat.toFixed(7),
+            lng: +pt.lng.toFixed(7)
           }))
         )
       }

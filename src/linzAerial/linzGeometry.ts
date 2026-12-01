@@ -30,11 +30,263 @@ export const WEBMERCATOR_TILE_SIZE = 256;
 const EARTH_RADIUS_M = 6371008.8;
 const MAX_MERCATOR_LAT = 85.05112878;
 
+// NZGD2000 / GRS80 ellipsoid constants for EPSG:2193 (NZTM2000)
+const GRS80_A = 6378137.0;
+const GRS80_F = 1 / 298.257222101;
+const NZTM_K0 = 0.9996;
+const NZTM_FE = 1600000.0;
+const NZTM_FN = 10000000.0;
+const NZTM_LON0_RAD = (173 * Math.PI) / 180;
+
+export function isValidWgs84Coord(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+export function isValidNzWgs84Coord(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -48.5 &&
+    lat <= -33 &&
+    lng >= 165 &&
+    lng <= 179.99
+  );
+}
+
+export function isLikelyNztm2000Pair(
+  easting: number,
+  northing: number,
+  crsHint?: string | null
+): boolean {
+  if (!Number.isFinite(easting) || !Number.isFinite(northing)) return false;
+  const maxNorthing = crsHint && /2193|nztm/i.test(crsHint) ? 10_050_000 : 6_350_000;
+  return (
+    easting >= 1_000_000 &&
+    easting <= 2_200_000 &&
+    northing >= 4_650_000 &&
+    northing <= maxNorthing
+  );
+}
+
+/**
+ * Exact LINZ NZTM2000 (EPSG:2193 on GRS80/NZGD2000) -> WGS84 LatLng inverse projection (<1 mm).
+ */
+export function nztm2000ToWgs84(easting: number, northing: number): LatLng {
+  if (!Number.isFinite(easting) || !Number.isFinite(northing)) {
+    throw new Error(`Invalid NZTM2000 coordinates: (${easting}, ${northing})`);
+  }
+  const a = GRS80_A;
+  const f = GRS80_F;
+  const b = a * (1 - f);
+  const e2 = 2 * f - f * f;
+  const n = (a - b) / (a + b);
+  const n2 = n * n;
+  const n3 = n2 * n;
+  const n4 = n2 * n2;
+
+  const G =
+    a *
+    (1 - n) *
+    (1 - n2) *
+    (1 + (9 * n2) / 4 + (225 * n4) / 64) *
+    (Math.PI / 180);
+
+  const NPrime = northing - NZTM_FN;
+  const EPrime = easting - NZTM_FE;
+
+  // Inverse meridional arc using footpoint latitude expansion (phi0 = 0 -> M0 = 0)
+  const m = NPrime / NZTM_K0;
+  const sigma = (m * Math.PI) / (180 * G);
+  const phiPrime =
+    sigma +
+    ((3 * n) / 2 - (27 * n3) / 32) * Math.sin(2 * sigma) +
+    ((21 * n2) / 16 - (55 * n4) / 32) * Math.sin(4 * sigma) +
+    ((151 * n3) / 96) * Math.sin(6 * sigma) +
+    ((1097 * n4) / 512) * Math.sin(8 * sigma);
+
+  const sinPhi = Math.sin(phiPrime);
+  const cosPhi = Math.cos(phiPrime);
+  const tanPhi = Math.tan(phiPrime);
+  const sin2Phi = sinPhi * sinPhi;
+
+  const rho = (a * (1 - e2)) / Math.pow(1 - e2 * sin2Phi, 1.5);
+  const nu = a / Math.sqrt(1 - e2 * sin2Phi);
+  const psi = nu / rho;
+  const psi2 = psi * psi;
+  const psi3 = psi2 * psi;
+  const psi4 = psi3 * psi;
+  const t = tanPhi;
+  const t2 = t * t;
+  const t4 = t2 * t2;
+  const t6 = t4 * t2;
+
+  const x = EPrime / (NZTM_K0 * nu);
+  const x2 = x * x;
+  const x3 = x2 * x;
+  const x5 = x3 * x2;
+  const x7 = x5 * x2;
+
+  const latRad =
+    phiPrime -
+    ((t * EPrime) / (NZTM_K0 * rho)) * (x / 2) +
+    ((t * EPrime) / (NZTM_K0 * rho)) *
+      (x3 / 24) *
+      (-4 * psi2 + 9 * psi * (1 - t2) + 12 * t2) -
+    ((t * EPrime) / (NZTM_K0 * rho)) *
+      (x5 / 720) *
+      (8 * psi4 * (11 - 24 * t2) -
+        12 * psi3 * (21 - 71 * t2) +
+        15 * psi2 * (15 - 98 * t2 + 15 * t4) +
+        180 * psi * (5 * t2 - 3 * t4) +
+        360 * t4) +
+    ((t * EPrime) / (NZTM_K0 * rho)) *
+      (x7 / 40320) *
+      (1385 + 3633 * t2 + 4095 * t4 + 1575 * t6);
+
+  const secPhi = 1 / cosPhi;
+  const lonRad =
+    NZTM_LON0_RAD +
+    x * secPhi -
+    (x3 / 6) * secPhi * (psi + 2 * t2) +
+    (x5 / 120) * secPhi * (-4 * psi3 * (1 - 6 * t2) + psi2 * (9 - 68 * t2) + 72 * psi * t2 + 24 * t4) -
+    (x7 / 5040) * secPhi * (61 + 662 * t2 + 1320 * t4 + 720 * t6);
+
+  return {
+    lat: (latRad * 180) / Math.PI,
+    lng: (lonRad * 180) / Math.PI
+  };
+}
+
+export function assertValidWgs84Coord(pt: LatLng, context = 'geometry'): LatLng {
+  if (!pt || !isValidWgs84Coord(pt.lat, pt.lng)) {
+    const msg = `[LINZ CRS Guard:${context}] Refusing non-WGS84 coordinate (raw NZTM or out-of-range): lat=${String(
+      pt?.lat
+    )}, lng=${String(pt?.lng)}`;
+    console.error(msg);
+    throw new Error(msg);
+  }
+  return pt;
+}
+
+export function assertValidWgs84Rings(ringsLatLng: LatLng[][], context = 'geometry'): LatLng[][] {
+  if (!Array.isArray(ringsLatLng) || ringsLatLng.length === 0) {
+    throw new Error(`[LINZ CRS Guard:${context}] Rings must be a non-empty array.`);
+  }
+  for (let rIdx = 0; rIdx < ringsLatLng.length; rIdx++) {
+    const ring = ringsLatLng[rIdx];
+    if (!Array.isArray(ring)) {
+      throw new Error(`[LINZ CRS Guard:${context}] Ring ${rIdx} is not an array.`);
+    }
+    for (let vIdx = 0; vIdx < ring.length; vIdx++) {
+      assertValidWgs84Coord(ring[vIdx], `${context}[ring=${rIdx},pt=${vIdx}]`);
+    }
+  }
+  return ringsLatLng;
+}
+
+/**
+ * UI-safe guard for rendering polygons/pins: logs an error and omits any ring containing
+ * NZTM-scale or non-finite coordinates so raw projected coordinates are never silently drawn.
+ */
+export function sanitizeWgs84RingsForRender(
+  ringsLatLng: LatLng[][] | null | undefined,
+  context = 'render'
+): LatLng[][] {
+  if (!Array.isArray(ringsLatLng)) return [];
+  const valid: LatLng[][] = [];
+  for (let rIdx = 0; rIdx < ringsLatLng.length; rIdx++) {
+    const ring = ringsLatLng[rIdx];
+    if (!Array.isArray(ring) || ring.length < 3) continue;
+    const bad = ring.find((pt) => !pt || !isValidWgs84Coord(pt.lat, pt.lng));
+    if (bad) {
+      console.error(
+        `[LINZ CRS Guard:${context}] Refusing to render ring ${rIdx} with invalid/NZTM coordinate:`,
+        bad
+      );
+      continue;
+    }
+    valid.push(ring);
+  }
+  return valid;
+}
+
+/**
+ * Normalizes one coordinate pair from GeoJSON/WFS into WGS84 LatLng.
+ * Supports WGS84 [lng, lat] (CRS:84) or [lat, lng], and converts EPSG:2193 NZTM2000 once.
+ */
+export function normalizeCoordinatePairToWgs84(
+  pair: unknown,
+  crsHint?: string | null
+): { coord: LatLng | null; convertedFromNztm: boolean; rejected: boolean } {
+  if (!Array.isArray(pair) || pair.length < 2) {
+    return { coord: null, convertedFromNztm: false, rejected: true };
+  }
+  const a = Number(pair[0]);
+  const b = Number(pair[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) {
+    return { coord: null, convertedFromNztm: false, rejected: true };
+  }
+
+  // Standard GeoJSON CRS:84 [lng, lat]
+  if (isValidNzWgs84Coord(b, a)) {
+    return { coord: { lat: b, lng: a }, convertedFromNztm: false, rejected: false };
+  }
+  // Swapped [lat, lng] WGS84 (EPSG:4326 axis order)
+  if (isValidNzWgs84Coord(a, b)) {
+    return { coord: { lat: a, lng: b }, convertedFromNztm: false, rejected: false };
+  }
+
+  // Fallback: EPSG:2193 NZTM2000 [easting, northing] -> WGS84 once
+  if (isLikelyNztm2000Pair(a, b, crsHint)) {
+    const converted = nztm2000ToWgs84(a, b);
+    return { coord: converted, convertedFromNztm: true, rejected: false };
+  }
+  if (isLikelyNztm2000Pair(b, a, crsHint)) {
+    const converted = nztm2000ToWgs84(b, a);
+    return { coord: converted, convertedFromNztm: true, rejected: false };
+  }
+
+  return { coord: null, convertedFromNztm: false, rejected: true };
+}
+
+export function parseLinzRingsToWgs84(
+  coords: unknown,
+  crsHint?: string | null
+): { rings: LatLng[][]; convertedFromNztmCount: number; rejectedCount: number } {
+  if (!Array.isArray(coords)) {
+    return { rings: [], convertedFromNztmCount: 0, rejectedCount: 0 };
+  }
+  let convertedFromNztmCount = 0;
+  let rejectedCount = 0;
+
+  const rings: LatLng[][] = [];
+  for (const rawRing of coords) {
+    if (!Array.isArray(rawRing)) continue;
+    const pts: LatLng[] = [];
+    for (const pair of rawRing) {
+      const res = normalizeCoordinatePairToWgs84(pair, crsHint);
+      if (res.convertedFromNztm) convertedFromNztmCount++;
+      if (res.rejected) rejectedCount++;
+      if (res.coord) pts.push(res.coord);
+    }
+    if (pts.length >= 3) rings.push(pts);
+  }
+  return { rings, convertedFromNztmCount, rejectedCount };
+}
+
 export function clampLat(lat: number): number {
   return Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, lat));
 }
 
 export function latLngToWorldPx(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  assertValidWgs84Coord({ lat, lng }, 'latLngToWorldPx');
   const scale = WEBMERCATOR_TILE_SIZE * Math.pow(2, zoom);
   const clamped = clampLat(lat);
   const sinLat = Math.sin((clamped * Math.PI) / 180);
@@ -64,7 +316,92 @@ export function latLngToTileXY(
 }
 
 export function metersPerPixelAtLat(lat: number, zoom: number): number {
+  assertValidWgs84Coord({ lat, lng: 0 }, 'metersPerPixelAtLat');
   return (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
+}
+
+export interface WebMercatorTileRef {
+  key: string;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+}
+
+export interface WebMercatorViewport {
+  center: LatLng;
+  zoom: number;
+  width: number;
+  height: number;
+  centerWorldPx: { x: number; y: number };
+  topLeftWorldPx: { x: number; y: number };
+  tiles: WebMercatorTileRef[];
+  mPerPx: number;
+  latLngToViewportPx: (coord: LatLng) => { x: number; y: number };
+  viewportPxToLatLng: (vx: number, vy: number) => LatLng;
+}
+
+/**
+ * Canonical WebMercator (EPSG:3857) display viewport used identically by
+ * Live Aerial (LinzAerialModal) and Admin Gold Preview (GoldSiteSvgPreview)
+ * so tile images and SVG vectors always share exact 1:1 world pixels.
+ */
+export function computeWebMercatorViewport(params: {
+  center: LatLng;
+  zoom: number;
+  width: number;
+  height: number;
+}): WebMercatorViewport {
+  const { center, zoom } = params;
+  const width = Math.max(120, params.width);
+  const height = Math.max(120, params.height);
+  assertValidWgs84Coord(center, 'computeWebMercatorViewport.center');
+
+  const centerWorldPx = latLngToWorldPx(center.lat, center.lng, zoom);
+  const topLeftWorldPx = {
+    x: centerWorldPx.x - width / 2,
+    y: centerWorldPx.y - height / 2
+  };
+
+  const maxIndex = 1 << zoom;
+  const minTileX = Math.floor(topLeftWorldPx.x / WEBMERCATOR_TILE_SIZE);
+  const maxTileX = Math.floor((topLeftWorldPx.x + width) / WEBMERCATOR_TILE_SIZE);
+  const minTileY = Math.floor(topLeftWorldPx.y / WEBMERCATOR_TILE_SIZE);
+  const maxTileY = Math.floor((topLeftWorldPx.y + height) / WEBMERCATOR_TILE_SIZE);
+
+  const tiles: WebMercatorTileRef[] = [];
+  for (let tx = minTileX; tx <= maxTileX; tx++) {
+    for (let ty = minTileY; ty <= maxTileY; ty++) {
+      if (tx < 0 || ty < 0 || tx >= maxIndex || ty >= maxIndex) continue;
+      tiles.push({
+        key: `${zoom}-${tx}-${ty}`,
+        x: tx,
+        y: ty,
+        left: tx * WEBMERCATOR_TILE_SIZE - topLeftWorldPx.x,
+        top: ty * WEBMERCATOR_TILE_SIZE - topLeftWorldPx.y
+      });
+    }
+  }
+
+  return {
+    center,
+    zoom,
+    width,
+    height,
+    centerWorldPx,
+    topLeftWorldPx,
+    tiles,
+    mPerPx: metersPerPixelAtLat(center.lat, zoom),
+    latLngToViewportPx: (coord: LatLng) => {
+      const world = latLngToWorldPx(coord.lat, coord.lng, zoom);
+      return {
+        x: world.x - topLeftWorldPx.x,
+        y: world.y - topLeftWorldPx.y
+      };
+    },
+    viewportPxToLatLng: (vx: number, vy: number) =>
+      worldPxToLatLng(topLeftWorldPx.x + vx, topLeftWorldPx.y + vy, zoom)
+  };
 }
 
 export function haversineDistanceM(a: LatLng, b: LatLng): number {
@@ -157,6 +494,7 @@ export function computePolygonAreaM2FromRings(rings: TriagePoint2D[][]): number 
 
 export function computeLatLngRingsAreaM2(ringsLatLng: LatLng[][]): number {
   if (ringsLatLng.length === 0 || ringsLatLng[0].length < 3) return 0;
+  assertValidWgs84Rings(ringsLatLng, 'computeLatLngRingsAreaM2');
   const origin = computeLatLngCentroid(ringsLatLng[0]);
   const metreRings = ringsLatLng.map((ring) =>
     stripClosedDuplicateVertex(ring, 1e-7).map((p) => projectLatLngToMetres(p, origin))
@@ -167,6 +505,9 @@ export function computeLatLngRingsAreaM2(ringsLatLng: LatLng[][]): number {
 export function computeLatLngCentroid(pts: LatLng[]): LatLng {
   if (pts.length === 0) return { lat: -36.8485, lng: 174.7633 };
   const cleaned = stripClosedDuplicateVertex(pts, 1e-7);
+  for (let i = 0; i < cleaned.length; i++) {
+    assertValidWgs84Coord(cleaned[i], 'computeLatLngCentroid');
+  }
   const n = cleaned.length || 1;
   return {
     lat: cleaned.reduce((sum, p) => sum + p.lat, 0) / n,
@@ -234,6 +575,7 @@ export function convertLatLngRingsToNormalizedMetres(ringsLatLng: LatLng[][]): {
   if (ringsLatLng.length === 0 || ringsLatLng[0].length < 3) {
     throw new Error('Outline must contain at least 3 vertices.');
   }
+  assertValidWgs84Rings(ringsLatLng, 'convertLatLngRingsToNormalizedMetres');
 
   const originLatLng = computeLatLngCentroid(ringsLatLng[0]);
   const projectedOuter = simplifyNearColinearMetreRing(

@@ -9,6 +9,7 @@ import {
   useMap
 } from '@vis.gl/react-google-maps';
 import {
+  Bug,
   AlertTriangle,
   Building2,
   Check,
@@ -37,6 +38,8 @@ import {
 import type { Project } from '../types/crm';
 import type { EnvelopeIntent, TriageVentedRidge, TriageWindZone } from '../planTriage/types';
 import { importEnvelopeIntent, type ImportedEnvelopeModel } from '../planTriage/importToApexMap';
+import { useAuth } from '../contexts/AuthContext';
+import { canManageLearning } from '../lib/authority';
 import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
 import { logProjectEvent } from '../lib/projectsRepository';
@@ -47,10 +50,10 @@ import {
   computeAerialSeedPreview,
   computeLatLngCentroid,
   computeLatLngRingsAreaM2,
+  computeWebMercatorViewport,
   isProjectGeocodeCacheFresh,
-  latLngToWorldPx,
-  metersPerPixelAtLat,
   resolvePrimaryOutlineSelection,
+  sanitizeWgs84RingsForRender,
   shouldRequeryOutlinesOnPinMove,
   worldPxToLatLng
 } from './linzGeometry';
@@ -138,7 +141,8 @@ const GoogleMapCameraBridge: React.FC<{
   targetCenter: LatLng;
   targetZoom: number;
   cameraSyncTick: number;
-}> = ({ targetCenter, targetZoom, cameraSyncTick }) => {
+  onCameraIdle?: (nextCenter: LatLng, nextZoom: number) => void;
+}> = ({ targetCenter, targetZoom, cameraSyncTick, onCameraIdle }) => {
   const map = useMap();
 
   useEffect(() => {
@@ -148,6 +152,20 @@ const GoogleMapCameraBridge: React.FC<{
     // Sync camera only on programmatic center/zoom changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, cameraSyncTick]);
+
+  useEffect(() => {
+    if (!map || !onCameraIdle) return;
+    const listener = map.addListener('idle', () => {
+      const c = map.getCenter();
+      const z = map.getZoom();
+      if (c && typeof z === 'number' && Number.isFinite(z)) {
+        onCameraIdle({ lat: c.lat(), lng: c.lng() }, Math.round(z));
+      }
+    });
+    return () => {
+      listener.remove();
+    };
+  }, [map, onCameraIdle]);
 
   return null;
 };
@@ -161,6 +179,9 @@ export const LinzAerialModal: React.FC<Props> = ({
   onCacheProjectGeocode,
   onConfirmImport
 }) => {
+  const { activeRole } = useAuth();
+  const canShowAlignmentQa = canManageLearning(activeRole) || import.meta.env.DEV;
+  const [showAlignmentDebug, setShowAlignmentDebug] = useState<boolean>(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 760, height: 520 });
 
@@ -749,66 +770,34 @@ export const LinzAerialModal: React.FC<Props> = ({
     return compareAerialVsPlanArea(totalSelectedFootprintM2, existingModelAreaM2, pitchDeg);
   }, [existingModelAreaM2, pitchDeg, totalSelectedFootprintM2]);
 
-  // LINZ fallback tile math
-  const centerWorld = useMemo(
-    () => latLngToWorldPx(center.lat, center.lng, zoom),
-    [center.lat, center.lng, zoom]
-  );
-  const topLeftWorld = useMemo(
-    () => ({
-      x: centerWorld.x - viewportSize.width / 2,
-      y: centerWorld.y - viewportSize.height / 2
-    }),
-    [centerWorld.x, centerWorld.y, viewportSize.width, viewportSize.height]
-  );
-
-  const visibleTiles = useMemo(() => {
-    const tileSize = 256;
-    const maxIndex = 1 << zoom;
-    const minTileX = Math.floor(topLeftWorld.x / tileSize);
-    const maxTileX = Math.floor((topLeftWorld.x + viewportSize.width) / tileSize);
-    const minTileY = Math.floor(topLeftWorld.y / tileSize);
-    const maxTileY = Math.floor((topLeftWorld.y + viewportSize.height) / tileSize);
-
-    const tiles: Array<{ key: string; x: number; y: number; left: number; top: number }> = [];
-    for (let tx = minTileX; tx <= maxTileX; tx++) {
-      for (let ty = minTileY; ty <= maxTileY; ty++) {
-        if (tx < 0 || ty < 0 || tx >= maxIndex || ty >= maxIndex) continue;
-        tiles.push({
-          key: `${zoom}-${tx}-${ty}`,
-          x: tx,
-          y: ty,
-          left: tx * tileSize - topLeftWorld.x,
-          top: ty * tileSize - topLeftWorld.y
-        });
-      }
-    }
-    return tiles;
-  }, [topLeftWorld.x, topLeftWorld.y, viewportSize.height, viewportSize.width, zoom]);
-
-  const latLngToViewportPx = useCallback(
-    (coord: LatLng) => {
-      const world = latLngToWorldPx(coord.lat, coord.lng, zoom);
-      return {
-        x: world.x - topLeftWorld.x,
-        y: world.y - topLeftWorld.y
-      };
-    },
-    [topLeftWorld.x, topLeftWorld.y, zoom]
+  // Canonical WebMercator (EPSG:3857) viewport shared identically with Gold Preview
+  const viewport = useMemo(
+    () =>
+      computeWebMercatorViewport({
+        center,
+        zoom,
+        width: viewportSize.width,
+        height: viewportSize.height
+      }),
+    [center, viewportSize.height, viewportSize.width, zoom]
   );
 
-  const viewportPxToLatLng = useCallback(
-    (vx: number, vy: number) =>
-      worldPxToLatLng(topLeftWorld.x + vx, topLeftWorld.y + vy, zoom),
-    [topLeftWorld.x, topLeftWorld.y, zoom]
-  );
-
-  const mPerPx = useMemo(
-    () => metersPerPixelAtLat(center.lat, zoom),
-    [center.lat, zoom]
-  );
+  const latLngToViewportPx = viewport.latLngToViewportPx;
+  const viewportPxToLatLng = viewport.viewportPxToLatLng;
+  const mPerPx = viewport.mPerPx;
   const scaleBarMeters = zoom >= 20 ? 5 : zoom >= 18 ? 10 : zoom >= 16 ? 25 : 50;
   const scaleBarPx = Math.max(36, Math.round(scaleBarMeters / Math.max(0.01, mPerPx)));
+
+  const handleGoogleCameraIdle = useCallback((nextCenter: LatLng, nextZoom: number) => {
+    setCenter((prev) =>
+      Math.abs(prev.lat - nextCenter.lat) > 1e-6 || Math.abs(prev.lng - nextCenter.lng) > 1e-6
+        ? nextCenter
+        : prev
+    );
+    if (Number.isFinite(nextZoom) && nextZoom >= 14 && nextZoom <= 22) {
+      setZoom((prev) => (prev !== nextZoom ? nextZoom : prev));
+    }
+  }, []);
 
   const handlePinRepositioned = useCallback(
     (nextCoord: LatLng, shouldPanCenter = false) => {
@@ -886,8 +875,8 @@ export const LinzAerialModal: React.FC<Props> = ({
       moved: false,
       startX: e.clientX,
       startY: e.clientY,
-      startWorldX: centerWorld.x,
-      startWorldY: centerWorld.y
+      startWorldX: viewport.centerWorldPx.x,
+      startWorldY: viewport.centerWorldPx.y
     };
   };
 
@@ -1022,7 +1011,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
     if (linzStatus?.hasBasemapsKey) {
       await Promise.all(
-        visibleTiles.map(
+        viewport.tiles.map(
           (t) =>
             new Promise<void>((resolve) => {
               const img = new Image();
@@ -1422,6 +1411,22 @@ export const LinzAerialModal: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
+                {canShowAlignmentQa && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAlignmentDebug((v) => !v)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
+                      showAlignmentDebug
+                        ? 'bg-violet-600/25 border-violet-400/70 text-violet-200 font-semibold'
+                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                    title="Toggle Alignment QA Debug Overlay (Pin, Vertex #0, Centroid, Area)"
+                  >
+                    <Bug className="w-3 h-3" />
+                    <span>QA Debug</span>
+                  </button>
+                )}
+
                 {GOOGLE_MAPS_API_KEY && !gmpQuotaExceeded && !googleMapsLoadError && linzStatus?.hasBasemapsKey && (
                   <div className="flex rounded-md overflow-hidden border border-slate-700 text-[11px]">
                     <button
@@ -1547,6 +1552,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                       targetCenter={center}
                       targetZoom={zoom}
                       cameraSyncTick={cameraSyncTick}
+                      onCameraIdle={handleGoogleCameraIdle}
                     />
 
                     {/* Property Pin (Draggable AdvancedMarker) */}
@@ -1573,9 +1579,12 @@ export const LinzAerialModal: React.FC<Props> = ({
                     {mapVisibleCandidates.map((cand) => {
                       const isIncluded = includedIds.has(cand.id) && !canUseTrace;
                       const isPrimary = cand.id === primaryId && !canUseTrace;
-                      const ringsToRender = ignoreVoids
-                        ? [cand.ringsLatLng[0]]
-                        : cand.ringsLatLng;
+                      const rawRings = ignoreVoids ? [cand.ringsLatLng[0]] : cand.ringsLatLng;
+                      const ringsToRender = sanitizeWgs84RingsForRender(
+                        rawRings,
+                        `LinzModal.Google:${cand.id}`
+                      );
+                      if (ringsToRender.length === 0) return null;
 
                       return (
                         <Polygon
@@ -1703,7 +1712,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                   {/* Live LINZ Basemaps Aerial Tiles (fallback when Google Maps not active) */}
                   {linzStatus?.hasBasemapsKey &&
-                    visibleTiles.map((tile) =>
+                    viewport.tiles.map((tile) =>
                       tileErrors.has(tile.key) ? null : (
                         <img
                           key={tile.key}
@@ -1731,8 +1740,9 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                   {/* SVG Vector Overlay */}
                   <svg
-                    width={viewportSize.width}
-                    height={viewportSize.height}
+                    width={viewport.width}
+                    height={viewport.height}
+                    viewBox={`0 0 ${viewport.width} ${viewport.height}`}
                     className="absolute inset-0 pointer-events-none"
                   >
                     {mapVisibleCandidates.map((cand) => {
@@ -1749,7 +1759,12 @@ export const LinzAerialModal: React.FC<Props> = ({
                         ? 'rgba(52, 211, 153, 0.18)'
                         : 'rgba(15, 23, 42, 0.22)';
 
-                      const ringsToRender = ignoreVoids ? [cand.ringsLatLng[0]] : cand.ringsLatLng;
+                      const rawRings = ignoreVoids ? [cand.ringsLatLng[0]] : cand.ringsLatLng;
+                      const ringsToRender = sanitizeWgs84RingsForRender(
+                        rawRings,
+                        `LinzModal.Svg:${cand.id}`
+                      );
+                      if (ringsToRender.length === 0) return null;
                       const ringPath = ringsToRender
                         .map((ring) => {
                           const pts = ring.map(latLngToViewportPx);
@@ -1970,8 +1985,118 @@ export const LinzAerialModal: React.FC<Props> = ({
                         </g>
                       );
                     })()}
+
+                    {showAlignmentDebug &&
+                      (() => {
+                        const pinPx = latLngToViewportPx(pin);
+                        const safePrimary = primaryCandidate
+                          ? sanitizeWgs84RingsForRender(primaryCandidate.ringsLatLng, 'ModalQA')
+                          : [];
+                        const v0 = safePrimary[0]?.[0] || null;
+                        const v0Px = v0 ? latLngToViewportPx(v0) : null;
+                        const cPx = primaryCandidate
+                          ? latLngToViewportPx(primaryCandidate.centroid)
+                          : null;
+                        return (
+                          <g className="pointer-events-none">
+                            <line
+                              x1={pinPx.x - 12}
+                              y1={pinPx.y}
+                              x2={pinPx.x + 12}
+                              y2={pinPx.y}
+                              stroke="#f59e0b"
+                              strokeWidth={1.6}
+                            />
+                            <line
+                              x1={pinPx.x}
+                              y1={pinPx.y - 12}
+                              x2={pinPx.x}
+                              y2={pinPx.y + 12}
+                              stroke="#f59e0b"
+                              strokeWidth={1.6}
+                            />
+                            {cPx && (
+                              <>
+                                <line
+                                  x1={cPx.x - 9}
+                                  y1={cPx.y}
+                                  x2={cPx.x + 9}
+                                  y2={cPx.y}
+                                  stroke="#38bdf8"
+                                  strokeWidth={1.6}
+                                />
+                                <line
+                                  x1={cPx.x}
+                                  y1={cPx.y - 9}
+                                  x2={cPx.x}
+                                  y2={cPx.y + 9}
+                                  stroke="#38bdf8"
+                                  strokeWidth={1.6}
+                                />
+                              </>
+                            )}
+                            {v0Px && (
+                              <g>
+                                <circle
+                                  cx={v0Px.x}
+                                  cy={v0Px.y}
+                                  r={5}
+                                  fill="#a855f7"
+                                  stroke="#ffffff"
+                                  strokeWidth={1.5}
+                                />
+                                <text
+                                  x={v0Px.x + 7}
+                                  y={v0Px.y - 5}
+                                  fill="#e9d5ff"
+                                  fontSize={10}
+                                  fontFamily="ui-monospace, monospace"
+                                >
+                                  V0
+                                </text>
+                              </g>
+                            )}
+                          </g>
+                        );
+                      })()}
                   </svg>
                 </>
+              )}
+
+              {/* Alignment QA Debug Overlay Card (Admin/Dev toggle) */}
+              {showAlignmentDebug && (
+                <div className="absolute top-3 left-3 rounded-lg bg-slate-950/92 border border-violet-500/50 px-3 py-2 text-[11px] font-mono tabular-nums text-slate-200 space-y-0.5 shadow-lg pointer-events-none z-20">
+                  <div className="text-violet-300 font-semibold">
+                    Alignment QA ({googleMapsReady ? 'Google Satellite' : 'LINZ WebMercatorQuad'})
+                  </div>
+                  <div>
+                    Pin: {pin.lat.toFixed(6)}, {pin.lng.toFixed(6)}
+                  </div>
+                  {primaryCandidate && (
+                    <>
+                      <div>
+                        Centroid: {primaryCandidate.centroid.lat.toFixed(6)},{' '}
+                        {primaryCandidate.centroid.lng.toFixed(6)}
+                      </div>
+                      {primaryCandidate.ringsLatLng[0]?.[0] && (
+                        <div>
+                          Vertex #0: {primaryCandidate.ringsLatLng[0][0].lat.toFixed(6)},{' '}
+                          {primaryCandidate.ringsLatLng[0][0].lng.toFixed(6)}
+                        </div>
+                      )}
+                      <div>
+                        Computed: {primaryCandidate.areaM2.toFixed(1)} m²
+                        {primaryCandidate.linzProvidedAreaM2
+                          ? ` · LINZ Area: ${primaryCandidate.linzProvidedAreaM2.toFixed(1)} m²`
+                          : ''}
+                      </div>
+                    </>
+                  )}
+                  <div className="text-slate-400">
+                    Z{zoom} · {Math.round(viewport.width)}×{Math.round(viewport.height)}px ·{' '}
+                    {viewport.mPerPx.toFixed(3)} m/px · CRS:{primaryCandidate?.sourceCrs || 'CRS:84'}
+                  </div>
+                </div>
               )}
 
               {/* Notice when LINZ Data key is missing */}

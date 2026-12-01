@@ -39,7 +39,12 @@ import {
   sampleGoldLabelSitesFromCache,
   validateRankerAgainstGoldLabels
 } from '../linzAerial/learningEngine';
-import { latLngToTileXY, latLngToWorldPx } from '../linzAerial/linzGeometry';
+import {
+  computeLatLngRingsAreaM2,
+  computeWebMercatorViewport,
+  latLngToTileXY,
+  sanitizeWgs84RingsForRender
+} from '../linzAerial/linzGeometry';
 import type {
   AerialGoldLabel,
   FootprintClass,
@@ -99,68 +104,83 @@ const GoldSiteSvgPreview: React.FC<{
   selectedPrimaryId: string;
   onSelectPrimary: (id: string) => void;
 }> = ({ pinPoint, siteCentroid, candidates, selectedPrimaryId, onSelectPrimary }) => {
-  const width = 460;
-  const height = 280;
-  const zoom = 19;
-  const centerWorld = latLngToWorldPx(siteCentroid.lat, siteCentroid.lng, zoom);
-  const topLeftX = centerWorld.x - width / 2;
-  const topLeftY = centerWorld.y - height / 2;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [boxWidth, setBoxWidth] = useState<number>(600);
+  const height = 320;
+  const [zoom, setZoom] = useState<19 | 20>(19);
+  const [showDebug, setShowDebug] = useState<boolean>(false);
 
-  const tiles = useMemo(() => {
-    const tileSize = 256;
-    const minX = Math.floor(topLeftX / tileSize);
-    const maxX = Math.floor((topLeftX + width) / tileSize);
-    const minY = Math.floor(topLeftY / tileSize);
-    const maxY = Math.floor((topLeftY + height) / tileSize);
-    const maxIndex = 1 << zoom;
-    const out: Array<{ key: string; x: number; y: number; left: number; top: number }> = [];
-    for (let tx = minX; tx <= maxX; tx++) {
-      for (let ty = minY; ty <= maxY; ty++) {
-        if (tx < 0 || ty < 0 || tx >= maxIndex || ty >= maxIndex) continue;
-        out.push({
-          key: `${zoom}-${tx}-${ty}`,
-          x: tx,
-          y: ty,
-          left: tx * tileSize - topLeftX,
-          top: ty * tileSize - topLeftY
-        });
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 120) {
+        setBoxWidth(Math.round(rect.width));
       }
-    }
-    return out;
-  }, [topLeftX, topLeftY]);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  const toPx = (pt: LatLng) => {
-    const w = latLngToWorldPx(pt.lat, pt.lng, zoom);
-    return { x: +(w.x - topLeftX).toFixed(1), y: +(w.y - topLeftY).toFixed(1) };
-  };
+  const viewport = useMemo(
+    () =>
+      computeWebMercatorViewport({
+        center: siteCentroid,
+        zoom,
+        width: boxWidth,
+        height
+      }),
+    [boxWidth, siteCentroid, zoom]
+  );
 
-  const pinPx = toPx(pinPoint);
+  const pinPx = viewport.latLngToViewportPx(pinPoint);
   const centerTile = latLngToTileXY(siteCentroid.lat, siteCentroid.lng, zoom);
+  const selectedPrimary = candidates.find((c) => c.id === selectedPrimaryId) || candidates[0] || null;
+  const primarySafeRings = useMemo(
+    () => (selectedPrimary ? sanitizeWgs84RingsForRender(selectedPrimary.ringsLatLng, 'GoldQA') : []),
+    [selectedPrimary]
+  );
+  const primaryVertex0 = primarySafeRings[0]?.[0] || null;
+  const primaryVertex0Px = primaryVertex0 ? viewport.latLngToViewportPx(primaryVertex0) : null;
+  const primaryCentroidPx = selectedPrimary
+    ? viewport.latLngToViewportPx(selectedPrimary.centroid)
+    : null;
+  const computedPrimaryAreaM2 = useMemo(() => {
+    if (primarySafeRings.length === 0) return selectedPrimary?.areaM2 ?? 0;
+    return computeLatLngRingsAreaM2(primarySafeRings);
+  }, [primarySafeRings, selectedPrimary?.areaM2]);
 
   return (
     <div
+      ref={containerRef}
       className="relative w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-900 select-none"
       style={{ height }}
       data-center-tile={`${centerTile.x},${centerTile.y}`}
     >
-      {/* LINZ Aerial Underlay Tiles (fails silently to calibrated vector canvas if key unset) */}
-      {tiles.map((t) => (
+      {/* LINZ Aerial Underlay Tiles (exact 1:1 CSS px match with SVG below) */}
+      {viewport.tiles.map((t) => (
         <img
           key={t.key}
           src={`/api/linz/tiles/${zoom}/${t.x}/${t.y}`}
           alt=""
           loading="lazy"
+          draggable={false}
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }}
           style={{ left: t.left, top: t.top, width: 256, height: 256 }}
-          className="absolute pointer-events-none opacity-85"
+          className="absolute pointer-events-none opacity-90 max-w-none select-none"
         />
       ))}
 
       <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="absolute inset-0 w-full h-full"
+        width={viewport.width}
+        height={viewport.height}
+        viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+        className="absolute inset-0"
         role="img"
         aria-label="LINZ candidate polygons for gold label confirmation"
       >
@@ -175,27 +195,33 @@ const GoldSiteSvgPreview: React.FC<{
             />
           </pattern>
         </defs>
-        <rect width={width} height={height} fill="url(#gold-grid)" />
+        <rect width={viewport.width} height={viewport.height} fill="url(#gold-grid)" />
 
         {candidates.map((cand) => {
           const isSelected = cand.id === selectedPrimaryId;
-          const ring = cand.ringsLatLng[0] || [];
-          const pts = ring
-            .map((p) => {
-              const px = toPx(p);
-              return `${px.x},${px.y}`;
+          const safeRings = sanitizeWgs84RingsForRender(cand.ringsLatLng, `GoldPreview:${cand.id}`);
+          if (safeRings.length === 0) return null;
+          const ringPath = safeRings
+            .map((ring) => {
+              const pts = ring.map(viewport.latLngToViewportPx);
+              return (
+                pts
+                  .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+                  .join(' ') + ' Z'
+              );
             })
             .join(' ');
-          const cPx = toPx(cand.centroid);
+          const cPx = viewport.latLngToViewportPx(cand.centroid);
           return (
             <g
               key={cand.id}
               onClick={() => onSelectPrimary(cand.id)}
               className="cursor-pointer"
             >
-              <polygon
-                points={pts}
-                fill={isSelected ? 'rgba(14, 165, 233, 0.34)' : 'rgba(148, 163, 184, 0.22)'}
+              <path
+                d={ringPath}
+                fill={isSelected ? 'rgba(14, 165, 233, 0.30)' : 'rgba(148, 163, 184, 0.18)'}
+                fillRule="evenodd"
                 stroke={isSelected ? '#38bdf8' : '#cbd5e1'}
                 strokeWidth={isSelected ? 2.5 : 1.4}
               />
@@ -215,10 +241,140 @@ const GoldSiteSvgPreview: React.FC<{
           );
         })}
 
+        {/* Alignment QA Debug Markers */}
+        {showDebug && (
+          <g className="pointer-events-none">
+            {/* Pin crosshair */}
+            <line
+              x1={pinPx.x - 10}
+              y1={pinPx.y}
+              x2={pinPx.x + 10}
+              y2={pinPx.y}
+              stroke="#f59e0b"
+              strokeWidth={1.5}
+            />
+            <line
+              x1={pinPx.x}
+              y1={pinPx.y - 10}
+              x2={pinPx.x}
+              y2={pinPx.y + 10}
+              stroke="#f59e0b"
+              strokeWidth={1.5}
+            />
+            {/* Primary centroid crosshair */}
+            {primaryCentroidPx && (
+              <>
+                <line
+                  x1={primaryCentroidPx.x - 8}
+                  y1={primaryCentroidPx.y}
+                  x2={primaryCentroidPx.x + 8}
+                  y2={primaryCentroidPx.y}
+                  stroke="#38bdf8"
+                  strokeWidth={1.5}
+                />
+                <line
+                  x1={primaryCentroidPx.x}
+                  y1={primaryCentroidPx.y - 8}
+                  x2={primaryCentroidPx.x}
+                  y2={primaryCentroidPx.y + 8}
+                  stroke="#38bdf8"
+                  strokeWidth={1.5}
+                />
+              </>
+            )}
+            {/* Vertex #0 dot on primary ring */}
+            {primaryVertex0Px && (
+              <g>
+                <circle
+                  cx={primaryVertex0Px.x}
+                  cy={primaryVertex0Px.y}
+                  r={4.5}
+                  fill="#a855f7"
+                  stroke="#ffffff"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={primaryVertex0Px.x + 7}
+                  y={primaryVertex0Px.y - 5}
+                  fill="#e9d5ff"
+                  fontSize="9"
+                  fontFamily="ui-monospace, monospace"
+                >
+                  V0
+                </text>
+              </g>
+            )}
+          </g>
+        )}
+
         {/* Geocoded / Jittered Pin */}
         <circle cx={pinPx.x} cy={pinPx.y} r={9} fill="rgba(245, 158, 11, 0.25)" />
         <circle cx={pinPx.x} cy={pinPx.y} r={4} fill="#f59e0b" stroke="#ffffff" strokeWidth={1.5} />
       </svg>
+
+      {/* Top-Right Zoom & Alignment QA Controls */}
+      <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
+        <div className="flex rounded overflow-hidden border border-slate-700 bg-slate-950/90 text-[10px] font-mono">
+          <button
+            type="button"
+            onClick={() => setZoom(19)}
+            className={`px-2 py-0.5 cursor-pointer ${
+              zoom === 19 ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Z19
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom(20)}
+            className={`px-2 py-0.5 cursor-pointer ${
+              zoom === 20 ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Z20
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowDebug((v) => !v)}
+          className={`px-2 py-0.5 rounded border text-[10px] font-mono cursor-pointer ${
+            showDebug
+              ? 'bg-violet-600/90 border-violet-400 text-white font-semibold'
+              : 'bg-slate-950/90 border-slate-700 text-slate-300 hover:text-white'
+          }`}
+        >
+          Debug
+        </button>
+      </div>
+
+      {/* Alignment QA Debug Telemetry Readout */}
+      {showDebug && (
+        <div className="absolute top-2 left-2 rounded bg-slate-950/92 border border-slate-700 px-2.5 py-1.5 text-[10px] font-mono tabular-nums text-slate-200 space-y-0.5 pointer-events-none z-10">
+          <div>
+            Pin: {pinPoint.lat.toFixed(6)}, {pinPoint.lng.toFixed(6)}
+          </div>
+          {selectedPrimary && (
+            <div>
+              Centroid: {selectedPrimary.centroid.lat.toFixed(6)},{' '}
+              {selectedPrimary.centroid.lng.toFixed(6)}
+            </div>
+          )}
+          {primaryVertex0 && (
+            <div>
+              V0: {primaryVertex0.lat.toFixed(6)}, {primaryVertex0.lng.toFixed(6)}
+            </div>
+          )}
+          <div>
+            Area: {computedPrimaryAreaM2.toFixed(1)} m²
+            {selectedPrimary?.linzProvidedAreaM2
+              ? ` · LINZ: ${selectedPrimary.linzProvidedAreaM2.toFixed(1)} m²`
+              : ''}
+          </div>
+          <div className="text-slate-400">
+            Z{zoom} · {viewport.width}×{viewport.height}px · {viewport.mPerPx.toFixed(3)} m/px
+          </div>
+        </div>
+      )}
 
       <div className="absolute bottom-2 left-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-mono text-slate-300 pointer-events-none">
         Click a footprint polygon to set ground-truth Primary · Amber dot = pin

@@ -67,6 +67,28 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
   }
 };
 
+export const ASSIGNABLE_ROLES: AppRoleName[] = [
+  'admin',
+  'pm',
+  'estimator',
+  'site_lead',
+  'lbp',
+  'client'
+];
+
+export const ROLE_DESCRIPTIONS: Record<AppRoleName, string> = {
+  admin: 'Full system access, role assignment, approvals, and user management.',
+  pm: 'Manage jobs, stages, project team members, files, and operational approvals.',
+  estimator: 'Create jobs, run ExactRoofing & Plan Triage takeoffs, and build quotes.',
+  site_lead: 'Run site visits, field updates, photos, and advance site stages.',
+  lbp: 'Sign off QA & compliance milestones, LBP Producer Statements, and site approvals.',
+  client: 'Read-only client portal access to shared quotes, files, and job milestones.'
+};
+
+export function isValidAppRole(value: string): value is AppRoleName {
+  return (ASSIGNABLE_ROLES as string[]).includes(value);
+}
+
 export function getCapabilitiesForRole(role: AppRoleName): RolePermissions {
   return ROLE_PERMISSIONS[role] ?? ROLE_PERMISSIONS.client;
 }
@@ -81,6 +103,14 @@ export function canChangeStage(role: AppRoleName): boolean {
 
 export function canManageMembers(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).manage_members;
+}
+
+export function canManageUsers(role: AppRoleName): boolean {
+  return getCapabilitiesForRole(role).manage_roles;
+}
+
+export function canAccessAdmin(role: AppRoleName): boolean {
+  return canManageUsers(role);
 }
 
 export function canUploadDriveFiles(role: AppRoleName): boolean {

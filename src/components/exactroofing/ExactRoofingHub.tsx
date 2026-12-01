@@ -71,6 +71,8 @@ import {
   tryAddCourtyardHoleToLevel,
   applyEaveHeightToLevelEaves,
   applyEaveHeightToFaceEaves,
+  getOutlineFootprintAreaM2,
+  polygonArea,
   polygonCentroid,
   dist
 } from '../../utils/exactRoofingEngine';
@@ -150,7 +152,14 @@ import { FlashingWorkshop } from '../FlashingWorkshop';
 import { FlashingRulesModal } from './FlashingRulesModal';
 import { PlanTriageModal } from '../../planTriage/PlanTriageModal';
 import { LinzAerialModal } from '../../linzAerial/LinzAerialModal';
-import type { AerialTypologyTemplate } from '../../linzAerial/types';
+import {
+  compareAerialVsPlanArea,
+  resolveTypologySeedForMetreBody
+} from '../../linzAerial/linzGeometry';
+import type {
+  AerialTypologyTemplate,
+  AerialVsPlanComparison
+} from '../../linzAerial/types';
 import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriage/importToApexMap';
 import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -661,6 +670,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const [orderModalTab, setOrderModalTab] = useState<'orders' | 'order_pack' | 'quote' | undefined>(undefined);
   const [pendingWallPlanForRoof, setPendingWallPlanForRoof] = useState<WallPlan | null>(null);
   const [isMeasureLockGateOpen, setIsMeasureLockGateOpen] = useState<boolean>(false);
+  const [pendingPlanOverwriteCheck, setPendingPlanOverwriteCheck] = useState<{
+    imported: ImportedEnvelopeModel;
+    intent?: EnvelopeIntent;
+    options?: {
+      runTakeoff?: boolean;
+      sourceName?: string;
+      driveFileId?: string;
+      driveWebViewLink?: string;
+      driveUploadWarning?: string;
+    };
+    comparison: AerialVsPlanComparison;
+  } | null>(null);
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
   const [drawingSuiteSession, setDrawingSuiteSession] = useState<{
     line: AssignableRoofLine;
@@ -2177,8 +2198,53 @@ export const ExactRoofingHub: React.FC<Props> = ({
     return mapped;
   };
 
-  // Import Confirmed Plan Triage EnvelopeIntent (never auto-runs solver unless operator explicitly picks Import & Run Takeoff)
+  // Import Confirmed Plan Triage EnvelopeIntent (never silently overwrites an existing aerial seed)
   const handleConfirmPlanTriageImport = (
+    imported: ImportedEnvelopeModel,
+    _intent?: EnvelopeIntent,
+    options?: {
+      runTakeoff?: boolean;
+      sourceName?: string;
+      driveFileId?: string;
+      driveWebViewLink?: string;
+      driveUploadWarning?: string;
+    }
+  ) => {
+    const activeAerial = project?.roofPlanModel?.aerialMeasure || activeQuote?.roofPlanModel?.aerialMeasure;
+    const hasExistingModel =
+      planes.length > 0 || levels.some((l) => l.outline.points.length >= 3);
+    if (activeAerial && hasExistingModel) {
+      const aerialFootprintM2 =
+        Number(activeAerial.aerialProvenance?.footprintAreaM2 || 0) ||
+        levels.reduce((sum, lvl) => sum + getOutlineFootprintAreaM2(lvl.outline), 0);
+      const incomingFootprintM2 =
+        (_intent?.bodies || []).reduce((sum, b) => sum + (b.areaM2 || 0), 0) ||
+        [imported.level, ...(imported.additionalLevels || [])].reduce(
+          (sum, lvl) => sum + getOutlineFootprintAreaM2(lvl.outline),
+          0
+        );
+      const pitchForEstimate = imported.defaultPitchDeg || activeAerial.assumedPitchDeg || 25;
+      const cosPitch = Math.max(0.4, Math.cos((pitchForEstimate * Math.PI) / 180));
+      const incomingPlanSlopedM2 = +(incomingFootprintM2 / cosPitch).toFixed(1);
+      const comparison = compareAerialVsPlanArea(
+        aerialFootprintM2,
+        incomingPlanSlopedM2,
+        activeAerial.assumedPitchDeg || pitchForEstimate
+      );
+      setIsPlanTriageOpen(false);
+      setPendingPlanOverwriteCheck({
+        imported,
+        intent: _intent,
+        options,
+        comparison
+      });
+      return;
+    }
+
+    executePlanTriageImport(imported, _intent, options);
+  };
+
+  const executePlanTriageImport = (
     imported: ImportedEnvelopeModel,
     _intent?: EnvelopeIntent,
     options?: {
@@ -2434,6 +2500,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
         windZone: imported.windZone,
         assumedPitchDeg: imported.defaultPitchDeg,
         typology: options?.typology || intent.aerialProvenance?.typology || 'hipped',
+        pitchedSurfaceAreaM2: intent.aerialProvenance?.pitchedSurfaceAreaM2 ?? null,
+        searchRadiusM: intent.aerialProvenance?.searchRadiusM ?? null,
         aerialProvenance: intent.aerialProvenance || null,
         driveSnapshotFileId: options?.driveSnapshotFileId ?? null,
         driveSnapshotLink: options?.driveSnapshotLink ?? null,
@@ -2445,6 +2513,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           ...project,
           ...(areaOverrideM2 && areaOverrideM2 > 0
             ? { roofAreaM2: +areaOverrideM2.toFixed(1) }
+            : intent.aerialProvenance?.pitchedSurfaceAreaM2
+            ? { roofAreaM2: +intent.aerialProvenance.pitchedSurfaceAreaM2.toFixed(1) }
             : intent.aerialProvenance?.footprintAreaM2
             ? { roofAreaM2: +intent.aerialProvenance.footprintAreaM2.toFixed(1) }
             : {}),
@@ -2468,10 +2538,26 @@ export const ExactRoofingHub: React.FC<Props> = ({
             outline_source: intent.aerialProvenance?.outlineSource ?? 'linz_layer_101290',
             outline_vintage: intent.aerialProvenance?.outlineVintage ?? null,
             footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
+            pitched_surface_area_m2: intent.aerialProvenance?.pitchedSurfaceAreaM2 ?? null,
+            search_radius_m: intent.aerialProvenance?.searchRadiusM ?? null,
             pitch_deg: imported.defaultPitchDeg,
             typology: options?.typology ?? 'hipped',
             run_takeoff: Boolean(options?.runTakeoff),
             drive_snapshot_file_id: options?.driveSnapshotFileId ?? null
+          }
+        });
+        void logProjectEvent({
+          projectId: project.id,
+          actorId: supabaseUser?.id || profile?.id,
+          actorName: profile?.full_name || activeMemberName,
+          type: 'aerial_imported',
+          title: `Imported aerial roof envelope (${intent.aerialProvenance?.selectedOutlineIds?.length ?? 1} outline(s))`,
+          relatedFileId: options?.driveSnapshotFileId ?? options?.driveGeoJsonFileId ?? null,
+          details: {
+            outline_ids: intent.aerialProvenance?.selectedOutlineIds ?? [],
+            outline_source: intent.aerialProvenance?.outlineSource ?? 'linz_layer_101290',
+            footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
+            run_takeoff: Boolean(options?.runTakeoff)
           }
         });
       }
@@ -2481,19 +2567,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
       if (!options?.typology || options.typology === 'envelope_only') {
         return lvl;
       }
-      if (lvl.skeleton.length > 0 && options.typology === 'gable') {
+      // Preserve deterministic skeleton/edges already resolved by linzGeometry.ts
+      if (lvl.skeleton.length > 0 || options.typology === 'mono') {
         return lvl;
       }
-      if (options.typology === 'mono') {
-        const lowEdge =
-          lvl.outline.edges.find((e) => e.type === 'outline') || lvl.outline.edges[0];
-        const res = applyRoofStylePreset(lvl.outline, 'mono', {
-          edgesOnly: true,
-          lowEaveEdgeId: lowEdge?.id
-        });
-        return { ...lvl, outline: res.outline, skeleton: res.skeleton };
-      }
-      const res = applyRoofStylePreset(lvl.outline, options.typology);
+      const presetMode: 'hipped' | 'gable' | 'mono' =
+        options.typology === 'l_shape_gable' || options.typology === 't_shape' || options.typology === 'gable'
+          ? 'gable'
+          : 'hipped';
+      const res = applyRoofStylePreset(lvl.outline, presetMode);
       return { ...lvl, outline: res.outline, skeleton: res.skeleton };
     };
 
@@ -2630,6 +2712,305 @@ export const ExactRoofingHub: React.FC<Props> = ({
       `✓ Seeded LINZ Aerial envelope (${primaryLvl.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
         options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
       }`
+    );
+  };
+
+  const activeAerialMeasure =
+    project?.roofPlanModel?.aerialMeasure || activeQuote?.roofPlanModel?.aerialMeasure || null;
+
+  const handleSnapEavesToLinzOutline = () => {
+    if (isReadOnlyGeometry) return;
+    const baselineBodies = activeAerialMeasure?.aerialProvenance?.baselineBodies as
+      | Array<{
+          id: string;
+          outline: { x: number; y: number }[];
+          holes?: { x: number; y: number }[][];
+        }>
+      | undefined;
+    if (!baselineBodies || baselineBodies.length === 0) {
+      triggerNotice('No stored LINZ baseline outline found on this job');
+      return;
+    }
+    pushUndoSnapshot();
+
+    // Preserve secondary level X spacing if multi-body levels were placed side-by-side
+    let cursorX = 0;
+    const snappedLevels = levels.map((lvl, idx) => {
+      const base = baselineBodies[idx] || baselineBodies.find((b) => b.id === lvl.id);
+      if (!base || base.outline.length < 3) return lvl;
+
+      const xs = base.outline.map((p) => p.x);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const dx = idx === 0 ? 0 : cursorX - minX;
+      cursorX = idx === 0 ? maxX + 2.5 : cursorX + (maxX - minX) + 2.5;
+
+      const nextPoints = base.outline.map((p) => ({ x: +(p.x + dx).toFixed(3), y: p.y }));
+      const nextEdges = nextPoints.map((pt, edgeIdx) => {
+        const nextPt = nextPoints[(edgeIdx + 1) % nextPoints.length];
+        const prevEdge = lvl.outline.edges[edgeIdx];
+        return {
+          id: prevEdge?.id || `edge-${lvl.id}-out-${edgeIdx + 1}`,
+          from: { x: pt.x, y: pt.y },
+          to: { x: nextPt.x, y: nextPt.y },
+          type: prevEdge?.type || 'outline',
+          levelId: lvl.id,
+          ...(prevEdge?.eaveHeightM !== undefined ? { eaveHeightM: prevEdge.eaveHeightM } : {}),
+          ...(prevEdge?.hasWall ? { hasWall: true } : {})
+        };
+      });
+
+      const nextHoles = (base.holes || []).map((hRing, hIdx) => {
+        const shiftedHole = hRing.map((p) => ({ x: +(p.x + dx).toFixed(3), y: p.y }));
+        return {
+          id: `${lvl.id}-hole-${hIdx + 1}`,
+          points: shiftedHole,
+          edges: shiftedHole.map((pt, eIdx) => {
+            const nextPt = shiftedHole[(eIdx + 1) % shiftedHole.length];
+            return {
+              id: `edge-${lvl.id}-hole-${hIdx + 1}-${eIdx + 1}`,
+              from: { x: pt.x, y: pt.y },
+              to: { x: nextPt.x, y: nextPt.y },
+              type: 'outline' as const,
+              eaveHeightM: lvl.eaveHeightM,
+              levelId: lvl.id
+            };
+          })
+        };
+      });
+
+      const nextOutline = {
+        ...lvl.outline,
+        points: nextPoints,
+        edges: nextEdges,
+        ...(nextHoles.length > 0 ? { holes: nextHoles } : {})
+      };
+      const rebuiltSkel =
+        lvl.skeleton.length > 0
+          ? ensureSkeleton(
+              createRoofPipelineState({
+                levels: [{ ...lvl, outline: nextOutline, skeleton: [] }],
+                planes: []
+              }),
+              { mode: 'auto', targetLevelIds: [lvl.id] }
+            ).state.levels[0].skeleton
+          : [];
+      return {
+        ...lvl,
+        outline: nextOutline,
+        skeleton: rebuiltSkel
+      };
+    });
+
+    const pitch = Number(activeAerialMeasure?.assumedPitchDeg) || 25;
+    applyLevelsUpdate(snappedLevels, planes, pitch, activeLevelId);
+    triggerNotice('✓ Snapped outer eaves back to LINZ Layer 101290 outline');
+  };
+
+  const handleResetToAerialTypologySeed = () => {
+    if (isReadOnlyGeometry || !activeAerialMeasure) return;
+    pushUndoSnapshot();
+    const typology: AerialTypologyTemplate = activeAerialMeasure.typology || 'hipped';
+    const pitch = Number(activeAerialMeasure.assumedPitchDeg) || 25;
+
+    const resetLevels = levels.map((lvl) => {
+      const pts = lvl.outline.points;
+      if (pts.length < 3) return lvl;
+      const holePts = (lvl.outline.holes || []).map((h) => h.points);
+      const seeded = resolveTypologySeedForMetreBody({
+        outline: pts,
+        holes: holePts,
+        typology,
+        pitchDeg: pitch,
+        eaveHeightM: lvl.eaveHeightM,
+        levelId: lvl.id
+      });
+      const nextEdges = seeded.outline.map((pt, idx) => {
+        const nextPt = seeded.outline[(idx + 1) % seeded.outline.length];
+        const eMeta = seeded.edges[idx];
+        const engineType =
+          eMeta?.type === 'eave'
+            ? 'outline'
+            : eMeta?.type === 'gable'
+            ? 'verge'
+            : eMeta?.type === 'apron'
+            ? 'apron'
+            : eMeta?.type === 'wall'
+            ? 'wall'
+            : 'unclassified';
+        return {
+          id: lvl.outline.edges[idx]?.id || `edge-${lvl.id}-out-${idx + 1}`,
+          from: { x: pt.x, y: pt.y },
+          to: { x: nextPt.x, y: nextPt.y },
+          type: engineType as PlanEdge['type'],
+          levelId: lvl.id,
+          ...(engineType === 'outline' ? { eaveHeightM: lvl.eaveHeightM } : {})
+        };
+      });
+      const nextSkel = seeded.skeleton.map((s, sIdx) => ({
+        id: `aerial-reset-${lvl.id}-${sIdx + 1}`,
+        from: { x: s.from.x, y: s.from.y },
+        to: { x: s.to.x, y: s.to.y },
+        suggestedType: s.type,
+        levelId: lvl.id
+      }));
+      return {
+        ...lvl,
+        outline: {
+          ...lvl.outline,
+          edges: nextEdges
+        },
+        skeleton: nextSkel
+      };
+    });
+
+    applyLevelsUpdate(resetLevels, [], pitch, activeLevelId);
+    triggerNotice(`✓ Reset roof lines to ${typology.replace(/_/g, ' ')} seed (${pitch}° assumed)`);
+  };
+
+  const renderAerialSeedStatusBar = () => {
+    if (!activeAerialMeasure) return null;
+    const prov = activeAerialMeasure.aerialProvenance;
+    const footprintM2 =
+      Number(prov?.footprintAreaM2 || 0) ||
+      +levels.reduce((s, l) => s + getOutlineFootprintAreaM2(l.outline), 0).toFixed(1);
+    const pitch = Number(activeAerialMeasure.assumedPitchDeg || prov?.assumedPitchDeg || 25);
+    const modeledSlopedM2 =
+      planes.length > 0
+        ? computeTruthfulRoofAreaM2(planes)
+        : Number(prov?.pitchedSurfaceAreaM2 || 0) ||
+          +(footprintM2 / Math.max(0.4, Math.cos((pitch * Math.PI) / 180))).toFixed(1);
+    const typologyLabel = String(activeAerialMeasure.typology || 'hipped').replace(/_/g, ' ');
+    const hasBaseline = Boolean(prov?.baselineBodies && prov.baselineBodies.length > 0);
+
+    return (
+      <div className="mb-1.5 px-3 py-1.5 rounded-lg border border-amber-500/35 bg-slate-900/95 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-200 min-w-0">
+          <span className="font-semibold text-amber-300 whitespace-nowrap">
+            Aerial seed ({typologyLabel})
+          </span>
+          <span className="text-slate-500">·</span>
+          <span className="font-mono tabular-nums text-slate-200 whitespace-nowrap">
+            {footprintM2.toFixed(1)} m² footprint vs {modeledSlopedM2.toFixed(1)} m² pitched ({pitch}° assumed)
+          </span>
+          <span className="text-slate-500">·</span>
+          <span className="text-slate-400">
+            Pitch &amp; planes user-confirmed · Not survey accurate
+          </span>
+        </div>
+
+        {!isReadOnlyGeometry && (
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {hasBaseline && (
+              <button
+                type="button"
+                onClick={handleSnapEavesToLinzOutline}
+                className="px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-sky-300 cursor-pointer whitespace-nowrap"
+              >
+                Snap Eaves to LINZ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleResetToAerialTypologySeed}
+              className="px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 cursor-pointer whitespace-nowrap"
+            >
+              Reset Seed
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAerialModalOpen(true)}
+              className="px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 cursor-pointer whitespace-nowrap"
+            >
+              Aerial Studio
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderPlanOverwriteGuardModal = () => {
+    if (!pendingPlanOverwriteCheck) return null;
+    const { comparison, imported, intent, options } = pendingPlanOverwriteCheck;
+    return (
+      <div
+        className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        onClick={() => setPendingPlanOverwriteCheck(null)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md bg-slate-900 border border-amber-500/45 rounded-xl p-5 space-y-4 shadow-2xl text-slate-100"
+        >
+          <div className="space-y-1">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+              Existing Aerial Roof Detected
+            </div>
+            <h3 className="text-base font-bold text-white">
+              Replace aerial seed with architectural plans?
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This job already has a LINZ Aerial model. Review the area comparison before replacing
+              the current roof geometry and takeoff.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-800 bg-slate-950/75 p-3 text-xs">
+            <div>
+              <div className="text-[11px] text-slate-400">Existing Aerial</div>
+              <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
+                {comparison.aerialFootprintM2.toFixed(1)} m² plan
+              </div>
+              <div className="font-mono tabular-nums text-[11px] text-slate-400">
+                {comparison.aerialPitchAdjustedM2.toFixed(1)} m² pitched
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-slate-400">Incoming Plans</div>
+              <div className="font-mono tabular-nums font-semibold text-sky-300 mt-0.5">
+                {comparison.planAreaM2.toFixed(1)} m² pitched
+              </div>
+              <div
+                className={`font-mono tabular-nums text-[11px] ${
+                  comparison.severity === 'major_mismatch'
+                    ? 'text-rose-300'
+                    : comparison.severity === 'minor_diff'
+                    ? 'text-amber-300'
+                    : 'text-emerald-300'
+                }`}
+              >
+                {comparison.deltaM2 >= 0 ? '+' : ''}
+                {comparison.deltaM2} m² ({comparison.deltaPct}%)
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-300">{comparison.summary}</p>
+
+          <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                setPendingPlanOverwriteCheck(null);
+                triggerNotice('Kept existing Aerial model — architectural plan import cancelled');
+              }}
+              className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Keep Aerial Model
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingPlanOverwriteCheck(null);
+                executePlanTriageImport(imported, intent, options);
+              }}
+              className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Replace with Plans
+            </button>
+          </div>
+        </div>
+      </div>
     );
   };
 
@@ -5206,7 +5587,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
         </header>
 
         {/* Full-Bleed Active Viewport */}
-        <main className="flex-1 min-h-0 relative overflow-hidden p-1">
+        <main className="flex-1 min-h-0 relative overflow-hidden p-1 flex flex-col">
+          {activeTab === 'canvas_plan' && renderAerialSeedStatusBar()}
           {activeTab === 'canvas_plan' && (
             <ExactRoofingCanvas
               outline={outline}
@@ -6187,10 +6569,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
           isOpen={isAerialModalOpen}
           onClose={() => setIsAerialModalOpen(false)}
           project={project}
+          actorId={supabaseUser?.id || profile?.id}
+          actorName={profile?.full_name || activeMemberName}
+          onCacheProjectGeocode={(geocode) => {
+            if (project && onUpdateProject) {
+              onUpdateProject({
+                ...project,
+                aerialGeocode: geocode
+              });
+            }
+          }}
           onConfirmImport={(imported, intent, opts) =>
             handleConfirmAerialImport(imported, intent, opts)
           }
         />
+
+        {renderPlanOverwriteGuardModal()}
 
         <RoofingAiCopilotModal
           isOpen={isAiCopilotOpen}
@@ -6528,7 +6922,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
   };
 
   const renderPlanCanvas = () => (
-    <ExactRoofingCanvas
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+      {renderAerialSeedStatusBar()}
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+        <ExactRoofingCanvas
       outline={outline}
       skeleton={skeleton}
       planes={planes}
@@ -6635,6 +7032,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       buildProgress={pipelineBuildStatus}
       onCancelBuild={handleCancelPipelineBuild}
     />
+      </div>
+    </div>
   );
 
   const renderMeasureCheckFullView = () => (
@@ -8171,10 +8570,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
         isOpen={isAerialModalOpen}
         onClose={() => setIsAerialModalOpen(false)}
         project={project}
+        actorId={supabaseUser?.id || profile?.id}
+        actorName={profile?.full_name || activeMemberName}
+        onCacheProjectGeocode={(geocode) => {
+          if (project && onUpdateProject) {
+            onUpdateProject({
+              ...project,
+              aerialGeocode: geocode
+            });
+          }
+        }}
         onConfirmImport={(imported, intent, opts) =>
           handleConfirmAerialImport(imported, intent, opts)
         }
       />
+
+      {renderPlanOverwriteGuardModal()}
 
       {/* AI Copilot Modal */}
       <RoofingAiCopilotModal

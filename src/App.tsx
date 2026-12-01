@@ -16,7 +16,8 @@ import {
   MasterPricingCatalogue,
   TimeEntry,
   ActivityLogItem,
-  TeamMember 
+  TeamMember,
+  FlashingProfile
 } from './types/crm';
 import { 
   INITIAL_LEADS, 
@@ -30,7 +31,7 @@ import {
   INITIAL_TEAM_MEMBERS 
 } from './data/initialData';
 import { INITIAL_PRICING_CATALOGUE } from './data/pricingCatalogue';
-import { Sidebar, NavTab } from './components/Sidebar';
+import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
@@ -40,6 +41,9 @@ import { ClientPortal } from './components/ClientPortal';
 import { OnsiteJobHub } from './components/OnsiteJobHub';
 import { ScheduleSiteHub } from './components/ScheduleSiteHub';
 import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
+import { FlashingDesigner } from './components/FlashingDesigner';
+import { AccountPage } from './components/AccountPage';
+import { AdminUsersPage } from './components/AdminUsersPage';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
 import { OneDriveSyncModal } from './components/OneDriveSyncModal';
@@ -62,6 +66,8 @@ import {
 } from './types/exactRoofing';
 import { RoofingProfile, CoilMaterial } from './types/crm';
 import { useAuth } from './contexts/AuthContext';
+import { canManageUsers } from './lib/authority';
+import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -134,6 +140,7 @@ export default function App() {
 
   // App Layout & Navigation state
   const [activeTab, setActiveTab] = useState<NavTab>('status_board');
+  const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
   const [activePortalQuoteId, setActivePortalQuoteId] = useState<string | undefined>(undefined);
@@ -143,9 +150,71 @@ export default function App() {
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(
+    () => Boolean((window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded)
+  );
+
+  useEffect(() => {
+    const handleQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  const gmpQuotaBanner = gmpQuotaExceeded ? (
+    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline font-semibold text-amber-950 hover:text-amber-800"
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  ) : null;
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
+
+  const handleSelectStudioTool = (tool: StudioSubTool) => {
+    setIsClientPortalMode(false);
+    setStudioSubTool(tool);
+    if (tool === 'plan_triage') {
+      setExactRoofingInitialIntake('plan_triage');
+    } else if (tool === 'aerial') {
+      setExactRoofingInitialIntake('aerial');
+    } else {
+      setExactRoofingInitialIntake(null);
+    }
+    setActiveTab('exact_roofing');
+  };
+
+  const handleSaveFlashingToLibrary = (
+    flashing: FlashingProfile
+  ): 'saved' | 'duplicate' | 'storage-error' => {
+    const cleanName = flashing.name.trim();
+    if (!cleanName) return 'duplicate';
+    try {
+      const raw = localStorage.getItem('archtech_flashing_library');
+      const existing: FlashingProfile[] = raw
+        ? (JSON.parse(raw) as FlashingProfile[])
+        : DEFAULT_ARCHITECTURAL_PROFILES;
+      if (existing.some((item) => item.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+        return 'duplicate';
+      }
+      localStorage.setItem(
+        'archtech_flashing_library',
+        JSON.stringify([flashing, ...existing])
+      );
+      return 'saved';
+    } catch {
+      return 'storage-error';
+    }
+  };
 
   // Deep linking via URL parameters (e.g. ?quoteId=... or ?tab=exact_roofing)
   useEffect(() => {
@@ -165,8 +234,23 @@ export default function App() {
         setActivePortalProjectId(pId);
         setIsClientPortalMode(true);
       } else if (tabParam === 'exact_roofing') {
+        setStudioSubTool('studio');
         setActiveTab('exact_roofing');
-      } else if (tabParam === 'flashing_orders' || tabParam === 'flashing_library') {
+      } else if (tabParam === 'plan_triage') {
+        setStudioSubTool('plan_triage');
+        setExactRoofingInitialIntake('plan_triage');
+        setActiveTab('exact_roofing');
+      } else if (tabParam === 'aerial') {
+        setStudioSubTool('aerial');
+        setExactRoofingInitialIntake('aerial');
+        setActiveTab('exact_roofing');
+      } else if (
+        tabParam === 'flashing_designer' ||
+        tabParam === 'flashing_orders' ||
+        tabParam === 'flashing_library' ||
+        tabParam === 'account' ||
+        tabParam === 'admin'
+      ) {
         setActiveTab(tabParam);
       }
     } catch {
@@ -615,6 +699,7 @@ export default function App() {
   if (isExactRoofingRoute) {
     return (
       <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
+        {gmpQuotaBanner}
         <ExactRoofingHub
           project={activeProject}
           projects={projects}
@@ -664,7 +749,13 @@ export default function App() {
                   window.history.pushState({}, '', `/?tab=${tab}`);
                   setActiveTab(tab);
                 }}
+                studioSubTool={studioSubTool}
+                onSelectStudioTool={(tool) => {
+                  setIsMobileNavOpen(false);
+                  handleSelectStudioTool(tool);
+                }}
                 projects={projects}
+                selectedProject={activeProject}
                 leads={leads}
                 quotes={quotes}
                 isCollapsed={false}
@@ -688,7 +779,10 @@ export default function App() {
   }
 
   const isMobileFullscreenRoofing = isMobile && activeTab === 'exact_roofing' && !isClientPortalMode;
-  const isDesktopRoofingStudio = !isMobile && activeTab === 'exact_roofing' && !isClientPortalMode;
+  const isDesktopRoofingStudio =
+    !isMobile &&
+    (activeTab === 'exact_roofing' || activeTab === 'flashing_designer') &&
+    !isClientPortalMode;
 
   return (
     <div
@@ -703,7 +797,10 @@ export default function App() {
         <Sidebar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          studioSubTool={studioSubTool}
+          onSelectStudioTool={handleSelectStudioTool}
           projects={projects}
+          selectedProject={activeProject}
           leads={leads}
           quotes={quotes}
           isCollapsed={isSidebarCollapsed}
@@ -727,7 +824,13 @@ export default function App() {
                 setActiveTab(tab);
                 setIsMobileNavOpen(false);
               }}
+              studioSubTool={studioSubTool}
+              onSelectStudioTool={(tool) => {
+                handleSelectStudioTool(tool);
+                setIsMobileNavOpen(false);
+              }}
               projects={projects}
+              selectedProject={activeProject}
               leads={leads}
               quotes={quotes}
               isCollapsed={false}
@@ -748,11 +851,13 @@ export default function App() {
 
       {/* Main Workspace Frame */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {gmpQuotaBanner}
         {/* Top Bar Navigation (Hidden when Exact Roofing Engine runs fullscreen on mobile) */}
         {!isMobileFullscreenRoofing && (
           <TopBar
             activeTab={activeTab}
             setActiveTab={setActiveTab}
+            studioSubTool={studioSubTool}
             projects={projects}
             selectedProjectId={activeProject?.id}
             quotes={quotes}
@@ -914,6 +1019,7 @@ export default function App() {
                     setSelectedProjectId(projectId);
                     setSelectedQuoteId(undefined);
                     setPrefillQuoteLead(null);
+                    setStudioSubTool(opts?.openAerial ? 'aerial' : 'studio');
                     setExactRoofingInitialIntake(opts?.openAerial ? 'aerial' : null);
                     setActiveTab('exact_roofing');
                   }}
@@ -958,6 +1064,17 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'flashing_designer' && activeProject && (
+                <FlashingDesigner
+                  embedded={!isMobile}
+                  project={activeProject}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Lead Detailer'}
+                  onUpdateProject={handleUpdateProject}
+                  onSaveToLibrary={handleSaveFlashingToLibrary}
+                  onClose={() => setActiveTab('flashing_library')}
+                />
+              )}
+
               {(activeTab === 'catalogue' ||
                 activeTab === 'flashing_library' ||
                 activeTab === 'flashing_orders' ||
@@ -968,7 +1085,7 @@ export default function App() {
                   catalogue={catalogue}
                   onUpdateCatalogue={handleUpdateCatalogue}
                   projects={projects}
-                  activeMemberName={teamMembers[0]?.name || 'Archtech team'}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
                   coils={coils}
                   accessories={accessories}
                   onUpdateCoil={handleUpdateCoil}
@@ -981,6 +1098,22 @@ export default function App() {
                   onSendManualEmail={handleSendManualEmail}
                   onSectionChange={(section) => setActiveTab(section)}
                   onBackToJob={selectedProjectId ? () => setActiveTab('projects') : undefined}
+                />
+              )}
+
+              {activeTab === 'account' && (
+                <AccountPage
+                  onOpenAdminUsers={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
+                />
+              )}
+
+              {activeTab === 'admin' && (
+                <AdminUsersPage
+                  teamMembers={teamMembers}
+                  onUpdateTeamMembers={setTeamMembers}
+                  onReturnToJobs={() => setActiveTab('status_board')}
                 />
               )}
             </>

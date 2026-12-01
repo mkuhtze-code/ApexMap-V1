@@ -42,6 +42,7 @@ import {
 } from '../utils/sheetMetalGeometry';
 import {
   Point2D,
+  buildDisplayProfileGeometry,
   computeLegDimensions,
   computeBendAngleAnnotations,
   fitProfileToView,
@@ -67,6 +68,7 @@ interface Props {
     defaultName?: string;
   };
   onAssignProfile?: (profile: FlashingProfile) => void;
+  embedded?: boolean;
 }
 
 type Mode = 'draw' | 'edit';
@@ -74,15 +76,25 @@ type ViewMode = 'profile' | 'blank' | '3d';
 type SnapAngleMode = 'free' | 'angle45' | 'ortho90';
 type InspectorTab = 'geometry' | 'spec' | 'bends';
 
-const SEGMENT_KINDS: { value: FlashingSegment['kind']; label: string; defaultMm: number }[] = [
-  { value: 'leg', label: 'Standard Leg', defaultMm: 100 },
-  { value: 'open_hem', label: 'Open Hem (Cleat/Hook)', defaultMm: 15 },
-  { value: 'closed_hem', label: 'Closed Hem', defaultMm: 14 },
-  { value: 'crush_fold', label: 'Crush Fold / Safety', defaultMm: 14 },
-  { value: 'drip', label: 'Drip Edge / Kick', defaultMm: 18 },
-  { value: 'return', label: 'Return Upstand', defaultMm: 15 },
-  { value: 'safety_fold', label: 'Safety Edge', defaultMm: 15 }
+const SEGMENT_KINDS: {
+  value: FlashingSegment['kind'];
+  label: string;
+  shortLabel: string;
+  defaultMm: number;
+}[] = [
+  { value: 'leg', label: 'Standard Leg', shortLabel: 'Leg', defaultMm: 100 },
+  { value: 'crush_fold', label: 'Crush Fold (0°)', shortLabel: 'Crush 0°', defaultMm: 14 },
+  { value: 'closed_hem', label: 'Closed Hem (0°)', shortLabel: 'Closed Hem', defaultMm: 14 },
+  { value: 'open_hem', label: 'Open Hem (5°)', shortLabel: 'Open Hem', defaultMm: 15 },
+  { value: 'drip', label: 'Drip Edge / Kick', shortLabel: 'Drip', defaultMm: 18 },
+  { value: 'return', label: 'Return Upstand', shortLabel: 'Return', defaultMm: 15 },
+  { value: 'safety_fold', label: 'Safety Edge', shortLabel: 'Safety', defaultMm: 15 }
 ];
+
+function formatSegmentKindShort(kind?: FlashingSegment['kind']): string {
+  const found = SEGMENT_KINDS.find((k) => k.value === kind);
+  return found ? found.shortLabel : 'Leg';
+}
 
 const END_TREATMENT_OPTIONS: { type: FlashingEndTreatmentType; label: string; defaultTurnMm?: number }[] = [
   { type: 'square', label: 'Square Cut (0mm)' },
@@ -205,7 +217,8 @@ export const FlashingDesigner: React.FC<Props> = ({
   initialProfileId = null,
   onSaveToLibrary,
   assignmentContext,
-  onAssignProfile
+  onAssignProfile,
+  embedded = false
 }) => {
   const anyProj = project as Project & { flashingProfiles?: FlashingProfile[] };
   const profiles = anyProj.flashingProfiles || [];
@@ -299,6 +312,7 @@ export const FlashingDesigner: React.FC<Props> = ({
   const isPanning = useRef(false);
   const panStart = useRef<{ x: number; y: number; viewBoxX: number; viewBoxY: number } | null>(null);
   const pendingDrawTap = useRef<{ pointerId: number; point: Point2D } | null>(null);
+  const drawBackupRef = useRef<Point2D[] | null>(null);
 
   const toast = (msg: string) => {
     setNotice(msg);
@@ -314,13 +328,21 @@ export const FlashingDesigner: React.FC<Props> = ({
     setUndoPointsStack((prev) => [...prev.slice(-19), pts.map((pt) => ({ ...pt }))]);
   };
 
-  const [svgClientWidth, setSvgClientWidth] = useState<number>(600);
+  const [svgViewportSize, setSvgViewportSize] = useState<{ w: number; h: number }>({
+    w: 600,
+    h: 420
+  });
+  const svgClientWidth = svgViewportSize.w;
+
   useEffect(() => {
     const el = svgRef.current || containerRef.current;
     if (!el) return;
     const measure = () => {
       const w = svgRef.current?.clientWidth || containerRef.current?.clientWidth || 600;
-      if (w > 0) setSvgClientWidth(w);
+      const h = svgRef.current?.clientHeight || containerRef.current?.clientHeight || 420;
+      if (w > 0 && h > 0) {
+        setSvgViewportSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
@@ -333,8 +355,18 @@ export const FlashingDesigner: React.FC<Props> = ({
   }, [viewMode, showInspector]);
 
   const modelUnitsPerScreenPixel = useMemo(() => {
-    return viewBox.w / Math.max(1, svgClientWidth);
-  }, [viewBox.w, svgClientWidth]);
+    const scaleX = viewBox.w / Math.max(1, svgViewportSize.w);
+    const scaleY = viewBox.h / Math.max(1, svgViewportSize.h);
+    return Math.max(0.02, Math.max(scaleX, scaleY));
+  }, [viewBox.w, viewBox.h, svgViewportSize.w, svgViewportSize.h]);
+
+  const segments = useMemo(() => {
+    return selected?.segments || pointsToSegments(points, 1.0);
+  }, [selected, points]);
+
+  const displayGeometry = useMemo(() => {
+    return buildDisplayProfileGeometry(points, segments, modelUnitsPerScreenPixel, paintSide);
+  }, [points, segments, modelUnitsPerScreenPixel, paintSide]);
 
   const clientToSvg = useCallback(
     (clientX: number, clientY: number): Point2D | null => {
@@ -407,9 +439,12 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   const handleFitToProfile = (pts: Point2D[] = points) => {
     if (pts.length < 2 || !svgRef.current) return;
-    const clientW = svgRef.current.clientWidth || window.innerWidth;
-    const clientH = svgRef.current.clientHeight || window.innerHeight;
-    const fit = fitProfileToView(pts, clientW, clientH, 0.24);
+    const clientW = svgRef.current.clientWidth || svgViewportSize.w || window.innerWidth;
+    const clientH = svgRef.current.clientHeight || svgViewportSize.h || window.innerHeight;
+    const fitPts = pts === points && displayGeometry.displayVertices.length >= 2
+      ? [...pts, ...displayGeometry.displayVertices]
+      : pts;
+    const fit = fitProfileToView(fitPts, clientW, clientH, 0.24);
     setViewBox({ x: fit.x, y: fit.y, w: fit.w, h: fit.h });
     setZoomPercent(fit.zoomPercent);
   };
@@ -419,11 +454,12 @@ export const FlashingDesigner: React.FC<Props> = ({
       handleFitToProfile();
       return;
     }
-    const p1 = points[selectedSegIndex];
-    const p2 = points[selectedSegIndex + 1];
+    const dispSeg = displayGeometry.displaySegments[selectedSegIndex];
+    const p1 = dispSeg ? dispSeg.p1 : points[selectedSegIndex];
+    const p2 = dispSeg ? dispSeg.p2 : points[selectedSegIndex + 1];
     if (!p1 || !p2) return;
-    const clientW = svgRef.current.clientWidth || window.innerWidth;
-    const clientH = svgRef.current.clientHeight || window.innerHeight;
+    const clientW = svgRef.current.clientWidth || svgViewportSize.w || window.innerWidth;
+    const clientH = svgRef.current.clientHeight || svgViewportSize.h || window.innerHeight;
     const fit = fitSegmentToView(p1, p2, clientW, clientH);
     setViewBox({ x: fit.x, y: fit.y, w: fit.w, h: fit.h });
     setZoomPercent(fit.zoomPercent);
@@ -434,22 +470,40 @@ export const FlashingDesigner: React.FC<Props> = ({
     if (points.length >= 2) {
       handleFitToProfile();
     } else {
-      setViewBox({ x: -50, y: -50, w: 500, h: 400 });
-      setZoomPercent(100);
+      const aspect = svgViewportSize.h / Math.max(1, svgViewportSize.w);
+      const w = 500;
+      const h = Math.round(w * aspect);
+      setViewBox({ x: -50, y: -50, w, h });
+      setZoomPercent(Math.round((svgViewportSize.w / w) * 100));
     }
   };
 
+  const applyZoomAtSvgPoint = useCallback(
+    (factor: number, anchor?: Point2D) => {
+      const minW = Math.max(18, svgViewportSize.w * 0.04);
+      const maxW = Math.max(6000, svgViewportSize.w * 16);
+      setViewBox((v) => {
+        const aspect = v.h / Math.max(1e-4, v.w);
+        const newW = Math.max(minW, Math.min(maxW, v.w * factor));
+        const newH = newW * aspect;
+        const ax = anchor ? anchor.x : v.x + v.w / 2;
+        const ay = anchor ? anchor.y : v.y + v.h / 2;
+        const rx = (ax - v.x) / Math.max(1e-4, v.w);
+        const ry = (ay - v.y) / Math.max(1e-4, v.h);
+        setZoomPercent(Math.round((svgViewportSize.w / newW) * 100));
+        return {
+          x: ax - rx * newW,
+          y: ay - ry * newH,
+          w: newW,
+          h: newH
+        };
+      });
+    },
+    [svgViewportSize.w]
+  );
+
   const handleZoom = (factor: number) => {
-    setViewBox((v) => {
-      const newW = Math.max(60, Math.min(6000, v.w * factor));
-      const newH = Math.max(60, Math.min(6000, v.h * factor));
-      const midX = v.x + v.w / 2;
-      const midY = v.y + v.h / 2;
-      const newX = midX - newW / 2;
-      const newY = midY - newH / 2;
-      setZoomPercent(Math.round((500 / newW) * 100));
-      return { x: newX, y: newY, w: newW, h: newH };
-    });
+    applyZoomAtSvgPoint(factor);
   };
 
   const commitPointsAsProfile = (
@@ -697,6 +751,106 @@ export const FlashingDesigner: React.FC<Props> = ({
         : p
     );
     persistProfiles(next);
+  };
+
+  /**
+   * Switches a segment's Detail Kind (e.g. leg -> crush_fold -> open_hem) WITHOUT overwriting
+   * the user's lengthMm. Only adjusts angleDeg on the associated bend when the kind implies
+   * a specific fold geometry (0° crush/closed hem, 5° open hem, 15° safety fold, or reopening to 90°).
+   */
+  const changeSegmentKind = (segIndex: number, nextKind: FlashingSegment['kind']) => {
+    let activeProf = selected;
+    if (!activeProf && points.length >= 2) {
+      activeProf = commitPointsAsProfile(points);
+    }
+    if (!activeProf || segIndex < 0 || segIndex >= activeProf.segments.length) return;
+
+    pushUndoSnapshot(points);
+
+    // If user selected the terminal flap (last edge), its fold bend sits on the preceding segment.
+    const bendIdx =
+      segIndex === activeProf.segments.length - 1 && segIndex > 0 ? segIndex - 1 : segIndex;
+    const currentBendAngle = activeProf.segments[bendIdx]?.angleDeg ?? 90;
+    let nextBendAngle: number | undefined = undefined;
+
+    if (nextKind === 'crush_fold' || nextKind === 'closed_hem') {
+      nextBendAngle = 0;
+    } else if (nextKind === 'open_hem') {
+      nextBendAngle = currentBendAngle > 15 || currentBendAngle <= 2 ? 5 : currentBendAngle;
+    } else if (nextKind === 'safety_fold') {
+      if (currentBendAngle > 45 || currentBendAngle <= 2) nextBendAngle = 15;
+    } else if (nextKind === 'drip') {
+      if (currentBendAngle <= 15) nextBendAngle = 135;
+    } else if (nextKind === 'leg' || nextKind === 'return') {
+      if (currentBendAngle <= 5) nextBendAngle = 90;
+    }
+
+    const segs = activeProf.segments.map((s, i) => {
+      const updated = { ...s };
+      if (i === segIndex) {
+        updated.kind = nextKind;
+        if (nextKind === 'open_hem' && !updated.hemGapMm) {
+          updated.hemGapMm = 2.0;
+        }
+      }
+      if (i === bendIdx && nextBendAngle !== undefined) {
+        updated.angleDeg = nextBendAngle;
+      }
+      return updated;
+    });
+
+    const origin = points[0] || { x: 50, y: 150 };
+    const startHeadingDeg =
+      points.length >= 2
+        ? (Math.atan2(-(points[1].y - points[0].y), points[1].x - points[0].x) * 180) / Math.PI
+        : activeProf.startHeadingDeg ?? 0;
+
+    const newPts = segmentsToPoints(segs, origin, 1.0, startHeadingDeg);
+    setPoints(newPts);
+
+    const engCalc = calculateFlashingEngineering(
+      segs.map((s, idx) => ({
+        id: s.id || `l-${idx}`,
+        lengthMm: s.lengthMm,
+        endLengthMm: s.endLengthMm,
+        interiorAngleDeg: idx < segs.length - 1 ? s.angleDeg ?? 90 : undefined,
+        turnDirection: s.turnDirection ?? 1,
+        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+        hemGapMm: s.hemGapMm
+      })),
+      materialKey,
+      3.0,
+      1,
+      { paintSide }
+    );
+    const blank = engCalc.developedBlankWidthMm;
+    const tier = classifyGirthTier(blank);
+    const taperMeta = engCalc.isTapered
+      ? {
+          enabled: true,
+          startBlankWidthMm: engCalc.startBlankWidthMm,
+          endBlankWidthMm: engCalc.endBlankWidthMm
+        }
+      : undefined;
+
+    const nextProfiles = profiles.map((p) =>
+      p.id === activeProf!.id
+        ? {
+            ...p,
+            segments: segs,
+            geometryPointsMm: pointsToGeometryMm(newPts, 1.0),
+            startHeadingDeg,
+            taper: taperMeta,
+            developedLengthMm: blank,
+            developedBlankWidthMm: blank,
+            girthTier: tier,
+            paintSide,
+            updatedAt: new Date().toISOString()
+          }
+        : p
+    );
+    persistProfiles(nextProfiles);
+    toast(`Edge ${segIndex + 1} -> ${formatSegmentKindShort(nextKind)}`);
   };
 
   const applySegmentLengthFromBaseline = (
@@ -1049,8 +1203,13 @@ export const FlashingDesigner: React.FC<Props> = ({
 
     if (mode === 'edit') {
       const hitR = 14 * modelUnitsPerScreenPixel;
-      for (let i = 0; i < points.length; i++) {
-        if (dist(points[i], p) < hitR) {
+      const dispVerts =
+        displayGeometry.displayVertices.length === points.length
+          ? displayGeometry.displayVertices
+          : points;
+
+      for (let i = 0; i < dispVerts.length; i++) {
+        if (dist(dispVerts[i], p) < hitR || dist(points[i], p) < hitR) {
           pushUndoSnapshot(points);
           draggedVertex.current = i;
           if (i > 0 && i < points.length) {
@@ -1063,16 +1222,26 @@ export const FlashingDesigner: React.FC<Props> = ({
         }
       }
 
-      for (let i = 0; i < points.length - 1; i++) {
-        const d = dist(
-          { x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2 },
-          p
-        );
-        if (d < hitR + 8 * modelUnitsPerScreenPixel) {
-          setSelectedSegIndex(i);
-          setSelectedBendIndex(null);
-          return;
+      // Hit test against separated display segments first so crushed parallel legs select cleanly
+      const dispSegs = displayGeometry.displaySegments;
+      let bestSegIdx: number | null = null;
+      let bestDist = hitR + 6 * modelUnitsPerScreenPixel;
+      for (let i = 0; i < dispSegs.length; i++) {
+        const s = dispSegs[i];
+        const ab = { x: s.p2.x - s.p1.x, y: s.p2.y - s.p1.y };
+        const l2 = ab.x * ab.x + ab.y * ab.y;
+        const t = l2 > 1e-6 ? Math.max(0, Math.min(1, ((p.x - s.p1.x) * ab.x + (p.y - s.p1.y) * ab.y) / l2)) : 0;
+        const proj = { x: s.p1.x + t * ab.x, y: s.p1.y + t * ab.y };
+        const dSeg = dist(p, proj);
+        if (dSeg < bestDist) {
+          bestDist = dSeg;
+          bestSegIdx = i;
         }
+      }
+      if (bestSegIdx !== null) {
+        setSelectedSegIndex(bestSegIdx);
+        setSelectedBendIndex(null);
+        return;
       }
 
       isPanning.current = true;
@@ -1092,9 +1261,12 @@ export const FlashingDesigner: React.FC<Props> = ({
       const currentDistance = Math.max(1, dist(pair[0], pair[1]));
       const midpoint = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
       const rect = svg.getBoundingClientRect();
+      const aspect = gesture.viewBox.h / Math.max(1e-4, gesture.viewBox.w);
+      const minW = Math.max(18, svgViewportSize.w * 0.04);
+      const maxW = Math.max(6000, svgViewportSize.w * 16);
       const scale = gesture.distance / currentDistance;
-      const w = Math.max(50, Math.min(8000, gesture.viewBox.w * scale));
-      const h = Math.max(50, Math.min(8000, gesture.viewBox.h * scale));
+      const w = Math.max(minW, Math.min(maxW, gesture.viewBox.w * scale));
+      const h = w * aspect;
       const nx = (gesture.midpoint.x - rect.left) / Math.max(1, rect.width);
       const ny = (gesture.midpoint.y - rect.top) / Math.max(1, rect.height);
       const anchorX = gesture.viewBox.x + nx * gesture.viewBox.w;
@@ -1102,7 +1274,7 @@ export const FlashingDesigner: React.FC<Props> = ({
       const dx = ((midpoint.x - gesture.midpoint.x) * gesture.viewBox.w) / Math.max(1, rect.width);
       const dy = ((midpoint.y - gesture.midpoint.y) * gesture.viewBox.h) / Math.max(1, rect.height);
       setViewBox({ x: anchorX - nx * w - dx, y: anchorY - ny * h - dy, w, h });
-      setZoomPercent(Math.round((500 / w) * 100));
+      setZoomPercent(Math.round((svgViewportSize.w / w) * 100));
       return;
     }
 
@@ -1175,26 +1347,32 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
-    if (viewMode === '3d') return;
-    e.preventDefault();
-    const p = clientToSvg(e.clientX, e.clientY);
-    if (!p) return;
-    const factor = e.deltaY < 0 ? 0.88 : 1.14;
-    setViewBox((v) => {
-      const newW = Math.max(40, Math.min(8000, v.w * factor));
-      const newH = Math.max(40, Math.min(8000, v.h * factor));
-      const rx = (p.x - v.x) / v.w;
-      const ry = (p.y - v.y) / v.h;
-      setZoomPercent(Math.round((500 / newW) * 100));
-      return {
-        x: p.x - rx * newW,
-        y: p.y - ry * newH,
-        w: newW,
-        h: newH
-      };
-    });
-  };
+  // Native non-passive wheel listener for silky desktop trackpad pinch, two-finger pan, and mouse wheel zoom
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || viewMode === '3d') return;
+    const onWheelNative = (e: WheelEvent) => {
+      e.preventDefault();
+      // Trackpad two-finger horizontal/diagonal pan or Shift+Scroll pan (when not pinching)
+      if (!e.ctrlKey && !e.metaKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 1.5 || e.shiftKey)) {
+        const dx = (e.shiftKey && Math.abs(e.deltaX) < 1 ? e.deltaY : e.deltaX) * modelUnitsPerScreenPixel;
+        const dy = (e.shiftKey && Math.abs(e.deltaX) < 1 ? 0 : e.deltaY) * modelUnitsPerScreenPixel;
+        setViewBox((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+        return;
+      }
+
+      const p = clientToSvg(e.clientX, e.clientY);
+      if (!p) return;
+      // Scale pixel delta smoothly; trackpad pinch uses ctrlKey with fine deltaY values
+      const rawDelta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
+      const clampedDelta = Math.max(-55, Math.min(55, rawDelta));
+      const sensitivity = e.ctrlKey || e.metaKey ? 0.011 : 0.0034;
+      const factor = Math.exp(clampedDelta * sensitivity);
+      applyZoomAtSvgPoint(factor, p);
+    };
+    el.addEventListener('wheel', onWheelNative, { passive: false });
+    return () => el.removeEventListener('wheel', onWheelNative);
+  }, [viewMode, clientToSvg, applyZoomAtSvgPoint, modelUnitsPerScreenPixel]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -1235,10 +1413,7 @@ export const FlashingDesigner: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [points, selected, selectedSegIndex, undoPointsStack]);
 
-  // Derived engineering calculations
-  const segments = useMemo(() => {
-    return selected?.segments || pointsToSegments(points, 1.0);
-  }, [selected, points]);
+  // Derived engineering calculations (segments + displayGeometry defined above)
 
   const legsForEng = useMemo(
     () =>
@@ -1299,17 +1474,26 @@ export const FlashingDesigner: React.FC<Props> = ({
   const girthTier = engineeringSummary?.girthTier ?? '0-150mm';
 
   const legDimensions = useMemo(() => {
-    return computeLegDimensions(points, segments, modelUnitsPerScreenPixel, selectedSegIndex);
-  }, [points, segments, modelUnitsPerScreenPixel, selectedSegIndex]);
+    return computeLegDimensions(
+      points,
+      segments,
+      modelUnitsPerScreenPixel,
+      selectedSegIndex,
+      displayGeometry
+    );
+  }, [points, segments, modelUnitsPerScreenPixel, selectedSegIndex, displayGeometry]);
 
   const bendAngles = useMemo(() => {
-    return computeBendAngleAnnotations(points, segments, modelUnitsPerScreenPixel, selectedBendIndex);
-  }, [points, segments, modelUnitsPerScreenPixel, selectedBendIndex]);
+    return computeBendAngleAnnotations(
+      points,
+      segments,
+      modelUnitsPerScreenPixel,
+      selectedBendIndex,
+      displayGeometry
+    );
+  }, [points, segments, modelUnitsPerScreenPixel, selectedBendIndex, displayGeometry]);
 
-  const profilePath = useMemo(() => {
-    if (points.length < 2) return '';
-    return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-  }, [points]);
+  const profilePath = displayGeometry.displayPath;
 
   const liveDrawSegment = useMemo(() => {
     if (mode !== 'draw' || viewMode !== 'profile' || points.length === 0 || !cursor) return null;
@@ -1333,64 +1517,14 @@ export const FlashingDesigner: React.FC<Props> = ({
     };
   }, [mode, viewMode, points, cursor, snapToGrid, gridStep, snapAngleMode]);
 
-  const paintedFaceData = useMemo(() => {
-    if (points.length < 2) return { path: '', labelPt: null as Point2D | null, targetPt: null as Point2D | null };
-    const sign = paintSide === 'outside' ? 1 : -1;
-    const offsetMm = sign * 2.8 * modelUnitsPerScreenPixel;
-    const offsetPts: Point2D[] = [];
-    const segNormals: Point2D[] = [];
-
-    for (let i = 0; i < points.length; i++) {
-      let normal: Point2D = { x: 0, y: -1 };
-      if (i < points.length - 1) {
-        const p1 = points[i];
-        const p2 = points[i + 1];
-        const d = dist(p1, p2);
-        if (d > 1e-4) {
-          normal = { x: -(p2.y - p1.y) / d, y: (p2.x - p1.x) / d };
-        }
-        segNormals.push(normal);
-      } else {
-        const p0 = points[i - 1];
-        const p1 = points[i];
-        const d = dist(p0, p1);
-        if (d > 1e-4) {
-          normal = { x: -(p1.y - p0.y) / d, y: (p1.x - p0.x) / d };
-        }
-      }
-      offsetPts.push({ x: points[i].x + normal.x * offsetMm, y: points[i].y + normal.y * offsetMm });
-    }
-
-    // Place explicit "PAINT" callout on the longest leg so it stays uncluttered
-    let longestIdx = 0;
-    let longestLen = 0;
-    for (let i = 0; i < points.length - 1; i++) {
-      const len = dist(points[i], points[i + 1]);
-      if (len > longestLen) {
-        longestLen = len;
-        longestIdx = i;
-      }
-    }
-    const mid = {
-      x: (points[longestIdx].x + points[longestIdx + 1].x) / 2,
-      y: (points[longestIdx].y + points[longestIdx + 1].y) / 2
-    };
-    const n = segNormals[longestIdx] || { x: 0, y: -1 };
-    const targetPt = {
-      x: mid.x + n.x * offsetMm,
-      y: mid.y + n.y * offsetMm
-    };
-    const labelPt = {
-      x: mid.x + n.x * sign * 22 * modelUnitsPerScreenPixel,
-      y: mid.y + n.y * sign * 22 * modelUnitsPerScreenPixel
-    };
-
-    return {
-      path: offsetPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' '),
-      labelPt,
-      targetPt
-    };
-  }, [points, paintSide, modelUnitsPerScreenPixel]);
+  const paintedFaceData = useMemo(
+    () => ({
+      path: displayGeometry.paintSidePath,
+      labelPt: displayGeometry.paintLabelPt,
+      targetPt: displayGeometry.paintTargetPt
+    }),
+    [displayGeometry]
+  );
   const paintedFacePath = paintedFaceData.path;
 
   const activeSegment = selectedSegIndex !== null ? segments[selectedSegIndex] : null;
@@ -1403,7 +1537,13 @@ export const FlashingDesigner: React.FC<Props> = ({
   }, [presetCategoryFilter]);
 
   return (
-    <div className="fixed inset-0 z-[90] bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden">
+    <div
+      className={
+        embedded
+          ? 'flex-1 min-h-0 w-full h-full bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden rounded-xl border border-slate-800'
+          : 'fixed inset-0 z-[90] bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden'
+      }
+    >
       {/* TOP HEADER */}
       <header className="min-h-12 border-b border-slate-800 bg-slate-950 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
@@ -1443,12 +1583,17 @@ export const FlashingDesigner: React.FC<Props> = ({
         <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 bg-slate-900 border border-slate-800 p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold">
           <button
             onClick={() => {
+              if (mode !== 'draw') {
+                drawBackupRef.current = points.map((pt) => ({ ...pt }));
+              }
+              setInlineLengthOverlay(null);
+              setInlineBendOverlay(null);
               setViewMode('profile');
               setMode('draw');
             }}
             className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === 'profile' && mode === 'draw'
-                ? 'bg-white text-slate-950 font-bold shadow-xs'
+                ? 'bg-sky-500 text-slate-950 font-bold shadow-xs'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -1458,7 +1603,9 @@ export const FlashingDesigner: React.FC<Props> = ({
             onClick={() => {
               if (points.length >= 2 && (!selected || mode === 'draw')) {
                 commitPointsAsProfile(points);
+                if (selectedSegIndex === null) setSelectedSegIndex(0);
               }
+              drawBackupRef.current = null;
               setViewMode('profile');
               setMode('edit');
             }}
@@ -1655,6 +1802,28 @@ export const FlashingDesigner: React.FC<Props> = ({
                 ))}
               </div>
 
+              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-md p-0.5">
+                <span className="text-[10px] font-bold text-red-400 px-1.5">Paint:</span>
+                {(['outside', 'inside'] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    onClick={() => {
+                      setPaintSide(side);
+                      updateSelectedSpecMetadata({ paintSide: side });
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold capitalize cursor-pointer transition-colors ${
+                      paintSide === side
+                        ? 'bg-red-500 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                    title={`Set painted weather face to ${side}`}
+                  >
+                    {side}
+                  </button>
+                ))}
+              </div>
+
               <div className="hidden md:flex items-center gap-1.5 text-[11px] font-mono tabular-nums">
                 <span>Blank:</span>
                 <strong className="text-white">{developedBlankWidth}mm</strong>
@@ -1685,6 +1854,27 @@ export const FlashingDesigner: React.FC<Props> = ({
             </div>
 
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  drawBackupRef.current = points.length >= 2 ? points.map((pt) => ({ ...pt })) : null;
+                  setSelectedId(null);
+                  setPoints([]);
+                  setSelectedSegIndex(null);
+                  setSelectedBendIndex(null);
+                  setProfileName('');
+                  setViewMode('profile');
+                  setMode('draw');
+                  handleResetView();
+                  toast('Started blank flashing sketch');
+                }}
+                className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-300 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                title="Start a new blank flashing sketch"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">New Sketch</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleUndo}
@@ -1745,6 +1935,7 @@ export const FlashingDesigner: React.FC<Props> = ({
             <FlashingThreeViewer
               points={points}
               endPoints={endPoints}
+              segments={segments}
               isTapered={engineeringSummary?.isTapered}
               startBlankWidthMm={engineeringSummary?.startBlankWidthMm}
               endBlankWidthMm={engineeringSummary?.endBlankWidthMm}
@@ -2014,9 +2205,75 @@ export const FlashingDesigner: React.FC<Props> = ({
           /* 2D PROFILE CAD CANVAS */
           <div
             ref={containerRef}
-            className="flex-1 h-full relative overflow-hidden bg-[#070b12] touch-none cursor-crosshair"
-            onWheel={handleWheel}
+            className={`flex-1 h-full relative overflow-hidden bg-[#070b12] touch-none ${
+              mode === 'draw' ? 'cursor-crosshair' : 'cursor-default'
+            }`}
           >
+            {/* EXPLICIT DRAW <-> EDIT TOP BAR */}
+            {mode === 'draw' && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-[#0b101d]/95 border border-sky-500/50 rounded-xl px-2.5 py-1.5 shadow-xl"
+              >
+                <span className="text-[11px] font-mono font-bold text-sky-300 px-1 tabular-nums">
+                  DRAW · {Math.max(0, points.length - 1)} {points.length === 2 ? 'leg' : 'legs'}
+                </span>
+                {points.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pushUndoSnapshot(points);
+                      setPoints((prev) => prev.slice(0, -1));
+                    }}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Undo2 className="w-3 h-3" />
+                    Undo Pt
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={points.length < 2}
+                  onClick={() => {
+                    if (points.length < 2) return;
+                    commitPointsAsProfile(points);
+                    drawBackupRef.current = null;
+                    setMode('edit');
+                    setSelectedSegIndex(0);
+                    setSelectedBendIndex(null);
+                    toast('Drawing committed · Ready to edit dimensions & folds');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    points.length >= 2
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Finish &amp; Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (drawBackupRef.current && drawBackupRef.current.length >= 2) {
+                      setPoints(drawBackupRef.current);
+                      drawBackupRef.current = null;
+                      setMode('edit');
+                      setSelectedSegIndex(0);
+                      toast('Cancelled draw · Restored previous profile');
+                    } else {
+                      setPoints([]);
+                      setUndoPointsStack([]);
+                      toast('Cleared canvas');
+                    }
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold cursor-pointer"
+                >
+                  {drawBackupRef.current && drawBackupRef.current.length >= 2 ? 'Cancel' : 'Clear'}
+                </button>
+              </div>
+            )}
+
             <svg
               ref={svgRef}
               viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
@@ -2061,14 +2318,26 @@ export const FlashingDesigner: React.FC<Props> = ({
 
               {liveDrawPathFallback(liveDrawSegment)}
 
+              {/* UNMISTAKABLE RED PAINT / WEATHER FACE TRACE */}
               {paintedFacePath && (
                 <g pointerEvents="none">
                   <path
                     d={paintedFacePath}
                     fill="none"
                     stroke="#ef4444"
-                    strokeWidth={1.8 * modelUnitsPerScreenPixel}
-                    opacity={0.9}
+                    strokeWidth={5.5 * modelUnitsPerScreenPixel}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity={0.22}
+                  />
+                  <path
+                    d={paintedFacePath}
+                    fill="none"
+                    stroke="#ef4444"
+                    strokeWidth={2.5 * modelUnitsPerScreenPixel}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity={0.96}
                   />
                   {paintedFaceData.labelPt && paintedFaceData.targetPt && (
                     <g>
@@ -2078,32 +2347,32 @@ export const FlashingDesigner: React.FC<Props> = ({
                         x2={paintedFaceData.targetPt.x}
                         y2={paintedFaceData.targetPt.y}
                         stroke="#ef4444"
-                        strokeWidth={1.2 * modelUnitsPerScreenPixel}
+                        strokeWidth={1.3 * modelUnitsPerScreenPixel}
                       />
                       <circle
                         cx={paintedFaceData.targetPt.x}
                         cy={paintedFaceData.targetPt.y}
-                        r={2.4 * modelUnitsPerScreenPixel}
+                        r={2.8 * modelUnitsPerScreenPixel}
                         fill="#ef4444"
                       />
                       <g
                         transform={`translate(${paintedFaceData.labelPt.x} ${paintedFaceData.labelPt.y}) scale(${modelUnitsPerScreenPixel})`}
                       >
                         <rect
-                          x="-22"
-                          y="-8"
-                          width="44"
-                          height="16"
+                          x="-24"
+                          y="-8.5"
+                          width="48"
+                          height="17"
                           rx="4"
-                          fill="#450a0a"
+                          fill="#991b1b"
                           stroke="#ef4444"
-                          strokeWidth="1"
+                          strokeWidth="1.2"
                         />
                         <text
                           x="0"
                           y="3"
                           textAnchor="middle"
-                          fill="#fca5a5"
+                          fill="#ffffff"
                           fontSize="8.5"
                           fontWeight="bold"
                           fontFamily="ui-monospace, monospace"
@@ -2116,34 +2385,49 @@ export const FlashingDesigner: React.FC<Props> = ({
                 </g>
               )}
 
+              {/* MAIN SHEET STEEL PROFILE PATH (WITH CRUSH PAPER-CLIP & 1-8° SEPARATION) */}
               {profilePath && (
                 <path
                   d={profilePath}
                   fill="none"
-                  stroke="#f8fafc"
-                  strokeWidth={3.5 * modelUnitsPerScreenPixel}
+                  stroke="#e2e8f0"
+                  strokeWidth={3.4 * modelUnitsPerScreenPixel}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
               )}
 
-              {selectedSegIndex !== null && points[selectedSegIndex] && points[selectedSegIndex + 1] && (
+              {/* VARIOBEND CRUSH FOLD PAPER-CLIP ACCENT ARCS */}
+              {displayGeometry.crushGlyphs.map((glyph) => (
+                <path
+                  key={`crush-${glyph.bendIndex}`}
+                  d={glyph.loopPath}
+                  fill="none"
+                  stroke={glyph.isClosedCrush ? '#fbbf24' : '#38bdf8'}
+                  strokeWidth={3.8 * modelUnitsPerScreenPixel}
+                  strokeLinecap="round"
+                  pointerEvents="none"
+                />
+              ))}
+
+              {/* SELECTED EDGE HIGHLIGHT (FOLLOWS DISPLAY GEOMETRY SO CRUSH LEGS HIGHLIGHT ACCURATELY) */}
+              {selectedSegIndex !== null && displayGeometry.displaySegments[selectedSegIndex] && (
                 <g pointerEvents="none">
                   <line
-                    x1={points[selectedSegIndex].x}
-                    y1={points[selectedSegIndex].y}
-                    x2={points[selectedSegIndex + 1].x}
-                    y2={points[selectedSegIndex + 1].y}
+                    x1={displayGeometry.displaySegments[selectedSegIndex].p1.x}
+                    y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
+                    x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
+                    y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
                     stroke="#38bdf8"
                     strokeWidth={9 * modelUnitsPerScreenPixel}
                     strokeLinecap="round"
-                    opacity={0.3}
+                    opacity={0.28}
                   />
                   <line
-                    x1={points[selectedSegIndex].x}
-                    y1={points[selectedSegIndex].y}
-                    x2={points[selectedSegIndex + 1].x}
-                    y2={points[selectedSegIndex + 1].y}
+                    x1={displayGeometry.displaySegments[selectedSegIndex].p1.x}
+                    y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
+                    x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
+                    y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
                     stroke="#38bdf8"
                     strokeWidth={4.5 * modelUnitsPerScreenPixel}
                     strokeLinecap="round"
@@ -2184,21 +2468,56 @@ export const FlashingDesigner: React.FC<Props> = ({
                 const isSelected = selectedSegIndex === dim.segIndex;
                 const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
                 const u = modelUnitsPerScreenPixel;
-                const segEndLen = segments[dim.segIndex]?.endLengthMm;
+                const seg = segments[dim.segIndex];
+                const segEndLen = seg?.endLengthMm;
                 const isSegTapered =
                   typeof segEndLen === 'number' && Math.abs(segEndLen - dim.lengthMm) >= 0.5;
-                const labelText = isSegTapered
+                const baseLenText = isSegTapered
                   ? `${Math.round(dim.lengthMm)}->${Math.round(segEndLen!)}mm`
                   : `${Math.round(dim.lengthMm)}mm`;
-                const badgeW = Math.max(44, labelText.length * 7.2 + 14);
+                const showKindTag = seg?.kind && seg.kind !== 'leg' && (isSelected || isEditingThis);
+                const labelText = showKindTag
+                  ? `${baseLenText} · ${formatSegmentKindShort(seg?.kind)}`
+                  : baseLenText;
+                const badgeW = Math.max(44, labelText.length * 6.8 + 14);
                 const badgeH = 19;
-                const anchorPt = !dim.visible && dim.isShortSegment ? dim.textAnchor : dim.midpoint;
+                const anchorPt = !dim.visible || dim.isShortSegment ? dim.textAnchor : dim.dimP1
+                  ? { x: (dim.dimP1.x + dim.dimP2.x) / 2, y: (dim.dimP1.y + dim.dimP2.y) / 2 }
+                  : dim.midpoint;
 
                 return (
                   <g key={`dim-${dim.segIndex}`}>
-                    {!dim.visible && dim.isShortSegment && dim.arrowLeaderPath && (
+                    {(isSelected || !dim.isShortSegment) && (
+                      <g pointerEvents="none" opacity={isSelected ? 0.85 : 0.45}>
+                        <line
+                          x1={dim.witness1Start.x}
+                          y1={dim.witness1Start.y}
+                          x2={dim.witness1End.x}
+                          y2={dim.witness1End.y}
+                          stroke={isSelected ? '#38bdf8' : '#475569'}
+                          strokeWidth={0.9 * u}
+                        />
+                        <line
+                          x1={dim.witness2Start.x}
+                          y1={dim.witness2Start.y}
+                          x2={dim.witness2End.x}
+                          y2={dim.witness2End.y}
+                          stroke={isSelected ? '#38bdf8' : '#475569'}
+                          strokeWidth={0.9 * u}
+                        />
+                        <line
+                          x1={dim.dimP1.x}
+                          y1={dim.dimP1.y}
+                          x2={dim.dimP2.x}
+                          y2={dim.dimP2.y}
+                          stroke={isSelected ? '#38bdf8' : '#475569'}
+                          strokeWidth={0.9 * u}
+                        />
+                      </g>
+                    )}
+                    {dim.isShortSegment && dim.arrowLeaderPath && (
                       <path
-                        d={`M ${dim.midpoint.x} ${dim.midpoint.y} L ${anchorPt.x} ${anchorPt.y}`}
+                        d={dim.arrowLeaderPath}
                         stroke={isSelected || isEditingThis ? '#38bdf8' : '#475569'}
                         strokeWidth={1 * u}
                         strokeDasharray={`${2 * u} ${2 * u}`}
@@ -2246,9 +2565,12 @@ export const FlashingDesigner: React.FC<Props> = ({
                 const isSelected = selectedBendIndex === bend.bendIndex;
                 if (!bend.visible && !isSelected) return null;
 
-                const arcColor = isSelected ? '#38bdf8' : '#64748b';
-                const textColor = isSelected ? '#ffffff' : '#94a3b8';
+                const isCrush = bend.interiorAngleDeg <= 2;
+                const arcColor = isSelected ? '#38bdf8' : isCrush ? '#fbbf24' : '#64748b';
+                const textColor = isSelected ? '#ffffff' : isCrush ? '#fde68a' : '#cbd5e1';
                 const u = modelUnitsPerScreenPixel;
+                const bendLabel = isCrush ? 'CRUSH 0°' : `${bend.interiorAngleDeg}°`;
+                const bw = isCrush ? 56 : 34;
 
                 return (
                   <g
@@ -2264,30 +2586,30 @@ export const FlashingDesigner: React.FC<Props> = ({
                       d={bend.arcPath}
                       fill="none"
                       stroke={arcColor}
-                      strokeWidth={1.5 * u}
-                      strokeDasharray={isSelected ? undefined : `${2.5 * u} ${1.5 * u}`}
+                      strokeWidth={(isCrush ? 1.8 : 1.4) * u}
+                      strokeDasharray={isSelected || isCrush ? undefined : `${2.5 * u} ${1.5 * u}`}
                     />
                     <g transform={`translate(${bend.labelPos.x} ${bend.labelPos.y}) scale(${u})`}>
                       <rect
-                        x={bend.interiorAngleDeg <= 2 ? '-22' : '-16'}
-                        y="-7.5"
-                        width={bend.interiorAngleDeg <= 2 ? '44' : '32'}
-                        height="15"
-                        rx="3"
-                        fill={isSelected ? '#b45309' : '#0b0f19'}
-                        stroke={isSelected ? '#fbbf24' : '#334155'}
-                        strokeWidth="1"
+                        x={-bw / 2}
+                        y="-8"
+                        width={bw}
+                        height="16"
+                        rx="3.5"
+                        fill={isSelected ? '#b45309' : isCrush ? '#451a03' : '#0b0f19'}
+                        stroke={isSelected ? '#fbbf24' : isCrush ? '#f59e0b' : '#334155'}
+                        strokeWidth="1.1"
                       />
                       <text
                         x="0"
-                        y="3.5"
+                        y="3.2"
                         textAnchor="middle"
                         fill={textColor}
                         fontSize="9.5"
                         fontFamily="ui-monospace, monospace"
                         fontWeight="bold"
                       >
-                        {bend.interiorAngleDeg <= 2 ? 'CRUSH' : `${bend.interiorAngleDeg}°`}
+                        {bendLabel}
                       </text>
                     </g>
                   </g>
@@ -2295,7 +2617,10 @@ export const FlashingDesigner: React.FC<Props> = ({
               })}
 
               {mode === 'edit' &&
-                points.map((pt, i) => {
+                (displayGeometry.displayVertices.length === points.length
+                  ? displayGeometry.displayVertices
+                  : points
+                ).map((pt, i) => {
                   const isSelected =
                     selectedSegIndex === i || (i > 0 && selectedSegIndex === i - 1);
                   const u = modelUnitsPerScreenPixel;
@@ -2318,7 +2643,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                   x={viewBox.x + viewBox.w / 2}
                   y={viewBox.y + viewBox.h / 2}
                   textAnchor="middle"
-                  fill="#64748b"
+                  fill="#94a3b8"
                   fontSize={13 * modelUnitsPerScreenPixel}
                   fontFamily="system-ui, sans-serif"
                 >
@@ -2337,7 +2662,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                   top: `${inlineLengthOverlay.topPx}px`,
                   transform: 'translate(-50%, -100%) translateY(-14px)'
                 }}
-                className="absolute z-40 w-48 rounded-xl bg-[#0b101d]/95 backdrop-blur-md border border-sky-500/70 shadow-2xl p-2.5 space-y-2 animate-in fade-in zoom-in-95"
+                className="absolute z-40 w-56 rounded-xl bg-[#0b101d]/95 backdrop-blur-md border border-sky-500/70 shadow-2xl p-2.5 space-y-2 animate-in fade-in zoom-in-95"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
@@ -2423,6 +2748,33 @@ export const FlashingDesigner: React.FC<Props> = ({
                       {step > 0 ? `+${step}` : step}
                     </button>
                   ))}
+                </div>
+
+                <div className="pt-1 border-t border-slate-800/80 grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { value: 'leg', label: 'Leg' },
+                      { value: 'crush_fold', label: 'Crush' },
+                      { value: 'open_hem', label: 'Hem' },
+                      { value: 'drip', label: 'Drip' }
+                    ] as const
+                  ).map((k) => {
+                    const isCur = (segments[inlineLengthOverlay.segIndex]?.kind || 'leg') === k.value;
+                    return (
+                      <button
+                        key={k.value}
+                        type="button"
+                        onClick={() => changeSegmentKind(inlineLengthOverlay.segIndex, k.value)}
+                        className={`py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                          isCur
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {k.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -2634,14 +2986,19 @@ export const FlashingDesigner: React.FC<Props> = ({
                   {/* Selected Leg Editor Card */}
                   {activeSegment && selectedSegIndex !== null ? (
                     <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
-                          EDGE {selectedSegIndex + 1} OF {segments.length}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
+                            EDGE {selectedSegIndex + 1} OF {segments.length}
+                          </span>
+                          <span className="text-[10px] font-mono font-semibold text-amber-300 truncate">
+                            {formatSegmentKindShort(activeSegment.kind)}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={handleFitSelected}
-                          className="text-[11px] font-semibold text-sky-400 hover:underline flex items-center gap-0.5 cursor-pointer"
+                          className="text-[11px] font-semibold text-sky-400 hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
                         >
                           Focus <ArrowRight className="w-3 h-3" />
                         </button>
@@ -2685,28 +3042,32 @@ export const FlashingDesigner: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block mb-1">
-                          Edge Detail Type
-                        </label>
-                        <select
-                          value={activeSegment.kind || 'leg'}
-                          onChange={(e) => {
-                            const kind = e.target.value as FlashingSegment['kind'];
-                            const defaults = SEGMENT_KINDS.find((k) => k.value === kind);
-                            updateSegmentAt(selectedSegIndex, {
-                              kind,
-                              lengthMm: defaults ? defaults.defaultMm : activeSegment.lengthMm
-                            });
-                          }}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold text-white outline-none"
-                        >
-                          {SEGMENT_KINDS.map((item) => (
-                            <option key={item.value} value={item.value}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                            Edge Detail Type
+                          </label>
+                          <span className="text-[10px] text-slate-500">Preserves length</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {SEGMENT_KINDS.map((item) => {
+                            const activeKind = (activeSegment.kind || 'leg') === item.value;
+                            return (
+                              <button
+                                key={item.value}
+                                type="button"
+                                onClick={() => changeSegmentKind(selectedSegIndex, item.value)}
+                                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition-colors cursor-pointer ${
+                                  activeKind
+                                    ? 'bg-sky-600/90 border-sky-400 text-white font-bold'
+                                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
+                                }`}
+                              >
+                                {item.shortLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       {/* Taper Run Editor (Start vs Finish Leg Length) */}

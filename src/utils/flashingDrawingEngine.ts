@@ -75,6 +75,42 @@ export interface BendAngleAnnotation {
   visible: boolean;
 }
 
+export interface CrushFoldGlyph {
+  bendIndex: number;
+  segIndexIn: number;
+  segIndexOut: number;
+  vertex: Point2D;
+  startVertex: Point2D;
+  endVertex: Point2D;
+  loopPath: string;
+  labelPos: Point2D;
+  interiorAngleDeg: number;
+  isClosedCrush: boolean; // true for 0°..2° or crush_fold/closed_hem, false for 1°..8° tight open
+  gapMm: number;
+}
+
+export interface DisplaySegment2D {
+  segIndex: number;
+  p1: Point2D;
+  p2: Point2D;
+  midpoint: Point2D;
+  unitVec: Point2D;
+  normalVec: Point2D;
+  lengthMm: number;
+  isCrushedReturn: boolean;
+  isTightOpenReturn: boolean;
+}
+
+export interface DisplayProfileGeometry {
+  displayPath: string;
+  displaySegments: DisplaySegment2D[];
+  displayVertices: Point2D[];
+  crushGlyphs: CrushFoldGlyph[];
+  paintSidePath: string;
+  paintLabelPt: Point2D | null;
+  paintTargetPt: Point2D | null;
+}
+
 export interface ViewTransform {
   x: number;
   y: number;
@@ -126,6 +162,401 @@ export function segmentsIntersect(p1: Point2D, p2: Point2D, p3: Point2D, p4: Poi
     return (c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);
   }
   return ccw(p1, p3, p4) !== ccw(p2, p3, p4) && ccw(p1, p2, p3) !== ccw(p1, p2, p4);
+}
+
+/**
+ * Determines whether a bend (between segment b and segment b+1) is a 0° crush fold
+ * or a tight near-zero open bend (1°–8°).
+ */
+export function classifyTightBend(
+  pPrev: Point2D,
+  vertex: Point2D,
+  pNext: Point2D,
+  segIn?: FlashingSegment,
+  segOut?: FlashingSegment,
+  isLastBend: boolean = false
+): {
+  mode: 'none' | 'crush' | 'tight_open';
+  interiorAngleDeg: number;
+  turnDirection: -1 | 1;
+} {
+  const vIn = { x: vertex.x - pPrev.x, y: vertex.y - pPrev.y };
+  const vOut = { x: pNext.x - vertex.x, y: pNext.y - vertex.y };
+  const lIn = Math.hypot(vIn.x, vIn.y);
+  const lOut = Math.hypot(vOut.x, vOut.y);
+
+  let geomInterior = 90;
+  if (lIn > 1e-4 && lOut > 1e-4) {
+    const u1 = { x: -vIn.x / lIn, y: -vIn.y / lIn };
+    const u2 = { x: vOut.x / lOut, y: vOut.y / lOut };
+    const d = Math.max(-1, Math.min(1, dot(u1, u2)));
+    geomInterior = Math.round((Math.acos(d) * 180) / Math.PI);
+  }
+
+  const storedInterior =
+    typeof segIn?.angleDeg === 'number' ? Math.max(0, Math.min(179, segIn.angleDeg)) : geomInterior;
+
+  const cp = cross(vIn, vOut);
+  const turnDirection: -1 | 1 =
+    segIn?.turnDirection === -1 || segIn?.turnDirection === 1
+      ? segIn.turnDirection
+      : cp < 0
+      ? -1
+      : 1;
+
+  const isExplicitCrushKind =
+    segIn?.kind === 'crush_fold' ||
+    segIn?.kind === 'closed_hem' ||
+    (isLastBend && (segOut?.kind === 'crush_fold' || segOut?.kind === 'closed_hem'));
+
+  const isExplicitOpenHem =
+    segIn?.kind === 'open_hem' || (isLastBend && segOut?.kind === 'open_hem');
+
+  if (storedInterior <= 2 || geomInterior <= 2 || (isExplicitCrushKind && storedInterior <= 10)) {
+    return {
+      mode: 'crush',
+      interiorAngleDeg: storedInterior <= 2 ? storedInterior : 0,
+      turnDirection
+    };
+  }
+
+  if (storedInterior <= 8 || geomInterior <= 8 || (isExplicitOpenHem && storedInterior <= 14)) {
+    return {
+      mode: 'tight_open',
+      interiorAngleDeg: storedInterior,
+      turnDirection
+    };
+  }
+
+  return {
+    mode: 'none',
+    interiorAngleDeg: storedInterior,
+    turnDirection
+  };
+}
+
+/**
+ * Builds screen-readable display geometry for 2D CAD presentation while keeping underlying
+ * engineering points mathematically pure:
+ * - 0° crush / closed folds render as Variobend paper-clip hairpin loops + separated parallel legs.
+ * - 1°–8° tight open bends render with clean separated parallel legs so strokes never merge.
+ * - Painted face offset wraps smoothly around corners and paper-clip loops without breaks.
+ */
+export function buildDisplayProfileGeometry(
+  points: Point2D[],
+  segments: FlashingSegment[],
+  modelUnitsPerScreenPixel: number = 1.0,
+  paintSide: 'outside' | 'inside' | 'left' | 'right' = 'outside'
+): DisplayProfileGeometry {
+  if (points.length < 2) {
+    return {
+      displayPath: '',
+      displaySegments: [],
+      displayVertices: points.map((p) => ({ ...p })),
+      crushGlyphs: [],
+      paintSidePath: '',
+      paintLabelPt: null,
+      paintTargetPt: null
+    };
+  }
+
+  const u = Math.max(0.02, modelUnitsPerScreenPixel);
+  const crushGap = 9.0 * u; // 9px center-to-center screen separation for 0° crush fold
+  const tightOpenGap = 7.0 * u; // 7px minimum screen separation for 1°-8° open bends
+  const normalizedPaintSide = paintSide === 'inside' || paintSide === 'right' ? 'inside' : 'outside';
+  const paintSign = normalizedPaintSide === 'outside' ? 1 : -1;
+  const paintOffsetMm = paintSign * 3.2 * u;
+
+  // Track cumulative translation per vertex caused by parallel separation at crush / tight bends
+  const segStartPts: Point2D[] = [];
+  const segEndPts: Point2D[] = [];
+  const crushGlyphs: CrushFoldGlyph[] = [];
+  let cumShift: Point2D = { x: 0, y: 0 };
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const p1 = { x: points[i].x + cumShift.x, y: points[i].y + cumShift.y };
+    const p2 = { x: points[i + 1].x + cumShift.x, y: points[i + 1].y + cumShift.y };
+    segStartPts.push(p1);
+    segEndPts.push(p2);
+
+    if (i < points.length - 2) {
+      const pPrev = points[i];
+      const vtx = points[i + 1];
+      const pNext = points[i + 2];
+      const isLastBend = i === points.length - 3;
+      const cls = classifyTightBend(pPrev, vtx, pNext, segments[i], segments[i + 1], isLastBend);
+
+      if (cls.mode !== 'none') {
+        const lIn = Math.max(1e-4, dist(pPrev, vtx));
+        const lOut = Math.max(1e-4, dist(vtx, pNext));
+        const dirIn = { x: (vtx.x - pPrev.x) / lIn, y: (vtx.y - pPrev.y) / lIn };
+
+        // Fold side normal in SVG coords (+Y down, turnDirection +1 = math CCW / screen up when going right)
+        const foldNormal = {
+          x: cls.turnDirection * dirIn.y,
+          y: -cls.turnDirection * dirIn.x
+        };
+
+        let requiredGap = 0;
+        if (cls.mode === 'crush') {
+          requiredGap = crushGap;
+        } else {
+          // For 1°-8° open bends, check if natural opening at the shorter leg tip is already >= tightOpenGap
+          const angleRad = (Math.max(1, cls.interiorAngleDeg) * Math.PI) / 180;
+          const naturalTipGap = Math.sin(angleRad) * Math.min(lIn, lOut);
+          requiredGap = naturalTipGap < tightOpenGap ? tightOpenGap - naturalTipGap * 0.35 : 0;
+        }
+
+        if (requiredGap > 0) {
+          cumShift = {
+            x: cumShift.x + foldNormal.x * requiredGap,
+            y: cumShift.y + foldNormal.y * requiredGap
+          };
+        }
+      }
+    }
+  }
+
+  // Construct continuous display path & crisp paper-clip glyphs at each tight bend
+  const pathCmds: string[] = [];
+  const displaySegments: DisplaySegment2D[] = [];
+  const trimStartDist = new Array<number>(points.length - 1).fill(0);
+  const trimEndDist = new Array<number>(points.length - 1).fill(0);
+
+  interface BendVisualConnector {
+    bendIndex: number;
+    mode: 'crush' | 'tight_open';
+    inEnd: Point2D;
+    outStart: Point2D;
+    arcPath: string;
+    loopCenter: Point2D;
+    rx: number;
+    ry: number;
+    sweepFlag: 0 | 1;
+    foldNormal: Point2D;
+    dirIn: Point2D;
+    interiorAngleDeg: number;
+    gapMm: number;
+  }
+
+  const connectors = new Map<number, BendVisualConnector>();
+
+  for (let i = 0; i < points.length - 2; i++) {
+    const startA = segStartPts[i];
+    const endA = segEndPts[i];
+    const startB = {
+      x: points[i + 1].x + (segStartPts[i + 1].x - points[i + 1].x),
+      y: points[i + 1].y + (segStartPts[i + 1].y - points[i + 1].y)
+    };
+    const gapMm = dist(endA, startB);
+    const isLastBend = i === points.length - 3;
+    const cls = classifyTightBend(
+      points[i],
+      points[i + 1],
+      points[i + 2],
+      segments[i],
+      segments[i + 1],
+      isLastBend
+    );
+
+    if (cls.mode !== 'none' && gapMm > 0.05) {
+      const lenA = Math.max(1e-4, dist(startA, endA));
+      const lenB = Math.max(1e-4, dist(segStartPts[i + 1], segEndPts[i + 1]));
+      const dirIn = { x: (endA.x - startA.x) / lenA, y: (endA.y - startA.y) / lenA };
+      const foldNormal = {
+        x: cls.turnDirection * dirIn.y,
+        y: -cls.turnDirection * dirIn.x
+      };
+      const ry = gapMm / 2;
+      const maxSetback = Math.min(lenA, lenB) * 0.36;
+      const rx = cls.mode === 'crush' ? Math.max(0.5, Math.min(ry, maxSetback)) : Math.max(0.4, Math.min(ry * 0.7, maxSetback));
+
+      trimEndDist[i] = rx;
+      trimStartDist[i + 1] = rx;
+
+      const inEnd = { x: endA.x - dirIn.x * rx, y: endA.y - dirIn.y * rx };
+      const dirOut = normalize({
+        x: segEndPts[i + 1].x - startB.x,
+        y: segEndPts[i + 1].y - startB.y
+      });
+      const outStart = { x: startB.x + dirOut.x * rx, y: startB.y + dirOut.y * rx };
+      const loopCenter = { x: (inEnd.x + outStart.x) / 2, y: (inEnd.y + outStart.y) / 2 };
+
+      // Determine SVG arc sweep flag from dirIn -> foldNormal
+      const arcCross = cross(dirIn, foldNormal);
+      const sweepFlag: 0 | 1 = arcCross >= 0 ? 1 : 0;
+
+      // Rotated elliptical arc aligned with dirIn so paper-clip loop is always smooth regardless of leg angle
+      const angleDeg = (Math.atan2(dirIn.y, dirIn.x) * 180) / Math.PI;
+      const loopPath =
+        cls.mode === 'crush'
+          ? `M ${inEnd.x} ${inEnd.y} A ${rx} ${ry} ${angleDeg.toFixed(2)} 0 ${sweepFlag} ${outStart.x} ${outStart.y}`
+          : `M ${inEnd.x} ${inEnd.y} A ${rx} ${ry} ${angleDeg.toFixed(2)} 0 ${sweepFlag} ${outStart.x} ${outStart.y}`;
+
+      const labelPos = {
+        x: (endA.x + startB.x) / 2 + dirIn.x * (14 * u),
+        y: (endA.y + startB.y) / 2 + dirIn.y * (14 * u)
+      };
+
+      connectors.set(i, {
+        bendIndex: i,
+        mode: cls.mode,
+        inEnd,
+        outStart,
+        arcPath: loopPath,
+        loopCenter,
+        rx,
+        ry,
+        sweepFlag,
+        foldNormal,
+        dirIn,
+        interiorAngleDeg: cls.interiorAngleDeg,
+        gapMm
+      });
+
+      crushGlyphs.push({
+        bendIndex: i,
+        segIndexIn: i,
+        segIndexOut: i + 1,
+        vertex: { x: (endA.x + startB.x) / 2, y: (endA.y + startB.y) / 2 },
+        startVertex: endA,
+        endVertex: startB,
+        loopPath,
+        labelPos,
+        interiorAngleDeg: cls.interiorAngleDeg,
+        isClosedCrush: cls.mode === 'crush',
+        gapMm
+      });
+    }
+  }
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const rawP1 = segStartPts[i];
+    const rawP2 = segEndPts[i];
+    const len = Math.max(1e-4, dist(rawP1, rawP2));
+    const unitVec = { x: (rawP2.x - rawP1.x) / len, y: (rawP2.y - rawP1.y) / len };
+    const normalVec = { x: -unitVec.y, y: unitVec.x };
+
+    const p1 =
+      trimStartDist[i] > 0
+        ? { x: rawP1.x + unitVec.x * trimStartDist[i], y: rawP1.y + unitVec.y * trimStartDist[i] }
+        : rawP1;
+    const p2 =
+      trimEndDist[i] > 0
+        ? { x: rawP2.x - unitVec.x * trimEndDist[i], y: rawP2.y - unitVec.y * trimEndDist[i] }
+        : rawP2;
+
+    if (i === 0) {
+      pathCmds.push(`M ${p1.x} ${p1.y}`);
+    } else if (!connectors.has(i - 1)) {
+      pathCmds.push(`L ${p1.x} ${p1.y}`);
+    }
+    pathCmds.push(`L ${p2.x} ${p2.y}`);
+
+    const conn = connectors.get(i);
+    if (conn) {
+      const segAngleDeg = (Math.atan2(conn.dirIn.y, conn.dirIn.x) * 180) / Math.PI;
+      pathCmds.push(
+        `A ${conn.rx} ${conn.ry} ${segAngleDeg.toFixed(2)} 0 ${conn.sweepFlag} ${conn.outStart.x} ${conn.outStart.y}`
+      );
+    }
+
+    const prevConn = connectors.get(i - 1);
+    displaySegments.push({
+      segIndex: i,
+      p1: rawP1,
+      p2: rawP2,
+      midpoint: { x: (rawP1.x + rawP2.x) / 2, y: (rawP1.y + rawP2.y) / 2 },
+      unitVec,
+      normalVec,
+      lengthMm: segments[i]?.lengthMm || Math.round(len),
+      isCrushedReturn: prevConn?.mode === 'crush',
+      isTightOpenReturn: prevConn?.mode === 'tight_open'
+    });
+  }
+
+  // Build smooth unbroken paint-side offset path along displaySegments + connectors
+  const paintCmds: string[] = [];
+  for (let i = 0; i < displaySegments.length; i++) {
+    const seg = displaySegments[i];
+    const startOff = {
+      x: seg.p1.x + seg.unitVec.x * trimStartDist[i] + seg.normalVec.x * paintOffsetMm,
+      y: seg.p1.y + seg.unitVec.y * trimStartDist[i] + seg.normalVec.y * paintOffsetMm
+    };
+    const endOff = {
+      x: seg.p2.x - seg.unitVec.x * trimEndDist[i] + seg.normalVec.x * paintOffsetMm,
+      y: seg.p2.y - seg.unitVec.y * trimEndDist[i] + seg.normalVec.y * paintOffsetMm
+    };
+
+    if (i === 0) {
+      paintCmds.push(`M ${startOff.x} ${startOff.y}`);
+    } else {
+      const prevConn = connectors.get(i - 1);
+      if (prevConn) {
+        // Wrap smoothly around the paper-clip loop on either its outside (+ry) or inside (-ry)
+        const prevNormal = displaySegments[i - 1].normalVec;
+        const paintSideMatchesFoldOutside = dot(
+          { x: prevNormal.x * paintSign, y: prevNormal.y * paintSign },
+          prevConn.foldNormal
+        ) < 0;
+        const absOff = Math.abs(paintOffsetMm);
+        const outerRx = paintSideMatchesFoldOutside
+          ? prevConn.rx + absOff
+          : Math.max(0.4, prevConn.rx - absOff);
+        const outerRy = paintSideMatchesFoldOutside
+          ? prevConn.ry + absOff
+          : Math.max(0.4, prevConn.ry - absOff);
+        const segAngleDeg = (Math.atan2(prevConn.dirIn.y, prevConn.dirIn.x) * 180) / Math.PI;
+        paintCmds.push(
+          `A ${outerRx} ${outerRy} ${segAngleDeg.toFixed(2)} 0 ${prevConn.sweepFlag} ${startOff.x} ${startOff.y}`
+        );
+      } else {
+        // Standard corner miter / join
+        paintCmds.push(`L ${startOff.x} ${startOff.y}`);
+      }
+    }
+    paintCmds.push(`L ${endOff.x} ${endOff.y}`);
+  }
+
+  // Place explicit "PAINT" callout on the longest segment (away from any crushed flap)
+  let longestIdx = 0;
+  let longestLen = -1;
+  for (let i = 0; i < displaySegments.length; i++) {
+    const seg = displaySegments[i];
+    const len = dist(seg.p1, seg.p2) * (seg.isCrushedReturn ? 0.45 : 1);
+    if (len > longestLen) {
+      longestLen = len;
+      longestIdx = i;
+    }
+  }
+  const anchorSeg = displaySegments[longestIdx];
+  const targetPt = anchorSeg
+    ? {
+        x: anchorSeg.midpoint.x + anchorSeg.normalVec.x * paintOffsetMm,
+        y: anchorSeg.midpoint.y + anchorSeg.normalVec.y * paintOffsetMm
+      }
+    : null;
+  const labelPt = anchorSeg
+    ? {
+        x: anchorSeg.midpoint.x + anchorSeg.normalVec.x * (paintSign * 22 * u),
+        y: anchorSeg.midpoint.y + anchorSeg.normalVec.y * (paintSign * 22 * u)
+      }
+    : null;
+
+  const displayVertices: Point2D[] = [segStartPts[0]];
+  for (let i = 0; i < segEndPts.length; i++) {
+    displayVertices.push(segEndPts[i]);
+  }
+
+  return {
+    displayPath: pathCmds.join(' '),
+    displaySegments,
+    displayVertices,
+    crushGlyphs,
+    paintSidePath: paintCmds.join(' '),
+    paintLabelPt: labelPt,
+    paintTargetPt: targetPt
+  };
 }
 
 // -------------------------------------------------------------
@@ -225,16 +656,15 @@ export function fitSegmentToView(
 
 /**
  * Computes crisp, non-colliding dimension lines for all profile segments.
- * 
- * @param points Profile vertices in model coordinates
- * @param segments Profile segment definitions (with lengthMm, etc.)
- * @param modelUnitsPerScreenPixel Ratio of viewBox.width / canvasClientWidth
+ * Uses displayGeometry when provided so doubled-back crush legs and tight folds
+ * place their dimensions cleanly on the separated visual side.
  */
 export function computeLegDimensions(
   points: Point2D[],
   segments: FlashingSegment[],
   modelUnitsPerScreenPixel: number = 1.0,
-  selectedSegIndex: number | null = null
+  selectedSegIndex: number | null = null,
+  displayGeometry?: DisplayProfileGeometry
 ): LegDimensionAnnotation[] {
   if (points.length < 2) return [];
 
@@ -248,9 +678,12 @@ export function computeLegDimensions(
   const tickHalfLenModel = 4.5 * u; // 45-degree architectural slash length
   const shortSegmentThresholdModel = 42 * u; // Below 42px on screen, treat as short
 
-  for (let i = 0; i < points.length - 1; i++) {
-    const p1 = points[i];
-    const p2 = points[i + 1];
+  const dispSegs = displayGeometry?.displaySegments;
+  const segCount = dispSegs && dispSegs.length === points.length - 1 ? dispSegs.length : points.length - 1;
+
+  for (let i = 0; i < segCount; i++) {
+    const p1 = dispSegs ? dispSegs[i].p1 : points[i];
+    const p2 = dispSegs ? dispSegs[i].p2 : points[i + 1];
     const legLen = dist(p1, p2);
     if (legLen < 1e-4) continue;
 
@@ -264,18 +697,24 @@ export function computeLegDimensions(
 
     const midpoint = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
 
-    // Determine optimal side (left vs right) by testing clearance against all OTHER segments
+    // Determine optimal side (left vs right) by testing clearance against all OTHER display segments
+    // (including adjacent segments when a tight/crush fold brings them parallel!)
     let leftClearance = Infinity;
     let rightClearance = Infinity;
 
-    const testOffset = baseOffsetModel * 1.5;
+    const testOffset = baseOffsetModel * 1.4;
     const testPtLeft = { x: midpoint.x + leftNormal.x * testOffset, y: midpoint.y + leftNormal.y * testOffset };
     const testPtRight = { x: midpoint.x + rightNormal.x * testOffset, y: midpoint.y + rightNormal.y * testOffset };
 
-    for (let j = 0; j < points.length - 1; j++) {
-      if (j === i || j === i - 1 || j === i + 1) continue; // Skip adjacent legs
-      const q1 = points[j];
-      const q2 = points[j + 1];
+    for (let j = 0; j < segCount; j++) {
+      if (j === i) continue;
+      const q1 = dispSegs ? dispSegs[j].p1 : points[j];
+      const q2 = dispSegs ? dispSegs[j].p2 : points[j + 1];
+      // Skip immediate perpendicular neighbors unless parallel/tight fold
+      if (j === i - 1 || j === i + 1) {
+        const qVec = normalize({ x: q2.x - q1.x, y: q2.y - q1.y });
+        if (Math.abs(dot(unitVec, qVec)) < 0.85) continue;
+      }
       const dL = pointToSegmentDist(testPtLeft, q1, q2);
       const dR = pointToSegmentDist(testPtRight, q1, q2);
       if (dL < leftClearance) leftClearance = dL;
@@ -283,7 +722,7 @@ export function computeLegDimensions(
     }
 
     // Default to leftNormal unless rightNormal has substantially better clearance
-    const chosenSide: 'left' | 'right' = rightClearance > leftClearance + 5 * u ? 'right' : 'left';
+    const chosenSide: 'left' | 'right' = rightClearance > leftClearance + 2 * u ? 'right' : 'left';
     const normal = chosenSide === 'left' ? leftNormal : rightNormal;
 
     const offsetDist = baseOffsetModel;
@@ -314,7 +753,6 @@ export function computeLegDimensions(
     const dimP2 = { x: p2.x + normal.x * offsetDist, y: p2.y + normal.y * offsetDist };
 
     // Architectural 45-degree slash ticks at witness-dimension intersection
-    // Slash vector is (unitVec + normal) normalized
     const slashDir = normalize({ x: unitVec.x + normal.x, y: unitVec.y + normal.y });
     const tick1P1 = { x: dimP1.x - slashDir.x * tickHalfLenModel, y: dimP1.y - slashDir.y * tickHalfLenModel };
     const tick1P2 = { x: dimP1.x + slashDir.x * tickHalfLenModel, y: dimP1.y + slashDir.y * tickHalfLenModel };
@@ -323,7 +761,7 @@ export function computeLegDimensions(
     const tick2P2 = { x: dimP2.x + slashDir.x * tickHalfLenModel, y: dimP2.y + slashDir.y * tickHalfLenModel };
 
     // Orientation angle for text: parallel to the segment, but flipped so it is never upside down
-    let angleRad = Math.atan2(unitVec.y, unitVec.x);
+    const angleRad = Math.atan2(unitVec.y, unitVec.x);
     let angleDeg = (angleRad * 180) / Math.PI;
     if (angleDeg > 90) angleDeg -= 180;
     else if (angleDeg < -90) angleDeg += 180;
@@ -333,32 +771,26 @@ export function computeLegDimensions(
     let arrowLeaderPath: string | undefined = undefined;
 
     if (!isShort) {
-      // Normal leg: place text centered along the dimension line
       textAnchor = {
         x: (dimP1.x + dimP2.x) / 2,
         y: (dimP1.y + dimP2.y) / 2
       };
     } else {
-      // Short segment (e.g. 12mm hem, 15mm drip, 20mm return):
-      // Place label just outside P2 along the extension of the dimension line to avoid crowding
+      // Short segment (e.g. 12mm crush/hem, 15mm drip): offset cleanly onto exterior dimension side
       isExterior = true;
-      const exteriorOffset = 18 * u;
+      const exteriorOffset = 16 * u;
       textAnchor = {
-        x: dimP2.x + unitVec.x * exteriorOffset,
-        y: dimP2.y + unitVec.y * exteriorOffset
+        x: (dimP1.x + dimP2.x) / 2 + normal.x * exteriorOffset,
+        y: (dimP1.y + dimP2.y) / 2 + normal.y * exteriorOffset
       };
-      // Leader line connecting dimension line to exterior text
-      arrowLeaderPath = `M ${dimP2.x} ${dimP2.y} L ${textAnchor.x} ${textAnchor.y}`;
+      const dimMid = { x: (dimP1.x + dimP2.x) / 2, y: (dimP1.y + dimP2.y) / 2 };
+      arrowLeaderPath = `M ${dimMid.x} ${dimMid.y} L ${textAnchor.x} ${textAnchor.y}`;
     }
 
-    // Variobend Inline Dimension Sizing & Dynamic Zoom Visibility
-    // In screen pixels, calculate the actual visible span of the leg
     const screenLengthPx = legLen / u;
-    const badgeWidthPx = Math.max(34, String(lengthMm).length * 8 + 16);
+    const badgeWidthPx = Math.max(38, String(lengthMm).length * 8 + 16);
     const badgeHeightPx = 18;
-    // Clearance needed from each vertex so the badge never overlaps adjacent corners
-    const minRequiredScreenPx = badgeWidthPx + 12;
-    // Visible if the leg is long enough in screen pixels, or if explicitly selected
+    const minRequiredScreenPx = badgeWidthPx + 10;
     const isVisibleByZoom = screenLengthPx >= minRequiredScreenPx;
     const isSelected = selectedSegIndex === i;
     const visible = isVisibleByZoom || isSelected;
@@ -403,20 +835,23 @@ export function computeLegDimensions(
 
 /**
  * Computes precision circular angular arcs centered on bend vertices.
- * Follows professional sheet-metal CAD conventions:
- * Displays the fold/bend angle along a genuine circular arc inside the acute/interior corner.
+ * For 0° crush folds and 1°–8° tight open bends, aligns arc/label with the separated
+ * Variobend paper-clip glyph so bend callouts never collapse or vanish.
  */
 export function computeBendAngleAnnotations(
   points: Point2D[],
   segments: FlashingSegment[],
   modelUnitsPerScreenPixel: number = 1.0,
-  selectedBendIndex: number | null = null
+  selectedBendIndex: number | null = null,
+  displayGeometry?: DisplayProfileGeometry
 ): BendAngleAnnotation[] {
   if (points.length < 3) return [];
 
   const annotations: BendAngleAnnotation[] = [];
   const u = Math.max(0.001, modelUnitsPerScreenPixel);
   const arcRadiusModel = 18 * u; // 18px arc radius in screen space
+  const glyphByBend = new Map<number, CrushFoldGlyph>();
+  displayGeometry?.crushGlyphs.forEach((g) => glyphByBend.set(g.bendIndex, g));
 
   for (let i = 1; i < points.length - 1; i++) {
     const pPrev = points[i - 1];
@@ -439,50 +874,62 @@ export function computeBendAngleAnnotations(
     const interiorAngleRad = Math.acos(dotVal);
     const interiorAngleDeg = Math.round((interiorAngleRad * 180) / Math.PI);
 
-    // Turn / bend angle (how much the brake press bends the sheet from flat: 180 - interior)
     const seg = segments[i - 1];
-    const storedInterior = seg?.angleDeg !== undefined ? seg.angleDeg : interiorAngleDeg;
+    const segNext = segments[i];
+    const isLastBend = i === points.length - 2;
+    const cls = classifyTightBend(pPrev, vertex, pNext, seg, segNext, isLastBend);
+    const storedInterior =
+      cls.mode === 'crush'
+        ? cls.interiorAngleDeg
+        : seg?.angleDeg !== undefined
+        ? seg.angleDeg
+        : interiorAngleDeg;
     const bendAngleDeg = Math.abs(180 - storedInterior);
 
-    // Turn direction: cross product of (vertex - pPrev) and (pNext - vertex)
     const inVec = { x: vertex.x - pPrev.x, y: vertex.y - pPrev.y };
     const outVec = { x: pNext.x - vertex.x, y: pNext.y - vertex.y };
     const cp = cross(inVec, outVec);
-    const turnDirection: -1 | 1 = cp < 0 ? -1 : 1;
+    const turnDirection: -1 | 1 = cls.turnDirection;
 
-    // Clamp arc radius so it does not exceed 35% of the shorter adjacent leg
     const maxAllowedRadius = Math.min(l1, l2) * 0.42;
     const effectiveRadius = Math.max(8 * u, Math.min(arcRadiusModel, maxAllowedRadius));
 
-    // Start point on ray 1 and end point on ray 2
     const startPt = { x: vertex.x + u1.x * effectiveRadius, y: vertex.y + u1.y * effectiveRadius };
     const endPt = { x: vertex.x + u2.x * effectiveRadius, y: vertex.y + u2.y * effectiveRadius };
 
-    // Angle bisector for placing the label inside the corner (fallback perpendicular when vectors oppose 180 deg)
     const bisectorRaw = { x: u1.x + u2.x, y: u1.y + u2.y };
     const bisectorLen = Math.hypot(bisectorRaw.x, bisectorRaw.y);
     const bisector =
-      bisectorLen > 1e-4 ? { x: bisectorRaw.x / bisectorLen, y: bisectorRaw.y / bisectorLen } : { x: -u1.y, y: u1.x };
+      bisectorLen > 1e-4
+        ? { x: bisectorRaw.x / bisectorLen, y: bisectorRaw.y / bisectorLen }
+        : { x: -u1.y, y: u1.x };
 
-    const isCrushOrHem =
-      storedInterior <= 5 ||
-      interiorAngleDeg <= 5 ||
-      seg?.kind === 'closed_hem' ||
-      seg?.kind === 'crush_fold' ||
-      seg?.kind === 'open_hem' ||
-      seg?.kind === 'hem';
+    const isCrushOrTight = cls.mode !== 'none' || storedInterior <= 8;
+    const glyph = glyphByBend.get(i - 1);
 
     let arcPath: string;
     let effectiveStartPt = startPt;
     let effectiveEndPt = endPt;
     let labelPos: Point2D;
+    let effectiveVertex = vertex;
 
-    if (isCrushOrHem) {
-      // Draw a clean visible semicircular teardrop hem loop around the fold tangent instead of a 0-length arc
+    if (isCrushOrTight && glyph) {
+      effectiveVertex = glyph.vertex;
+      effectiveStartPt = glyph.startVertex;
+      effectiveEndPt = glyph.endVertex;
+      arcPath = glyph.loopPath;
+      labelPos = glyph.labelPos;
+    } else if (isCrushOrTight) {
       const hemR = Math.max(5 * u, Math.min(9 * u, Math.min(l1, l2) * 0.35));
       const perpDir = cp >= 0 ? { x: -u1.y, y: u1.x } : { x: u1.y, y: -u1.x };
-      const topPt = { x: vertex.x + u1.x * hemR + perpDir.x * (hemR * 0.5), y: vertex.y + u1.y * hemR + perpDir.y * (hemR * 0.5) };
-      const botPt = { x: vertex.x + u1.x * hemR - perpDir.x * (hemR * 0.5), y: vertex.y + u1.y * hemR - perpDir.y * (hemR * 0.5) };
+      const topPt = {
+        x: vertex.x + u1.x * hemR + perpDir.x * (hemR * 0.5),
+        y: vertex.y + u1.y * hemR + perpDir.y * (hemR * 0.5)
+      };
+      const botPt = {
+        x: vertex.x + u1.x * hemR - perpDir.x * (hemR * 0.5),
+        y: vertex.y + u1.y * hemR - perpDir.y * (hemR * 0.5)
+      };
       effectiveStartPt = topPt;
       effectiveEndPt = botPt;
       arcPath = `M ${topPt.x} ${topPt.y} A ${hemR} ${hemR} 0 1 ${cp >= 0 ? 0 : 1} ${botPt.x} ${botPt.y}`;
@@ -492,29 +939,34 @@ export function computeBendAngleAnnotations(
         y: vertex.y + outDir.y * (hemR + 14 * u)
       };
     } else {
-      // Determine sweep flag for SVG Arc
+      const dispVertex = displayGeometry?.displaySegments[i - 1]?.p2 || vertex;
+      effectiveVertex = dispVertex;
+      const dStart = { x: dispVertex.x + u1.x * effectiveRadius, y: dispVertex.y + u1.y * effectiveRadius };
+      const dEnd = { x: dispVertex.x + u2.x * effectiveRadius, y: dispVertex.y + u2.y * effectiveRadius };
+      effectiveStartPt = dStart;
+      effectiveEndPt = dEnd;
+
       const sweepCp = cross(u1, u2);
       const sweepFlag = sweepCp > 0 ? 1 : 0;
       const isLargeArc = interiorAngleDeg > 180 ? 1 : 0;
 
-      arcPath = `M ${startPt.x} ${startPt.y} A ${effectiveRadius} ${effectiveRadius} 0 ${isLargeArc} ${sweepFlag} ${endPt.x} ${endPt.y}`;
+      arcPath = `M ${dStart.x} ${dStart.y} A ${effectiveRadius} ${effectiveRadius} 0 ${isLargeArc} ${sweepFlag} ${dEnd.x} ${dEnd.y}`;
 
-      // Label position: placed along bisector just outside the arc
-      const labelDistance = effectiveRadius + 11 * u;
+      const labelDistance = effectiveRadius + 12 * u;
       labelPos = {
-        x: vertex.x + bisector.x * labelDistance,
-        y: vertex.y + bisector.y * labelDistance
+        x: dispVertex.x + bisector.x * labelDistance,
+        y: dispVertex.y + bisector.y * labelDistance
       };
     }
 
-    // Zoom-level visibility: hide if adjacent legs in screen pixels are too cramped (< 22px)
     const minAdjScreenPx = Math.min(l1, l2) / u;
     const isBendSelected = selectedBendIndex === i - 1;
-    const visible = minAdjScreenPx >= 20 || isBendSelected;
+    // Always keep crush folds / tight bends legible even when zoomed out
+    const visible = minAdjScreenPx >= 16 || isBendSelected || isCrushOrTight;
 
     annotations.push({
       bendIndex: i - 1,
-      vertex,
+      vertex: effectiveVertex,
       pPrev,
       pNext,
       interiorAngleDeg: storedInterior,

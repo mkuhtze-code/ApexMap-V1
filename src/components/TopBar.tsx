@@ -9,22 +9,19 @@ import {
   ExternalLink,
   Check,
   Menu,
-  LogOut,
-  Database,
   ArrowLeft
 } from 'lucide-react';
 import { Project, Quote, Lead } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
-import { NavTab } from './Sidebar';
+import { NavTab, StudioSubTool } from './Sidebar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useAuth } from '../contexts/AuthContext';
 import { canCreateProject, ROLE_LABELS } from '../lib/authority';
-import { AppRoleName } from '../types/database';
-import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface TopBarProps {
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  studioSubTool?: StudioSubTool;
   projects: Project[];
   selectedProjectId?: string;
   quotes: Quote[];
@@ -46,6 +43,7 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
   setActiveTab,
+  studioSubTool = 'studio',
   projects,
   selectedProjectId,
   quotes,
@@ -60,20 +58,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSwitchPersona,
   onOpenMobileMenu
 }) => {
-  const {
-    googleUser,
-    needsDriveAuth,
-    isSigningInGoogle,
-    connectGoogleDrive,
-    supabaseConfigured,
-    supabaseUser,
-    profile,
-    activeRole,
-    isLocalFallbackMode,
-    setDemoRole,
-    connectSupabaseGoogle,
-    signOutAll
-  } = useAuth();
+  const { activeRole } = useAuth();
 
   const canCreate = canCreateProject(activeRole);
   const activeProject = projects.find((p) => p.id === selectedProjectId);
@@ -169,7 +154,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       case 'status_board':
         return { section: 'Jobs' };
       case 'leads':
-        return { section: 'Jobs', detail: 'Enquiries' };
+        return { section: 'Jobs', detail: 'Leads & Enquiries' };
       case 'projects':
         return {
           section: 'Jobs',
@@ -184,24 +169,47 @@ export const TopBar: React.FC<TopBarProps> = ({
             ? `${activeProject.projectNumber} · ${activeProject.clientName} — Quote`
             : 'Quote'
         };
-      case 'exact_roofing':
+      case 'exact_roofing': {
+        const toolLabel =
+          studioSubTool === 'plan_triage'
+            ? 'Plan Triage'
+            : studioSubTool === 'aerial'
+            ? 'LINZ Aerial Measure'
+            : 'ApexMap Studio';
         return {
-          section: 'Jobs',
+          section: 'Studio',
           detail: activeProject
-            ? `${activeProject.projectNumber} · ${activeProject.clientName} — Studio`
-            : 'Roof Studio'
+            ? `${toolLabel} · ${activeProject.projectNumber}`
+            : toolLabel
         };
+      }
+      case 'flashing_designer':
+        return {
+          section: 'Flashings',
+          detail: activeProject
+            ? `Flashing Designer · ${activeProject.projectNumber}`
+            : 'Flashing Designer'
+        };
+      case 'flashing_library':
+        return { section: 'Flashings', detail: 'Flashing Library' };
+      case 'flashing_orders':
+        return { section: 'Flashings', detail: 'Orders & Workshop' };
       case 'schedule':
+        return { section: 'Schedule & Site', detail: 'Schedule' };
       case 'site_visit':
-        return { section: 'Schedule & Site' };
+        return { section: 'Schedule & Site', detail: 'On-Site / Field' };
       case 'approvals':
         return { section: 'Approvals' };
       case 'catalogue':
-      case 'flashing_library':
-      case 'flashing_orders':
+        return { section: 'Library', detail: 'Price Book' };
       case 'inventory':
+        return { section: 'Library', detail: 'Coil & Stock' };
       case 'automations':
-        return { section: 'Library' };
+        return { section: 'Library', detail: 'Automations' };
+      case 'account':
+        return { section: 'Account' };
+      case 'admin':
+        return { section: 'Admin', detail: 'Users & Roles' };
       default:
         return { section: 'Jobs' };
     }
@@ -209,7 +217,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const breadcrumb = getBreadcrumbParts();
   const isInJobSubRoom =
-    !isClientPortalMode && (activeTab === 'quotes' || activeTab === 'exact_roofing');
+    !isClientPortalMode &&
+    (activeTab === 'quotes' ||
+      activeTab === 'exact_roofing' ||
+      activeTab === 'flashing_designer');
 
   return (
     <header className="h-14 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-2xs">
@@ -431,47 +442,6 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right: Calm Utilities & Single Primary CTA */}
       <div className="flex items-center gap-2 shrink-0">
-        {supabaseConfigured && !supabaseUser && (
-          <button
-            type="button"
-            onClick={() => {
-              connectSupabaseGoogle();
-            }}
-            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-            title="Sign in to workspace database"
-          >
-            <Database className="w-3.5 h-3.5 text-slate-500" />
-            <span>Sign in DB</span>
-          </button>
-        )}
-
-        {needsDriveAuth ? (
-          <GoogleSignInButton
-            compact
-            onClick={() => {
-              connectGoogleDrive();
-            }}
-            disabled={isSigningInGoogle}
-            label={isSigningInGoogle ? 'Connecting...' : 'Connect Drive'}
-          />
-        ) : (
-          <div className="hidden lg:inline-flex items-center gap-1.5 px-2 py-1 text-xs text-slate-600">
-            <span className="font-medium truncate max-w-[130px]">
-              {googleUser?.displayName || profile?.full_name || 'Drive Ready'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                signOutAll();
-              }}
-              className="text-slate-400 hover:text-slate-700 cursor-pointer p-0.5"
-              title="Sign out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         <PWAInstallButton compact darkTheme={false} />
 
         {siteApprovalsPendingCount > 0 && (
@@ -575,25 +545,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                   {isClientPortalMode && <Check className="w-3.5 h-3.5 text-sky-600" />}
                 </button>
               </div>
-              {isLocalFallbackMode && (
-                <div className="p-2.5 space-y-1.5 bg-slate-50/70">
-                  <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Preview Role
-                  </div>
-                  <select
-                    aria-label="Preview authority role"
-                    value={activeRole}
-                    onChange={(e) => setDemoRole(e.target.value as AppRoleName)}
-                    className="w-full px-2 py-1 text-xs font-medium bg-white border border-slate-200 rounded text-slate-800 cursor-pointer"
-                  >
-                    {(Object.keys(ROLE_LABELS) as AppRoleName[]).map((roleKey) => (
-                      <option key={roleKey} value={roleKey}>
-                        {ROLE_LABELS[roleKey]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
             </div>
           )}
         </div>

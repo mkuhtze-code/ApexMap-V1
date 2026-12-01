@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { FlashingEndTreatment, PaintSide } from '../../types/crm';
-import { Point2D } from '../../utils/flashingDrawingEngine';
+import { FlashingEndTreatment, FlashingSegment, PaintSide } from '../../types/crm';
+import { Point2D, classifyTightBend } from '../../utils/flashingDrawingEngine';
 import { resolveColorsteelHex } from '../../utils/sheetMetalGeometry';
 
 interface Props {
   points: Point2D[];
   endPoints?: Point2D[];
+  segments?: FlashingSegment[];
   isTapered?: boolean;
   startBlankWidthMm?: number;
   endBlankWidthMm?: number;
@@ -21,6 +22,7 @@ interface Props {
 }
 
 type CameraPreset = 'iso' | 'end' | 'top' | 'reverse';
+type FinishViewMode = 'signal' | 'colorsteel';
 
 function detectSoftwareWebGL(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') return true;
@@ -41,9 +43,135 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+/**
+ * Expands raw 2D cross-section points (with Y-up coordinates) so 0° crush folds
+ * get separated parallel faces + a curved U-knuckle, and 1°–8° tight open bends
+ * get clean separation with zero WebGL z-fighting.
+ */
+function expand3DCrossSection(
+  rawPts: THREE.Vector2[],
+  segments: FlashingSegment[] | undefined,
+  visualThickness: number
+): THREE.Vector2[] {
+  if (rawPts.length < 3) return rawPts;
+
+  const crushGap = Math.max(visualThickness * 2.7, 4.2);
+  const tightGap = Math.max(visualThickness * 2.0, 3.0);
+
+  // Convert to SVG-like Y-down points temporarily for classifyTightBend consistency
+  const svgPts: Point2D[] = rawPts.map((p) => ({ x: p.x, y: -p.y }));
+  const segStart: THREE.Vector2[] = [];
+  const segEnd: THREE.Vector2[] = [];
+  const bends: { mode: 'none' | 'crush' | 'tight_open'; foldNormalYUp: THREE.Vector2; gap: number }[] = [];
+  const cumShift = new THREE.Vector2(0, 0);
+
+  for (let i = 0; i < rawPts.length - 1; i++) {
+    const a = rawPts[i].clone().add(cumShift);
+    const b = rawPts[i + 1].clone().add(cumShift);
+    segStart.push(a);
+    segEnd.push(b);
+
+    if (i < rawPts.length - 2) {
+      const isLastBend = i === rawPts.length - 3;
+      const cls = classifyTightBend(
+        svgPts[i],
+        svgPts[i + 1],
+        svgPts[i + 2],
+        segments?.[i],
+        segments?.[i + 1],
+        isLastBend
+      );
+
+      if (cls.mode !== 'none') {
+        const dirIn = new THREE.Vector2(rawPts[i + 1].x - rawPts[i].x, rawPts[i + 1].y - rawPts[i].y);
+        const lIn = Math.max(0.001, dirIn.length());
+        dirIn.divideScalar(lIn);
+        const lOut = Math.max(0.001, rawPts[i + 2].distanceTo(rawPts[i + 1]));
+
+        // In Y-up coords, turnDirection +1 (CCW) rotates (ux, uy) to (-uy, ux)
+        const foldNormalYUp = new THREE.Vector2(
+          -cls.turnDirection * dirIn.y,
+          cls.turnDirection * dirIn.x
+        );
+
+        let gap = 0;
+        if (cls.mode === 'crush') {
+          gap = crushGap;
+        } else {
+          const naturalTip = Math.sin((Math.max(1, cls.interiorAngleDeg) * Math.PI) / 180) * Math.min(lIn, lOut);
+          gap = naturalTip < tightGap ? tightGap - naturalTip * 0.35 : 0;
+        }
+
+        bends.push({ mode: cls.mode, foldNormalYUp, gap });
+        if (gap > 0) {
+          cumShift.addScaledVector(foldNormalYUp, gap);
+        }
+      } else {
+        bends.push({ mode: 'none', foldNormalYUp: new THREE.Vector2(0, 1), gap: 0 });
+      }
+    }
+  }
+
+  // Emit continuous polyline with smooth 5-step semicircular knuckles on crush/tight bends
+  const out: THREE.Vector2[] = [];
+  for (let i = 0; i < segStart.length; i++) {
+    const a = segStart[i].clone();
+    const b = segEnd[i].clone();
+    const lenA = Math.max(0.001, a.distanceTo(b));
+    const dirA = b.clone().sub(a).divideScalar(lenA);
+
+    // Trim start if previous bend had a knuckle
+    if (i > 0 && bends[i - 1]?.gap > 0.05) {
+      const prevGap = bends[i - 1].gap;
+      const trimIn = Math.min(prevGap * 0.5, lenA * 0.35);
+      a.addScaledVector(dirA, trimIn);
+    }
+
+    const bend = i < bends.length ? bends[i] : null;
+    if (bend && bend.gap > 0.05) {
+      const nextA = segStart[i + 1];
+      const nextB = segEnd[i + 1];
+      const lenB = Math.max(0.001, nextA.distanceTo(nextB));
+      const dirB = nextB.clone().sub(nextA).divideScalar(lenB);
+
+      const trimOut = Math.min(bend.gap * 0.5, lenA * 0.35, lenB * 0.35);
+      const pBefore = b.clone().addScaledVector(dirA, -trimOut);
+      const pAfter = nextA.clone().addScaledVector(dirB, trimOut);
+
+      if (out.length === 0 || out[out.length - 1].distanceTo(a) > 0.01) {
+        out.push(a);
+      }
+      out.push(pBefore);
+
+      // Build smooth curved U-knuckle from pBefore -> apex -> pAfter
+      const midBase = pBefore.clone().add(pAfter).multiplyScalar(0.5);
+      const bulge = Math.max(trimOut, bend.gap * 0.52);
+      const steps = bend.mode === 'crush' ? 6 : 3;
+      const halfSpanVec = pBefore.clone().sub(midBase);
+      for (let s = 1; s < steps; s++) {
+        const t = (s / steps) * Math.PI;
+        const pt = midBase
+          .clone()
+          .addScaledVector(halfSpanVec, Math.cos(t))
+          .addScaledVector(dirA, Math.sin(t) * bulge);
+        out.push(pt);
+      }
+      out.push(pAfter);
+    } else {
+      if (out.length === 0 || out[out.length - 1].distanceTo(a) > 0.01) {
+        out.push(a);
+      }
+      out.push(b);
+    }
+  }
+
+  return out;
+}
+
 export const FlashingThreeViewer: React.FC<Props> = ({
   points,
   endPoints,
+  segments,
   isTapered = false,
   startBlankWidthMm,
   endBlankWidthMm,
@@ -56,12 +184,14 @@ export const FlashingThreeViewer: React.FC<Props> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const [preset, setPreset] = useState<CameraPreset>('iso');
+  const [finishMode, setFinishMode] = useState<FinishViewMode>('signal');
   const [useFallback, setUseFallback] = useState<boolean>(() => detectSoftwareWebGL());
   const applyPresetRef = useRef<((p: CameraPreset) => void) | null>(null);
 
   const normalizedPaintSide: 'outside' | 'inside' =
     paintSide === 'inside' || paintSide === 'right' ? 'inside' : 'outside';
-  const paintedHex = useMemo(() => resolveColorsteelHex(colorName, '#2c2f2c'), [colorName]);
+  const colorsteelHex = useMemo(() => resolveColorsteelHex(colorName, '#2c2f2c'), [colorName]);
+  const activePaintHex = finishMode === 'signal' ? '#ef4444' : colorsteelHex;
 
   useEffect(() => {
     if (useFallback) return;
@@ -100,14 +230,14 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     const camera = new THREE.PerspectiveCamera(36, width / height, 1, 8000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
-    controls.minDistance = 80;
+    controls.minDistance = 60;
     controls.maxDistance = 3200;
 
     // Lighting rig: warm key, cool sky/ground hemisphere, subtle rim
-    const hemi = new THREE.HemisphereLight('#dbeafe', '#1e293b', 0.85);
+    const hemi = new THREE.HemisphereLight('#dbeafe', '#1e293b', 0.9);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fff7ed', 2.4);
+    const keyLight = new THREE.DirectionalLight('#fff7ed', 2.3);
     keyLight.position.set(320, 460, 420);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -121,11 +251,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#7dd3fc', 0.9);
+    const rimLight = new THREE.DirectionalLight('#7dd3fc', 0.95);
     rimLight.position.set(-340, 200, -320);
     scene.add(rimLight);
 
-    // Center & scale cross-section coordinates (combining start & finish ends when tapered)
     const activeEndPts =
       isTapered && endPoints && endPoints.length === points.length ? endPoints : points;
     const allPts = [...points, ...activeEndPts];
@@ -141,12 +270,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     const spanY = Math.max(40, maxY - minY);
     const maxDim = Math.max(spanX, spanY);
 
-    // Architectural display depth along Z
     const pieceDepth = Math.max(220, Math.min(540, maxDim * 1.45));
     const halfZ = pieceDepth / 2;
-    const visualThickness = Math.max(1.1, Math.min(3.5, thicknessMm * 1.9));
+    const visualThickness = Math.max(1.2, Math.min(3.5, thicknessMm * 2.1));
 
-    // Studio floor grid & subtle shadow plane
     const groundGeo = new THREE.PlaneGeometry(3000, 3000);
     const groundMat = new THREE.ShadowMaterial({ opacity: 0.34 });
     const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -159,39 +286,57 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     grid.position.y = ground.position.y - 0.5;
     scene.add(grid);
 
+    // Miter-clamped offset curve builder so sharp angles never invert or spike
     const buildOffsetPoints = (sourcePts: THREE.Vector2[]): THREE.Vector2[] =>
       sourcePts.map((pt, i) => {
-        const nAccum = new THREE.Vector2(0, 0);
+        let nPrev: THREE.Vector2 | null = null;
+        let nNext: THREE.Vector2 | null = null;
         if (i > 0) {
           const dx = pt.x - sourcePts[i - 1].x;
           const dy = pt.y - sourcePts[i - 1].y;
           const len = Math.max(0.001, Math.hypot(dx, dy));
-          nAccum.add(new THREE.Vector2(-dy / len, dx / len));
+          nPrev = new THREE.Vector2(-dy / len, dx / len);
         }
         if (i < sourcePts.length - 1) {
           const dx = sourcePts[i + 1].x - pt.x;
           const dy = sourcePts[i + 1].y - pt.y;
           const len = Math.max(0.001, Math.hypot(dx, dy));
-          nAccum.add(new THREE.Vector2(-dy / len, dx / len));
+          nNext = new THREE.Vector2(-dy / len, dx / len);
         }
-        if (nAccum.lengthSq() < 1e-6) {
-          nAccum.set(0, 1);
-        } else {
-          nAccum.normalize();
+
+        if (nPrev && nNext) {
+          const avg = nPrev.clone().add(nNext);
+          if (avg.lengthSq() < 1e-6) {
+            return new THREE.Vector2(pt.x + nPrev.x * visualThickness, pt.y + nPrev.y * visualThickness);
+          }
+          avg.normalize();
+          const miterScale = Math.min(2.2, 1 / Math.max(0.45, nPrev.dot(avg)));
+          return new THREE.Vector2(
+            pt.x + avg.x * visualThickness * miterScale,
+            pt.y + avg.y * visualThickness * miterScale
+          );
         }
-        return new THREE.Vector2(
-          pt.x + nAccum.x * visualThickness,
-          pt.y + nAccum.y * visualThickness
-        );
+
+        const n = nPrev || nNext || new THREE.Vector2(0, 1);
+        return new THREE.Vector2(pt.x + n.x * visualThickness, pt.y + n.y * visualThickness);
       });
 
-    // Compute per-vertex averaged normal for start (zBack) and finish (zFront) ends
-    const centeredPts = points.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
-    const offsetPts = buildOffsetPoints(centeredPts);
-    const centeredEndPts = activeEndPts.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
-    const offsetEndPts = buildOffsetPoints(centeredEndPts);
+    const rawStartPts = points.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
+    const rawEndPts = activeEndPts.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
 
-    // Helper for mitre Z offsets based on leftEnd / rightEnd treatments
+    const centeredPts = expand3DCrossSection(rawStartPts, segments, visualThickness);
+    const centeredEndPts =
+      rawEndPts.length === rawStartPts.length
+        ? expand3DCrossSection(rawEndPts, segments, visualThickness)
+        : centeredPts;
+
+    // Ensure matching lengths when tapered
+    const safeEndPts =
+      centeredEndPts.length === centeredPts.length ? centeredEndPts : centeredPts;
+
+    const offsetPts = buildOffsetPoints(centeredPts);
+    const offsetEndPts = buildOffsetPoints(safeEndPts);
+
     const computeZEnds = (xPos: number): { zFront: number; zBack: number } => {
       let zFront = halfZ;
       let zBack = -halfZ;
@@ -231,8 +376,8 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       const q0B2 = offsetPts[i];
       const q1B2 = offsetPts[i + 1];
 
-      const p0F2 = centeredEndPts[i];
-      const p1F2 = centeredEndPts[i + 1];
+      const p0F2 = safeEndPts[i];
+      const p1F2 = safeEndPts[i + 1];
       const q0F2 = offsetEndPts[i];
       const q1F2 = offsetEndPts[i + 1];
 
@@ -249,11 +394,12 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       const q1F = new THREE.Vector3(q1F2.x, q1F2.y, z1.zFront);
       const q1B = new THREE.Vector3(q1B2.x, q1B2.y, z1.zBack);
 
-      // Painted / opposite side split
+      // NOTE: In Three.js Y-up coords, (-dy, dx) points to the RIGHT / INSIDE vs SVG (-dy, dx) pointing DOWN.
+      // Match SVG outside/inside convention: SVG outside (+1 normal in SVG Y-down) maps to p-side (Y-up inverse)!
+      // Keep consistent with existing side mapping where outerPos = q-side & innerPos = p-side:
       pushQuad(outerPos, q0B, q1B, q1F, q0F);
       pushQuad(innerPos, p0F, p1F, p1B, p0B);
 
-      // Front and back cut faces + exposed edges
       pushQuad(edgePos, p0F, q0F, q1F, p1F);
       pushQuad(edgePos, q0B, p0B, p1B, q1B);
       if (i === 0) {
@@ -264,14 +410,13 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       }
     }
 
-    // Stop-end / kick-out end fold flange geometry (renders crisp bent end returns)
     const addStopEndTab = (endTreatment: FlashingEndTreatment | undefined, isFront: boolean) => {
       if (!endTreatment || (endTreatment.type !== 'stop_end' && endTreatment.type !== 'kick_out')) {
         return;
       }
       const turnHeight = Math.max(12, Math.min(45, endTreatment.turnMm || 22));
       const sign = isFront ? 1 : -1;
-      const endBasePts = isFront ? centeredEndPts : centeredPts;
+      const endBasePts = isFront ? safeEndPts : centeredPts;
       const endOffPts = isFront ? offsetEndPts : offsetPts;
       for (let i = 0; i < endBasePts.length - 1; i++) {
         const p0 = endBasePts[i];
@@ -283,7 +428,6 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         const baseZ0 = isFront ? z0.zFront : z0.zBack;
         const baseZ1 = isFront ? z1.zFront : z1.zBack;
 
-        // Bend turn flange up along normal direction at end
         const n0 = new THREE.Vector2(q0.x - p0.x, q0.y - p0.y).normalize();
         const n1 = new THREE.Vector2(q1.x - p1.x, q1.y - p1.y).normalize();
         const tipScale = endTreatment.type === 'kick_out' ? 0.65 : 1.0;
@@ -315,17 +459,17 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     };
 
     const paintedMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(paintedHex),
-      metalness: 0.35,
-      roughness: 0.3,
+      color: new THREE.Color(activePaintHex),
+      metalness: finishMode === 'signal' ? 0.16 : 0.35,
+      roughness: finishMode === 'signal' ? 0.34 : 0.3,
       clearcoat: 0.45,
       clearcoatRoughness: 0.24,
       side: THREE.DoubleSide
     });
 
     const galvMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#b6bec7'),
-      metalness: 0.78,
+      color: new THREE.Color('#cbd5e1'),
+      metalness: 0.72,
       roughness: 0.36,
       side: THREE.DoubleSide
     });
@@ -360,7 +504,6 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     flashingGroup.add(outerMesh, innerMesh, edgeMesh);
     scene.add(flashingGroup);
 
-    // Coalesced on-demand rendering
     let renderQueued = false;
     const requestRender = () => {
       if (renderQueued) return;
@@ -424,7 +567,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         }
       }
     };
-  }, [points, endPoints, isTapered, thicknessMm, normalizedPaintSide, paintedHex, leftEnd, rightEnd, useFallback]);
+  }, [points, endPoints, segments, isTapered, thicknessMm, normalizedPaintSide, activePaintHex, finishMode, leftEnd, rightEnd, useFallback]);
 
   const handleSelectPreset = (nextPreset: CameraPreset) => {
     setPreset(nextPreset);
@@ -450,7 +593,17 @@ export const FlashingThreeViewer: React.FC<Props> = ({
             {(() => {
               const activeEndPts =
                 isTapered && endPoints && endPoints.length === points.length ? endPoints : points;
-              const allPts = [...points, ...activeEndPts];
+              const rawStart = points.map((p) => new THREE.Vector2(p.x, -p.y));
+              const rawEnd = activeEndPts.map((p) => new THREE.Vector2(p.x, -p.y));
+              const expStart = expand3DCrossSection(rawStart, segments, 3.2);
+              const expEnd =
+                rawEnd.length === rawStart.length
+                  ? expand3DCrossSection(rawEnd, segments, 3.2)
+                  : expStart;
+              const dispStart = expStart.map((p) => ({ x: p.x, y: -p.y }));
+              const dispEnd = expEnd.map((p) => ({ x: p.x, y: -p.y }));
+
+              const allPts = [...dispStart, ...dispEnd];
               const xs = allPts.map((p) => p.x);
               const ys = allPts.map((p) => p.y);
               const minX = Math.min(...xs);
@@ -460,11 +613,11 @@ export const FlashingThreeViewer: React.FC<Props> = ({
               const s = Math.min(200 / Math.max(1, maxX - minX), 110 / Math.max(1, maxY - minY));
               const ox = 70;
               const oy = 55;
-              const backPts = points.map((p) => ({
+              const backPts = dispStart.map((p) => ({
                 x: ox + (p.x - minX) * s + 56,
                 y: oy + (p.y - minY) * s - 34
               }));
-              const frontPts = activeEndPts.map((p) => ({
+              const frontPts = dispEnd.map((p) => ({
                 x: ox + (p.x - minX) * s,
                 y: oy + (p.y - minY) * s
               }));
@@ -478,9 +631,9 @@ export const FlashingThreeViewer: React.FC<Props> = ({
                       <polygon
                         key={i}
                         points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${b1.x},${b1.y} ${b0.x},${b0.y}`}
-                        fill={normalizedPaintSide === 'outside' ? paintedHex : '#94a3b8'}
-                        stroke="#cbd5e1"
-                        strokeWidth="1.2"
+                        fill={normalizedPaintSide === 'outside' ? activePaintHex : '#cbd5e1'}
+                        stroke="#475569"
+                        strokeWidth="1.1"
                       />
                     );
                   })}
@@ -489,29 +642,46 @@ export const FlashingThreeViewer: React.FC<Props> = ({
             })()}
           </svg>
           <span className="text-[11px] font-mono text-slate-400">
-            Isometric preview · {colorName} ({normalizedPaintSide} finish){isTapered ? ' · Tapered' : ''}
+            Isometric preview · {finishMode === 'signal' ? 'Red Paint ID' : colorName} ({normalizedPaintSide} finish){isTapered ? ' · Tapered' : ''}
           </span>
         </div>
       )}
 
       {/* Flat crisp camera & finish HUD without backdrop-blur over WebGL */}
-      <div className="absolute top-3 left-3 pointer-events-none bg-[#0b101d] border border-slate-800 rounded-xl px-3 py-2 text-[11px] space-y-0.5 shadow-lg">
-        <div className="flex items-center gap-2 font-bold text-white">
-          <span
-            className="w-2.5 h-2.5 rounded-sm border border-white/30 shrink-0"
-            style={{ backgroundColor: paintedHex }}
-          />
-          <span>
-            {colorName} · {normalizedPaintSide === 'outside' ? 'Outside' : 'Inside'} Weather Face
-          </span>
+      <div className="absolute top-3 left-3 bg-[#0b101d] border border-slate-800 rounded-xl px-3 py-2 text-[11px] space-y-1.5 shadow-lg">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-bold text-white">
+            <span
+              className="w-3 h-3 rounded-sm border border-white/40 shrink-0"
+              style={{ backgroundColor: activePaintHex }}
+            />
+            <span>
+              {finishMode === 'signal'
+                ? `RED = Paint Side (${normalizedPaintSide === 'outside' ? 'Outside' : 'Inside'})`
+                : `${colorName} · ${normalizedPaintSide === 'outside' ? 'Outside' : 'Inside'}`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFinishMode((m) => (m === 'signal' ? 'colorsteel' : 'signal'))}
+            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-200 cursor-pointer"
+            title="Toggle between high-contrast Red Paint ID and Colorsteel finish preview"
+          >
+            {finishMode === 'signal' ? `Preview ${colorName}` : 'Red Paint ID'}
+          </button>
         </div>
-        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
-          {thicknessMm.toFixed(2)}mm gauge ·{' '}
-          {isTapered && startBlankWidthMm && endBlankWidthMm
-            ? `Tapered ${Math.round(startBlankWidthMm)} -> ${Math.round(endBlankWidthMm)}mm blank`
-            : `${Math.round(developedBlankWidthMm)}mm flat blank`}
-          {leftEnd?.type && leftEnd.type !== 'square' ? ` · L: ${leftEnd.label || leftEnd.type}` : ''}
-          {rightEnd?.type && rightEnd.type !== 'square' ? ` · R: ${rightEnd.label || rightEnd.type}` : ''}
+        <div className="flex items-center gap-3 text-[10px] font-mono text-slate-400 tabular-nums">
+          <span>
+            <strong style={{ color: activePaintHex }}>■</strong> Painted ({normalizedPaintSide}) ·{' '}
+            <strong className="text-slate-300">■</strong> Galv/Back
+          </span>
+          <span>·</span>
+          <span>
+            {thicknessMm.toFixed(2)}mm ·{' '}
+            {isTapered && startBlankWidthMm && endBlankWidthMm
+              ? `Tapered ${Math.round(startBlankWidthMm)}->${Math.round(endBlankWidthMm)}mm`
+              : `${Math.round(developedBlankWidthMm)}mm blank`}
+          </span>
         </div>
       </div>
 
@@ -541,3 +711,4 @@ export const FlashingThreeViewer: React.FC<Props> = ({
     </div>
   );
 };
+

@@ -4,6 +4,25 @@ import App from './App.tsx';
 import { AuthProvider } from './contexts/AuthContext.tsx';
 import './index.css';
 
+// Tier 1 Google Maps Platform quota & auth failure listener
+const triggerGmpQuotaEvent = () => {
+  (window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded = true;
+  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+};
+
+(window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
+  triggerGmpQuotaEvent();
+};
+
+const origConsoleError = console.error;
+console.error = (...args: unknown[]) => {
+  origConsoleError.apply(console, args);
+  const msg = args.map((a) => String(a)).join(' ');
+  if (msg.includes('OverQuotaMapError') || msg.includes('QuotaExceededError')) {
+    triggerGmpQuotaEvent();
+  }
+};
+
 // Register PWA Service Worker for offline caching & standalone installability
 registerSW({
   immediate: true,
@@ -17,3 +36,4 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </AuthProvider>
 );
+

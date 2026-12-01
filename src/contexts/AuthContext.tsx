@@ -37,10 +37,13 @@ interface AuthContextValue {
   isLocalFallbackMode: boolean;
   setDemoRole: (role: AppRoleName) => void;
   connectSupabaseGoogle: () => Promise<{ error: string | null }>;
+  updateOwnProfile: (updates: { fullName?: string }) => Promise<{ ok: boolean; error?: string }>;
   signOutAll: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const LOCAL_PROFILE_STORAGE_KEY = 'archtech_local_profile_v1';
 
 const LOCAL_FALLBACK_PROFILE: ProfileRow = {
   id: 'local-operator',
@@ -52,6 +55,29 @@ const LOCAL_FALLBACK_PROFILE: ProfileRow = {
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString()
 };
+
+function readLocalFallbackProfile(): ProfileRow {
+  if (typeof localStorage === 'undefined') return LOCAL_FALLBACK_PROFILE;
+  try {
+    const raw = localStorage.getItem(LOCAL_PROFILE_STORAGE_KEY);
+    if (!raw) return LOCAL_FALLBACK_PROFILE;
+    const parsed = JSON.parse(raw) as Partial<ProfileRow>;
+    return {
+      ...LOCAL_FALLBACK_PROFILE,
+      full_name:
+        typeof parsed.full_name === 'string' && parsed.full_name.trim()
+          ? parsed.full_name.trim()
+          : LOCAL_FALLBACK_PROFILE.full_name,
+      email:
+        typeof parsed.email === 'string' && parsed.email.trim()
+          ? parsed.email.trim()
+          : LOCAL_FALLBACK_PROFILE.email,
+      updated_at: parsed.updated_at || LOCAL_FALLBACK_PROFILE.updated_at
+    };
+  } catch {
+    return LOCAL_FALLBACK_PROFILE;
+  }
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
@@ -65,8 +91,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [driveAuthError, setDriveAuthError] = useState<string | null>(null);
 
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
+  const [localFallbackProfile, setLocalFallbackProfile] = useState<ProfileRow>(() =>
+    readLocalFallbackProfile()
+  );
   const [profile, setProfile] = useState<ProfileRow | null>(
-    isSupabaseConfigured ? null : LOCAL_FALLBACK_PROFILE
+    isSupabaseConfigured ? null : readLocalFallbackProfile()
   );
   const [demoRole, setDemoRoleState] = useState<AppRoleName>('admin');
   const [isAuthReady, setIsAuthReady] = useState<boolean>(!isSupabaseConfigured);
@@ -168,16 +197,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return signInWithSupabaseGoogle();
   };
 
-  const signOutAll = async () => {
-    await Promise.all([disconnectGoogleDrive(), signOutSupabase()]);
-    if (!isSupabaseConfigured) {
-      setProfile(LOCAL_FALLBACK_PROFILE);
-    } else {
-      setProfile(null);
-      setSupabaseUser(null);
-    }
-  };
-
   const isLocalFallbackMode = !isSupabaseConfigured || !supabaseUser;
   const activeRole: AppRoleName = isLocalFallbackMode
     ? demoRole
@@ -186,6 +205,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const setDemoRole = (role: AppRoleName) => {
     if (isLocalFallbackMode) {
       setDemoRoleState(role);
+    }
+  };
+
+  const updateOwnProfile = async (updates: {
+    fullName?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const cleanName = updates.fullName?.trim();
+    if (updates.fullName !== undefined && !cleanName) {
+      return { ok: false, error: 'Full name cannot be empty.' };
+    }
+
+    if (isSupabaseConfigured && supabase && supabaseUser) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({
+          ...(cleanName ? { full_name: cleanName } : {})
+        })
+        .eq('id', supabaseUser.id)
+        .select('*')
+        .single();
+
+      if (error || !data) {
+        return { ok: false, error: error?.message || 'Unable to save profile update.' };
+      }
+      setProfile(data as ProfileRow);
+      return { ok: true };
+    }
+
+    const nextLocal: ProfileRow = {
+      ...localFallbackProfile,
+      ...(cleanName ? { full_name: cleanName } : {}),
+      updated_at: new Date().toISOString()
+    };
+    setLocalFallbackProfile(nextLocal);
+    if (!isSupabaseConfigured) {
+      setProfile(nextLocal);
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(LOCAL_PROFILE_STORAGE_KEY, JSON.stringify(nextLocal));
+      } catch {
+        // ignore quota error
+      }
+    }
+    return { ok: true };
+  };
+
+  const signOutAll = async () => {
+    await Promise.all([disconnectGoogleDrive(), signOutSupabase()]);
+    if (!isSupabaseConfigured) {
+      setProfile(localFallbackProfile);
+    } else {
+      setProfile(null);
+      setSupabaseUser(null);
     }
   };
 
@@ -202,12 +275,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markDriveAuthNeeded,
         supabaseConfigured: isSupabaseConfigured,
         supabaseUser,
-        profile: profile || (isLocalFallbackMode ? { ...LOCAL_FALLBACK_PROFILE, role_default: demoRole } : null),
+        profile:
+          profile ||
+          (isLocalFallbackMode
+            ? { ...localFallbackProfile, role_default: demoRole }
+            : null),
         activeRole,
         isAuthReady,
         isLocalFallbackMode,
         setDemoRole,
         connectSupabaseGoogle,
+        updateOwnProfile,
         signOutAll
       }}
     >

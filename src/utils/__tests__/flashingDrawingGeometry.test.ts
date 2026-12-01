@@ -3,11 +3,14 @@
  */
 
 import {
+  buildDisplayProfileGeometry,
+  classifyTightBend,
   computeLegDimensions,
   computeBendAngleAnnotations,
   calculateProfileBounds,
   fitProfileToView,
   fitSegmentToView,
+  segmentsToGeometryPoints,
   Point2D,
   dist
 } from '../flashingDrawingEngine';
@@ -179,6 +182,7 @@ const dimsCase7 = computeLegDimensions(pCase7, sCase7, 1.0);
 assert(dimsCase7.length === 5, '5 dimensions generated');
 assert(dimsCase7[0].isShortSegment, 'First 15mm crush fold is short');
 assert(dimsCase7[4].isShortSegment, 'Last 15mm crush fold is short');
+
 // CASE 8: Variobend Zoom-Dependent Visibility (Automatic Culling on Zoom Out)
 console.log('\nCase 8: Variobend Dynamic Zoom Visibility');
 const pCase8: Point2D[] = [
@@ -195,21 +199,85 @@ const sCase8: FlashingSegment[] = [
   { id: '4', lengthMm: 15, angleDeg: 0, kind: 'return' }
 ];
 
-// When zoomed out (u = 1.0, 1 model unit per screen pixel):
-// 15mm leg is 15px on screen -> cannot fit badge (requires ~48px) -> hidden
-// 150mm leg is 150px on screen -> fits badge -> visible
 const dimsZoomedOut = computeLegDimensions(pCase8, sCase8, 1.0);
 assert(!dimsZoomedOut[0].visible, '15mm leg label must be hidden when zoomed out');
 assert(dimsZoomedOut[1].visible, '150mm leg label must remain visible when zoomed out');
 assert(!dimsZoomedOut[3].visible, '15mm return label must be hidden when zoomed out');
 
-// When zoomed in (u = 0.2, 5 screen pixels per model unit):
-// 15mm leg is 15 / 0.2 = 75px on screen -> fits badge comfortably -> becomes visible!
 const dimsZoomedIn = computeLegDimensions(pCase8, sCase8, 0.2);
 assert(dimsZoomedIn[0].visible, '15mm leg label must progressively reappear when zoomed in');
 assert(dimsZoomedIn[1].visible, '150mm leg label stays visible when zoomed in');
 assert(dimsZoomedIn[3].visible, '15mm return label progressively reappears when zoomed in');
 console.log(' ✓ Case 8 passed: Short labels dynamically cull on zoom-out and reappear on zoom-in without corner collisions');
 
-console.log('\nALL 8 MANDATORY VISUAL & GEOMETRIC TEST CASES PASSED DETERMINISTICALLY! ✓');
+// CASE 9: Variobend 0° Crush Fold Paper-Clip Separation & Visible Annotation
+console.log('\nCase 9: 0° Crush Fold Paper-Clip Loop & Separation');
+const sCrush: FlashingSegment[] = [
+  { id: 'c1', lengthMm: 150, angleDeg: 0, turnDirection: 1, kind: 'leg' },
+  { id: 'c2', lengthMm: 14, angleDeg: 90, turnDirection: 1, kind: 'crush_fold' }
+];
+const pCrush = segmentsToGeometryPoints(sCrush);
+const dispCrush = buildDisplayProfileGeometry(pCrush, sCrush, 1.0, 'outside');
+assert(dispCrush.crushGlyphs.length === 1, '0° crush fold must generate 1 paper-clip glyph');
+assert(dispCrush.crushGlyphs[0].isClosedCrush, '0° crush fold glyph must be marked isClosedCrush');
+assert(dispCrush.crushGlyphs[0].loopPath.includes('A '), 'Paper-clip loop must render an elliptical arc');
+assert(dispCrush.displaySegments.length === 2, 'Should produce 2 separated display segments');
+const crushCenterDist = dist(
+  dispCrush.displaySegments[0].midpoint,
+  dispCrush.displaySegments[1].p2
+);
+assert(crushCenterDist > 5, `Parallel crush legs must visually separate (got ${crushCenterDist.toFixed(2)})`);
+assert(dispCrush.displaySegments[1].isCrushedReturn, 'Return leg marked as isCrushedReturn');
 
+const crushAngles = computeBendAngleAnnotations(pCrush, sCrush, 1.0, null, dispCrush);
+assert(crushAngles.length === 1, 'Crush fold must produce bend annotation');
+assert(crushAngles[0].visible, 'CRUSH 0° annotation must remain visible even when zoomed out');
+assert(crushAngles[0].interiorAngleDeg === 0, 'Crush fold interior angle must report 0°');
+console.log(' ✓ Case 9 passed: 0° crush fold produces separated parallel legs + paper-clip loop + visible CRUSH 0° badge');
+
+// CASE 10: Near-Zero Open Bend (1° & 5° Open Hem) Separation
+console.log('\nCase 10: 1°–5° Tight Open Bend Separation');
+const sTightOpen: FlashingSegment[] = [
+  { id: 't1', lengthMm: 120, angleDeg: 1, turnDirection: 1, kind: 'leg' },
+  { id: 't2', lengthMm: 15, angleDeg: 90, turnDirection: 1, kind: 'open_hem' }
+];
+const pTightOpen = segmentsToGeometryPoints(sTightOpen);
+const clsTight = classifyTightBend(pTightOpen[0], pTightOpen[1], pTightOpen[2], sTightOpen[0], sTightOpen[1], true);
+assert(clsTight.mode === 'crush' || clsTight.mode === 'tight_open', '1° bend classified as tight/crush');
+
+const sOpen5: FlashingSegment[] = [
+  { id: 'o1', lengthMm: 120, angleDeg: 5, turnDirection: 1, kind: 'leg' },
+  { id: 'o2', lengthMm: 15, angleDeg: 90, turnDirection: 1, kind: 'open_hem' }
+];
+const pOpen5 = segmentsToGeometryPoints(sOpen5);
+const dispOpen5 = buildDisplayProfileGeometry(pOpen5, sOpen5, 1.0, 'outside');
+assert(dispOpen5.crushGlyphs.length === 1, '5° open hem generates tight-open loop glyph');
+assert(!dispOpen5.crushGlyphs[0].isClosedCrush, '5° open hem must not be marked closed crush');
+const open5Gap = dist(dispOpen5.displaySegments[0].p2, dispOpen5.displaySegments[1].p1);
+assert(open5Gap > 3, `5° tight open legs must visually separate (got ${open5Gap.toFixed(2)})`);
+console.log(' ✓ Case 10 passed: 1° & 5° near-zero open bends separate cleanly without collapsing');
+
+// CASE 11: Paint / Colour Side Flip (Outside vs Inside)
+console.log('\nCase 11: Explicit Paint Side Trace (Outside vs Inside)');
+const dispOutside = buildDisplayProfileGeometry(pCrush, sCrush, 1.0, 'outside');
+const dispInside = buildDisplayProfileGeometry(pCrush, sCrush, 1.0, 'inside');
+assert(dispOutside.paintSidePath.length > 0 && dispInside.paintSidePath.length > 0, 'Both paint sides produce paths');
+assert(dispOutside.paintTargetPt !== null && dispInside.paintTargetPt !== null, 'Both paint sides have target points');
+const sideFlipDist = dist(dispOutside.paintTargetPt!, dispInside.paintTargetPt!);
+assert(sideFlipDist > 5, `Outside vs Inside paint targets must sit on opposite sides (dist=${sideFlipDist.toFixed(2)})`);
+console.log(' ✓ Case 11 passed: Paint side trace flips cleanly between outside and inside faces');
+
+// CASE 12: Screen-Constant Scaling Across Zoom Levels
+console.log('\nCase 12: Screen-Constant Paper-Clip & Annotation Scaling');
+const dispZoomIn = buildDisplayProfileGeometry(pCrush, sCrush, 0.25, 'outside');
+const dispZoomMid = buildDisplayProfileGeometry(pCrush, sCrush, 1.0, 'outside');
+const dispZoomOut = buildDisplayProfileGeometry(pCrush, sCrush, 3.5, 'outside');
+const screenGapIn = dispZoomIn.crushGlyphs[0].gapMm / 0.25;
+const screenGapMid = dispZoomMid.crushGlyphs[0].gapMm / 1.0;
+const screenGapOut = dispZoomOut.crushGlyphs[0].gapMm / 3.5;
+assertApprox(screenGapIn, 9.0, 0.2, 'Screen gap stays ~9px when zoomed in');
+assertApprox(screenGapMid, 9.0, 0.2, 'Screen gap stays ~9px at 1:1 zoom');
+assertApprox(screenGapOut, 9.0, 0.2, 'Screen gap stays ~9px when zoomed out');
+console.log(' ✓ Case 12 passed: Crush fold gap and glyph geometry scale proportionally with zoom for constant screen legibility');
+
+console.log('\nALL 12 VARIOS-GRADE VISUAL & GEOMETRIC TEST CASES PASSED DETERMINISTICALLY! ✓');

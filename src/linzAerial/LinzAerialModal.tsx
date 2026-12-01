@@ -1,10 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  APIProvider,
+  AdvancedMarker,
+  Map as GoogleMap,
+  Pin,
+  Polygon,
+  Polyline,
+  useMap
+} from '@vis.gl/react-google-maps';
+import {
   AlertTriangle,
   Building2,
   Check,
+  ChevronDown,
+  ChevronRight,
   Compass,
   Crosshair,
+  Eye,
+  EyeOff,
   Layers,
   MapPin,
   Minus,
@@ -12,8 +25,11 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Scissors,
   Search,
   Sparkles,
+  SquareDashed,
   Trash2,
   Upload,
   X
@@ -23,15 +39,19 @@ import type { EnvelopeIntent, TriageVentedRidge, TriageWindZone } from '../planT
 import { importEnvelopeIntent, type ImportedEnvelopeModel } from '../planTriage/importToApexMap';
 import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
+import { logProjectEvent } from '../lib/projectsRepository';
 import {
   buildAerialEnvelopeIntent,
   classifyOutlineCandidates,
   compareAerialVsPlanArea,
+  computeAerialSeedPreview,
   computeLatLngCentroid,
   computeLatLngRingsAreaM2,
-  latLngToTileXY,
+  isProjectGeocodeCacheFresh,
   latLngToWorldPx,
   metersPerPixelAtLat,
+  resolvePrimaryOutlineSelection,
+  shouldRequeryOutlinesOnPinMove,
   worldPxToLatLng
 } from './linzGeometry';
 import type {
@@ -48,6 +68,9 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   project?: Project;
+  actorId?: string | null;
+  actorName?: string;
+  onCacheProjectGeocode?: (geocode: NonNullable<Project['aerialGeocode']>) => void;
   onConfirmImport: (
     imported: ImportedEnvelopeModel,
     intent: EnvelopeIntent,
@@ -62,9 +85,23 @@ interface Props {
   ) => void;
 }
 
-type ToolMode = 'select' | 'pin' | 'trace' | 'ridge';
+type ToolMode = 'select' | 'pin' | 'trace' | 'ridge' | 'void';
+type BasemapProvider = 'google' | 'linz';
 
-const DEFAULT_NZ_CENTER: LatLng = { lat: -36.8585, lng: 174.7633 }; // Auckland central default when address missing
+const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+const DEFAULT_NZ_CENTER: LatLng = { lat: -36.8585, lng: 174.7633 };
+const DEFAULT_ASSUMED_PITCH_DEG = 25;
+const PIN_REQUERY_THRESHOLD_M = 12;
+
+const TYPOLOGY_OPTIONS: Array<{ id: AerialTypologyTemplate; label: string; hint: string }> = [
+  { id: 'hipped', label: 'Full Hip', hint: 'Eaves all around' },
+  { id: 'gable', label: 'Simple Gable', hint: '2 gable ends' },
+  { id: 'l_shape_hip', label: 'L-Shape Hip', hint: 'Hip + valley' },
+  { id: 'l_shape_gable', label: 'L-Shape Gable', hint: 'Gable wings + valley' },
+  { id: 't_shape', label: 'T-Shape Villa', hint: 'Cross-wing + valleys' },
+  { id: 'mono', label: 'Mono-Pitch', hint: 'Single skillion slope' },
+  { id: 'envelope_only', label: 'Envelope Only', hint: 'Classify in canvas' }
+];
 
 function mapProjectProfileToFamily(
   profileName?: string
@@ -88,48 +125,87 @@ function mapProjectWindZone(raw?: string): TriageWindZone {
   return 'M';
 }
 
+const GoogleMapCameraBridge: React.FC<{
+  targetCenter: LatLng;
+  targetZoom: number;
+  cameraSyncTick: number;
+}> = ({ targetCenter, targetZoom, cameraSyncTick }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    map.panTo(targetCenter);
+    map.setZoom(targetZoom);
+    // Sync camera only on programmatic center/zoom changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, cameraSyncTick]);
+
+  return null;
+};
+
 export const LinzAerialModal: React.FC<Props> = ({
   isOpen,
   onClose,
   project,
+  actorId,
+  actorName,
+  onCacheProjectGeocode,
   onConfirmImport
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 760, height: 520 });
 
-  // Server capability state
+  // Server capability & Google Maps quota/fallback state
   const [linzStatus, setLinzStatus] = useState<LinzStatusResponse | null>(null);
+  const [basemapProvider, setBasemapProvider] = useState<BasemapProvider>(() =>
+    GOOGLE_MAPS_API_KEY ? 'google' : 'linz'
+  );
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(() =>
+    Boolean((window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded)
+  );
+  const [googleMapsLoadError, setGoogleMapsLoadError] = useState<boolean>(false);
 
   // Location & camera state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [geocodeResults, setGeocodeResults] = useState<LinzGeocodeResult[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
+  const [locateSourceLabel, setLocateSourceLabel] = useState<string>('Project address');
 
   const [center, setCenter] = useState<LatLng>(DEFAULT_NZ_CENTER);
   const [pin, setPin] = useState<LatLng>(DEFAULT_NZ_CENTER);
   const [zoom, setZoom] = useState<number>(19);
+  const [cameraSyncTick, setCameraSyncTick] = useState<number>(0);
   const [resolvedAddress, setResolvedAddress] = useState<string>('');
+  const lastQueriedPinRef = useRef<LatLng | null>(null);
 
-  // Outlines state
+  // Outlines state (two-stage tight search: 50m -> 95m if empty)
   const [rawOutlines, setRawOutlines] = useState<LinzOutlineFeature[]>([]);
   const [outlinesAvailable, setOutlinesAvailable] = useState<boolean>(true);
   const [outlinesReason, setOutlinesReason] = useState<string | null>(null);
   const [isLoadingOutlines, setIsLoadingOutlines] = useState<boolean>(false);
+  const [activeSearchRadiusM, setActiveSearchRadiusM] = useState<number>(50);
 
-  // Composition state
+  // Primary-only default & composition state
   const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [includedIds, setIncludedIds] = useState<Set<string>>(new Set());
+  const [showNearbyOutlines, setShowNearbyOutlines] = useState<boolean>(false);
+  const [showAdvancedOverrides, setShowAdvancedOverrides] = useState<boolean>(false);
 
-  // Trace & ridge hint override state
+  // Trace, ridge hint & refine state
   const [toolMode, setToolMode] = useState<ToolMode>('select');
   const [traceDraft, setTraceDraft] = useState<LatLng[]>([]);
   const [customTraceLatLng, setCustomTraceLatLng] = useState<LatLng[] | null>(null);
   const [ridgeDraftStart, setRidgeDraftStart] = useState<LatLng | null>(null);
   const [ridgeHintLatLng, setRidgeHintLatLng] = useState<AerialRidgeHintLatLng | null>(null);
+  const [voidDraft, setVoidDraft] = useState<LatLng[]>([]);
+  const [customVoidsLatLng, setCustomVoidsLatLng] = useState<LatLng[][]>([]);
+  const [ridgeOffsetM, setRidgeOffsetM] = useState<number>(0);
+  const [splitWing, setSplitWing] = useState<boolean>(false);
+  const [ignoreVoids, setIgnoreVoids] = useState<boolean>(false);
 
   // Spec & typology state
-  const [pitchDeg, setPitchDeg] = useState<number>(22.5);
+  const [pitchDeg, setPitchDeg] = useState<number>(DEFAULT_ASSUMED_PITCH_DEG);
   const [typology, setTypology] = useState<AerialTypologyTemplate>('hipped');
   const [windZone, setWindZone] = useState<TriageWindZone>('M');
   const [profileFamily, setProfileFamily] = useState<
@@ -142,7 +218,7 @@ export const LinzAerialModal: React.FC<Props> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [tileErrors, setTileErrors] = useState<Set<string>>(new Set());
 
-  // Panning ref
+  // Panning ref (LINZ fallback mode)
   const dragStateRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -152,7 +228,218 @@ export const LinzAerialModal: React.FC<Props> = ({
     startWorldY: number;
   } | null>(null);
 
-  // Load LINZ server status + initialize from project
+  useEffect(() => {
+    const onQuota = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
+
+  const emitAerialEvent = useCallback(
+    (
+      type:
+        | 'aerial_located'
+        | 'aerial_primary_selected'
+        | 'aerial_outline_overridden',
+      title: string,
+      details: Record<string, unknown>
+    ) => {
+      if (!project?.id) return;
+      void logProjectEvent({
+        projectId: project.id,
+        actorId: actorId ?? null,
+        actorName: actorName || 'ApexMap Estimator',
+        type,
+        title,
+        details
+      });
+    },
+    [actorId, actorName, project?.id]
+  );
+
+  const fetchOutlinesAt = useCallback(
+    async (lat: number, lng: number, requestedRadiusM?: number) => {
+      setIsLoadingOutlines(true);
+      setOutlinesReason(null);
+      lastQueriedPinRef.current = { lat, lng };
+      try {
+        const queryRadius = async (radius: number) => {
+          const res = await fetch(
+            `/api/linz/outlines?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radiusM=${radius}`
+          );
+          return (await res.json()) as {
+            available: boolean;
+            reason?: string;
+            outlines?: LinzOutlineFeature[];
+          };
+        };
+
+        let radiusUsed = requestedRadiusM ?? 50;
+        let data = await queryRadius(radiusUsed);
+        let outlines = data.outlines || [];
+
+        // Tight-radius-first policy: expand 50m -> 95m only if tight box returns empty
+        if (requestedRadiusM === undefined && data.available && outlines.length === 0) {
+          radiusUsed = 95;
+          data = await queryRadius(95);
+          outlines = data.outlines || [];
+        }
+
+        setActiveSearchRadiusM(radiusUsed);
+        setOutlinesAvailable(Boolean(data.available));
+        setOutlinesReason(data.reason || null);
+        setRawOutlines(outlines);
+
+        if (outlines.length > 0) {
+          const classified = classifyOutlineCandidates(
+            outlines,
+            { lat, lng },
+            { maxCandidates: 5 }
+          );
+          const resolved = resolvePrimaryOutlineSelection(classified);
+          if (resolved.primaryCandidate) {
+            setPrimaryId(resolved.primaryCandidate.id);
+            setIncludedIds(new Set(resolved.includedIds));
+            emitAerialEvent(
+              'aerial_primary_selected',
+              `Primary LINZ outline #${resolved.primaryCandidate.rank} (${resolved.primaryCandidate.areaM2.toFixed(1)} m²)`,
+              {
+                outline_id: resolved.primaryCandidate.id,
+                rank: resolved.primaryCandidate.rank,
+                footprint_m2: resolved.primaryCandidate.areaM2,
+                search_radius_m: radiusUsed,
+                total_candidates: classified.length
+              }
+            );
+          }
+        } else {
+          setPrimaryId(null);
+          setIncludedIds(new Set());
+        }
+      } catch {
+        setOutlinesAvailable(false);
+        setOutlinesReason('network_error');
+        setRawOutlines([]);
+      } finally {
+        setIsLoadingOutlines(false);
+      }
+    },
+    [emitAerialEvent]
+  );
+
+  const selectGeocodeMatch = useCallback(
+    (
+      match: LinzGeocodeResult,
+      options?: { queryText?: string; persistCache?: boolean; isCacheHit?: boolean }
+    ) => {
+      const nextCoord = { lat: match.lat, lng: match.lng };
+      setCenter(nextCoord);
+      setPin(nextCoord);
+      setZoom(19);
+      setCameraSyncTick((t) => t + 1);
+      setResolvedAddress(match.label);
+      setGeocodeResults([]);
+      setTileErrors(new Set());
+      setLocateSourceLabel(
+        options?.isCacheHit
+          ? 'Cached project pin'
+          : match.source === 'google_geocode'
+          ? 'Google Maps Geocode'
+          : match.source === 'linz_address'
+          ? 'LINZ Address'
+          : 'NZ Geocode'
+      );
+
+      if (options?.persistCache !== false && onCacheProjectGeocode) {
+        onCacheProjectGeocode({
+          lat: match.lat,
+          lng: match.lng,
+          formattedAddress: match.label,
+          sourceAddressQuery: (options?.queryText || match.label).trim(),
+          placeId: match.placeId || undefined,
+          granularity: match.granularity || undefined,
+          source: match.source,
+          cachedAt: new Date().toISOString()
+        });
+      }
+
+      emitAerialEvent(
+        'aerial_located',
+        `Aerial located: ${match.label}`,
+        {
+          address: match.label,
+          lat: match.lat,
+          lng: match.lng,
+          source: options?.isCacheHit ? 'project_cache' : match.source,
+          place_id: match.placeId ?? null,
+          granularity: match.granularity ?? null
+        }
+      );
+
+      void fetchOutlinesAt(nextCoord.lat, nextCoord.lng);
+    },
+    [emitAerialEvent, fetchOutlinesAt, onCacheProjectGeocode]
+  );
+
+  const runGeocodeLookup = useCallback(
+    async (queryText: string, autoPickFirst = true) => {
+      const q = queryText.trim();
+      if (q.length < 2) {
+        setGeocodeError('Enter a NZ street address or suburb to locate.');
+        return;
+      }
+      setIsSearching(true);
+      setGeocodeError(null);
+      try {
+        let results: LinzGeocodeResult[] = [];
+
+        // 1. Prefer Google Maps Platform Geocoding API v4 (proxied server-side)
+        if (GOOGLE_MAPS_API_KEY && !gmpQuotaExceeded) {
+          try {
+            const gRes = await fetch(
+              `/api/google/geocode?address=${encodeURIComponent(q)}`
+            );
+            const gData = (await gRes.json().catch(() => ({}))) as {
+              quotaExceeded?: boolean;
+              available?: boolean;
+              results?: LinzGeocodeResult[];
+            };
+            if (gRes.status === 429 || gData.quotaExceeded) {
+              (window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded = true;
+              window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+              setGmpQuotaExceeded(true);
+            } else if (gRes.ok && Array.isArray(gData.results) && gData.results.length > 0) {
+              results = gData.results;
+            }
+          } catch {
+            // Fall through gracefully to LINZ / Nominatim NZ
+          }
+        }
+
+        // 2. Fallback to LINZ / Nominatim NZ if Google geocode unavailable or returned empty
+        if (results.length === 0) {
+          const res = await fetch(`/api/linz/geocode?q=${encodeURIComponent(q)}`);
+          const data = (await res.json()) as { results?: LinzGeocodeResult[] };
+          results = data.results || [];
+        }
+
+        setGeocodeResults(results);
+        if (results.length === 0) {
+          setGeocodeError(
+            'No matching NZ address found. Drag the pin or use Move Pin on the map.'
+          );
+        } else if (autoPickFirst) {
+          selectGeocodeMatch(results[0], { queryText: q, persistCache: true });
+        }
+      } catch {
+        setGeocodeError('Address lookup unavailable — drag the pin onto the roof instead.');
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [gmpQuotaExceeded, selectGeocodeMatch]
+  );
+
+  // Load LINZ server status + initialize from project cache or geocode once
   useEffect(() => {
     if (!isOpen) return;
 
@@ -167,6 +454,7 @@ export const LinzAerialModal: React.FC<Props> = ({
           setLinzStatus({
             hasBasemapsKey: false,
             hasDataKey: false,
+            hasGoogleMapsKey: Boolean(GOOGLE_MAPS_API_KEY),
             dataLayer: 101290,
             attribution: 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'
           });
@@ -174,26 +462,68 @@ export const LinzAerialModal: React.FC<Props> = ({
       });
 
     const initialAddress = (project?.siteAddress || '').trim();
+    const existingAerial = project?.roofPlanModel?.aerialMeasure;
     setSearchQuery(initialAddress);
     setResolvedAddress(initialAddress);
     setWindZone(mapProjectWindZone(project?.windZone));
     setProfileFamily(mapProjectProfileToFamily(project?.profile));
+    setPitchDeg(
+      Number(existingAerial?.assumedPitchDeg) > 0
+        ? Number(existingAerial.assumedPitchDeg)
+        : DEFAULT_ASSUMED_PITCH_DEG
+    );
+    setTypology(existingAerial?.typology || 'hipped');
+    setBasemapProvider(GOOGLE_MAPS_API_KEY && !gmpQuotaExceeded ? 'google' : 'linz');
+    setShowNearbyOutlines(false);
+    setShowAdvancedOverrides(false);
     setActionError(null);
     setGeocodeError(null);
+    setGeocodeResults([]);
     setTraceDraft([]);
     setCustomTraceLatLng(null);
     setRidgeDraftStart(null);
     setRidgeHintLatLng(null);
+    setVoidDraft([]);
+    setCustomVoidsLatLng([]);
+    setRidgeOffsetM(0);
+    setSplitWing(false);
+    setIgnoreVoids(false);
+    setToolMode('select');
 
-    // If project already has stored aerial provenance, jump straight back to that coordinate!
-    const existingProvenance = project?.roofPlanModel?.aerialMeasure?.aerialProvenance;
+    const existingProvenance = existingAerial?.aerialProvenance;
     if (existingProvenance?.centerLatLng) {
       setCenter(existingProvenance.centerLatLng);
       setPin(existingProvenance.centerLatLng);
       setZoom(19);
+      setCameraSyncTick((t) => t + 1);
+      setLocateSourceLabel('Existing roof model');
+      void fetchOutlinesAt(
+        existingProvenance.centerLatLng.lat,
+        existingProvenance.centerLatLng.lng,
+        existingProvenance.searchRadiusM ?? undefined
+      );
+    } else if (isProjectGeocodeCacheFresh(project?.aerialGeocode, initialAddress, 30)) {
+      const cached = project!.aerialGeocode!;
+      selectGeocodeMatch(
+        {
+          label: cached.formattedAddress || initialAddress,
+          lat: cached.lat,
+          lng: cached.lng,
+          source:
+            cached.source === 'google_geocode' || cached.source === 'linz_address'
+              ? cached.source
+              : 'nominatim_nz',
+          placeId: cached.placeId,
+          granularity: cached.granularity
+        },
+        { queryText: initialAddress, persistCache: false, isCacheHit: true }
+      );
     } else if (initialAddress) {
       void runGeocodeLookup(initialAddress, true);
     } else {
+      setCenter(DEFAULT_NZ_CENTER);
+      setPin(DEFAULT_NZ_CENTER);
+      setCameraSyncTick((t) => t + 1);
       void fetchOutlinesAt(DEFAULT_NZ_CENTER.lat, DEFAULT_NZ_CENTER.lng);
     }
 
@@ -203,7 +533,7 @@ export const LinzAerialModal: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, project?.id]);
 
-  // Measure viewport cleanly for exact WebMercator projection
+  // Measure viewport cleanly for exact WebMercator projection (LINZ fallback & PNG snapshot)
   useEffect(() => {
     if (!isOpen || !viewportRef.current) return;
     const el = viewportRef.current;
@@ -219,81 +549,9 @@ export const LinzAerialModal: React.FC<Props> = ({
     return () => ro.disconnect();
   }, [isOpen]);
 
-  const fetchOutlinesAt = useCallback(async (lat: number, lng: number) => {
-    setIsLoadingOutlines(true);
-    setOutlinesReason(null);
-    try {
-      const res = await fetch(
-        `/api/linz/outlines?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radiusM=95`
-      );
-      const data = (await res.json()) as {
-        available: boolean;
-        reason?: string;
-        outlines?: LinzOutlineFeature[];
-      };
-      setOutlinesAvailable(Boolean(data.available));
-      setOutlinesReason(data.reason || null);
-      const outlines = data.outlines || [];
-      setRawOutlines(outlines);
-
-      if (outlines.length > 0) {
-        const classified = classifyOutlineCandidates(outlines, { lat, lng });
-        const main = classified.find((c) => c.role === 'primary_main') || classified[0];
-        if (main) {
-          setPrimaryId(main.id);
-          setIncludedIds(new Set([main.id]));
-        }
-      } else {
-        setPrimaryId(null);
-        setIncludedIds(new Set());
-      }
-    } catch {
-      setOutlinesAvailable(false);
-      setOutlinesReason('network_error');
-      setRawOutlines([]);
-    } finally {
-      setIsLoadingOutlines(false);
-    }
-  }, []);
-
-  const runGeocodeLookup = async (queryText: string, autoPickFirst = false) => {
-    const q = queryText.trim();
-    if (q.length < 2) {
-      setGeocodeError('Enter a NZ street address or suburb to search.');
-      return;
-    }
-    setIsSearching(true);
-    setGeocodeError(null);
-    try {
-      const res = await fetch(`/api/linz/geocode?q=${encodeURIComponent(q)}`);
-      const data = (await res.json()) as { results?: LinzGeocodeResult[] };
-      const results = data.results || [];
-      setGeocodeResults(results);
-      if (results.length === 0) {
-        setGeocodeError('No matching NZ address found. Pan or drop a pin manually on the map.');
-      } else if (autoPickFirst) {
-        selectGeocodeMatch(results[0]);
-      }
-    } catch {
-      setGeocodeError('Address lookup unavailable — drop a pin on the map instead.');
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const selectGeocodeMatch = (match: LinzGeocodeResult) => {
-    const nextCoord = { lat: match.lat, lng: match.lng };
-    setCenter(nextCoord);
-    setPin(nextCoord);
-    setZoom(19);
-    setResolvedAddress(match.label);
-    setGeocodeResults([]);
-    setTileErrors(new Set());
-    void fetchOutlinesAt(nextCoord.lat, nextCoord.lng);
-  };
-
+  // Ranked top-5 outline candidates
   const classifiedCandidates = useMemo<ClassifiedOutlineCandidate[]>(
-    () => classifyOutlineCandidates(rawOutlines, pin),
+    () => classifyOutlineCandidates(rawOutlines, pin, { maxCandidates: 5 }),
     [rawOutlines, pin]
   );
 
@@ -302,19 +560,69 @@ export const LinzAerialModal: React.FC<Props> = ({
     [classifiedCandidates, includedIds]
   );
 
+  const primaryCandidate = useMemo(
+    () =>
+      (primaryId && classifiedCandidates.find((c) => c.id === primaryId)) ||
+      classifiedCandidates[0] ||
+      null,
+    [classifiedCandidates, primaryId]
+  );
+
+  const secondaryCandidates = useMemo(
+    () => classifiedCandidates.filter((c) => c.id !== primaryCandidate?.id),
+    [classifiedCandidates, primaryCandidate?.id]
+  );
+
+  const attachedSecondaryCandidates = useMemo(
+    () => secondaryCandidates.filter((c) => includedIds.has(c.id)),
+    [includedIds, secondaryCandidates]
+  );
+
+  // Primary-only map display unless user explicitly enables Show nearby outlines
+  const mapVisibleCandidates = useMemo(() => {
+    if (showNearbyOutlines) return classifiedCandidates;
+    return classifiedCandidates.filter((c) => includedIds.has(c.id));
+  }, [classifiedCandidates, includedIds, showNearbyOutlines]);
+
   const customTraceAreaM2 = useMemo(() => {
     if (!customTraceLatLng || customTraceLatLng.length < 3) return 0;
     return computeLatLngRingsAreaM2([customTraceLatLng]);
   }, [customTraceLatLng]);
 
-  const totalSelectedFootprintM2 = useMemo(() => {
-    if (customTraceLatLng && customTraceLatLng.length >= 3) {
-      return customTraceAreaM2;
-    }
-    return +selectedCandidates.reduce((sum, c) => sum + c.areaM2, 0).toFixed(1);
-  }, [customTraceAreaM2, customTraceLatLng, selectedCandidates]);
+  const refinement = useMemo(
+    () => ({
+      ridgeOffsetM,
+      splitWing,
+      ignoreVoids,
+      customVoidsLatLng
+    }),
+    [customVoidsLatLng, ignoreVoids, ridgeOffsetM, splitWing]
+  );
 
-  // Existing plan / model area comparison
+  const seedPreview = useMemo(
+    () =>
+      computeAerialSeedPreview({
+        selectedCandidates,
+        primaryCandidateId: primaryId,
+        customTraceLatLng,
+        ridgeHintLatLng,
+        pitchDeg,
+        typology,
+        refinement
+      }),
+    [
+      customTraceLatLng,
+      pitchDeg,
+      primaryId,
+      refinement,
+      ridgeHintLatLng,
+      selectedCandidates,
+      typology
+    ]
+  );
+
+  const totalSelectedFootprintM2 = seedPreview.footprintAreaM2;
+
   const existingModelAreaM2 = useMemo(() => {
     const bomArea = Number(project?.roofPlanModel?.bom?.totalRoofAreaM2 || 0);
     if (bomArea > 0) return bomArea;
@@ -329,12 +637,11 @@ export const LinzAerialModal: React.FC<Props> = ({
     return compareAerialVsPlanArea(totalSelectedFootprintM2, existingModelAreaM2, pitchDeg);
   }, [existingModelAreaM2, pitchDeg, totalSelectedFootprintM2]);
 
-  // Tile grid math for active viewport
+  // LINZ fallback tile math
   const centerWorld = useMemo(
     () => latLngToWorldPx(center.lat, center.lng, zoom),
     [center.lat, center.lng, zoom]
   );
-
   const topLeftWorld = useMemo(
     () => ({
       x: centerWorld.x - viewportSize.width / 2,
@@ -391,7 +698,75 @@ export const LinzAerialModal: React.FC<Props> = ({
   const scaleBarMeters = zoom >= 20 ? 5 : zoom >= 18 ? 10 : zoom >= 16 ? 25 : 50;
   const scaleBarPx = Math.max(36, Math.round(scaleBarMeters / Math.max(0.01, mPerPx)));
 
-  // Mouse handlers on viewport
+  const handlePinRepositioned = useCallback(
+    (nextCoord: LatLng, shouldPanCenter = false) => {
+      setPin(nextCoord);
+      if (shouldPanCenter) {
+        setCenter(nextCoord);
+        setCameraSyncTick((t) => t + 1);
+      }
+      setLocateSourceLabel('Manual pin');
+      if (onCacheProjectGeocode) {
+        onCacheProjectGeocode({
+          lat: nextCoord.lat,
+          lng: nextCoord.lng,
+          formattedAddress: resolvedAddress || project?.siteAddress || `${nextCoord.lat.toFixed(5)}, ${nextCoord.lng.toFixed(5)}`,
+          sourceAddressQuery: (searchQuery || project?.siteAddress || '').trim(),
+          source: 'pin_manual',
+          cachedAt: new Date().toISOString()
+        });
+      }
+      if (shouldRequeryOutlinesOnPinMove(lastQueriedPinRef.current, nextCoord, PIN_REQUERY_THRESHOLD_M)) {
+        emitAerialEvent('aerial_located', 'Pin moved — re-querying LINZ outlines', {
+          lat: nextCoord.lat,
+          lng: nextCoord.lng,
+          source: 'pin_manual'
+        });
+        void fetchOutlinesAt(nextCoord.lat, nextCoord.lng);
+      }
+    },
+    [
+      emitAerialEvent,
+      fetchOutlinesAt,
+      onCacheProjectGeocode,
+      project?.siteAddress,
+      resolvedAddress,
+      searchQuery
+    ]
+  );
+
+  const handleMapActionAtCoord = useCallback(
+    (clickedCoord: LatLng) => {
+      if (toolMode === 'pin') {
+        setToolMode('select');
+        handlePinRepositioned(clickedCoord);
+        return;
+      }
+      if (toolMode === 'trace') {
+        setTraceDraft((prev) => [...prev, clickedCoord]);
+        return;
+      }
+      if (toolMode === 'void') {
+        setVoidDraft((prev) => [...prev, clickedCoord]);
+        return;
+      }
+      if (toolMode === 'ridge') {
+        if (!ridgeDraftStart) {
+          setRidgeDraftStart(clickedCoord);
+        } else {
+          setRidgeHintLatLng({ from: ridgeDraftStart, to: clickedCoord });
+          setRidgeDraftStart(null);
+          setToolMode('select');
+          emitAerialEvent('aerial_outline_overridden', 'Applied aerial ridge hint override', {
+            override_kind: 'ridge_hint'
+          });
+        }
+      }
+    },
+    [emitAerialEvent, handlePinRepositioned, ridgeDraftStart, toolMode]
+  );
+
+  // LINZ Canvas pointer handlers (fallback when Google Maps not active)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     dragStateRef.current = {
@@ -425,35 +800,13 @@ export const LinzAerialModal: React.FC<Props> = ({
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
     dragStateRef.current = null;
-    if (!drag || drag.moved) return;
-    if (!viewportRef.current) return;
+    if (!drag || drag.moved || !viewportRef.current) return;
 
     const rect = viewportRef.current.getBoundingClientRect();
     const vx = e.clientX - rect.left;
     const vy = e.clientY - rect.top;
     const clickedCoord = viewportPxToLatLng(vx, vy);
-
-    if (toolMode === 'pin') {
-      setPin(clickedCoord);
-      setToolMode('select');
-      void fetchOutlinesAt(clickedCoord.lat, clickedCoord.lng);
-      return;
-    }
-
-    if (toolMode === 'trace') {
-      setTraceDraft((prev) => [...prev, clickedCoord]);
-      return;
-    }
-
-    if (toolMode === 'ridge') {
-      if (!ridgeDraftStart) {
-        setRidgeDraftStart(clickedCoord);
-      } else {
-        setRidgeHintLatLng({ from: ridgeDraftStart, to: clickedCoord });
-        setRidgeDraftStart(null);
-        setToolMode('select');
-      }
-    }
+    handleMapActionAtCoord(clickedCoord);
   };
 
   const finishCustomTrace = () => {
@@ -463,10 +816,27 @@ export const LinzAerialModal: React.FC<Props> = ({
     setToolMode('select');
     const c = computeLatLngCentroid(traceDraft);
     setPin(c);
+    emitAerialEvent('aerial_outline_overridden', 'Finished custom aerial trace override', {
+      override_kind: 'manual_trace',
+      corners: traceDraft.length
+    });
+  };
+
+  const finishVoidDraft = () => {
+    if (voidDraft.length < 3) return;
+    setCustomVoidsLatLng((prev) => [...prev, voidDraft]);
+    setIgnoreVoids(false);
+    setVoidDraft([]);
+    setToolMode('select');
+    emitAerialEvent('aerial_outline_overridden', 'Added custom courtyard void', {
+      override_kind: 'custom_void',
+      corners: voidDraft.length
+    });
   };
 
   const toggleCandidateIncluded = (id: string) => {
     setCustomTraceLatLng(null);
+    const willInclude = !includedIds.has(id);
     setIncludedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -481,6 +851,15 @@ export const LinzAerialModal: React.FC<Props> = ({
       }
       return next;
     });
+    emitAerialEvent(
+      'aerial_outline_overridden',
+      willInclude ? `Attached secondary LINZ outline ${id}` : `Detached LINZ outline ${id}`,
+      {
+        override_kind: 'attach_secondary',
+        outline_id: id,
+        included: willInclude
+      }
+    );
   };
 
   const setCandidateAsPrimary = (id: string) => {
@@ -491,9 +870,33 @@ export const LinzAerialModal: React.FC<Props> = ({
       next.add(id);
       return next;
     });
+    const chosen = classifiedCandidates.find((c) => c.id === id);
+    emitAerialEvent('aerial_outline_overridden', `Switched primary LINZ outline to ${id}`, {
+      override_kind: 'make_primary',
+      outline_id: id,
+      rank: chosen?.rank ?? null
+    });
   };
 
-  // Capture annotated aerial + polygon PNG snapshot onto same-origin offscreen canvas for Drive upload
+  const handleUsePrimaryOnly = () => {
+    const best = primaryCandidate || classifiedCandidates[0];
+    if (!best) return;
+    setCustomTraceLatLng(null);
+    setPrimaryId(best.id);
+    setIncludedIds(new Set([best.id]));
+  };
+
+  const handleResetToTypologySeed = () => {
+    setRidgeOffsetM(0);
+    setSplitWing(false);
+    setIgnoreVoids(false);
+    setRidgeHintLatLng(null);
+    setRidgeDraftStart(null);
+    setCustomVoidsLatLng([]);
+    setVoidDraft([]);
+    setToolMode('select');
+  };
+
   const renderSnapshotPngBlob = async (): Promise<Blob | null> => {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
@@ -505,7 +908,6 @@ export const LinzAerialModal: React.FC<Props> = ({
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Draw visible aerial tiles if basemap key is enabled
     if (linzStatus?.hasBasemapsKey) {
       await Promise.all(
         visibleTiles.map(
@@ -523,7 +925,6 @@ export const LinzAerialModal: React.FC<Props> = ({
       );
     }
 
-    // Draw selected polygons
     const drawLatLngRing = (ring: LatLng[], stroke: string, fill: string) => {
       if (ring.length < 3) return;
       ctx.beginPath();
@@ -541,36 +942,40 @@ export const LinzAerialModal: React.FC<Props> = ({
     };
 
     if (customTraceLatLng && customTraceLatLng.length >= 3) {
-      drawLatLngRing(customTraceLatLng, '#38bdf8', 'rgba(56, 189, 248, 0.25)');
+      drawLatLngRing(customTraceLatLng, '#38bdf8', 'rgba(56, 189, 248, 0.22)');
     } else {
       selectedCandidates.forEach((cand) => {
         const isPrimary = cand.id === primaryId;
         drawLatLngRing(
           cand.ringsLatLng[0],
           isPrimary ? '#38bdf8' : '#34d399',
-          isPrimary ? 'rgba(56, 189, 248, 0.25)' : 'rgba(52, 211, 153, 0.22)'
+          isPrimary ? 'rgba(56, 189, 248, 0.22)' : 'rgba(52, 211, 153, 0.18)'
         );
       });
     }
 
-    if (ridgeHintLatLng) {
-      const a = latLngToViewportPx(ridgeHintLatLng.from);
-      const b = latLngToViewportPx(ridgeHintLatLng.to);
+    seedPreview.segments.forEach((seg) => {
+      const a = latLngToViewportPx(seg.from);
+      const b = latLngToViewportPx(seg.to);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = seg.type === 'ridge' ? 3 : 2;
+      ctx.strokeStyle =
+        seg.type === 'ridge'
+          ? '#fbbf24'
+          : seg.type === 'valley'
+          ? '#a78bfa'
+          : '#38bdf8';
       ctx.stroke();
-    }
+    });
 
-    // Attribution & metadata footer stamp
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.fillRect(12, canvas.height - 40, canvas.width - 24, 28);
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(
-      `${resolvedAddress || `${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`} | Footprint ${totalSelectedFootprintM2.toFixed(1)} m2 | Pitch ${pitchDeg} deg (assumed) | LINZ CC BY 4.0`,
+      `${resolvedAddress || `${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`} | Footprint ${seedPreview.footprintAreaM2.toFixed(1)} m2 | Pitched ${seedPreview.pitchedSurfaceAreaM2.toFixed(1)} m2 @ ${pitchDeg} deg (assumed) | LINZ CC BY 4.0`,
       22,
       canvas.height - 22
     );
@@ -583,7 +988,7 @@ export const LinzAerialModal: React.FC<Props> = ({
     const hasTrace = Boolean(customTraceLatLng && customTraceLatLng.length >= 3);
     if (!hasTrace && selectedCandidates.length === 0) {
       setActionError(
-        'Select at least one LINZ building outline or trace a roof outline on the map.'
+        'Confirm a LINZ building outline or draw a roof footprint before importing.'
       );
       return;
     }
@@ -602,13 +1007,14 @@ export const LinzAerialModal: React.FC<Props> = ({
         windZone,
         profileFamily,
         ventedRidge,
+        searchRadiusM: activeSearchRadiusM,
+        refinement,
         imageryAttribution:
           linzStatus?.attribution || 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'
       });
 
       const imported = importEnvelopeIntent(intent);
 
-      // Optional Drive archival snapshot (PNG + GeoJSON)
       let driveSnapshotFileId: string | undefined;
       let driveSnapshotLink: string | undefined;
       let driveGeoJsonFileId: string | undefined;
@@ -692,7 +1098,7 @@ export const LinzAerialModal: React.FC<Props> = ({
         driveWarning
       });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to seed aerial model.');
+      setActionError(err instanceof Error ? err.message : 'Unable to import aerial roof.');
     } finally {
       setIsSeeding(false);
     }
@@ -702,35 +1108,52 @@ export const LinzAerialModal: React.FC<Props> = ({
 
   const canUseTrace = Boolean(customTraceLatLng && customTraceLatLng.length >= 3);
   const canSeed = (canUseTrace || selectedCandidates.length > 0) && !isSeeding;
+  const hasRefinements =
+    Math.abs(ridgeOffsetM) > 0.01 ||
+    splitWing ||
+    ignoreVoids ||
+    Boolean(ridgeHintLatLng) ||
+    customVoidsLatLng.length > 0;
+  const googleMapsReady =
+    Boolean(GOOGLE_MAPS_API_KEY) &&
+    !gmpQuotaExceeded &&
+    !googleMapsLoadError &&
+    basemapProvider === 'google';
+
+  const primaryCtaLabel = canUseTrace
+    ? 'Import trace to ExactRoofing'
+    : selectedCandidates.length > 1
+    ? `Import ${selectedCandidates.length} outlines to ExactRoofing`
+    : 'Import primary to ExactRoofing';
 
   return (
     <div
       className="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="LINZ Aerial Intelligence Studio"
+      aria-label="Aerial Roof Intake"
     >
       <div className="w-full max-w-6xl max-h-[94dvh] bg-slate-900 border border-slate-700/90 rounded-xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
-        {/* Top Bar: Job Context & Search */}
-        <header className="px-4 py-3 border-b border-slate-800 bg-slate-950/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Top Bar: Job Context & Explicit Locate Bar */}
+        <header className="px-4 py-3 border-b border-slate-800 bg-slate-950/75 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
                 <Compass className="w-4 h-4 text-sky-400" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold text-white truncate">
-                    LINZ Aerial Intelligence
+                <div className="flex items-center gap-2 text-sm flex-wrap">
+                  <h2 className="font-semibold text-white truncate">
+                    Aerial Roof Intake
                   </h2>
-                  <span className="text-[11px] font-mono text-sky-300 border border-sky-500/30 bg-sky-950/50 px-1.5 py-0.5 rounded">
-                    Layer 101290
+                  <span className="text-xs font-mono text-sky-400 whitespace-nowrap">
+                    · LINZ 101290
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 truncate">
                   {project
                     ? `${project.clientName} — ${project.siteAddress || project.title}`
-                    : 'No job linked · Measure from NZ aerial & building outlines'}
+                    : 'No job linked · Confirm right building footprint'}
                 </p>
               </div>
             </div>
@@ -738,7 +1161,7 @@ export const LinzAerialModal: React.FC<Props> = ({
               type="button"
               onClick={onClose}
               className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              aria-label="Close LINZ Aerial Studio"
+              aria-label="Close Aerial Roof Intake"
             >
               <X className="w-4 h-4" />
             </button>
@@ -757,37 +1180,39 @@ export const LinzAerialModal: React.FC<Props> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search NZ street address (e.g. 24 Great North Rd, Auckland)..."
+                placeholder="Search NZ property address..."
                 className="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
               />
             </div>
             <button
               type="submit"
               disabled={isSearching}
-              className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
-              {isSearching ? 'Searching...' : 'Locate'}
+              {isSearching ? 'Locating...' : 'Locate'}
             </button>
             <button
               type="button"
               onClick={onClose}
               className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              aria-label="Close LINZ Aerial Studio"
+              aria-label="Close Aerial Roof Intake"
             >
               <X className="w-4 h-4" />
             </button>
           </form>
         </header>
 
-        {/* Geocode Candidates / Notice Strip */}
-        {(geocodeResults.length > 0 || geocodeError) && (
+        {/* Geocode Match Selector / Notice Strip */}
+        {(geocodeResults.length > 1 || geocodeError) && (
           <div className="px-4 py-2 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center gap-2 text-xs">
             {geocodeError && <span className="text-amber-300">{geocodeError}</span>}
-            {geocodeResults.map((match, idx) => (
+            {geocodeResults.slice(0, 4).map((match, idx) => (
               <button
                 key={`${match.lat}-${match.lng}-${idx}`}
                 type="button"
-                onClick={() => selectGeocodeMatch(match)}
+                onClick={() =>
+                  selectGeocodeMatch(match, { queryText: searchQuery, persistCache: true })
+                }
                 className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left truncate max-w-sm cursor-pointer"
               >
                 {match.label}
@@ -798,10 +1223,10 @@ export const LinzAerialModal: React.FC<Props> = ({
 
         {/* Main Workspace Split */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-          {/* Left: Aerial Imagery + Vector Outlines Viewport */}
+          {/* Left: Google Satellite / LINZ Basemap + Primary-Only LINZ Outline */}
           <div className="lg:col-span-8 flex flex-col min-h-[380px] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-950">
-            {/* Map Tool Strip */}
-            <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/70 flex flex-wrap items-center justify-between gap-2">
+            {/* Compact Map Toolbar */}
+            <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/75 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -809,19 +1234,19 @@ export const LinzAerialModal: React.FC<Props> = ({
                     setToolMode('select');
                     setRidgeDraftStart(null);
                   }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                     toolMode === 'select'
                       ? 'bg-sky-600/20 border-sky-500/60 text-sky-300'
                       : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5" />
-                  <span>Select Outlines</span>
+                  <span>Inspect</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setToolMode('pin')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                     toolMode === 'pin'
                       ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
                       : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
@@ -830,45 +1255,43 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <MapPin className="w-3.5 h-3.5" />
                   <span>Move Pin</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    setToolMode('trace');
-                    setTraceDraft([]);
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
-                    toolMode === 'trace'
-                      ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
+                  onClick={() => setShowNearbyOutlines((v) => !v)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
+                    showNearbyOutlines
+                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-200'
                       : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
                   }`}
                 >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>Trace Override</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToolMode('ridge');
-                    setRidgeDraftStart(null);
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
-                    toolMode === 'ridge'
-                      ? 'bg-violet-600/20 border-violet-500/60 text-violet-300'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Crosshair className="w-3.5 h-3.5" />
-                  <span>Ridge Hint</span>
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>
+                    {showNearbyOutlines
+                      ? `Nearby outlines (${classifiedCandidates.length})`
+                      : 'Show nearby outlines'}
+                  </span>
                 </button>
 
                 {toolMode === 'trace' && traceDraft.length >= 3 && (
                   <button
                     type="button"
                     onClick={finishCustomTrace}
-                    className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Finish Trace ({traceDraft.length} pts)</span>
+                  </button>
+                )}
+
+                {toolMode === 'void' && voidDraft.length >= 3 && (
+                  <button
+                    type="button"
+                    onClick={finishVoidDraft}
+                    className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Finish Void ({voidDraft.length} pts)</span>
                   </button>
                 )}
 
@@ -876,7 +1299,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setRidgeHintLatLng(null)}
-                    className="px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Clear Ridge</span>
@@ -885,17 +1308,47 @@ export const LinzAerialModal: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-1.5">
+                {GOOGLE_MAPS_API_KEY && !gmpQuotaExceeded && !googleMapsLoadError && linzStatus?.hasBasemapsKey && (
+                  <div className="flex rounded-md overflow-hidden border border-slate-700 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setBasemapProvider('google')}
+                      className={`px-2 py-1 cursor-pointer ${
+                        basemapProvider === 'google'
+                          ? 'bg-sky-600/30 text-sky-200 font-semibold'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Google
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBasemapProvider('linz')}
+                      className={`px-2 py-1 cursor-pointer ${
+                        basemapProvider === 'linz'
+                          ? 'bg-sky-600/30 text-sky-200 font-semibold'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      LINZ
+                    </button>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() => void fetchOutlinesAt(pin.lat, pin.lng)}
                   className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                  title="Reload LINZ Building Outlines at Pin"
+                  title="Reload tight-radius LINZ outlines at pin"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOutlines ? 'animate-spin' : ''}`} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.max(15, z - 1))}
+                  onClick={() => {
+                    setZoom((z) => Math.max(15, z - 1));
+                    setCameraSyncTick((t) => t + 1);
+                  }}
                   className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
                   aria-label="Zoom out"
                 >
@@ -906,7 +1359,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Math.min(21, z + 1))}
+                  onClick={() => {
+                    setZoom((z) => Math.min(21, z + 1));
+                    setCameraSyncTick((t) => t + 1);
+                  }}
                   className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
                   aria-label="Zoom in"
                 >
@@ -915,256 +1371,520 @@ export const LinzAerialModal: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Interactive Aerial Canvas */}
+            {/* Interactive Map Viewport (Google Maps Satellite Default or LINZ Fallback) */}
             <div
               ref={viewportRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onWheel={(e) => {
-                e.preventDefault();
-                if (e.deltaY < 0) setZoom((z) => Math.min(21, z + 1));
-                else setZoom((z) => Math.max(15, z - 1));
-              }}
-              className={`relative flex-1 overflow-hidden select-none bg-[#0b1220] ${
-                toolMode === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+              onPointerDown={googleMapsReady ? undefined : handlePointerDown}
+              onPointerMove={googleMapsReady ? undefined : handlePointerMove}
+              onPointerUp={googleMapsReady ? undefined : handlePointerUp}
+              onWheel={
+                googleMapsReady
+                  ? undefined
+                  : (e) => {
+                      e.preventDefault();
+                      if (e.deltaY < 0) setZoom((z) => Math.min(21, z + 1));
+                      else setZoom((z) => Math.max(15, z - 1));
+                    }
+              }
+              className={`relative flex-1 min-h-[340px] lg:min-h-[440px] overflow-hidden select-none bg-[#0b1220] ${
+                !googleMapsReady && toolMode === 'select'
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : !googleMapsReady
+                  ? 'cursor-crosshair'
+                  : ''
               }`}
             >
-              {/* Calibrated Metric Grid Underlay (always present underneath tiles or in key-less mode) */}
-              <div
-                className="absolute inset-0 pointer-events-none opacity-25"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)',
-                  backgroundSize: `${Math.max(20, Math.round(5 / Math.max(0.01, mPerPx)))}px ${Math.max(
-                    20,
-                    Math.round(5 / Math.max(0.01, mPerPx))
-                  )}px`
-                }}
-              />
-
-              {/* Live LINZ Basemaps Aerial Tiles (proxied server-side) */}
-              {linzStatus?.hasBasemapsKey &&
-                visibleTiles.map((tile) =>
-                  tileErrors.has(tile.key) ? null : (
-                    <img
-                      key={tile.key}
-                      src={`/api/linz/tiles/${zoom}/${tile.x}/${tile.y}`}
-                      alt=""
-                      draggable={false}
-                      onError={() =>
-                        setTileErrors((prev) => {
-                          const next = new Set(prev);
-                          next.add(tile.key);
-                          return next;
-                        })
+              {googleMapsReady ? (
+                <APIProvider
+                  apiKey={GOOGLE_MAPS_API_KEY}
+                  region="NZ"
+                  language="en"
+                  libraries={['marker']}
+                  onError={() => setGoogleMapsLoadError(true)}
+                >
+                  <GoogleMap
+                    mapId="DEMO_MAP_ID"
+                    defaultCenter={center}
+                    defaultZoom={zoom}
+                    mapTypeId="hybrid"
+                    tilt={0}
+                    gestureHandling="greedy"
+                    streetViewControl={false}
+                    mapTypeControl={false}
+                    fullscreenControl={false}
+                    internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+                    style={{ width: '100%', height: '100%' }}
+                    className="w-full h-full"
+                    onZoomChanged={(ev) => {
+                      const nextZ = Math.round(ev.detail.zoom);
+                      if (Number.isFinite(nextZ) && nextZ >= 14 && nextZ <= 22) {
+                        setZoom(nextZ);
                       }
-                      style={{
-                        position: 'absolute',
-                        left: tile.left,
-                        top: tile.top,
-                        width: 256,
-                        height: 256
+                    }}
+                    onClick={(ev) => {
+                      if (toolMode === 'select' || !ev.detail.latLng) return;
+                      handleMapActionAtCoord({
+                        lat: ev.detail.latLng.lat,
+                        lng: ev.detail.latLng.lng
+                      });
+                    }}
+                  >
+                    <GoogleMapCameraBridge
+                      targetCenter={center}
+                      targetZoom={zoom}
+                      cameraSyncTick={cameraSyncTick}
+                    />
+
+                    {/* Property Pin (Draggable AdvancedMarker) */}
+                    <AdvancedMarker
+                      position={pin}
+                      draggable={true}
+                      title={resolvedAddress || 'Property Roof Pin (drag to adjust)'}
+                      onDragEnd={(ev) => {
+                        if (!ev.latLng) return;
+                        handlePinRepositioned({
+                          lat: ev.latLng.lat(),
+                          lng: ev.latLng.lng()
+                        });
                       }}
-                      className="pointer-events-none select-none max-w-none"
-                    />
-                  )
-                )}
-
-              {/* SVG Vector Overlay: LINZ Outlines, Custom Trace, Ridge Hint & Pin */}
-              <svg
-                width={viewportSize.width}
-                height={viewportSize.height}
-                className="absolute inset-0 pointer-events-none"
-              >
-                {classifiedCandidates.map((cand) => {
-                  const isIncluded = includedIds.has(cand.id) && !canUseTrace;
-                  const isPrimary = cand.id === primaryId && !canUseTrace;
-                  const strokeColor = isPrimary
-                    ? '#38bdf8'
-                    : isIncluded
-                    ? '#34d399'
-                    : '#cbd5e1';
-                  const fillColor = isPrimary
-                    ? 'rgba(56, 189, 248, 0.28)'
-                    : isIncluded
-                    ? 'rgba(52, 211, 153, 0.22)'
-                    : 'rgba(15, 23, 42, 0.25)';
-
-                  const ringPath = cand.ringsLatLng
-                    .map((ring) => {
-                      const pts = ring.map(latLngToViewportPx);
-                      return (
-                        pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') +
-                        ' Z'
-                      );
-                    })
-                    .join(' ');
-
-                  const labelPt = latLngToViewportPx(cand.centroid);
-
-                  return (
-                    <g key={cand.id} className="pointer-events-auto">
-                      <path
-                        d={ringPath}
-                        fill={fillColor}
-                        fillRule="evenodd"
-                        stroke={strokeColor}
-                        strokeWidth={isPrimary ? 2.8 : isIncluded ? 2.2 : 1.5}
-                        strokeDasharray={isIncluded ? undefined : '4 3'}
-                        className="cursor-pointer transition-opacity"
-                        onClick={(ev) => {
-                          if (toolMode !== 'select') return;
-                          ev.stopPropagation();
-                          toggleCandidateIncluded(cand.id);
-                        }}
+                    >
+                      <Pin
+                        background="#f59e0b"
+                        borderColor="#78350f"
+                        glyphColor="#ffffff"
                       />
-                      <g transform={`translate(${labelPt.x}, ${labelPt.y})`}>
-                        <rect
-                          x={-34}
-                          y={-11}
-                          width={68}
-                          height={22}
-                          rx={4}
-                          fill="rgba(15, 23, 42, 0.85)"
-                          stroke={strokeColor}
-                          strokeWidth={1}
-                        />
-                        <text
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fill="#f8fafc"
-                          fontSize={10}
-                          fontFamily="ui-monospace, monospace"
-                          fontWeight={600}
-                        >
-                          {cand.areaM2.toFixed(0)} m²
-                        </text>
-                      </g>
-                    </g>
-                  );
-                })}
+                    </AdvancedMarker>
 
-                {/* Completed Manual Trace Override */}
-                {customTraceLatLng && customTraceLatLng.length >= 3 && (
-                  <polygon
-                    points={customTraceLatLng
-                      .map((p) => {
-                        const px = latLngToViewportPx(p);
-                        return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
-                      })
-                      .join(' ')}
-                    fill="rgba(56, 189, 248, 0.28)"
-                    stroke="#38bdf8"
-                    strokeWidth={2.8}
-                  />
-                )}
+                    {/* LINZ Layer 101290 Building Polygons (Primary-only by default) */}
+                    {mapVisibleCandidates.map((cand) => {
+                      const isIncluded = includedIds.has(cand.id) && !canUseTrace;
+                      const isPrimary = cand.id === primaryId && !canUseTrace;
+                      const ringsToRender = ignoreVoids
+                        ? [cand.ringsLatLng[0]]
+                        : cand.ringsLatLng;
 
-                {/* In-progress Trace Draft */}
-                {traceDraft.length > 0 && (
-                  <g>
-                    <polyline
-                      points={traceDraft
-                        .map((p) => {
-                          const px = latLngToViewportPx(p);
-                          return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
-                        })
-                        .join(' ')}
-                      fill="none"
-                      stroke="#34d399"
-                      strokeWidth={2.5}
-                      strokeDasharray="5 3"
-                    />
-                    {traceDraft.map((p, idx) => {
-                      const px = latLngToViewportPx(p);
                       return (
-                        <circle
-                          key={idx}
-                          cx={px.x}
-                          cy={px.y}
-                          r={4.5}
-                          fill="#10b981"
-                          stroke="#ffffff"
-                          strokeWidth={1.5}
+                        <Polygon
+                          key={cand.id}
+                          paths={ringsToRender}
+                          strokeColor={
+                            isPrimary ? '#38bdf8' : isIncluded ? '#34d399' : '#94a3b8'
+                          }
+                          strokeWeight={isPrimary ? 2.8 : isIncluded ? 2.2 : 1.5}
+                          strokeOpacity={isIncluded ? 0.96 : 0.78}
+                          fillColor={
+                            isPrimary ? '#38bdf8' : isIncluded ? '#34d399' : '#0f172a'
+                          }
+                          fillOpacity={isPrimary ? 0.25 : isIncluded ? 0.19 : 0.16}
+                          clickable={toolMode === 'select' && showNearbyOutlines}
+                          onClick={() => {
+                            if (toolMode !== 'select' || !showNearbyOutlines) return;
+                            toggleCandidateIncluded(cand.id);
+                          }}
                         />
                       );
                     })}
-                  </g>
-                )}
 
-                {/* Ridge Hint Line */}
-                {ridgeHintLatLng && (
-                  <g>
-                    {(() => {
-                      const a = latLngToViewportPx(ridgeHintLatLng.from);
-                      const b = latLngToViewportPx(ridgeHintLatLng.to);
+                    {/* Manual Trace Polygon Override */}
+                    {customTraceLatLng && customTraceLatLng.length >= 3 && (
+                      <Polygon
+                        paths={[customTraceLatLng]}
+                        strokeColor="#38bdf8"
+                        strokeWeight={2.8}
+                        strokeOpacity={0.96}
+                        fillColor="#38bdf8"
+                        fillOpacity={0.25}
+                        clickable={false}
+                      />
+                    )}
+
+                    {/* Custom Courtyard Voids */}
+                    {customVoidsLatLng.map((voidRing, idx) => (
+                      <Polygon
+                        key={`gmp-void-${idx}`}
+                        paths={[voidRing]}
+                        strokeColor="#fb7185"
+                        strokeWeight={2}
+                        strokeOpacity={0.9}
+                        fillColor="#f43f5e"
+                        fillOpacity={0.24}
+                        clickable={false}
+                      />
+                    ))}
+
+                    {/* Gable / Apron Edge Highlights */}
+                    {seedPreview.edges.map((edge, idx) => {
+                      if (edge.type !== 'gable' && edge.type !== 'apron') return null;
+                      return (
+                        <Polyline
+                          key={`gmp-edge-${idx}`}
+                          path={[edge.from, edge.to]}
+                          strokeColor={edge.type === 'gable' ? '#34d399' : '#f472b6'}
+                          strokeWeight={3}
+                          strokeOpacity={0.95}
+                          clickable={false}
+                        />
+                      );
+                    })}
+
+                    {/* Deterministic Seed Roof Skeleton (Ridges / Hips / Valleys) */}
+                    {seedPreview.segments.map((seg, idx) => (
+                      <Polyline
+                        key={`gmp-skel-${idx}`}
+                        path={[seg.from, seg.to]}
+                        strokeColor={
+                          seg.type === 'ridge'
+                            ? '#fbbf24'
+                            : seg.type === 'valley'
+                            ? '#a78bfa'
+                            : '#38bdf8'
+                        }
+                        strokeWeight={seg.type === 'ridge' ? 3 : 2.1}
+                        strokeOpacity={0.95}
+                        clickable={false}
+                      />
+                    ))}
+
+                    {/* In-progress Trace / Void / Ridge Drafts */}
+                    {traceDraft.length >= 2 && (
+                      <Polyline
+                        path={traceDraft}
+                        strokeColor="#34d399"
+                        strokeWeight={2.5}
+                        clickable={false}
+                      />
+                    )}
+                    {voidDraft.length >= 2 && (
+                      <Polyline
+                        path={voidDraft}
+                        strokeColor="#fb7185"
+                        strokeWeight={2.2}
+                        clickable={false}
+                      />
+                    )}
+                    {ridgeHintLatLng && (
+                      <Polyline
+                        path={[ridgeHintLatLng.from, ridgeHintLatLng.to]}
+                        strokeColor="#fbbf24"
+                        strokeWeight={3}
+                        clickable={false}
+                      />
+                    )}
+                  </GoogleMap>
+                </APIProvider>
+              ) : (
+                <>
+                  {/* Calibrated Metric Grid Underlay */}
+                  <div
+                    className="absolute inset-0 pointer-events-none opacity-25"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)',
+                      backgroundSize: `${Math.max(20, Math.round(5 / Math.max(0.01, mPerPx)))}px ${Math.max(
+                        20,
+                        Math.round(5 / Math.max(0.01, mPerPx))
+                      )}px`
+                    }}
+                  />
+
+                  {/* Live LINZ Basemaps Aerial Tiles (fallback when Google Maps not active) */}
+                  {linzStatus?.hasBasemapsKey &&
+                    visibleTiles.map((tile) =>
+                      tileErrors.has(tile.key) ? null : (
+                        <img
+                          key={tile.key}
+                          src={`/api/linz/tiles/${zoom}/${tile.x}/${tile.y}`}
+                          alt=""
+                          draggable={false}
+                          onError={() =>
+                            setTileErrors((prev) => {
+                              const next = new Set(prev);
+                              next.add(tile.key);
+                              return next;
+                            })
+                          }
+                          style={{
+                            position: 'absolute',
+                            left: tile.left,
+                            top: tile.top,
+                            width: 256,
+                            height: 256
+                          }}
+                          className="pointer-events-none select-none max-w-none"
+                        />
+                      )
+                    )}
+
+                  {/* SVG Vector Overlay */}
+                  <svg
+                    width={viewportSize.width}
+                    height={viewportSize.height}
+                    className="absolute inset-0 pointer-events-none"
+                  >
+                    {mapVisibleCandidates.map((cand) => {
+                      const isIncluded = includedIds.has(cand.id) && !canUseTrace;
+                      const isPrimary = cand.id === primaryId && !canUseTrace;
+                      const strokeColor = isPrimary
+                        ? '#38bdf8'
+                        : isIncluded
+                        ? '#34d399'
+                        : '#94a3b8';
+                      const fillColor = isPrimary
+                        ? 'rgba(56, 189, 248, 0.24)'
+                        : isIncluded
+                        ? 'rgba(52, 211, 153, 0.18)'
+                        : 'rgba(15, 23, 42, 0.22)';
+
+                      const ringsToRender = ignoreVoids ? [cand.ringsLatLng[0]] : cand.ringsLatLng;
+                      const ringPath = ringsToRender
+                        .map((ring) => {
+                          const pts = ring.map(latLngToViewportPx);
+                          return (
+                            pts
+                              .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+                              .join(' ') + ' Z'
+                          );
+                        })
+                        .join(' ');
+
+                      const labelPt = latLngToViewportPx(cand.centroid);
+
+                      return (
+                        <g key={cand.id} className="pointer-events-auto">
+                          <path
+                            d={ringPath}
+                            fill={fillColor}
+                            fillRule="evenodd"
+                            stroke={strokeColor}
+                            strokeWidth={isPrimary ? 2.6 : isIncluded ? 2.1 : 1.3}
+                            strokeDasharray={isIncluded ? undefined : '4 3'}
+                            className="cursor-pointer transition-opacity"
+                            onClick={(ev) => {
+                              if (toolMode !== 'select' || !showNearbyOutlines) return;
+                              ev.stopPropagation();
+                              toggleCandidateIncluded(cand.id);
+                            }}
+                          />
+                          <g transform={`translate(${labelPt.x}, ${labelPt.y})`}>
+                            <rect
+                              x={-36}
+                              y={-11}
+                              width={72}
+                              height={22}
+                              rx={4}
+                              fill="rgba(15, 23, 42, 0.88)"
+                              stroke={strokeColor}
+                              strokeWidth={1}
+                            />
+                            <text
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fill="#f8fafc"
+                              fontSize={10}
+                              fontFamily="ui-monospace, monospace"
+                              fontWeight={600}
+                            >
+                              #{cand.rank} · {cand.areaM2.toFixed(0)}m²
+                            </text>
+                          </g>
+                        </g>
+                      );
+                    })}
+
+                    {customTraceLatLng && customTraceLatLng.length >= 3 && (
+                      <polygon
+                        points={customTraceLatLng
+                          .map((p) => {
+                            const px = latLngToViewportPx(p);
+                            return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
+                          })
+                          .join(' ')}
+                        fill="rgba(56, 189, 248, 0.25)"
+                        stroke="#38bdf8"
+                        strokeWidth={2.8}
+                      />
+                    )}
+
+                    {customVoidsLatLng.map((voidRing, vIdx) => (
+                      <polygon
+                        key={`custom-void-${vIdx}`}
+                        points={voidRing
+                          .map((p) => {
+                            const px = latLngToViewportPx(p);
+                            return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
+                          })
+                          .join(' ')}
+                        fill="rgba(244, 63, 94, 0.22)"
+                        stroke="#fb7185"
+                        strokeWidth={2}
+                        strokeDasharray="4 2"
+                      />
+                    ))}
+
+                    {seedPreview.edges.map((edge, idx) => {
+                      if (edge.type !== 'gable' && edge.type !== 'apron') return null;
+                      const a = latLngToViewportPx(edge.from);
+                      const b = latLngToViewportPx(edge.to);
                       return (
                         <line
+                          key={`edge-cls-${idx}`}
                           x1={a.x}
                           y1={a.y}
                           x2={b.x}
                           y2={b.y}
-                          stroke="#fbbf24"
+                          stroke={edge.type === 'gable' ? '#34d399' : '#f472b6'}
                           strokeWidth={3}
+                          strokeDasharray={edge.type === 'gable' ? '6 3' : undefined}
                         />
                       );
+                    })}
+
+                    {seedPreview.segments.map((seg, idx) => {
+                      const a = latLngToViewportPx(seg.from);
+                      const b = latLngToViewportPx(seg.to);
+                      const stroke =
+                        seg.type === 'ridge'
+                          ? '#fbbf24'
+                          : seg.type === 'valley'
+                          ? '#a78bfa'
+                          : '#38bdf8';
+                      return (
+                        <line
+                          key={`skel-seg-${idx}`}
+                          x1={a.x}
+                          y1={a.y}
+                          x2={b.x}
+                          y2={b.y}
+                          stroke={stroke}
+                          strokeWidth={seg.type === 'ridge' ? 3 : 2.1}
+                          strokeLinecap="round"
+                        />
+                      );
+                    })}
+
+                    {traceDraft.length > 0 && (
+                      <g>
+                        <polyline
+                          points={traceDraft
+                            .map((p) => {
+                              const px = latLngToViewportPx(p);
+                              return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
+                            })
+                            .join(' ')}
+                          fill="none"
+                          stroke="#34d399"
+                          strokeWidth={2.5}
+                          strokeDasharray="5 3"
+                        />
+                        {traceDraft.map((p, idx) => {
+                          const px = latLngToViewportPx(p);
+                          return (
+                            <circle
+                              key={idx}
+                              cx={px.x}
+                              cy={px.y}
+                              r={4.5}
+                              fill="#10b981"
+                              stroke="#ffffff"
+                              strokeWidth={1.5}
+                            />
+                          );
+                        })}
+                      </g>
+                    )}
+
+                    {voidDraft.length > 0 && (
+                      <g>
+                        <polyline
+                          points={voidDraft
+                            .map((p) => {
+                              const px = latLngToViewportPx(p);
+                              return `${px.x.toFixed(1)},${px.y.toFixed(1)}`;
+                            })
+                            .join(' ')}
+                          fill="none"
+                          stroke="#fb7185"
+                          strokeWidth={2.2}
+                          strokeDasharray="4 3"
+                        />
+                        {voidDraft.map((p, idx) => {
+                          const px = latLngToViewportPx(p);
+                          return (
+                            <circle
+                              key={idx}
+                              cx={px.x}
+                              cy={px.y}
+                              r={4}
+                              fill="#f43f5e"
+                              stroke="#ffffff"
+                              strokeWidth={1.5}
+                            />
+                          );
+                        })}
+                      </g>
+                    )}
+
+                    {ridgeHintLatLng && (
+                      <line
+                        x1={latLngToViewportPx(ridgeHintLatLng.from).x}
+                        y1={latLngToViewportPx(ridgeHintLatLng.from).y}
+                        x2={latLngToViewportPx(ridgeHintLatLng.to).x}
+                        y2={latLngToViewportPx(ridgeHintLatLng.to).y}
+                        stroke="#fbbf24"
+                        strokeWidth={3}
+                        strokeDasharray="3 3"
+                      />
+                    )}
+
+                    {ridgeDraftStart && (
+                      <circle
+                        cx={latLngToViewportPx(ridgeDraftStart).x}
+                        cy={latLngToViewportPx(ridgeDraftStart).y}
+                        r={5}
+                        fill="#fbbf24"
+                        stroke="#0f172a"
+                        strokeWidth={1.5}
+                      />
+                    )}
+
+                    {(() => {
+                      const pinPx = latLngToViewportPx(pin);
+                      return (
+                        <g transform={`translate(${pinPx.x}, ${pinPx.y})`}>
+                          <circle r={12} fill="rgba(245, 158, 11, 0.18)" />
+                          <circle r={5} fill="#f59e0b" stroke="#ffffff" strokeWidth={2} />
+                        </g>
+                      );
                     })()}
-                  </g>
-                )}
+                  </svg>
+                </>
+              )}
 
-                {ridgeDraftStart && (
-                  <circle
-                    cx={latLngToViewportPx(ridgeDraftStart).x}
-                    cy={latLngToViewportPx(ridgeDraftStart).y}
-                    r={5}
-                    fill="#fbbf24"
-                    stroke="#0f172a"
-                    strokeWidth={1.5}
-                  />
-                )}
-
-                {/* Target Address Pin */}
-                {(() => {
-                  const pinPx = latLngToViewportPx(pin);
-                  return (
-                    <g transform={`translate(${pinPx.x}, ${pinPx.y})`}>
-                      <circle r={12} fill="rgba(245, 158, 11, 0.18)" />
-                      <circle r={5} fill="#f59e0b" stroke="#ffffff" strokeWidth={2} />
-                    </g>
-                  );
-                })()}
-              </svg>
-
-              {/* Top-left Status Banner when LINZ keys are missing on server */}
-              {linzStatus && (!linzStatus.hasBasemapsKey || !linzStatus.hasDataKey) && (
-                <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md bg-slate-900/92 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-slate-200 shadow-lg">
+              {/* Notice when LINZ Data key is missing */}
+              {linzStatus && !linzStatus.hasDataKey && (
+                <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md bg-slate-900/92 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-slate-200 shadow-lg pointer-events-none">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
                       <p className="font-semibold text-amber-200">
-                        {!linzStatus.hasBasemapsKey && !linzStatus.hasDataKey
-                          ? 'LINZ API keys not configured on server'
-                          : !linzStatus.hasBasemapsKey
-                          ? 'LINZ Basemaps key missing — metric vector grid active'
-                          : 'LINZ Data key missing — manual trace active'}
+                        LINZ Data key missing — manual trace active
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        Set <code className="font-mono text-slate-300">LINZ_BASEMAPS_API_KEY</code> and{' '}
-                        <code className="font-mono text-slate-300">LINZ_DATA_API_KEY</code> in server
-                        env for live NZ aerial tiles &amp; Layer 101290 footprints. You can still trace
-                        a metre-calibrated footprint right now using Trace Override.
+                        Configure <code className="font-mono text-slate-300">LINZ_DATA_API_KEY</code> on the server for LINZ Layer 101290 footprints, or trace directly.
                       </p>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Tool Helper Instruction Pill */}
+              {/* Tool Helper Instruction */}
               {toolMode !== 'select' && (
-                <div className="absolute top-3 right-3 bg-slate-900/95 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 shadow-md">
-                  {toolMode === 'pin' && 'Click anywhere on the map to move the property pin'}
+                <div className="absolute top-3 right-3 bg-slate-900/95 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 shadow-md pointer-events-none">
+                  {toolMode === 'pin' && 'Click on the property roof to move the pin'}
                   {toolMode === 'trace' &&
-                    'Click roof corners around the perimeter, then click Finish Trace'}
+                    'Click roof corners around the perimeter, then Finish Trace'}
+                  {toolMode === 'void' &&
+                    'Click corners inside the roof for a courtyard void, then Finish Void'}
                   {toolMode === 'ridge' &&
                     (ridgeDraftStart
                       ? 'Click ridge end point'
@@ -1172,9 +1892,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Bottom Scale Bar + Coordinates + LINZ CC BY 4.0 Attribution */}
+              {/* Bottom Scale / Attribution Bar */}
               <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
-                <div className="bg-slate-950/85 border border-slate-700/80 rounded-md px-2.5 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-200">
+                <div className="bg-slate-950/88 border border-slate-700/80 rounded-md px-2.5 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-200">
                   <div className="flex flex-col gap-0.5">
                     <span>{scaleBarMeters} m</span>
                     <div
@@ -1183,31 +1903,50 @@ export const LinzAerialModal: React.FC<Props> = ({
                     />
                   </div>
                   <span className="text-slate-400">
-                    {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}
+                    {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)} · {locateSourceLabel}
                   </span>
                 </div>
 
-                <div className="bg-slate-950/85 border border-slate-700/80 rounded-md px-2.5 py-1 text-[11px] text-slate-300">
-                  {linzStatus?.attribution || 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'}
+                <div className="bg-slate-950/88 border border-slate-700/80 rounded-md px-2.5 py-1 text-[11px] text-slate-300 flex items-center gap-2.5">
+                  <span className="text-amber-300">— Ridge</span>
+                  <span className="text-sky-300">— Hip</span>
+                  <span className="text-violet-300">— Valley</span>
+                  <span className="text-slate-400">
+                    · LINZ Layer 101290 (CC BY 4.0)
+                  </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right: Multi-Structure Composition, Spec Assumptions & Seed Controls */}
+          {/* Right: Confirm Primary Building + Optional Nearby + Import */}
           <aside className="lg:col-span-4 flex flex-col min-h-0 bg-slate-900 overflow-y-auto">
-            <div className="p-4 space-y-5 flex-1">
-              {/* Honest Confidence / Pitch Assumed Notice */}
-              <div className="rounded-lg border border-amber-500/35 bg-amber-950/30 p-3 flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-1 text-xs">
-                  <p className="font-semibold text-amber-200">
-                    Pitch assumed — confirm on site or from plans
-                  </p>
-                  <p className="text-slate-300 leading-relaxed">
-                    Aerial footprints capture 2D horizontal roof extents. Verify roof pitch,
-                    overhangs, gutters, and recent alterations before locking commercial quotes.
-                  </p>
+            <div className="p-4 space-y-4 flex-1">
+              {/* Live Footprint vs Pitched KPI Strip */}
+              <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    Footprint
+                  </div>
+                  <div className="text-sm font-semibold font-mono tabular-nums text-white mt-0.5">
+                    {seedPreview.footprintAreaM2.toFixed(1)} m²
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    Pitched ({pitchDeg}°)
+                  </div>
+                  <div className="text-sm font-semibold font-mono tabular-nums text-sky-300 mt-0.5">
+                    {seedPreview.pitchedSurfaceAreaM2.toFixed(1)} m²
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    Seed Mesh
+                  </div>
+                  <div className="text-sm font-semibold font-mono tabular-nums text-slate-200 mt-0.5">
+                    {seedPreview.planeCount} planes
+                  </div>
                 </div>
               </div>
 
@@ -1227,15 +1966,41 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Section 1: Structure Composition */}
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Building Outlines
-                  </h3>
-                  <span className="text-xs font-mono tabular-nums text-sky-300 font-semibold">
-                    {totalSelectedFootprintM2.toFixed(1)} m² footprint
-                  </span>
+              {/* Primary Building Confirmation */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      Confirmed Building Footprint
+                    </h3>
+                    {rawOutlines.length > 0 && (
+                      <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                        {activeSearchRadiusM} m search · {selectedCandidates.length} selected
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedCandidates.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={handleUsePrimaryOnly}
+                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Use primary only
+                      </button>
+                    )}
+                    {activeSearchRadiusM < 140 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void fetchOutlinesAt(pin.lat, pin.lng, activeSearchRadiusM < 95 ? 95 : 140)
+                        }
+                        className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer whitespace-nowrap"
+                      >
+                        Expand ({activeSearchRadiusM < 95 ? '95m' : '140m'})
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {canUseTrace ? (
@@ -1249,128 +2014,196 @@ export const LinzAerialModal: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setCustomTraceLatLng(null)}
-                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer whitespace-nowrap"
                     >
-                      Use LINZ Outlines
+                      Use LINZ Primary
                     </button>
                   </div>
                 ) : isLoadingOutlines ? (
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-                    Querying LINZ Layer 101290 outlines around pin...
+                    Finding primary LINZ Layer 101290 building at pin...
                   </div>
-                ) : classifiedCandidates.length === 0 ? (
+                ) : !primaryCandidate ? (
                   <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-2">
                     <p>
                       {!outlinesAvailable && outlinesReason === 'missing_linz_data_key'
                         ? 'LINZ Data API key is not configured yet. Use Trace Override to digitise a footprint directly.'
-                        : 'No LINZ building outlines found within 95 m of this pin. Move the pin or use Trace Override.'}
+                        : `No LINZ building outline matched within ${activeSearchRadiusM} m. Drag the pin onto the roof, expand search, or trace manually.`}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setToolMode('trace');
-                        setTraceDraft([]);
-                      }}
-                      className="px-2.5 py-1.5 rounded-md bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer"
-                    >
-                      Trace Roof Footprint
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAdvancedOverrides(true);
+                          setToolMode('trace');
+                          setTraceDraft([]);
+                        }}
+                        className="px-2.5 py-1.5 rounded-md bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        Trace Roof Footprint
+                      </button>
+                      {activeSearchRadiusM < 140 && (
+                        <button
+                          type="button"
+                          onClick={() => void fetchOutlinesAt(pin.lat, pin.lng, 140)}
+                          className="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-200 text-xs cursor-pointer whitespace-nowrap"
+                        >
+                          Search 140 m Radius
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {classifiedCandidates.map((cand) => {
-                      const isIncluded = includedIds.has(cand.id);
-                      const isPrimary = cand.id === primaryId;
-                      return (
-                        <div
-                          key={cand.id}
-                          className={`rounded-lg border p-2.5 text-xs transition-colors ${
-                            isIncluded
-                              ? 'border-sky-500/50 bg-slate-800/70'
-                              : 'border-slate-800 bg-slate-950/50 opacity-80'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={isIncluded}
-                                onChange={() => toggleCandidateIncluded(cand.id)}
-                                className="mt-0.5 rounded border-slate-600 text-sky-500 focus:ring-sky-500"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-semibold text-white">{cand.label}</span>
-                                  {isPrimary && (
-                                    <span className="text-[10px] font-mono uppercase text-sky-300 border border-sky-500/40 px-1 rounded">
-                                      Primary
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                                  {cand.areaM2.toFixed(1)} m² · {cand.perimeterM.toFixed(1)} m perim ·{' '}
-                                  {cand.distanceFromPinM} m
-                                </div>
-                                {(cand.captureTo || cand.captureFrom) && (
-                                  <div className="text-[11px] text-slate-500 mt-0.5">
-                                    Captured: {cand.captureTo || cand.captureFrom}
-                                  </div>
-                                )}
-                              </div>
-                            </label>
-                            {!isPrimary && (
-                              <button
-                                type="button"
-                                onClick={() => setCandidateAsPrimary(cand.id)}
-                                className="text-[11px] font-medium text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
-                              >
-                                Make primary
-                              </button>
-                            )}
+                    {/* Primary Building Card */}
+                    <div className="rounded-lg border border-sky-500/55 bg-slate-800/75 p-3 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-[11px] text-sky-300 font-semibold">
+                            #{primaryCandidate.rank}
+                          </span>
+                          <span className="font-semibold text-white truncate">
+                            {primaryCandidate.label}
+                          </span>
+                          <span className="text-[11px] font-semibold text-sky-300 shrink-0">
+                            · Primary
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-slate-300 shrink-0">
+                          {primaryCandidate.areaM2.toFixed(1)} m²
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                        {primaryCandidate.perimeterM.toFixed(1)} m perimeter ·{' '}
+                        {primaryCandidate.distanceFromPinM} m from pin
+                      </div>
+                      {(primaryCandidate.captureTo || primaryCandidate.captureFrom) && (
+                        <div className="text-[11px] text-slate-500">
+                          LINZ captured {primaryCandidate.captureTo || primaryCandidate.captureFrom}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Attached Secondary Outlines (shown when attached even if nearby list is hidden) */}
+                    {attachedSecondaryCandidates.map((cand) => (
+                      <div
+                        key={`attached-${cand.id}`}
+                        className="rounded-lg border border-emerald-500/45 bg-emerald-950/20 p-2.5 text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-emerald-200 truncate">
+                            #{cand.rank} {cand.label} · Attached
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                            {cand.areaM2.toFixed(1)} m² · {cand.distanceFromPinM} m from pin
                           </div>
                         </div>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => toggleCandidateIncluded(cand.id)}
+                          className="text-[11px] text-slate-300 hover:text-white cursor-pointer shrink-0"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+
+                    {/* Nearby Outlines Toggle (OFF by default) */}
+                    {secondaryCandidates.length > 0 && (
+                      <div className="pt-0.5 space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowNearbyOutlines((v) => !v)}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:border-slate-700 text-xs text-slate-300 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Eye className="w-3.5 h-3.5 text-slate-400" />
+                            <span>
+                              {showNearbyOutlines
+                                ? 'Hide nearby outlines'
+                                : `Show nearby outlines (${secondaryCandidates.length})`}
+                            </span>
+                          </span>
+                          {showNearbyOutlines ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                          )}
+                        </button>
+
+                        {showNearbyOutlines && (
+                          <div className="space-y-1.5 pl-1">
+                            {secondaryCandidates.map((cand) => {
+                              const isIncluded = includedIds.has(cand.id);
+                              return (
+                                <div
+                                  key={cand.id}
+                                  className={`rounded-lg border p-2 text-xs transition-colors ${
+                                    isIncluded
+                                      ? 'border-emerald-500/45 bg-slate-800/60'
+                                      : 'border-slate-800 bg-slate-950/50'
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={isIncluded}
+                                        onChange={() => toggleCandidateIncluded(cand.id)}
+                                        className="mt-0.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500"
+                                      />
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="font-mono text-[11px] text-slate-400">
+                                            #{cand.rank}
+                                          </span>
+                                          <span className="font-medium text-slate-200 truncate">
+                                            {cand.label}
+                                          </span>
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                                          {cand.areaM2.toFixed(1)} m² · {cand.distanceFromPinM} m
+                                        </div>
+                                      </div>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => setCandidateAsPrimary(cand.id)}
+                                      className="text-[11px] font-medium text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer whitespace-nowrap"
+                                    >
+                                      Make primary
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
 
-              {/* Section 2: Pitch & Typology Template */}
-              <section className="space-y-3 pt-2 border-t border-slate-800">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Roof Assumptions &amp; Spec
-                </h3>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-slate-300">
-                    Roof Typology Template
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(
-                      [
-                        { id: 'hipped', label: 'Hip Roof' },
-                        { id: 'gable', label: 'Gable Roof' },
-                        { id: 'mono', label: 'Mono-Pitch' },
-                        { id: 'envelope_only', label: 'Envelope Only' }
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setTypology(opt.id)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium text-left cursor-pointer ${
-                          typology === opt.id
-                            ? 'bg-sky-600/20 border-sky-500/60 text-sky-200'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
+              {/* Roof Pitch & Typology (Lightweight, no blocker) */}
+              <section className="space-y-2.5 pt-3 border-t border-slate-800">
                 <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-slate-300">
+                      Roof Style
+                    </label>
+                    <select
+                      value={typology}
+                      onChange={(e) => setTypology(e.target.value as AerialTypologyTemplate)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                    >
+                      {TYPOLOGY_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="space-y-1">
                     <label className="block text-xs font-medium text-slate-300">
                       Assumed Pitch (°)
@@ -1381,28 +2214,18 @@ export const LinzAerialModal: React.FC<Props> = ({
                       max={60}
                       step={0.5}
                       value={pitchDeg}
-                      onChange={(e) => setPitchDeg(Math.max(1, Math.min(60, Number(e.target.value) || 22.5)))}
+                      onChange={(e) =>
+                        setPitchDeg(
+                          Math.max(1, Math.min(60, Number(e.target.value) || DEFAULT_ASSUMED_PITCH_DEG))
+                        )
+                      }
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono tabular-nums text-white"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-300">Wind Zone</label>
-                    <select
-                      value={windZone}
-                      onChange={(e) => setWindZone(e.target.value as TriageWindZone)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                    >
-                      <option value="L">Low (L)</option>
-                      <option value="M">Medium (M)</option>
-                      <option value="H">High (H)</option>
-                      <option value="VH">Very High (VH)</option>
-                      <option value="EH">Extra High (EH)</option>
-                    </select>
-                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {[4, 15, 22.5, 30].map((preset) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[4, 15, 22.5, 25, 30].map((preset) => (
                     <button
                       key={preset}
                       type="button"
@@ -1424,49 +2247,215 @@ export const LinzAerialModal: React.FC<Props> = ({
                       setTypology('hipped');
                       setPitchDeg(15);
                     }}
-                    className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer"
+                    className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Sparkles className="w-3 h-3" />
-                    <span>Re-Roof 15° Defaults</span>
+                    <span>Re-Roof 15°</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-300">
-                      Profile Family
-                    </label>
-                    <select
-                      value={profileFamily}
-                      onChange={(e) =>
-                        setProfileFamily(
-                          e.target.value as 'corrugate' | 'trapezoidal' | 'standing_seam'
-                        )
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                    >
-                      <option value="corrugate">Corrugate</option>
-                      <option value="trapezoidal">Trapezoidal 5-Rib</option>
-                      <option value="standing_seam">Standing Seam / Tray</option>
-                    </select>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  LINZ outlines establish horizontal metre extents; verify pitch and site alterations before locking final quote.
+                </p>
+              </section>
+
+              {/* Collapsible Override & Advanced Geometry Drawer */}
+              <section className="pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedOverrides((v) => !v)}
+                  className="w-full flex items-center justify-between text-xs font-medium text-slate-300 hover:text-white py-1 cursor-pointer"
+                >
+                  <span>Override &amp; Advanced Geometry</span>
+                  {showAdvancedOverrides ? (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+
+                {(showAdvancedOverrides || hasRefinements || toolMode !== 'select') && (
+                  <div className="mt-2.5 space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setToolMode('trace');
+                          setTraceDraft([]);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
+                          toolMode === 'trace'
+                            ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>Trace Override</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setToolMode('ridge');
+                          setRidgeDraftStart(null);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
+                          toolMode === 'ridge'
+                            ? 'bg-violet-600/20 border-violet-500/60 text-violet-300'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        <span>Ridge Hint</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setToolMode('void');
+                          setVoidDraft([]);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
+                          toolMode === 'void'
+                            ? 'bg-rose-600/20 border-rose-500/60 text-rose-300'
+                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <SquareDashed className="w-3 h-3" />
+                        <span>Add Void</span>
+                      </button>
+                    </div>
+
+                    {/* Fast Refine Controls */}
+                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Fast Refine
+                        </span>
+                        {hasRefinements && (
+                          <button
+                            type="button"
+                            onClick={handleResetToTypologySeed}
+                            className="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reset to seed</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-300">Nudge Ridge</span>
+                        <div className="flex items-center gap-1 font-mono tabular-nums">
+                          <button
+                            type="button"
+                            onClick={() => setRidgeOffsetM((v) => +(Math.max(-3.5, v - 0.25)).toFixed(2))}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                          >
+                            -0.25m
+                          </button>
+                          <span className="w-14 text-center text-[11px] text-slate-200">
+                            {ridgeOffsetM >= 0 ? '+' : ''}
+                            {ridgeOffsetM.toFixed(2)}m
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setRidgeOffsetM((v) => +(Math.min(3.5, v + 0.25)).toFixed(2))}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                          >
+                            +0.25m
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={!seedPreview.hasReflexCorners && !splitWing}
+                          onClick={() => setSplitWing((v) => !v)}
+                          className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
+                            splitWing
+                              ? 'bg-sky-600/20 border-sky-500/50 text-sky-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <Scissors className="w-3 h-3" />
+                          <span>{splitWing ? 'Merge L/T Wing' : 'Split Wing'}</span>
+                        </button>
+
+                        {(seedPreview.hasDetectedVoids || ignoreVoids) && (
+                          <button
+                            type="button"
+                            onClick={() => setIgnoreVoids((v) => !v)}
+                            className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                              ignoreVoids
+                                ? 'bg-amber-600/20 border-amber-500/50 text-amber-200'
+                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <EyeOff className="w-3 h-3" />
+                            <span>{ignoreVoids ? 'Include Voids' : 'Ignore Voids'}</span>
+                          </button>
+                        )}
+
+                        {customVoidsLatLng.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomVoidsLatLng([])}
+                            className="px-2 py-1 rounded border border-slate-700 bg-slate-900 text-[11px] text-rose-300 hover:text-rose-200 cursor-pointer whitespace-nowrap"
+                          >
+                            Clear Voids ({customVoidsLatLng.length})
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-400">Wind</label>
+                        <select
+                          value={windZone}
+                          onChange={(e) => setWindZone(e.target.value as TriageWindZone)}
+                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          <option value="L">L</option>
+                          <option value="M">M</option>
+                          <option value="H">H</option>
+                          <option value="VH">VH</option>
+                          <option value="EH">EH</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-400">Profile</label>
+                        <select
+                          value={profileFamily}
+                          onChange={(e) =>
+                            setProfileFamily(
+                              e.target.value as 'corrugate' | 'trapezoidal' | 'standing_seam'
+                            )
+                          }
+                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          <option value="corrugate">Corrugate</option>
+                          <option value="trapezoidal">5-Rib</option>
+                          <option value="standing_seam">Tray</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-400">Ridge Vent</label>
+                        <select
+                          value={ventedRidge}
+                          onChange={(e) => setVentedRidge(e.target.value as TriageVentedRidge)}
+                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          <option value="none">Standard</option>
+                          <option value="RV10P">RV10P</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-300">
-                      Ridge Ventilation
-                    </label>
-                    <select
-                      value={ventedRidge}
-                      onChange={(e) => setVentedRidge(e.target.value as TriageVentedRidge)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                    >
-                      <option value="none">Standard Ridge</option>
-                      <option value="RV10P">RV10P Vented</option>
-                    </select>
-                  </div>
-                </div>
+                )}
 
                 {project?.driveFolderId && getGoogleDriveAccessToken() && (
-                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-2">
                     <input
                       type="checkbox"
                       checked={saveToDrive}
@@ -1486,25 +2475,25 @@ export const LinzAerialModal: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Footer Seed Actions */}
+            {/* Footer Import CTAs */}
             <footer className="p-4 border-t border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
                 disabled={!canSeed}
                 onClick={() => void handleSeedModel(false)}
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-[1.3] px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Building2 className="w-3.5 h-3.5" />
-                <span>Seed Envelope</span>
+                <span>{primaryCtaLabel}</span>
               </button>
               <button
                 type="button"
                 disabled={!canSeed}
                 onClick={() => void handleSeedModel(true)}
-                className="flex-1 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>{isSeeding ? 'Seeding...' : 'Seed & Run Takeoff'}</span>
+                <span>{isSeeding ? 'Importing...' : 'Import + Takeoff'}</span>
               </button>
             </footer>
           </aside>

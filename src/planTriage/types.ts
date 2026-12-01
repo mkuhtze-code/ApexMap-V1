@@ -172,6 +172,15 @@ export interface TriageDiagnostics {
   rulesTriggered: string[];
 }
 
+export type AerialProvenanceTypology =
+  | 'hipped'
+  | 'gable'
+  | 'l_shape_hip'
+  | 'l_shape_gable'
+  | 't_shape'
+  | 'mono'
+  | 'envelope_only';
+
 export interface AerialEnvelopeProvenance {
   address?: string;
   centerLatLng: { lat: number; lng: number };
@@ -180,8 +189,18 @@ export interface AerialEnvelopeProvenance {
   imageryAttribution: string;
   outlineVintage?: string | null;
   pitchAssumed: boolean;
-  typology?: 'hipped' | 'gable' | 'mono' | 'envelope_only';
+  assumedPitchDeg?: number;
+  typology?: AerialProvenanceTypology;
   footprintAreaM2: number;
+  pitchedSurfaceAreaM2?: number;
+  searchRadiusM?: number;
+  baselineBodies?: Array<{
+    id: string;
+    candidateId?: string;
+    label?: string;
+    outline: TriagePoint2D[];
+    holes: TriagePoint2D[][];
+  }>;
   capturedAt: string;
 }
 

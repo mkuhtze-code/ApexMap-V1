@@ -3,6 +3,7 @@ process.env.DISABLE_HMR = 'true';
 
 import express from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -15,6 +16,8 @@ import {
   computeLatLngRingsAreaM2
 } from './src/linzAerial/linzGeometry';
 import type { LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
+import { isValidAppRole } from './src/lib/authority';
+import type { Database } from './src/types/database';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1420,9 +1423,113 @@ app.get('/api/linz/status', (_req, res) => {
   return res.json({
     hasBasemapsKey: Boolean(basemapsKey),
     hasDataKey: Boolean(dataKey),
+    hasGoogleMapsKey: Boolean(
+      (process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '').trim()
+    ),
     dataLayer: 101290,
     attribution: LINZ_ATTRIBUTION
   });
+});
+
+app.get('/api/google/geocode', async (req, res) => {
+  const rawQuery = typeof req.query.address === 'string' ? req.query.address.trim() : '';
+  if (rawQuery.length < 2 || rawQuery.length > 200) {
+    return res.status(400).json({ error: 'Address query must be between 2 and 200 characters.' });
+  }
+
+  const googleMapsKey = (
+    process.env.VITE_GOOGLE_MAPS_API_KEY ||
+    process.env.GOOGLE_MAPS_API_KEY ||
+    ''
+  ).trim();
+  if (!googleMapsKey) {
+    return res.json({
+      available: false,
+      fallbackToLinz: true,
+      results: []
+    });
+  }
+
+  const sanitizedQuery = rawQuery.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  try {
+    const geocodeUrl =
+      `https://geocode.googleapis.com/v4/geocode/address/${encodeURIComponent(sanitizedQuery)}` +
+      `?regionCode=nz&languageCode=en`;
+
+    const upstream = await fetch(geocodeUrl, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': googleMapsKey,
+        'X-Goog-FieldMask':
+          'results.placeId,results.location,results.formattedAddress,results.granularity',
+        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+
+    const payload = (await upstream.json().catch(() => ({}))) as {
+      error?: { code?: number; status?: string; message?: string };
+      results?: Array<{
+        placeId?: string;
+        formattedAddress?: string;
+        granularity?: string;
+        location?: { latitude?: number; longitude?: number };
+      }>;
+    };
+
+    if (
+      upstream.status === 429 ||
+      payload?.error?.status === 'RESOURCE_EXHAUSTED' ||
+      payload?.error?.code === 429
+    ) {
+      return res.status(429).json({
+        available: false,
+        quotaExceeded: true,
+        error: payload?.error?.message || 'Google Maps Geocoding quota reached.',
+        results: []
+      });
+    }
+
+    if (!upstream.ok) {
+      return res.json({
+        available: false,
+        fallbackToLinz: true,
+        error: payload?.error?.message || `google_geocode_${upstream.status}`,
+        results: []
+      });
+    }
+
+    const mapped = (payload.results || [])
+      .map((item) => {
+        const lat = Number(item.location?.latitude);
+        const lng = Number(item.location?.longitude);
+        if (!isValidNzCoord(lat, lng)) return null;
+        return {
+          label: item.formattedAddress || sanitizedQuery,
+          lat,
+          lng,
+          source: 'google_geocode' as const,
+          placeId: item.placeId || null,
+          granularity: item.granularity || null,
+          suburb: null,
+          city: null
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+
+    return res.json({
+      available: true,
+      results: mapped
+    });
+  } catch (err) {
+    console.warn('Google Geocoding API proxy failed, client may fall back to LINZ:', err);
+    return res.json({
+      available: false,
+      fallbackToLinz: true,
+      results: []
+    });
+  }
 });
 
 app.get('/api/linz/geocode', async (req, res) => {
@@ -1673,6 +1780,120 @@ app.get('/api/linz/tiles/:z/:x/:y', async (req, res) => {
   } catch (err) {
     console.error('LINZ tile proxy error:', err);
     return res.status(502).end();
+  }
+});
+
+// ============================================================================
+// ADMIN USER MANAGEMENT (Server-verified JWT + Admin role check)
+// ============================================================================
+app.post('/api/admin/users', async (req, res) => {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    return res.status(503).json({
+      ok: false,
+      requiresServiceKey: true,
+      error:
+        'Server-side user creation requires SUPABASE_SERVICE_ROLE_KEY to be configured in server environment variables.'
+    });
+  }
+
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!bearerToken) {
+    return res.status(401).json({ ok: false, error: 'Authentication token is required.' });
+  }
+
+  const adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+
+  try {
+    const { data: authData, error: authError } = await adminClient.auth.getUser(bearerToken);
+    if (authError || !authData.user) {
+      return res.status(401).json({ ok: false, error: 'Invalid or expired authentication session.' });
+    }
+
+    const { data: callerProfile, error: callerErr } = await adminClient
+      .from('profiles')
+      .select('id, role_default, is_active')
+      .eq('id', authData.user.id)
+      .maybeSingle();
+
+    if (
+      callerErr ||
+      !callerProfile ||
+      !callerProfile.is_active ||
+      callerProfile.role_default !== 'admin'
+    ) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Forbidden: active Admin role is required to create users.'
+      });
+    }
+
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const role = typeof req.body?.role === 'string' ? req.body.role.trim() : '';
+
+    if (!fullName || fullName.length > 120) {
+      return res.status(400).json({ ok: false, error: 'Valid full name is required.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ ok: false, error: 'Valid email address is required.' });
+    }
+    if (!isValidAppRole(role)) {
+      return res.status(400).json({ ok: false, error: 'Invalid role selected.' });
+    }
+
+    const { data: existingProfile } = await adminClient
+      .from('profiles')
+      .select('id')
+      .ilike('email', email)
+      .maybeSingle();
+
+    if (existingProfile) {
+      return res.status(409).json({
+        ok: false,
+        error: `A user profile already exists for ${email}.`
+      });
+    }
+
+    const inviteRes = await adminClient.auth.admin.inviteUserByEmail(email, {
+      data: { full_name: fullName }
+    });
+
+    if (inviteRes.error || !inviteRes.data.user) {
+      return res.status(400).json({
+        ok: false,
+        error: inviteRes.error?.message || 'Unable to invite user via Supabase Auth.'
+      });
+    }
+
+    const { data: upsertedProfile, error: profileErr } = await adminClient
+      .from('profiles')
+      .upsert({
+        id: inviteRes.data.user.id,
+        full_name: fullName,
+        email,
+        role_default: role,
+        is_active: true
+      })
+      .select('*')
+      .single();
+
+    if (profileErr || !upsertedProfile) {
+      return res.status(500).json({
+        ok: false,
+        error: profileErr?.message || 'User invited but profile creation failed.'
+      });
+    }
+
+    return res.status(201).json({ ok: true, user: upsertedProfile });
+  } catch (err) {
+    console.error('Admin user creation failed:', err);
+    return res.status(500).json({ ok: false, error: 'Internal error creating user.' });
   }
 });
 

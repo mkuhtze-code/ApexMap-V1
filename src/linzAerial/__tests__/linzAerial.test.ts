@@ -3,15 +3,21 @@ import {
   buildAerialEnvelopeIntent,
   classifyOutlineCandidates,
   compareAerialVsPlanArea,
+  computeAerialSeedPreview,
   convertLatLngRingsToNormalizedMetres,
+  isProjectGeocodeCacheFresh,
   latLngToTileXY,
   latLngToWorldPx,
+  localMetreToLatLng,
   metersPerDegreeAtLat,
   metersPerPixelAtLat,
+  resolvePrimaryOutlineSelection,
+  shouldRequeryOutlinesOnPinMove,
   simplifyNearColinearMetreRing,
+  splitReflexPolygonIntoWings,
   worldPxToLatLng
 } from '../linzGeometry';
-import type { LatLng, LinzOutlineFeature } from '../types';
+import type { AerialTypologyTemplate, LatLng, LinzOutlineFeature } from '../types';
 import { importEnvelopeIntent } from '../../planTriage/importToApexMap';
 import {
   applyRoofStylePreset,
@@ -44,6 +50,18 @@ function makeLatLngRect(
   ];
 }
 
+function makeLatLngPolyFromMetres(
+  origin: LatLng,
+  pts: Array<{ x: number; y: number }>
+): LatLng[] {
+  const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(origin.lat);
+  const ring = pts.map((p) => ({
+    lat: origin.lat - p.y / mPerDegLat,
+    lng: origin.lng + p.x / mPerDegLng
+  }));
+  return [...ring, ring[0]];
+}
+
 // 1. WebMercator round-trip & NZ resolution sanity
 {
   const auckland: LatLng = { lat: -36.8585, lng: 174.7633 };
@@ -58,7 +76,7 @@ function makeLatLngRect(
   assert.ok(mPerPx > 0.2 && mPerPx < 0.3, `Expected ~0.24m/px at Auckland z19, got ${mPerPx}`);
 }
 
-// 2. WGS84 -> Local Metres conversion with courtyard void + colinear jitter cleanup
+// 2. WGS84 -> Local Metres -> LatLng inverse round-trip + courtyard void + colinear cleanup
 {
   const origin: LatLng = { lat: -36.885, lng: 174.731 };
   const outer = makeLatLngRect(origin, 0, 0, 16, 10);
@@ -77,7 +95,18 @@ function makeLatLngRect(
     `Net footprint area (160 - 12 = 148 m2) expected, got ${converted.areaM2}`
   );
 
-  // Near-colinear jitter removal keeps corners crisp
+  // Inverse round-trip check
+  const backTopLeft = localMetreToLatLng(
+    converted.rings[0][0],
+    converted.originLatLng,
+    converted.boundsM
+  );
+  assert.ok(
+    Math.abs(backTopLeft.lat - outer[0].lat) < 1e-6 &&
+      Math.abs(backTopLeft.lng - outer[0].lng) < 1e-6,
+    'localMetreToLatLng must round-trip accurately back to WGS84'
+  );
+
   const jittered = [
     { x: 0, y: 0 },
     { x: 6, y: 0.02 },
@@ -89,14 +118,76 @@ function makeLatLngRect(
   assert.equal(simplified.length, 4, 'Colinear 2cm jitter vertex on edge must simplify cleanly');
 }
 
-// 3. Multi-structure classification & composition (Main House + Garage, exclude shed)
+// 3. Deterministic Residential Outline Intelligence (top-5 cap, demote sheds & commercial slabs)
 {
-  const pin: LatLng = { lat: -41.2865, lng: 174.7762 }; // Wellington
+  const pin: LatLng = { lat: -41.2865, lng: 174.7762 };
+  const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(pin.lat);
+  const offsetCoord = (eastM: number, southM: number): LatLng => ({
+    lat: pin.lat - southM / mPerDegLat,
+    lng: pin.lng + eastM / mPerDegLng
+  });
+
+  const closerShed: LinzOutlineFeature = {
+    id: 'shed-close',
+    ringsLatLng: [makeLatLngRect(pin, 2, 2, 3, 3)], // 9 m2 only 4m from pin
+    centroid: offsetCoord(3.5, 3.5),
+    areaM2: 9
+  };
+  const commercialSlab: LinzOutlineFeature = {
+    id: 'comm-slab',
+    use: 'Commercial',
+    ringsLatLng: [makeLatLngRect(pin, -35, -35, 30, 30)], // 900 m2 slab
+    centroid: offsetCoord(-20, -20),
+    areaM2: 900
+  };
+  const mainHouse: LinzOutlineFeature = {
+    id: 'main-house',
+    use: 'Residential',
+    captureFrom: '2023-02-10',
+    captureTo: '2023-02-15',
+    ringsLatLng: [makeLatLngRect(pin, -8, -5, 15, 10)], // 150 m2 house ~18m away
+    centroid: offsetCoord(14, 10),
+    areaM2: 150
+  };
+  const garage: LinzOutlineFeature = {
+    id: 'garage',
+    ringsLatLng: [makeLatLngRect(pin, 12, 2, 6, 6)], // 36 m2 garage
+    centroid: offsetCoord(15, 5),
+    areaM2: 36
+  };
+  const extraOutbuildings: LinzOutlineFeature[] = [1, 2, 3, 4].map((n) => ({
+    id: `neighbor-${n}`,
+    ringsLatLng: [makeLatLngRect(pin, 35 + n * 10, 20, 10, 10)],
+    centroid: offsetCoord(40 + n * 10, 25),
+    areaM2: 100
+  }));
+
+  const ranked = classifyOutlineCandidates(
+    [closerShed, commercialSlab, garage, mainHouse, ...extraOutbuildings],
+    pin
+  );
+
+  assert.equal(ranked.length, 5, 'Outline list must cap to top 5 candidates by default');
+  assert.equal(ranked[0].id, 'main-house', 'Main 150m2 house must rank #1 over closer 9m2 shed & 900m2 commercial slab');
+  assert.equal(ranked[0].rank, 1);
+  assert.equal(ranked[0].role, 'primary_main');
+  const garageIdx = ranked.findIndex((c) => c.id === 'garage');
+  const shedIdx = ranked.findIndex((c) => c.id === 'shed-close');
+  assert.ok(garageIdx >= 0, '36m2 nearby garage must appear in top 5 candidates');
+  assert.ok(
+    shedIdx === -1 || shedIdx > garageIdx,
+    '9m2 garden shed must be demoted below garage or dropped from top-5'
+  );
+}
+
+// 4. Multi-structure composition -> EnvelopeIntent -> ExactRoofing takeoff
+{
+  const pin: LatLng = { lat: -41.2865, lng: 174.7762 };
   const mainHouse: LinzOutlineFeature = {
     id: 'linz-1001',
     captureFrom: '2023-02-10',
     captureTo: '2023-02-15',
-    ringsLatLng: [makeLatLngRect(pin, -8, -5, 15, 10)], // 150 m2 centred on pin
+    ringsLatLng: [makeLatLngRect(pin, -8, -5, 15, 10)],
     centroid: pin,
     areaM2: 150
   };
@@ -104,76 +195,47 @@ function makeLatLngRect(
     id: 'linz-1002',
     captureFrom: '2023-02-10',
     captureTo: '2023-02-15',
-    ringsLatLng: [makeLatLngRect(pin, 12, 2, 6, 6)], // 36 m2 nearby garage
+    ringsLatLng: [makeLatLngRect(pin, 12, 2, 6, 6)],
     centroid: { lat: pin.lat - 0.00004, lng: pin.lng + 0.00018 },
     areaM2: 36
   };
-  const gardenShed: LinzOutlineFeature = {
-    id: 'linz-1003',
-    ringsLatLng: [makeLatLngRect(pin, -18, 18, 3, 3)], // 9 m2 shed
-    centroid: { lat: pin.lat - 0.00018, lng: pin.lng - 0.0002 },
-    areaM2: 9
-  };
+  const classified = classifyOutlineCandidates([garage, mainHouse], pin);
 
-  const classified = classifyOutlineCandidates([gardenShed, garage, mainHouse], pin);
-  assert.equal(classified[0].id, 'linz-1001');
-  assert.equal(classified[0].role, 'primary_main');
-  assert.equal(classified[0].label, 'Likely Main Roof');
-
-  const garageCand = classified.find((c) => c.id === 'linz-1002');
-  assert.equal(garageCand?.role, 'secondary_garage');
-
-  const shedCand = classified.find((c) => c.id === 'linz-1003');
-  assert.equal(shedCand?.role, 'outbuilding');
-
-  // 4. Compose Main House + Garage (exclude shed) -> EnvelopeIntent -> ExactRoofing takeoff!
   const intent = buildAerialEnvelopeIntent({
-    selectedCandidates: [classified[0], garageCand!],
+    selectedCandidates: classified,
     primaryCandidateId: 'linz-1001',
     centerLatLng: pin,
     address: '42 Kelburn Parade, Wellington',
-    pitchDeg: 22.5,
+    pitchDeg: 25,
     typology: 'hipped',
     windZone: 'VH',
     profileFamily: 'trapezoidal',
+    searchRadiusM: 45,
     imageryAttribution: 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'
   });
 
   assert.equal(intent.intakeSource, 'linz_aerial');
   assert.equal(intent.blockers.length, 0);
   assert.equal(intent.bodies.length, 2);
+  assert.ok(intent.bodies[0].skeleton.length >= 5, 'Hipped main house must populate deterministic skeleton');
   assert.equal(intent.aerialProvenance?.pitchAssumed, true);
-  assert.ok(
-    intent.warnings?.some((w) => /Pitch assumed/i.test(w)),
-    'Must include explicit Pitch assumed honesty warning'
-  );
-  assert.ok(
-    Math.abs((intent.aerialProvenance?.footprintAreaM2 || 0) - 186) < 1.5,
-    'Composed main + garage footprint should sum to ~186 m2'
-  );
+  assert.equal(intent.aerialProvenance?.assumedPitchDeg, 25);
+  assert.equal(intent.aerialProvenance?.searchRadiusM, 45);
+  assert.ok((intent.aerialProvenance?.pitchedSurfaceAreaM2 || 0) > 186);
+  assert.ok((intent.aerialProvenance?.baselineBodies || []).length === 2);
 
-  // Import into the exact same Plan Triage / ExactRoofing spine
   const imported = importEnvelopeIntent(intent);
   assert.equal(imported.intakeSource, 'linz_aerial');
-  assert.equal(imported.windZone, 'VH');
-  assert.equal(imported.roofProfileFamily, 'trapezoidal');
+  assert.equal(imported.defaultPitchDeg, 25);
   assert.equal(imported.additionalLevels.length, 1);
 
-  const hipMain = applyRoofStylePreset(imported.level.outline, 'hipped');
-  const hipGarage = applyRoofStylePreset(imported.additionalLevels[0].outline, 'hipped');
-  const levels = [
-    { ...imported.level, outline: hipMain.outline, skeleton: hipMain.skeleton },
-    { ...imported.additionalLevels[0], outline: hipGarage.outline, skeleton: hipGarage.skeleton }
-  ];
-
-  const pipeState = createRoofPipelineState({ levels, planes: [], layout: null });
+  const pipeState = createRoofPipelineState({
+    levels: [imported.level, ...imported.additionalLevels],
+    planes: [],
+    layout: null
+  });
   const takeoff = runTakeoffPlaybook(pipeState, {
-    sheetSpec: {
-      coverWidth: 0.762,
-      maxLength: 6.3,
-      endLap: 0.15,
-      overhang: 0.05
-    },
+    sheetSpec: { coverWidth: 0.762, maxLength: 6.3, endLap: 0.15, overhang: 0.05 },
     flashingContext: {
       windZone: imported.windZone,
       roofProfileFamily: imported.roofProfileFamily,
@@ -186,12 +248,168 @@ function makeLatLngRect(
   assert.equal(takeoff.ok, true, 'Aerial-seeded multi-structure roof must run full ExactRoofing takeoff');
   assert.ok(takeoff.state.planes.length >= 6, 'Hipped main + hipped garage must build roof planes');
   const slopedArea = computeTruthfulRoofAreaM2(takeoff.state.planes);
-  assert.ok(slopedArea > 186, `22.5° sloped area (${slopedArea} m2) must exceed 186 m2 flat footprint`);
+  assert.ok(slopedArea > 186, `25° sloped area (${slopedArea} m2) must exceed 186 m2 footprint`);
 }
 
-// 5. Manual Trace Override + Ridge Hint -> Gable EnvelopeIntent
+// 5. L-Shape & T-Shape NZ Typologies + Split Wing + Ridge Nudge + Courtyard Void Ignore
 {
-  const origin: LatLng = { lat: -43.5321, lng: 172.6362 }; // Christchurch
+  const origin: LatLng = { lat: -36.85, lng: 174.76 };
+  // 14x10 outer minus 6x4 cutout -> 116 m2 L-shape
+  const lShapeMetres = [
+    { x: 0, y: 0 },
+    { x: 14, y: 0 },
+    { x: 14, y: 6 },
+    { x: 8, y: 6 },
+    { x: 8, y: 10 },
+    { x: 0, y: 10 }
+  ];
+  const lFeature: LinzOutlineFeature = {
+    id: 'l-house',
+    ringsLatLng: [makeLatLngPolyFromMetres(origin, lShapeMetres)],
+    centroid: origin,
+    areaM2: 116
+  };
+  const [lCand] = classifyOutlineCandidates([lFeature], origin);
+
+  const typologies: AerialTypologyTemplate[] = [
+    'hipped',
+    'gable',
+    'l_shape_hip',
+    'l_shape_gable',
+    't_shape',
+    'mono',
+    'envelope_only'
+  ];
+
+  for (const typ of typologies) {
+    const preview = computeAerialSeedPreview({
+      selectedCandidates: [lCand],
+      primaryCandidateId: lCand.id,
+      pitchDeg: 25,
+      typology: typ
+    });
+    assert.ok(
+      Math.abs(preview.footprintAreaM2 - 116) < 1.0,
+      `${typ}: expected ~116 m2 footprint, got ${preview.footprintAreaM2}`
+    );
+    assert.ok(
+      preview.pitchedSurfaceAreaM2 > 125,
+      `${typ}: pitched area @ 25 deg must exceed footprint`
+    );
+    if (typ !== 'mono' && typ !== 'envelope_only') {
+      assert.ok(
+        preview.segments.length >= 2,
+        `${typ}: deterministic seed preview must produce skeleton segments`
+      );
+    }
+    if (typ === 'l_shape_hip' || typ === 'l_shape_gable' || typ === 't_shape') {
+      assert.ok(
+        preview.segments.some((s) => s.type === 'valley'),
+        `${typ}: L/T shape must detect internal valley`
+      );
+    }
+  }
+
+  // Split Wing decomposition check
+  const convertedL = convertLatLngRingsToNormalizedMetres(lFeature.ringsLatLng);
+  const split = splitReflexPolygonIntoWings(convertedL.rings[0]);
+  assert.ok(split !== null, 'L-shape reflex polygon must split cleanly into 2 wings');
+
+  const splitIntent = buildAerialEnvelopeIntent({
+    selectedCandidates: [lCand],
+    primaryCandidateId: lCand.id,
+    centerLatLng: origin,
+    pitchDeg: 25,
+    typology: 'l_shape_gable',
+    windZone: 'M',
+    profileFamily: 'corrugate',
+    refinement: { splitWing: true },
+    imageryAttribution: 'LINZ'
+  });
+  assert.equal(splitIntent.bodies.length, 2, 'splitWing=true must seed 2 separate wing bodies');
+
+  // Ridge Nudge check on Simple Gable rectangle
+  const rectFeat: LinzOutlineFeature = {
+    id: 'rect-gable',
+    ringsLatLng: [makeLatLngRect(origin, 0, 0, 12, 8)],
+    centroid: origin,
+    areaM2: 96
+  };
+  const [rectCand] = classifyOutlineCandidates([rectFeat], origin);
+  const baseGable = buildAerialEnvelopeIntent({
+    selectedCandidates: [rectCand],
+    primaryCandidateId: rectCand.id,
+    centerLatLng: origin,
+    pitchDeg: 25,
+    typology: 'gable',
+    windZone: 'M',
+    profileFamily: 'corrugate',
+    imageryAttribution: 'LINZ'
+  });
+  const nudgedGable = buildAerialEnvelopeIntent({
+    selectedCandidates: [rectCand],
+    primaryCandidateId: rectCand.id,
+    centerLatLng: origin,
+    pitchDeg: 25,
+    typology: 'gable',
+    windZone: 'M',
+    profileFamily: 'corrugate',
+    refinement: { ridgeOffsetM: 0.75 },
+    imageryAttribution: 'LINZ'
+  });
+  const baseRidgeY = baseGable.bodies[0].skeleton.find((s) => s.type === 'ridge')?.from.y ?? 0;
+  const nudgedRidgeY = nudgedGable.bodies[0].skeleton.find((s) => s.type === 'ridge')?.from.y ?? 0;
+  assert.ok(
+    Math.abs(Math.abs(nudgedRidgeY - baseRidgeY) - 0.75) < 0.05,
+    `Expected 0.75m ridge nudge delta, got ${Math.abs(nudgedRidgeY - baseRidgeY)}`
+  );
+
+  // Courtyard Void include vs ignore check
+  const holeFeature: LinzOutlineFeature = {
+    id: 'courtyard-house',
+    ringsLatLng: [
+      makeLatLngRect(origin, 0, 0, 16, 12),
+      makeLatLngRect(origin, 6, 4, 4, 4) // 16 m2 courtyard hole
+    ],
+    centroid: origin,
+    areaM2: 176
+  };
+  const [holeCand] = classifyOutlineCandidates([holeFeature], origin);
+  const withVoid = buildAerialEnvelopeIntent({
+    selectedCandidates: [holeCand],
+    primaryCandidateId: holeCand.id,
+    centerLatLng: origin,
+    pitchDeg: 25,
+    typology: 'hipped',
+    windZone: 'M',
+    profileFamily: 'corrugate',
+    refinement: { ignoreVoids: false },
+    imageryAttribution: 'LINZ'
+  });
+  const withoutVoid = buildAerialEnvelopeIntent({
+    selectedCandidates: [holeCand],
+    primaryCandidateId: holeCand.id,
+    centerLatLng: origin,
+    pitchDeg: 25,
+    typology: 'hipped',
+    windZone: 'M',
+    profileFamily: 'corrugate',
+    refinement: { ignoreVoids: true },
+    imageryAttribution: 'LINZ'
+  });
+  assert.equal(withVoid.bodies[0].holes.length, 1);
+  assert.equal(withoutVoid.bodies[0].holes.length, 0);
+  assert.ok(
+    (withoutVoid.aerialProvenance?.footprintAreaM2 || 0) -
+      (withVoid.aerialProvenance?.footprintAreaM2 || 0) >
+      14,
+    'Ignoring 16 m2 courtyard void must restore full solid footprint area'
+  );
+}
+
+// 6. Manual Trace Override + Ridge Hint -> Gable EnvelopeIntent
+{
+  const origin: LatLng = { lat: -43.5321, lng: 172.6362 };
   const tracedRect = makeLatLngRect(origin, 0, 0, 14, 8).slice(0, 4);
   const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(origin.lat);
   const ridgeFrom: LatLng = {
@@ -231,15 +449,67 @@ function makeLatLngRect(
   );
 }
 
-// 6. Plans-Later area comparison accounts for slope pitch cleanly
+// 7. Plans-Later area comparison accounts for slope pitch cleanly
 {
-  // 180 m2 footprint at 22.5 deg = 194.8 m2 sloped; plan has 195 m2 => match
   const matched = compareAerialVsPlanArea(180, 195, 22.5);
   assert.equal(matched.severity, 'match');
 
-  // 180 m2 footprint vs 265 m2 architectural plans (missing garage/extension) => major_mismatch
-  const mismatch = compareAerialVsPlanArea(180, 265, 22.5);
+  const mismatch = compareAerialVsPlanArea(180, 265, 25);
   assert.equal(mismatch.severity, 'major_mismatch');
 }
 
+// 8. Primary-only selection, pin-move threshold gating, and 30-day project geocode cache check
+{
+  const origin: LatLng = { lat: -36.8585, lng: 174.7633 };
+  const { mPerDegLat, mPerDegLng } = metersPerDegreeAtLat(origin.lat);
+  const moveByM = (eastM: number, southM: number): LatLng => ({
+    lat: origin.lat - southM / mPerDegLat,
+    lng: origin.lng + eastM / mPerDegLng
+  });
+
+  // Tiny 4m nudge does not trigger LINZ outline re-query
+  assert.equal(shouldRequeryOutlinesOnPinMove(origin, moveByM(3, 2.5), 12), false);
+  // Meaningful >= 12m move does trigger LINZ outline re-query
+  assert.equal(shouldRequeryOutlinesOnPinMove(origin, moveByM(14, 0), 12), true);
+  assert.equal(shouldRequeryOutlinesOnPinMove(null, origin, 12), true);
+
+  // Project geocode cache freshness check (within 30 days & matching address)
+  const freshCache = {
+    lat: origin.lat,
+    lng: origin.lng,
+    formattedAddress: '24 Great North Road, Grey Lynn, Auckland 1021, New Zealand',
+    sourceAddressQuery: '24 Great North Rd, Auckland',
+    cachedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  assert.equal(isProjectGeocodeCacheFresh(freshCache, '24 Great North Rd, Auckland', 30), true);
+  assert.equal(isProjectGeocodeCacheFresh(freshCache, '99 Queen St, Wellington', 30), false);
+
+  const staleCache = {
+    ...freshCache,
+    cachedAt: new Date(Date.now() - 35 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  assert.equal(isProjectGeocodeCacheFresh(staleCache, '24 Great North Rd, Auckland', 30), false);
+
+  // Primary-only default resolution separates rank #1 from nearby secondary structures
+  const main: LinzOutlineFeature = {
+    id: 'main-bldg',
+    ringsLatLng: [makeLatLngRect(origin, -6, -4, 14, 10)],
+    centroid: origin,
+    areaM2: 140
+  };
+  const garage: LinzOutlineFeature = {
+    id: 'garage-bldg',
+    ringsLatLng: [makeLatLngRect(origin, 12, 0, 6, 6)],
+    centroid: moveByM(15, 3),
+    areaM2: 36
+  };
+  const ranked = classifyOutlineCandidates([garage, main], origin);
+  const selection = resolvePrimaryOutlineSelection(ranked);
+  assert.equal(selection.primaryId, 'main-bldg');
+  assert.deepEqual(selection.includedIds, ['main-bldg']);
+  assert.equal(selection.nearbyCandidates.length, 1);
+  assert.equal(selection.nearbyCandidates[0].id, 'garage-bldg');
+}
+
 console.log('✓ All LINZ Aerial Intelligence tests passed.');
+

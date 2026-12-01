@@ -348,6 +348,16 @@ export interface Project {
   planMarkupAnnotations?: PlanMarkupAnnotation[];
   roofPlanModel?: any;
   roofMapFacets?: any[];
+  aerialGeocode?: {
+    lat: number;
+    lng: number;
+    formattedAddress: string;
+    sourceAddressQuery?: string;
+    placeId?: string;
+    granularity?: string;
+    source?: 'google_geocode' | 'linz_address' | 'nominatim_nz' | 'pin_manual';
+    cachedAt: string;
+  };
   driveFolderId?: string;
   driveFolderUrl?: string;
   createdBy?: string;

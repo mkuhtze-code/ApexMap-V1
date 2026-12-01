@@ -1,4 +1,4 @@
-import type { TriageVentedRidge, TriageWindZone } from '../planTriage/types';
+import type { TriageEdgeType, TriageVentedRidge, TriageWindZone } from '../planTriage/types';
 
 export interface LatLng {
   lat: number;
@@ -9,7 +9,9 @@ export interface LinzGeocodeResult {
   label: string;
   lat: number;
   lng: number;
-  source: 'linz_address' | 'nominatim_nz';
+  source: 'google_geocode' | 'linz_address' | 'nominatim_nz';
+  placeId?: string | null;
+  granularity?: string | null;
   suburb?: string | null;
   city?: string | null;
 }
@@ -17,6 +19,7 @@ export interface LinzGeocodeResult {
 export interface LinzStatusResponse {
   hasBasemapsKey: boolean;
   hasDataKey: boolean;
+  hasGoogleMapsKey?: boolean;
   dataLayer: number;
   attribution: string;
 }
@@ -38,6 +41,9 @@ export interface LinzOutlineFeature {
 export type OutlineCandidateRole = 'primary_main' | 'secondary_garage' | 'outbuilding';
 
 export interface ClassifiedOutlineCandidate extends LinzOutlineFeature {
+  rank: number;
+  rankScore: number;
+  compactness: number;
   role: OutlineCandidateRole;
   label: string;
   distanceFromPinM: number;
@@ -46,11 +52,54 @@ export interface ClassifiedOutlineCandidate extends LinzOutlineFeature {
   confidenceNote: string;
 }
 
-export type AerialTypologyTemplate = 'hipped' | 'gable' | 'mono' | 'envelope_only';
+export type AerialTypologyTemplate =
+  | 'hipped'
+  | 'gable'
+  | 'l_shape_hip'
+  | 'l_shape_gable'
+  | 't_shape'
+  | 'mono'
+  | 'envelope_only';
 
 export interface AerialRidgeHintLatLng {
   from: LatLng;
   to: LatLng;
+}
+
+export interface AerialSeedRefinement {
+  /** Perpendicular offset of primary ridge/apex in metres (+ = North/West side, - = South/East side) */
+  ridgeOffsetM?: number;
+  /** Decompose L/T/reflex footprints into separate wing bodies instead of single compound roof */
+  splitWing?: boolean;
+  /** Ignore LINZ inner courtyard hole rings and treat footprint as solid */
+  ignoreVoids?: boolean;
+  /** User-drawn courtyard cutout rings in LatLng */
+  customVoidsLatLng?: LatLng[][];
+  /** Optional low-eave edge index override for mono-pitch */
+  lowEdgeIndex?: number;
+}
+
+export interface AerialSeedPreviewSegment {
+  type: 'ridge' | 'hip' | 'valley';
+  from: LatLng;
+  to: LatLng;
+}
+
+export interface AerialSeedPreviewEdge {
+  type: TriageEdgeType;
+  from: LatLng;
+  to: LatLng;
+}
+
+export interface AerialSeedPreview {
+  segments: AerialSeedPreviewSegment[];
+  edges: AerialSeedPreviewEdge[];
+  footprintAreaM2: number;
+  pitchedSurfaceAreaM2: number;
+  planeCount: number;
+  bodyCount: number;
+  hasReflexCorners: boolean;
+  hasDetectedVoids: boolean;
 }
 
 export interface BuildAerialEnvelopeOptions {
@@ -66,6 +115,8 @@ export interface BuildAerialEnvelopeOptions {
   profileFamily: 'corrugate' | 'trapezoidal' | 'standing_seam';
   eaveHeightM?: number;
   ventedRidge?: TriageVentedRidge;
+  searchRadiusM?: number;
+  refinement?: AerialSeedRefinement;
   imageryAttribution: string;
 }
 

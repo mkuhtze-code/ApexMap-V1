@@ -25,10 +25,12 @@ import {
   dist,
   getAllOutlineEdges,
   getDefaultEdgeSetbackM,
+  getPinnedEdgeHeightM,
   getPointElevationFromPlanes,
   isEdgeWallEnabled,
   isPointInPolygon,
-  pointsClose
+  pointsClose,
+  solveMultiLevelEaveHeightConstraints
 } from './exactRoofingEngine';
 
 export interface WallFacetKindMeta {
@@ -1915,6 +1917,7 @@ export function resolveRoofTopForWallFacet(
       rawTopZ = minZ;
     }
   } else {
+    const constraintSol = solveMultiLevelEaveHeightConstraints(roofLevels, roofPlanes);
     const searchLevels =
       facetLevelId && roofLevels.some((l) => l.id === facetLevelId)
         ? roofLevels.filter((l) => l.id === facetLevelId)
@@ -1922,10 +1925,17 @@ export function resolveRoofTopForWallFacet(
     for (const lvl of searchLevels) {
       const edge = getAllOutlineEdges(lvl.outline).find((e) => e.id === matchedEdgeId);
       if (edge) {
+        const lvlSol = constraintSol.byLevelId.get(lvl.id);
         const planeMatch = roofPlanes.find(
           (p) => p.eaveEdgeId === edge.id && (p.levelId || 'level-1') === lvl.id
         );
-        rawTopZ = edge.eaveHeightM ?? planeMatch?.eaveHeightM ?? lvl.eaveHeightM ?? 2.7;
+        rawTopZ =
+          getPinnedEdgeHeightM(edge) ??
+          lvlSol?.edgeHeightsById.get(edge.id) ??
+          planeMatch?.eaveHeightM ??
+          edge.eaveHeightM ??
+          lvl.eaveHeightM ??
+          2.7;
         break;
       }
     }

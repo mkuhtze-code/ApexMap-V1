@@ -51,7 +51,8 @@ import {
   mergeColinearRidgeLines,
   pointsClose,
   polygonArea,
-  syncMultiLevelPlanes
+  syncMultiLevelPlanes,
+  syncPlanesWithEaveHeightConstraints
 } from './exactRoofingEngine';
 import { buildOrderPack, buildRoofBillOfMaterials } from './exactRoofingBomBridge';
 import { assignStandardFlashings } from './flashingRules';
@@ -591,9 +592,11 @@ export function upsertSinglePlaneViaPipeline(params: {
     nextPlanes.push(builtPlane);
   }
 
+  const solvedPlanes = syncPlanesWithEaveHeightConstraints(params.levels, nextPlanes).planes;
+
   return {
-    state: invalidateFaces(baseState, nextPlanes),
-    plane: builtPlane
+    state: invalidateFaces(baseState, solvedPlanes),
+    plane: solvedPlanes.find((p) => p.id === builtPlane.id) || builtPlane
   };
 }
 
@@ -652,7 +655,10 @@ export function updatePlanesBatchViaPipeline(
       params.orderedSheetLengthM === null ? undefined : params.orderedSheetLengthM
     );
   }
-  const cleanPlanes = deduplicateRoofPlanes(nextPlanes);
+  const cleanPlanes = syncPlanesWithEaveHeightConstraints(
+    state.levels,
+    deduplicateRoofPlanes(nextPlanes)
+  ).planes;
   return invalidateFaces(state, cleanPlanes, {
     maxInflationRatio: params.maxInflationRatio
   });

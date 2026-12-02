@@ -10,6 +10,7 @@ import {
   WallPlan
 } from '../types/exactRoofing';
 import { getFlashingKindDisplayLabel } from './exactRoofingFlashingBridge';
+import { solveMultiLevelEaveHeightConstraints } from './eaveHeightSolver';
 import {
   analyzeWallPlanTopology,
   findOpeningOverlaps,
@@ -222,6 +223,19 @@ export function evaluateTakeoffCompleteness(
           });
         }
       }
+    });
+
+    const eaveSol = solveMultiLevelEaveHeightConstraints(levels, planes);
+    eaveSol.conflicts.forEach((conflict) => {
+      issues.push({
+        id: `issue-${conflict.id}`,
+        category: 'eave_height_conflict',
+        severity: 'warning',
+        title: `${conflict.levelCode || 'Roof'}: Eave height pin conflict (Δ${conflict.discrepancyM.toFixed(2)}m)`,
+        detail: `${conflict.message} Clear a pin or adjust pitch to resolve.`,
+        targetId: conflict.planeIds[0] || conflict.edgeIds[0] || conflict.levelId,
+        targetCode: conflict.levelCode
+      });
     });
   }
 

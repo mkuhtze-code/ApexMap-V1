@@ -1223,6 +1223,8 @@ export function resolveTypologySeedForMetreBody(params: {
   lowEdgeIndex?: number;
   levelId?: string;
 }): ResolvedMetreBodySeed {
+  const hasExplicitEaveHeight =
+    typeof params.eaveHeightM === 'number' && Number.isFinite(params.eaveHeightM);
   const {
     outline,
     holes = [],
@@ -1246,7 +1248,7 @@ export function resolveTypologySeedForMetreBody(params: {
 
   const triageEdges = engineEdgeTypes.map((et) => {
     const mapped = mapEngineEdgeTypeToTriage(et);
-    return mapped === 'eave' ? { type: mapped, eaveHeightM } : { type: mapped };
+    return mapped === 'eave' && hasExplicitEaveHeight ? { type: mapped, eaveHeightM } : { type: mapped };
   });
 
   if (typology === 'envelope_only') {

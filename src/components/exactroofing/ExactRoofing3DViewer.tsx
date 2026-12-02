@@ -14,6 +14,7 @@ import {
   Sunset
 } from 'lucide-react';
 import {
+  EaveHeightConstraintConflict,
   PitchBreakLine,
   RoofAsset,
   RoofLevel,
@@ -67,6 +68,7 @@ interface Props {
   onChangeWallFilterMode?: (mode: WallFilterMode) => void;
   roofProfileName?: string;
   coilColorName?: string;
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
 }
 
 type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
@@ -220,7 +222,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   wallFilterMode: propWallFilterMode,
   onChangeWallFilterMode,
   roofProfileName,
-  coilColorName
+  coilColorName,
+  eaveHeightConflicts = []
 }) => {
   const { isMobile } = useDeviceDetection();
   const mountRef = useRef<HTMLDivElement>(null);
@@ -1304,6 +1307,15 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
             </div>
           );
         })()}
+
+        {eaveHeightConflicts.length > 0 && (
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/92 border border-rose-500/60 text-[11px] font-bold text-rose-100 shadow-md max-w-md">
+            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+            <span className="truncate">
+              Height pin conflict ({eaveHeightConflicts.length}): {eaveHeightConflicts[0].message}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Top-Right Compass Rose */}

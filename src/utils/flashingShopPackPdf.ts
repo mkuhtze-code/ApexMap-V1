@@ -63,7 +63,8 @@ function truncateText(text: string, maxChars: number): string {
 function toFlashingLegs(profile: FlashingProfile): FlashingLeg[] {
   return (profile.segments || []).map((s, idx) => ({
     id: s.id || `l-${idx}`,
-    lengthMm: s.lengthMm,
+    lengthMm: s.taper ? s.taper.startWidthMm : s.lengthMm,
+    taper: s.taper ?? null,
     endLengthMm: s.endLengthMm,
     interiorAngleDeg: s.angleDeg,
     turnDirection: s.turnDirection,
@@ -352,10 +353,12 @@ function drawProfileSectionCard(params: {
 
   const legsInline = (profile.segments || [])
     .map((s, idx) => {
+      const startW = s.taper ? s.taper.startWidthMm : s.lengthMm;
+      const endW = s.taper ? s.taper.endWidthMm : s.endLengthMm ?? startW;
       const lenLabel =
-        typeof s.endLengthMm === 'number' && Math.abs(s.endLengthMm - s.lengthMm) >= 0.5
-          ? `${s.lengthMm}->${s.endLengthMm}mm`
-          : `${s.lengthMm}mm`;
+        Math.abs(endW - startW) >= 0.5
+          ? `${startW}->${endW}mm`
+          : `${startW}mm`;
       return `L${idx + 1}:${lenLabel}${idx < profile.segments.length - 1 ? `@${s.angleDeg}d` : ''}`;
     })
     .join('  ');

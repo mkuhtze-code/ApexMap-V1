@@ -74,6 +74,10 @@ function mapBodyToRoofLevel(
     const resolvedEaveH =
       edgeMeta?.eaveHeightM ??
       (mappedType === 'outline' ? defaultEaveHeightM : undefined);
+    const isExplicitStepPin =
+      typeof edgeMeta?.eaveHeightM === 'number' &&
+      Number.isFinite(edgeMeta.eaveHeightM) &&
+      Math.abs(edgeMeta.eaveHeightM - defaultEaveHeightM) > 0.015;
 
     return {
       id: `edge-${levelId}-out-${idx + 1}`,
@@ -82,6 +86,7 @@ function mapBodyToRoofLevel(
       type: mappedType,
       levelId,
       ...(resolvedEaveH !== undefined ? { eaveHeightM: resolvedEaveH } : {}),
+      ...(isExplicitStepPin ? { eaveHeightPinned: true } : {}),
       ...(mappedType === 'wall' ? { hasWall: true } : {})
     };
   });

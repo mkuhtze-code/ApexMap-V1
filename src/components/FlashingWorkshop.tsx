@@ -30,6 +30,13 @@ import {
   validateFlashingManufacturability
 } from '../utils/sheetMetalGeometry';
 import {
+  canonicalizeProfileForSave,
+  getSegmentEndWidthMm,
+  getSegmentStartWidthMm,
+  isSegmentTapered,
+  normalizePaintSide
+} from '../utils/flashingKinematics';
+import {
   exportFlashingCutListCsv,
   exportFlashingCutListJson,
   summarizeWorkshopOrderRollup
@@ -337,8 +344,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
     const legs = profile.segments.map((s) => ({
       id: s.id,
-      lengthMm: s.lengthMm,
+      lengthMm: getSegmentStartWidthMm(s),
       endLengthMm: s.endLengthMm,
+      taper: s.taper ?? null,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
       kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
@@ -346,7 +354,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }));
     const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
     const eng = calculateFlashingEngineering(legs, matKey, length, count, {
-      paintSide: profile.paintSide,
+      paintSide: normalizePaintSide(profile.paintSide),
       endTreatments: profile.endTreatments
     });
 
@@ -382,12 +390,15 @@ export const FlashingWorkshop: React.FC<Props> = ({
       const matchingProfile = library.find(p => p.id === pin.profileId) || library[0];
       const count = pin.quantity || Math.max(1, Math.ceil(pin.lengthLm / 3.0));
       const pieceLen = Math.round((pin.lengthLm / count) * 10) / 10 || 3.0;
-      const legs = matchingProfile.segments.map(s => ({
+      const legs = matchingProfile.segments.map((s) => ({
         id: s.id,
-        lengthMm: s.lengthMm,
+        lengthMm: getSegmentStartWidthMm(s),
+        endLengthMm: s.endLengthMm,
+        taper: s.taper ?? null,
         interiorAngleDeg: s.angleDeg,
         turnDirection: s.turnDirection,
-        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any
+        kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+        hemGapMm: s.hemGapMm
       }));
       const eng = calculateFlashingEngineering(legs, 'vitor_055', pieceLen, count);
       return {
@@ -647,8 +658,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
     const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
     const legs = profile.segments.map((s) => ({
       id: s.id,
-      lengthMm: s.lengthMm,
+      lengthMm: getSegmentStartWidthMm(s),
       endLengthMm: s.endLengthMm,
+      taper: s.taper ?? null,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
       kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
@@ -657,7 +669,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     return computeUnfoldedBlankLayout(
       legs,
       matKey,
-      profile.paintSide,
+      normalizePaintSide(profile.paintSide),
       Math.round(pieceLengthLm * 1000),
       profile.endTreatments
     );
@@ -669,8 +681,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
     const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
     const legs = profile.segments.map((s) => ({
       id: s.id,
-      lengthMm: s.lengthMm,
+      lengthMm: getSegmentStartWidthMm(s),
       endLengthMm: s.endLengthMm,
+      taper: s.taper ?? null,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
       kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
@@ -686,15 +699,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
     const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
     const legs = profile.segments.map((s) => ({
       id: s.id,
-      lengthMm: s.lengthMm,
+      lengthMm: getSegmentStartWidthMm(s),
       endLengthMm: s.endLengthMm,
+      taper: s.taper ?? null,
       interiorAngleDeg: s.angleDeg,
       turnDirection: s.turnDirection,
       kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
       hemGapMm: s.hemGapMm
     }));
     return calculateFlashingEngineering(legs, matKey, pieceLengthLm, pieceCount, {
-      paintSide: profile.paintSide,
+      paintSide: normalizePaintSide(profile.paintSide),
       endTreatments: profile.endTreatments
     });
   }, [cutSheetModalProfile]);
@@ -732,6 +746,66 @@ export const FlashingWorkshop: React.FC<Props> = ({
     setOrderMessage(`Imported ${newLines.length} assigned roof lines into production orders.`);
   };
 
+  const handleAddOrderFromDesigner = (
+    rawProfile: FlashingProfile,
+    qty: number,
+    pieceLenLm: number,
+    notes?: string
+  ) => {
+    const profile = canonicalizeProfileForSave(rawProfile);
+    setLibrary((previous) => {
+      const idx = previous.findIndex(
+        (item) =>
+          item.id === profile.id ||
+          item.name.trim().toLowerCase() === profile.name.trim().toLowerCase()
+      );
+      if (idx >= 0) {
+        const next = [...previous];
+        next[idx] = profile;
+        return next;
+      }
+      return [profile, ...previous];
+    });
+
+    const legs = profile.segments.map((s) => ({
+      id: s.id,
+      lengthMm: getSegmentStartWidthMm(s),
+      endLengthMm: s.endLengthMm,
+      taper: s.taper ?? null,
+      interiorAngleDeg: s.angleDeg,
+      turnDirection: s.turnDirection,
+      kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
+      hemGapMm: s.hemGapMm
+    }));
+    const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
+    const eng = calculateFlashingEngineering(legs, matKey, pieceLenLm, qty, {
+      paintSide: normalizePaintSide(profile.paintSide),
+      endTreatments: profile.endTreatments
+    });
+
+    const newLine: FlashingOrderLine = {
+      id: makeId('fl-order'),
+      projectId: project?.id || baseProject?.id,
+      projectName: project?.title || baseProject?.title,
+      profileId: profile.id,
+      profileName: profile.name,
+      quantity: qty,
+      pieceLengthLm: pieceLenLm,
+      totalLinearMetres: Math.round(qty * pieceLenLm * 100) / 100,
+      girthTier: eng.girthTier,
+      developedBlankWidthMm: eng.developedBlankWidthMm,
+      notes: notes?.trim() || undefined,
+      createdAt: new Date().toISOString(),
+      status: 'Ready for production'
+    };
+
+    setOrders((previous) => [newLine, ...previous]);
+    setOrderProfileId(profile.id);
+    setDesignerOpen(false);
+    onChangeView('orders');
+    setOrderMessage(`Added ${newLine.totalLinearMetres}m of ${profile.name} (${eng.girthTier}) to production order.`);
+  };
+
   if (designerOpen) {
     return (
       <FlashingDesigner
@@ -742,6 +816,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         onClose={() => setDesignerOpen(false)}
         initialProfileId={initialProfileId}
         onSaveToLibrary={saveToLibrary}
+        onAddOrderLine={handleAddOrderFromDesigner}
       />
     );
   }
@@ -814,7 +889,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             }`}
           >
             <Plus className="h-4 w-4" />
-            <span>Draw Custom Flashing</span>
+            <span>New Custom Flashing</span>
           </button>
         </div>
       </div>
@@ -967,18 +1042,19 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {filteredLibrary.map((profile) => {
-              const legs = profile.segments.map(s => ({
+              const legs = profile.segments.map((s) => ({
                 id: s.id,
-                lengthMm: s.lengthMm,
+                lengthMm: getSegmentStartWidthMm(s),
                 interiorAngleDeg: s.angleDeg,
                 endLengthMm: s.endLengthMm,
+                taper: s.taper ?? null,
                 turnDirection: s.turnDirection,
                 kind: (s.kind === 'hem' ? 'open_hem' : s.kind) as any,
                 hemGapMm: s.hemGapMm
               }));
               const matKey = profile.materialKey || resolveMaterialKeyFromName(profile.material, profile.thicknessMm);
               const eng = calculateFlashingEngineering(legs, matKey, 3.0, 1, {
-                paintSide: profile.paintSide,
+                paintSide: normalizePaintSide(profile.paintSide),
                 endTreatments: profile.endTreatments
               });
               const isUsedOnJob = jobProfileIds.has(profile.id);
@@ -1051,10 +1127,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     <p className={`mt-2.5 text-[11px] font-mono tabular-nums leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                       {profile.segments
                         .map((segment, index) => {
-                          const lenText =
-                            typeof segment.endLengthMm === 'number' && Math.abs(segment.endLengthMm - segment.lengthMm) >= 0.5
-                              ? `${segment.lengthMm}->${segment.endLengthMm}mm`
-                              : `${segment.lengthMm}mm`;
+                          const startW = getSegmentStartWidthMm(segment);
+                          const endW = getSegmentEndWidthMm(segment);
+                          const lenText = isSegmentTapered(segment)
+                            ? `${startW}->${endW}mm`
+                            : `${startW}mm`;
                           return `L${index + 1} ${lenText}${index < profile.segments.length - 1 ? ` @ ${segment.angleDeg}°` : ''}`;
                         })
                         .join(' · ')}
@@ -1108,7 +1185,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                         }`}
                       >
                         <Pencil className="h-3 w-3" />
-                        <span>Draw / Edit</span>
+                        <span>Edit Flashing</span>
                       </button>
                     </div>
                   </div>

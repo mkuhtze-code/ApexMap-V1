@@ -74,7 +74,9 @@ import {
   getOutlineFootprintAreaM2,
   polygonArea,
   polygonCentroid,
-  dist
+  dist,
+  solveMultiLevelEaveHeightConstraints,
+  syncPlanesWithEaveHeightConstraints
 } from '../../utils/exactRoofingEngine';
 import {
   applyRoofStylePreset,
@@ -310,7 +312,7 @@ function normalizeLevelsFromState(
         edges: outline.edges.map((e) => ({
           ...e,
           levelId: e.levelId ?? 'level-1',
-          eaveHeightM: e.eaveHeightM ?? +baseZ.toFixed(2)
+          ...(e.eaveHeightM !== undefined ? { eaveHeightM: e.eaveHeightM } : {})
         }))
       },
       skeleton: skeleton.map((s) => ({ ...s, levelId: s.levelId ?? 'level-1' }))
@@ -1265,6 +1267,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   const handleUpdateLevelHeight = (levelId: string, heightM: number) => {
     if (isReadOnlyGeometry) return;
+    pushUndoSnapshot();
     const clampedZ = +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
     const nextLevels = levels.map((lvl) => {
       if (lvl.id !== levelId) return lvl;
@@ -1274,7 +1277,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         outline: {
           ...lvl.outline,
           edges: lvl.outline.edges.map((e) =>
-            e.type === 'outline' ? { ...e, eaveHeightM: clampedZ } : e
+            e.type === 'outline' ? { ...e, eaveHeightM: clampedZ, eaveHeightPinned: false } : e
           )
         }
       };
@@ -1284,9 +1287,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
       const updatedLvl = nextLevels.find((l) => l.id === levelId);
       if (updatedLvl) setOutline(updatedLvl.outline);
     }
-    const nextPlanes = planes.map((p) =>
+    const basePlanes = planes.map((p) =>
       (p.levelId || 'level-1') === levelId ? { ...p, eaveHeightM: clampedZ } : p
     );
+    const nextPlanes = syncPlanesWithEaveHeightConstraints(nextLevels, basePlanes).planes;
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
     triggerNotice(`✓ Level Z set to ${clampedZ}m`);
@@ -1623,10 +1627,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
     triggerNotice(`✓ Wall / eave length set to ${clampedLen}m`);
   };
 
-  // Direct Edge / Plane Eave Height Z Update (establishes Z-axis relationship between tiers)
-  const handleUpdateEdgeEaveHeight = (edgeId: string, heightM: number) => {
+  // Direct Edge / Plane Eave Height Z Pin or Clear (`heightM: null` restores pitch-driven rule)
+  const handleUpdateEdgeEaveHeight = (edgeId: string, heightM: number | null) => {
     if (isReadOnlyGeometry) return;
-    const clampedZ = +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
+    pushUndoSnapshot();
+    const clampedZ =
+      heightM === null ? null : +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
     const owningLvl = findLevelForEdge(edgeId);
     const nextLevels = levels.map((lvl) => {
       if (lvl.id !== owningLvl.id) return lvl;
@@ -1640,15 +1646,27 @@ export const ExactRoofingHub: React.FC<Props> = ({
       const updated = nextLevels.find((l) => l.id === owningLvl.id);
       if (updated) setOutline(updated.outline);
     }
-    const nextPlanes = planes.map((p) =>
-      p.eaveEdgeId === edgeId ? { ...p, eaveHeightM: clampedZ } : p
+    const preSolved =
+      clampedZ === null
+        ? planes
+        : planes.map((p) => (p.eaveEdgeId === edgeId ? { ...p, eaveHeightM: clampedZ } : p));
+    const { planes: nextPlanes, solution } = syncPlanesWithEaveHeightConstraints(
+      nextLevels,
+      preSolved,
+      { resetUnpinnedToLevelDefault: clampedZ === null }
     );
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
-    triggerNotice(`✓ Eave Z set to ${clampedZ}m`);
+    if (clampedZ === null) {
+      triggerNotice('✓ Eave height pin cleared — facets & pitch rule');
+    } else if (solution.conflicts.length > 0) {
+      triggerNotice(`⚠ Eave Z pinned to ${clampedZ}m · ${solution.conflicts[0].message}`);
+    } else {
+      triggerNotice(`✓ Eave Z pinned to ${clampedZ}m`);
+    }
   };
 
-  const handleUpdatePlaneEaveHeight = (planeId: string, heightM: number) => {
+  const handleUpdatePlaneEaveHeight = (planeId: string, heightM: number | null) => {
     if (isReadOnlyGeometry) return;
     const targetPlane = planes.find((p) => p.id === planeId);
     if (!targetPlane) return;
@@ -1688,14 +1706,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (owningLvl.id === focusedLevel.id) {
       setOutline(updatedOutline);
     }
-    const nextPlanes = planes.map((p) =>
+    const basePlanes = planes.map((p) =>
       updatedEdgeIds.has(p.eaveEdgeId) || (owningPlane && p.id === owningPlane.id)
         ? { ...p, eaveHeightM: clampedZ }
         : p
     );
+    const { planes: nextPlanes, solution } = syncPlanesWithEaveHeightConstraints(
+      nextLevels,
+      basePlanes
+    );
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
-    triggerNotice(`✓ Applied Z=${clampedZ}m to eaves on this face`);
+    triggerNotice(
+      solution.conflicts.length > 0
+        ? `⚠ Pinned Z=${clampedZ}m on face eaves · ${solution.conflicts[0].message}`
+        : `✓ Pinned Z=${clampedZ}m to eaves on this face`
+    );
   };
 
   const handleApplyEaveHeightToLevel = (levelIdOrEdgeId: string, heightM: number) => {
@@ -1709,20 +1735,23 @@ export const ExactRoofingHub: React.FC<Props> = ({
       updatedOutline.edges.filter((e) => e.type === 'outline').map((e) => e.id)
     );
     const nextLevels = levels.map((lvl) =>
-      lvl.id === targetLvl.id ? { ...lvl, outline: updatedOutline } : lvl
+      lvl.id === targetLvl.id ? { ...lvl, eaveHeightM: clampedZ, outline: updatedOutline } : lvl
     );
     setLevels(nextLevels);
     if (targetLvl.id === focusedLevel.id) {
       setOutline(updatedOutline);
     }
-    const nextPlanes = planes.map((p) =>
+    const basePlanes = planes.map((p) =>
       (p.levelId || 'level-1') === targetLvl.id && updatedOutlineEdgeIds.has(p.eaveEdgeId)
         ? { ...p, eaveHeightM: clampedZ }
         : p
     );
+    const nextPlanes = syncPlanesWithEaveHeightConstraints(nextLevels, basePlanes, {
+      resetUnpinnedToLevelDefault: true
+    }).planes;
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
-    triggerNotice(`✓ Applied Z=${clampedZ}m to all eaves on ${targetLvl.code}`);
+    triggerNotice(`✓ Applied base Z=${clampedZ}m to all eaves on ${targetLvl.code}`);
   };
 
   // Non-destructive Wall & Eave Width (Setback) Update — sits strictly under roof plane without altering roof geometry
@@ -2886,7 +2915,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           to: { x: nextPt.x, y: nextPt.y },
           type: engineType as PlanEdge['type'],
           levelId: lvl.id,
-          ...(engineType === 'outline' ? { eaveHeightM: lvl.eaveHeightM } : {})
+          ...(typeof eMeta?.eaveHeightM === 'number' ? { eaveHeightM: eMeta.eaveHeightM } : {})
         };
       });
       const nextSkel = seeded.skeleton.map((s, sIdx) => ({
@@ -3382,10 +3411,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
   };
 
-  const handleBatchPlaneEaveHeight = (planeIds: string[], heightM: number) => {
+  const handleBatchPlaneEaveHeight = (planeIds: string[], heightM: number | null) => {
     if (isReadOnlyGeometry || planeIds.length === 0) return;
     pushUndoSnapshot();
-    const clampedZ = +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
+    const clampedZ =
+      heightM === null ? null : +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
     const targetPlanesSet = new Set(planeIds);
     const targetEdgeSet = new Set(
       planes.filter((p) => targetPlanesSet.has(p.id) && p.eaveEdgeId).map((p) => p.eaveEdgeId)
@@ -3401,12 +3431,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setLevels(nextLevels);
     const updatedFocus = nextLevels.find((l) => l.id === focusedLevel.id);
     if (updatedFocus) setOutline(updatedFocus.outline);
-    const nextPlanes = planes.map((p) =>
-      targetPlanesSet.has(p.id) ? { ...p, eaveHeightM: clampedZ } : p
+    const basePlanes =
+      clampedZ === null
+        ? planes
+        : planes.map((p) => (targetPlanesSet.has(p.id) ? { ...p, eaveHeightM: clampedZ } : p));
+    const { planes: nextPlanes, solution } = syncPlanesWithEaveHeightConstraints(
+      nextLevels,
+      basePlanes,
+      { resetUnpinnedToLevelDefault: clampedZ === null }
     );
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
-    triggerNotice(`✓ Set Eave Z = ${clampedZ}m across ${planeIds.length} faces`);
+    triggerNotice(
+      clampedZ === null
+        ? `✓ Cleared eave pins on ${planeIds.length} faces`
+        : solution.conflicts.length > 0
+        ? `⚠ Pinned Z=${clampedZ}m on ${planeIds.length} faces · ${solution.conflicts[0].message}`
+        : `✓ Pinned Eave Z = ${clampedZ}m across ${planeIds.length} faces`
+    );
   };
 
   const handleBatchEdgeType = (edgeIds: string[], edgeType: EdgeType) => {
@@ -3460,10 +3502,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
   };
 
-  const handleBatchEdgeHeight = (edgeIds: string[], heightM: number) => {
+  const handleBatchEdgeHeight = (edgeIds: string[], heightM: number | null) => {
     if (isReadOnlyGeometry || edgeIds.length === 0) return;
     pushUndoSnapshot();
-    const clampedZ = +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
+    const clampedZ =
+      heightM === null ? null : +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
     const targetSet = new Set(edgeIds);
     const nextLevels = levels.map((lvl) => {
       const matched = getAllOutlineEdges(lvl.outline).filter((e) => targetSet.has(e.id)).map((e) => e.id);
@@ -3474,12 +3517,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setLevels(nextLevels);
     const updatedFocus = nextLevels.find((l) => l.id === focusedLevel.id);
     if (updatedFocus) setOutline(updatedFocus.outline);
-    const nextPlanes = planes.map((p) =>
-      targetSet.has(p.eaveEdgeId) ? { ...p, eaveHeightM: clampedZ } : p
+    const basePlanes =
+      clampedZ === null
+        ? planes
+        : planes.map((p) => (targetSet.has(p.eaveEdgeId) ? { ...p, eaveHeightM: clampedZ } : p));
+    const { planes: nextPlanes, solution } = syncPlanesWithEaveHeightConstraints(
+      nextLevels,
+      basePlanes,
+      { resetUnpinnedToLevelDefault: clampedZ === null }
     );
     setPlanes(nextPlanes);
     setWallPlan((prev) => (prev ? syncWallPlanWithRoof(prev, nextLevels, nextPlanes) : prev));
-    triggerNotice(`✓ Set Edge Z = ${clampedZ}m across ${edgeIds.length} edges`);
+    triggerNotice(
+      clampedZ === null
+        ? `✓ Cleared eave pins on ${edgeIds.length} edges`
+        : solution.conflicts.length > 0
+        ? `⚠ Pinned Edge Z=${clampedZ}m on ${edgeIds.length} edges · ${solution.conflicts[0].message}`
+        : `✓ Pinned Edge Z = ${clampedZ}m across ${edgeIds.length} edges`
+    );
   };
 
   const handleBatchDefineEdges = (
@@ -3773,6 +3828,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const staleFlashingReport = useMemo(
     () => detectStaleFlashingAssignments(assignableLines, flashingAssignments),
     [assignableLines, flashingAssignments]
+  );
+
+  const eaveHeightSolution = useMemo(
+    () => solveMultiLevelEaveHeightConstraints(levels, planes),
+    [levels, planes]
   );
 
   const completenessReport = useMemo(
@@ -5779,6 +5839,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               onChangeWallFilterMode={setWallFilterMode}
               roofProfileName={project?.profile}
               coilColorName={project?.colorName}
+              eaveHeightConflicts={eaveHeightSolution.conflicts}
             />
           )}
 
@@ -6487,8 +6548,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
           onToggleEdgeGable={handleToggleEdgeGable}
           onSetEdgeMode={handleSetEdgeMode}
           onUpdatePlaneEaveHeight={handleUpdatePlaneEaveHeight}
+          onUpdateEdgeEaveHeight={handleUpdateEdgeEaveHeight}
           onApplyEaveHeightToFace={handleApplyEaveHeightToFace}
           onApplyEaveHeightToLevel={handleApplyEaveHeightToLevel}
+          eaveHeightConflicts={eaveHeightSolution.conflicts}
           onUpdateEdgeLength={handleUpdateEdgeLength}
           onUpdateEdgeWall={handleUpdateEdgeWall}
           onApplyRoofStylePreset={handleApplyRoofStylePreset}
@@ -6880,8 +6943,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
     onToggleEdgeGable: handleToggleEdgeGable,
     onSetEdgeMode: handleSetEdgeMode,
     onUpdatePlaneEaveHeight: handleUpdatePlaneEaveHeight,
+    onUpdateEdgeEaveHeight: handleUpdateEdgeEaveHeight,
     onApplyEaveHeightToFace: handleApplyEaveHeightToFace,
     onApplyEaveHeightToLevel: handleApplyEaveHeightToLevel,
+    eaveHeightConflicts: eaveHeightSolution.conflicts,
     onUpdateEdgeLength: handleUpdateEdgeLength,
     onUpdateEdgeWall: handleUpdateEdgeWall,
     onApplyRoofStylePreset: handleApplyRoofStylePreset,
@@ -7067,6 +7132,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       onRemoveCourtyardHole={handleRemoveCourtyardHole}
       onApplyEaveHeightToFace={handleApplyEaveHeightToFace}
       onApplyEaveHeightToLevel={handleApplyEaveHeightToLevel}
+      eaveHeightConflicts={eaveHeightSolution.conflicts}
       isFacesDirty={isFacesDirty}
       presetPickState={presetPickState}
       onPickEdgeForPreset={handlePickEdgeForPreset}
@@ -8084,6 +8150,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 onChangeWallFilterMode={setWallFilterMode}
                 roofProfileName={project?.profile}
                 coilColorName={project?.colorName}
+                eaveHeightConflicts={eaveHeightSolution.conflicts}
               />
             )}
 

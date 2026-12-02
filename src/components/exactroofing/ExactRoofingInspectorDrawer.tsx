@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   EdgeType,
+  EaveHeightConstraintConflict,
   FlashingRuleSet,
   RoofPlane,
   RoofOutline,
@@ -49,8 +50,10 @@ import {
   computeAssetPlacementMetrics,
   computeGableDormerGeometry,
   getDefaultEdgeSetbackM,
+  getPinnedEdgeHeightM,
   getRoofEdgeTypeMeta,
   getSkeletonLineTypeMeta,
+  isEdgeEaveHeightPinned,
   isEdgeWallEnabled,
   isGableEdgeType,
   repositionAssetToPlane,
@@ -104,9 +107,11 @@ interface Props {
   onUpdatePlanePitch: (planeId: string, pitchDeg: number) => void;
   onUpdatePlaneDirection: (planeId: string, direction: 'left' | 'right') => void;
   onUpdatePlaneOrderedSheetLength?: (planeId: string, lengthM: number | undefined) => void;
-  onUpdatePlaneEaveHeight?: (planeId: string, heightM: number) => void;
+  onUpdatePlaneEaveHeight?: (planeId: string, heightM: number | null) => void;
+  onUpdateEdgeEaveHeight?: (edgeId: string, heightM: number | null) => void;
   onApplyEaveHeightToFace?: (targetEdgeOrPlaneId: string, heightM: number) => void;
   onApplyEaveHeightToLevel?: (levelIdOrEdgeId: string, heightM: number) => void;
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
   onUpdateEdgeLength?: (edgeId: string, lengthM: number) => void;
   onUpdateEdgeWall?: (edgeId: string, updates: { hasWall?: boolean; eaveSetbackM?: number }) => void;
   onToggleEdgeGable?: (edgeId: string, forceMode?: 'hipped' | 'gable') => void;
@@ -153,10 +158,10 @@ interface Props {
   onBatchPlanePitch?: (ids: string[], pitchDeg: number) => void;
   onBatchPlaneDirection?: (ids: string[], dir: 'left' | 'right') => void;
   onBatchPlaneOrderedSheetLength?: (ids: string[], lenM: number | undefined) => void;
-  onBatchPlaneEaveHeight?: (ids: string[], zM: number) => void;
+  onBatchPlaneEaveHeight?: (ids: string[], zM: number | null) => void;
   onBatchEdgeType?: (ids: string[], edgeType: EdgeType) => void;
   onBatchEdgeWall?: (ids: string[], updates: { hasWall?: boolean; eaveSetbackM?: number }) => void;
-  onBatchEdgeHeight?: (ids: string[], zM: number) => void;
+  onBatchEdgeHeight?: (ids: string[], zM: number | null) => void;
   onBatchSkeletonLineType?: (ids: string[], lineType: SkeletonLineType) => void;
   onBatchWallUpdate?: (
     facetIds: string[],
@@ -205,8 +210,10 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
   onUpdatePlaneDirection,
   onUpdatePlaneOrderedSheetLength,
   onUpdatePlaneEaveHeight,
+  onUpdateEdgeEaveHeight,
   onApplyEaveHeightToFace,
   onApplyEaveHeightToLevel,
+  eaveHeightConflicts = [],
   onUpdateEdgeLength,
   onUpdateEdgeWall,
   onToggleEdgeGable,
@@ -506,6 +513,24 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
 
   const inspectorBody = (
     <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5 text-xs font-sans">
+      {eaveHeightConflicts.length > 0 && (
+        <div className="bg-rose-950/65 border border-rose-500/50 rounded-2xl p-3 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-rose-200 font-extrabold text-[11px]">
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            <span>
+              Eave Pin Conflict{eaveHeightConflicts.length > 1 ? `s (${eaveHeightConflicts.length})` : ''}
+            </span>
+          </div>
+          <p className="text-[11px] text-rose-100/90 leading-snug">
+            {eaveHeightConflicts[0].message}
+          </p>
+          {eaveHeightConflicts.length > 1 && (
+            <div className="text-[10px] text-rose-300/90">
+              +{eaveHeightConflicts.length - 1} more constraint mismatch{eaveHeightConflicts.length > 2 ? 'es' : ''}. Clear a pin or adjust pitch.
+            </div>
+          )}
+        </div>
+      )}
       {hasMultiRoofOrWallSelection ? (() => {
         const distinctPitches = new Set(selectedPlanesList.map((p) => p.pitchDeg));
         const commonPitch =
@@ -756,7 +781,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
 
                 {!isLockedView && onBatchPlaneEaveHeight && (
                   <div className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5">
-                    <span className="text-[10px] font-bold text-amber-300">Eave Z (m)</span>
+                    <span className="text-[10px] font-bold text-amber-300">Pin Eave Z (m)</span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="number"
@@ -765,7 +790,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         max="15"
                         value={batchPlaneZ}
                         onChange={(e) => setBatchPlaneZ(e.target.value)}
-                        className="w-16 bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-right font-mono font-bold text-white text-[11px]"
+                        className="w-16 bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-right font-mono font-bold text-white text-[11px] tabular-nums"
                       />
                       <button
                         type="button"
@@ -780,7 +805,19 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         }}
                         className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer"
                       >
-                        Apply Z
+                        Pin Z
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onBatchPlaneEaveHeight(
+                            selectedPlanesList.map((p) => p.id),
+                            null
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        Clear
                       </button>
                     </div>
                   </div>
@@ -893,7 +930,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
 
                 {!isLockedView && onBatchEdgeHeight && (
                   <div className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5">
-                    <span className="text-[10px] font-bold text-amber-300">Edge Z (m)</span>
+                    <span className="text-[10px] font-bold text-amber-300">Pin Edge Z (m)</span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="number"
@@ -902,7 +939,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         max="15"
                         value={batchEdgeZ}
                         onChange={(e) => setBatchEdgeZ(e.target.value)}
-                        className="w-16 bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-right font-mono font-bold text-white text-[11px]"
+                        className="w-16 bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-right font-mono font-bold text-white text-[11px] tabular-nums"
                       />
                       <button
                         type="button"
@@ -917,7 +954,19 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         }}
                         className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer"
                       >
-                        Apply Z
+                        Pin Z
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onBatchEdgeHeight(
+                            selectedEdgesList.map((e) => e.id),
+                            null
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                      >
+                        Clear
                       </button>
                     </div>
                   </div>
@@ -1790,141 +1839,206 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 </p>
               </div>
 
-              <div className="bg-slate-900/90 border border-slate-800 p-3.5 rounded-2xl space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-300 text-[11px] uppercase tracking-wider">
-                    Wall Footprint &amp; Height (Z)
-                  </span>
-                  {selectedPlane.levelCode && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {selectedPlane.levelCode}
-                    </span>
-                  )}
-                </div>
+              {(() => {
+                const owningOutline =
+                  levels.find((l) => l.id === (selectedPlane.levelId || activeLevelId))?.outline || outline;
+                const eaveEdgeObj = selectedPlane.eaveEdgeId
+                  ? owningOutline?.edges.find((e) => e.id === selectedPlane.eaveEdgeId) || null
+                  : null;
+                const isPinned = eaveEdgeObj ? isEdgeEaveHeightPinned(eaveEdgeObj) : false;
+                const edgeConflict = eaveEdgeObj
+                  ? eaveHeightConflicts.find((c) => c.edgeIds.includes(eaveEdgeObj.id))
+                  : undefined;
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-slate-950 p-2 rounded-xl border border-slate-800/80 space-y-1">
-                    <label className="text-[10px] text-slate-400 font-bold block">Eave Length (m)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0.5"
-                      max="40"
-                      value={planeEaveLenDraft}
-                      onFocus={(e) => {
-                        focusedFieldRef.current = 'planeEaveLen';
-                        e.currentTarget.select();
-                      }}
-                      onChange={(e) => setPlaneEaveLenDraft(e.target.value)}
-                      onBlur={() => {
-                        focusedFieldRef.current = null;
-                        const val = parseFloat(planeEaveLenDraft);
-                        if (Number.isFinite(val) && val > 0.4 && onUpdateEdgeLength && selectedPlane.eaveEdgeId) {
-                          onUpdateEdgeLength(selectedPlane.eaveEdgeId, val);
-                          setPlaneEaveLenDraft(String(+val.toFixed(2)));
-                        } else {
-                          setPlaneEaveLenDraft(String(currentPlaneEaveLen));
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
-                        if (e.key === 'Escape') {
-                          focusedFieldRef.current = null;
-                          setPlaneEaveLenDraft(String(currentPlaneEaveLen));
-                          (e.currentTarget as HTMLInputElement).blur();
-                        }
-                      }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-blue-500"
-                    />
-                  </div>
+                return (
+                  <div className="bg-slate-900/90 border border-slate-800 p-3.5 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-300 text-[11px] uppercase tracking-wider">
+                        Wall Footprint &amp; Height (Z)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border tabular-nums ${
+                            edgeConflict
+                              ? 'bg-rose-950/70 text-rose-200 border-rose-500/50'
+                              : isPinned
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              : 'bg-slate-950 text-slate-400 border-slate-800'
+                          }`}
+                        >
+                          {edgeConflict ? 'Conflict' : isPinned ? 'Pinned' : 'Pitch-ruled'}
+                        </span>
+                        {selectedPlane.levelCode && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            {selectedPlane.levelCode}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-                  <div className="bg-slate-950 p-2 rounded-xl border border-amber-500/25 space-y-1">
-                    <label className="text-[10px] text-amber-400 font-bold block">Eave Height Z (m)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0.5"
-                      max="15"
-                      value={planeEaveZDraft}
-                      onFocus={(e) => {
-                        focusedFieldRef.current = 'planeEaveZ';
-                        e.currentTarget.select();
-                      }}
-                      onChange={(e) => setPlaneEaveZDraft(e.target.value)}
-                      onBlur={() => {
-                        focusedFieldRef.current = null;
-                        const val = parseFloat(planeEaveZDraft);
-                        if (Number.isFinite(val) && val >= 0.5 && onUpdatePlaneEaveHeight) {
-                          onUpdatePlaneEaveHeight(selectedPlane.id, val);
-                          setPlaneEaveZDraft(String(+val.toFixed(2)));
-                        } else {
-                          setPlaneEaveZDraft(String(currentPlaneEaveZ));
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
-                        if (e.key === 'Escape') {
-                          focusedFieldRef.current = null;
-                          setPlaneEaveZDraft(String(currentPlaneEaveZ));
-                          (e.currentTarget as HTMLInputElement).blur();
-                        }
-                      }}
-                      className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1.5 text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-amber-400"
-                    />
-                  </div>
-                </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="bg-slate-950 p-2 rounded-xl border border-slate-800/80 space-y-1">
+                        <label className="text-[10px] text-slate-400 font-bold block">Eave Length (m)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0.5"
+                          max="40"
+                          value={planeEaveLenDraft}
+                          onFocus={(e) => {
+                            focusedFieldRef.current = 'planeEaveLen';
+                            e.currentTarget.select();
+                          }}
+                          onChange={(e) => setPlaneEaveLenDraft(e.target.value)}
+                          onBlur={() => {
+                            focusedFieldRef.current = null;
+                            const val = parseFloat(planeEaveLenDraft);
+                            if (Number.isFinite(val) && val > 0.4 && onUpdateEdgeLength && selectedPlane.eaveEdgeId) {
+                              onUpdateEdgeLength(selectedPlane.eaveEdgeId, val);
+                              setPlaneEaveLenDraft(String(+val.toFixed(2)));
+                            } else {
+                              setPlaneEaveLenDraft(String(currentPlaneEaveLen));
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+                            if (e.key === 'Escape') {
+                              focusedFieldRef.current = null;
+                              setPlaneEaveLenDraft(String(currentPlaneEaveLen));
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-blue-500"
+                        />
+                      </div>
 
-                {onUpdatePlaneEaveHeight && (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { label: '2.7m (1F)', z: 2.7 },
-                      { label: '4.1m (Split)', z: 4.1 },
-                      { label: '5.4m (2F)', z: 5.4 }
-                    ].map((preset) => (
-                      <button
-                        key={preset.z}
-                        onClick={() => onUpdatePlaneEaveHeight(selectedPlane.id, preset.z)}
-                        className={`py-1.5 rounded-lg text-[10px] font-bold tabular-nums cursor-pointer transition-all border ${
-                          Math.abs((selectedPlane.eaveHeightM ?? 2.7) - preset.z) < 0.08
-                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                            : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-800'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                      <div className="bg-slate-950 p-2 rounded-xl border border-amber-500/25 space-y-1">
+                        <label className="text-[10px] text-amber-400 font-bold block">
+                          {isPinned ? 'Pinned Eave Z (m)' : 'Eave Height Z (m)'}
+                        </label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0.5"
+                          max="15"
+                          value={planeEaveZDraft}
+                          onFocus={(e) => {
+                            focusedFieldRef.current = 'planeEaveZ';
+                            e.currentTarget.select();
+                          }}
+                          onChange={(e) => setPlaneEaveZDraft(e.target.value)}
+                          onBlur={() => {
+                            focusedFieldRef.current = null;
+                            const val = parseFloat(planeEaveZDraft);
+                            if (Number.isFinite(val) && val >= 0.5 && onUpdatePlaneEaveHeight) {
+                              onUpdatePlaneEaveHeight(selectedPlane.id, val);
+                              setPlaneEaveZDraft(String(+val.toFixed(2)));
+                            } else {
+                              setPlaneEaveZDraft(String(currentPlaneEaveZ));
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+                            if (e.key === 'Escape') {
+                              focusedFieldRef.current = null;
+                              setPlaneEaveZDraft(String(currentPlaneEaveZ));
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-2 py-1.5 text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
 
-                {!isLockedView && (onApplyEaveHeightToFace || onApplyEaveHeightToLevel) && (
-                  <div className="grid grid-cols-1 gap-1.5 pt-1">
-                    {onApplyEaveHeightToFace && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onApplyEaveHeightToFace(selectedPlane.id, selectedPlane.eaveHeightM ?? 2.7)
-                        }
-                        className="w-full py-1.5 px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-amber-500/35 text-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
-                      >
-                        Apply to eaves on this face
-                      </button>
+                    {!isLockedView && (onUpdatePlaneEaveHeight || onUpdateEdgeEaveHeight) && (
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { label: '2.7m (1F)', z: 2.7 },
+                            { label: '4.1m (Split)', z: 4.1 },
+                            { label: '5.4m (2F)', z: 5.4 }
+                          ].map((preset) => (
+                            <button
+                              key={preset.z}
+                              type="button"
+                              onClick={() => onUpdatePlaneEaveHeight?.(selectedPlane.id, preset.z)}
+                              className={`py-1.5 rounded-lg text-[10px] font-bold tabular-nums cursor-pointer transition-all border ${
+                                isPinned && Math.abs((selectedPlane.eaveHeightM ?? 2.7) - preset.z) < 0.08
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                  : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-800'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parsed = parseFloat(planeEaveZDraft);
+                              const targetZ = Number.isFinite(parsed) && parsed >= 0.5 ? parsed : currentPlaneEaveZ;
+                              if (onUpdateEdgeEaveHeight && selectedPlane.eaveEdgeId) {
+                                onUpdateEdgeEaveHeight(selectedPlane.eaveEdgeId, targetZ);
+                              } else {
+                                onUpdatePlaneEaveHeight?.(selectedPlane.id, targetZ);
+                              }
+                            }}
+                            className="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-200 text-[10px] font-extrabold cursor-pointer tabular-nums"
+                          >
+                            {isPinned ? 'Update Pin' : `Pin ${currentPlaneEaveZ.toFixed(2)}m`}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!isPinned}
+                            onClick={() => {
+                              if (onUpdateEdgeEaveHeight && selectedPlane.eaveEdgeId) {
+                                onUpdateEdgeEaveHeight(selectedPlane.eaveEdgeId, null);
+                              } else {
+                                onUpdatePlaneEaveHeight?.(selectedPlane.id, null);
+                              }
+                            }}
+                            className={`py-1.5 px-2 rounded-lg border text-[10px] font-bold transition-colors ${
+                              isPinned
+                                ? 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-200 cursor-pointer'
+                                : 'bg-slate-950/40 border-slate-800/60 text-slate-600 cursor-not-allowed'
+                            }`}
+                          >
+                            Clear Pin (Pitch-Ruled)
+                          </button>
+                        </div>
+                      </div>
                     )}
-                    {onApplyEaveHeightToLevel && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onApplyEaveHeightToLevel(
-                            selectedPlane.levelId || activeLevelId,
-                            selectedPlane.eaveHeightM ?? 2.7
-                          )
-                        }
-                        className="w-full py-1.5 px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                      >
-                        Apply to all eaves on this level
-                      </button>
+
+                    {!isLockedView && (onApplyEaveHeightToFace || onApplyEaveHeightToLevel) && (
+                      <div className="grid grid-cols-1 gap-1.5 pt-1">
+                        {onApplyEaveHeightToFace && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onApplyEaveHeightToFace(selectedPlane.id, selectedPlane.eaveHeightM ?? 2.7)
+                            }
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-amber-500/35 text-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
+                          >
+                            Pin all eaves on this face
+                          </button>
+                        )}
+                        {onApplyEaveHeightToLevel && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onApplyEaveHeightToLevel(
+                                selectedPlane.levelId || activeLevelId,
+                                selectedPlane.eaveHeightM ?? 2.7
+                              )
+                            }
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                          >
+                            Reset level plate uniformly (unpins eaves)
+                          </button>
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
 
                 {onUpdateEdgeWall && selectedPlane.eaveEdgeId && (() => {
                   const owningOutline =
@@ -2009,7 +2123,9 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     </div>
                   );
                 })()}
-              </div>
+                  </div>
+                );
+              })()}
             </>
           )}
 
@@ -2889,11 +3005,21 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     const isWall = edge.type === 'wall';
                     const isRidgeEdge = edge.type === 'ridge';
                     const edgeLen = dist(edge.from, edge.to).toFixed(1);
-                    const edgeZ = (edge.eaveHeightM ?? matchedPlane?.eaveHeightM ?? 2.7).toFixed(1);
+                    const pinnedZ = getPinnedEdgeHeightM(edge);
+                    const isEdgePinned = pinnedZ !== null;
+                    const resolvedZ = pinnedZ ?? matchedPlane?.eaveHeightM ?? 2.7;
+                    const edgeZ = resolvedZ.toFixed(isEdgePinned ? 2 : 1);
+                    const hasEdgeConflict = eaveHeightConflicts.some((c) => c.edgeIds.includes(edge.id));
                     return (
                       <div
                         key={edge.id}
-                        className="flex items-center justify-between gap-2 p-1.5 pl-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-colors"
+                        className={`flex items-center justify-between gap-2 p-1.5 pl-2.5 rounded-xl border transition-colors ${
+                          hasEdgeConflict
+                            ? 'bg-rose-950/35 border-rose-500/45'
+                            : isEdgePinned
+                            ? 'bg-amber-950/20 border-amber-500/30 hover:border-amber-400/50'
+                            : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
+                        }`}
                       >
                         <button
                           onClick={() => matchedPlane && onSelectPlane(matchedPlane.id)}
@@ -2926,8 +3052,16 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                               : `Side ${idx + 1} · `}
                             {edgeLen}m
                           </span>
-                          <span className="font-mono text-amber-400/90 text-[10px] tabular-nums shrink-0">
-                            Z:{edgeZ}m
+                          <span
+                            className={`font-mono text-[10px] tabular-nums shrink-0 ${
+                              hasEdgeConflict
+                                ? 'text-rose-300 font-bold'
+                                : isEdgePinned
+                                ? 'text-amber-300 font-bold'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {isEdgePinned ? `Pin ${edgeZ}m` : `Z:${edgeZ}m`}
                           </span>
                         </button>
 
@@ -2992,6 +3126,22 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                   </>
                                 )}
                               </div>
+                            )}
+                            {onUpdateEdgeEaveHeight && edge.type === 'outline' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateEdgeEaveHeight(edge.id, isEdgePinned ? null : resolvedZ)
+                                }
+                                title={isEdgePinned ? 'Clear Eave Height Pin' : 'Pin Current Eave Height'}
+                                className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                                  isEdgePinned
+                                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/45 hover:bg-amber-500/35'
+                                    : 'bg-slate-900 text-slate-400 hover:text-slate-200 border-slate-800'
+                                }`}
+                              >
+                                {isEdgePinned ? 'Unpin' : 'Pin'}
+                              </button>
                             )}
                             {onUpdateEdgeWall && (
                               <button

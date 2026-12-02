@@ -474,6 +474,7 @@ export function summarizeWorkshopOrderRollup(
     const legs = (profile?.segments || []).map((s, idx) => ({
       id: s.id || `l-${idx}`,
       lengthMm: s.lengthMm,
+      taper: s.taper ?? null,
       endLengthMm: s.endLengthMm,
       interiorAngleDeg: idx < (profile?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
       turnDirection: s.turnDirection,
@@ -618,6 +619,7 @@ export function exportFlashingCutListCsv(params: FlashingCutListExportParams): s
     const legs = (prof?.segments || []).map((s, idx) => ({
       id: s.id || `l-${idx}`,
       lengthMm: s.lengthMm,
+      taper: s.taper ?? null,
       endLengthMm: s.endLengthMm,
       interiorAngleDeg: idx < (prof?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
       turnDirection: s.turnDirection,
@@ -697,6 +699,7 @@ export function exportFlashingCutListJson(params: FlashingCutListExportParams): 
     const legs = (prof?.segments || []).map((s, idx) => ({
       id: s.id || `l-${idx}`,
       lengthMm: s.lengthMm,
+      taper: s.taper ?? null,
       endLengthMm: s.endLengthMm,
       interiorAngleDeg: idx < (prof?.segments?.length || 0) - 1 ? s.angleDeg : undefined,
       turnDirection: s.turnDirection,

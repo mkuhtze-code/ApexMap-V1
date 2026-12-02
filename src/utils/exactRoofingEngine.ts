@@ -26,8 +26,25 @@ import {
   AssignableRoofLine,
   RoofLineFlashingKind,
   RoofPlanUnderlay,
-  SheetOrderMode
+  SheetOrderMode,
+  EaveHeightConstraintConflict
 } from '../types/exactRoofing';
+import {
+  getPinnedEdgeHeightM,
+  isEdgeEaveHeightPinned,
+  solveLevelEaveHeightConstraints,
+  solveMultiLevelEaveHeightConstraints,
+  syncPlanesWithEaveHeightConstraints
+} from './eaveHeightSolver';
+
+export {
+  getPinnedEdgeHeightM,
+  isEdgeEaveHeightPinned,
+  solveLevelEaveHeightConstraints,
+  solveMultiLevelEaveHeightConstraints,
+  syncPlanesWithEaveHeightConstraints
+};
+export type { EaveHeightConstraintConflict };
 
 export const EPSILON = 1e-4;
 
@@ -727,18 +744,23 @@ export function applyEaveSetback(
 }
 
 /**
- * Batch-update eave wall height (Z) across one or more perimeter edges.
+ * Explicitly pin or clear (`heightM: null`) eave height (Z) across one or more perimeter edges.
  */
 export function applyEaveHeightToEdges(
   outline: RoofOutline,
   edgeIds: string[],
-  heightM: number
+  heightM: number | null
 ): RoofOutline {
   if (!edgeIds || edgeIds.length === 0) return outline;
   const targetSet = new Set(edgeIds);
-  const clampedZ = +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
+  const clampedZ =
+    heightM === null ? null : +Math.max(0.5, Math.min(30, heightM)).toFixed(2);
   const mapEdge = (e: PlanEdge): PlanEdge =>
-    targetSet.has(e.id) ? { ...e, eaveHeightM: clampedZ } : e;
+    targetSet.has(e.id)
+      ? clampedZ === null
+        ? { ...e, eaveHeightM: null, eaveHeightPinned: false }
+        : { ...e, eaveHeightM: clampedZ, eaveHeightPinned: true }
+      : e;
   return {
     ...outline,
     edges: outline.edges.map(mapEdge),
@@ -753,8 +775,24 @@ export function applyEaveHeightToEdges(
   };
 }
 
+export function pinEdgeEaveHeight(
+  outline: RoofOutline,
+  edgeId: string,
+  heightM: number
+): RoofOutline {
+  return applyEaveHeightToEdges(outline, [edgeId], heightM);
+}
+
+export function clearEdgeEaveHeightPin(
+  outline: RoofOutline,
+  edgeId: string
+): RoofOutline {
+  return applyEaveHeightToEdges(outline, [edgeId], null);
+}
+
 /**
- * Sets explicit eave height Z on all outer eave ('outline') edges on one roof level/outline only.
+ * Sets baseline eave height Z on all outer eave ('outline') edges on one roof level/outline only
+ * and clears per-edge overrides so pitch-driven unified level plate rules cleanly.
  * Never mutates gable ('verge'/'rake'), 'wall', 'apron', 'ridge', 'unclassified', or void hole edges.
  */
 export function applyEaveHeightToLevelEaves(
@@ -770,7 +808,7 @@ export function applyEaveHeightToLevelEaves(
   return {
     ...outline,
     edges: outline.edges.map((e) =>
-      targetSet.has(e.id) ? { ...e, eaveHeightM: clampedZ } : e
+      targetSet.has(e.id) ? { ...e, eaveHeightM: clampedZ, eaveHeightPinned: false } : e
     )
   };
 }
@@ -822,7 +860,7 @@ export function applyEaveHeightToFaceEaves(
   return {
     ...outline,
     edges: outline.edges.map((e) =>
-      targetIds.has(e.id) ? { ...e, eaveHeightM: clampedZ } : e
+      targetIds.has(e.id) ? { ...e, eaveHeightM: clampedZ, eaveHeightPinned: true } : e
     )
   };
 }
@@ -7008,12 +7046,15 @@ export interface SharedRoofVertex {
   y: number;
   z: number;
   isEavePinned: boolean;
+  /** True when conflicting hard pins / pitches disagree at this shared junction */
+  hasConflict?: boolean;
 }
 
 export interface ResolvedLevelSharedVertices {
   vertices: SharedRoofVertex[];
   getVertexForPoint: (pt: Point2D, fallbackZ?: number) => SharedRoofVertex;
   getPolygonWithTJunctions: (plane: RoofPlane) => Point2D[];
+  conflicts?: EaveHeightConstraintConflict[];
 }
 
 function getPlaneElevationAtPoint(
@@ -7075,7 +7116,7 @@ function getPlaneElevationAtPoint(
           bestEdge = fe;
         }
       }
-      if (bestEdge && bestEdge.eaveHeightM !== undefined) {
+      if (bestEdge && typeof bestEdge.eaveHeightM === 'number') {
         baseH = bestEdge.eaveHeightM;
       }
     }
@@ -7086,8 +7127,8 @@ function getPlaneElevationAtPoint(
 
 /**
  * Reconciles 2D vertex clusters and shared 3D vertex heights across all planes & skeleton
- * junctions within one roof level so adjacent slopes (main gable, T-bay valleys, triangular
- * corner panels) meet at bit-identical (X, Y, Z) edge coordinates with zero gaps.
+ * junctions within one roof level. When any eave edges carry explicit hard pins (`eaveHeightPinned`),
+ * solves connected components strictly from pins + pitches and marks conflicting seams without shearing.
  */
 export function resolveLevelSharedVertexElevations(
   levelPlanes: RoofPlane[],
@@ -7113,29 +7154,54 @@ export function resolveLevelSharedVertexElevations(
     pl.planPolygon.forEach((v) => addClusterPt(v, 0.12));
   });
 
-  const activeEaveEdges: { from: Point2D; to: Point2D; heightM: number }[] = [];
+  const solverLevel: RoofLevel = {
+    id: levelOutline?.levelId || 'level-1',
+    code: 'L1',
+    name: 'Level',
+    eaveHeightM: defaultEaveHeightM,
+    outline: levelOutline || { id: 'tmp-outline', points: [], edges: [] },
+    skeleton
+  };
+  const constraintSol = solveLevelEaveHeightConstraints(solverLevel, levelPlanes);
+  const solvedPlanes = constraintSol.hasActivePins
+    ? levelPlanes.map((p) => {
+        const solvedH = constraintSol.planeHeightsById.get(p.id);
+        return solvedH !== undefined ? { ...p, eaveHeightM: solvedH } : p;
+      })
+    : levelPlanes;
+
+  const activeEaveEdges: { from: Point2D; to: Point2D; heightM: number; isHardPinned: boolean }[] = [];
   const allEdgesForLevel = levelOutline ? getAllOutlineEdges(levelOutline) : [];
   allEdgesForLevel.forEach((e) => {
-    if (e.type === 'outline') {
-      const matchedPlane = levelPlanes.find(
+    const hardPin = getPinnedEdgeHeightM(e);
+    if (e.type === 'outline' || hardPin !== null) {
+      const matchedPlane = solvedPlanes.find(
         (p) => p.eaveEdgeId === e.id || p.eaveEdgeId.startsWith(`${e.id}__sub`)
       );
+      const solvedEdgeH =
+        hardPin ??
+        (constraintSol.hasActivePins
+          ? matchedPlane?.eaveHeightM ?? constraintSol.edgeHeightsById.get(e.id)
+          : matchedPlane?.eaveHeightM ?? e.eaveHeightM) ??
+        defaultEaveHeightM;
       activeEaveEdges.push({
         from: e.from,
         to: e.to,
-        heightM: matchedPlane?.eaveHeightM ?? e.eaveHeightM ?? defaultEaveHeightM
+        heightM: solvedEdgeH,
+        isHardPinned: hardPin !== null
       });
     }
   });
   skeleton.forEach((s) => {
     if (s.suggestedType === 'eave') {
-      const matchedPlane = levelPlanes.find(
+      const matchedPlane = solvedPlanes.find(
         (p) => p.eaveEdgeId === s.id || p.eaveEdgeId.startsWith(`${s.id}__sub`)
       );
       activeEaveEdges.push({
         from: s.from,
         to: s.to,
-        heightM: matchedPlane?.eaveHeightM ?? defaultEaveHeightM
+        heightM: matchedPlane?.eaveHeightM ?? defaultEaveHeightM,
+        isHardPinned: false
       });
     }
   });
@@ -7143,18 +7209,34 @@ export function resolveLevelSharedVertexElevations(
   const ridges = skeleton.filter((s) => s.suggestedType === 'ridge');
 
   const resolved: SharedRoofVertex[] = clusters.map((c) => {
+    const isConflictCluster =
+      constraintSol.hasActivePins &&
+      constraintSol.conflictPoints.some((cp) => dist(cp, c) <= 0.16);
+
     // 1. Eave-pinned perimeter/internal eave boundary vertices stay at eave height
     const touchingEaves = activeEaveEdges.filter(
       (ee) => distToSegment(c, ee.from, ee.to) <= 0.14
     );
     if (touchingEaves.length > 0) {
+      const hardPinnedTouch = touchingEaves.filter((ee) => ee.isHardPinned);
+      const pool = hardPinnedTouch.length > 0 ? hardPinnedTouch : touchingEaves;
+      const spread =
+        pool.length >= 2
+          ? Math.max(...pool.map((ee) => ee.heightM)) - Math.min(...pool.map((ee) => ee.heightM))
+          : 0;
       const avgEaveH =
-        touchingEaves.reduce((sum, ee) => sum + ee.heightM, 0) / touchingEaves.length;
-      return { x: c.x, y: c.y, z: +avgEaveH.toFixed(4), isEavePinned: true };
+        pool.reduce((sum, ee) => sum + ee.heightM, 0) / pool.length;
+      return {
+        x: c.x,
+        y: c.y,
+        z: +avgEaveH.toFixed(4),
+        isEavePinned: true,
+        ...(isConflictCluster || spread > 0.04 ? { hasConflict: true } : {})
+      };
     }
 
     // 2. Interior / junction / verge / triangular apex vertices: reconcile incident plane Zs
-    const touchingPlanes = levelPlanes.filter((pl) => {
+    const touchingPlanes = solvedPlanes.filter((pl) => {
       if (pl.planPolygon.length < 3) return false;
       return (
         pl.planPolygon.some((v) => dist(v, c) <= 0.16) ||
@@ -7167,7 +7249,7 @@ export function resolveLevelSharedVertexElevations(
     const candidates =
       touchingPlanes.length > 0
         ? touchingPlanes
-        : levelPlanes.filter((pl) => pl.planPolygon.length >= 3 && isPointInPolygon(c, pl.planPolygon));
+        : solvedPlanes.filter((pl) => pl.planPolygon.length >= 3 && isPointInPolygon(c, pl.planPolygon));
 
     if (candidates.length === 0) {
       return { x: c.x, y: c.y, z: defaultEaveHeightM, isEavePinned: false };
@@ -7176,6 +7258,12 @@ export function resolveLevelSharedVertexElevations(
     // Main quad/multi-edge faces govern height; 3-vertex triangular panels conform seamlessly
     const nonTri = candidates.filter((p) => p.planPolygon.length >= 4);
     const governing = nonTri.length > 0 ? nonTri : candidates;
+
+    const evalGoverningSpread = (pls: RoofPlane[]) => {
+      if (!constraintSol.hasActivePins || pls.length < 2) return false;
+      const vals = pls.map((pl) => getPlaneElevationAtPoint(c, pl, levelOutline));
+      return Math.max(...vals) - Math.min(...vals) > 0.05;
+    };
 
     // If a ridge line passes through C and 2+ opposing non-triangular planes run parallel to that ridge,
     // use those ridge-parallel primary slopes so tributary wing/valley junctions never cause a V-dip in the ridge
@@ -7196,7 +7284,14 @@ export function resolveLevelSharedVertexElevations(
       if (ridgeParallelPlanes.length >= 2) {
         const zs = ridgeParallelPlanes.map((pl) => getPlaneElevationAtPoint(c, pl, levelOutline));
         const meanZ = zs.reduce((s, z) => s + z, 0) / zs.length;
-        return { x: c.x, y: c.y, z: +meanZ.toFixed(4), isEavePinned: false };
+        const spreadConflict = isConflictCluster || evalGoverningSpread(ridgeParallelPlanes);
+        return {
+          x: c.x,
+          y: c.y,
+          z: +meanZ.toFixed(4),
+          isEavePinned: false,
+          ...(spreadConflict ? { hasConflict: true } : {})
+        };
       }
     }
 
@@ -7206,7 +7301,14 @@ export function resolveLevelSharedVertexElevations(
     }));
     const weightSum = zs.reduce((s, item) => s + item.w, 0) || 1;
     const weightedZ = zs.reduce((s, item) => s + item.z * item.w, 0) / weightSum;
-    return { x: c.x, y: c.y, z: +weightedZ.toFixed(4), isEavePinned: false };
+    const spreadConflict = isConflictCluster || evalGoverningSpread(governing);
+    return {
+      x: c.x,
+      y: c.y,
+      z: +weightedZ.toFixed(4),
+      isEavePinned: false,
+      ...(spreadConflict ? { hasConflict: true } : {})
+    };
   });
 
   const getVertexForPoint = (pt: Point2D, fallbackZ = defaultEaveHeightM): SharedRoofVertex => {
@@ -7293,7 +7395,12 @@ export function resolveLevelSharedVertexElevations(
     return out;
   };
 
-  return { vertices: resolved, getVertexForPoint, getPolygonWithTJunctions };
+  return {
+    vertices: resolved,
+    getVertexForPoint,
+    getPolygonWithTJunctions,
+    conflicts: constraintSol.conflicts
+  };
 }
 
 export function getPointElevationFromPlanes(
@@ -7813,7 +7920,7 @@ export function syncMultiLevelPlanes(
     allPlanes.push(...levelPlanes);
   });
 
-  return allPlanes;
+  return syncPlanesWithEaveHeightConstraints(levels, allPlanes).planes;
 }
 
 export function deleteRoofPlanes(
@@ -7940,9 +8047,16 @@ export function getAssignableRoofLinesMultiLevel(
 ): AssignableRoofLine[] {
   const allLines: AssignableRoofLine[] = [];
   const emittedAssetLineIds = new Set<string>();
+  const constraintSol = solveMultiLevelEaveHeightConstraints(levels, planes);
 
   levels.forEach((lvl) => {
-    const levelPlanes = planes.filter((p) => (p.levelId || 'level-1') === lvl.id);
+    const levelSol = constraintSol.byLevelId.get(lvl.id);
+    const levelPlanes = planes
+      .filter((p) => (p.levelId || 'level-1') === lvl.id)
+      .map((p) => {
+        const h = levelSol?.planeHeightsById.get(p.id);
+        return levelSol?.hasActivePins && h !== undefined ? { ...p, eaveHeightM: h } : p;
+      });
     const levelPlaneIds = new Set(levelPlanes.map((p) => p.id));
     const levelAssets = assets.filter((a) => levelPlaneIds.has(a.planeId));
     const levelBreaks = pitchBreaks.filter((pb) => levelPlaneIds.has(pb.planeId));
@@ -7958,10 +8072,11 @@ export function getAssignableRoofLinesMultiLevel(
     lines.forEach((l) => {
       if (!emittedAssetLineIds.has(l.lineId)) {
         emittedAssetLineIds.add(l.lineId);
+        const solvedEdgeH = levelSol?.edgeHeightsById.get(l.lineId);
         allLines.push({
           ...l,
           levelId: l.levelId ?? lvl.id,
-          eaveHeightM: l.eaveHeightM ?? lvl.eaveHeightM
+          eaveHeightM: solvedEdgeH ?? l.eaveHeightM ?? lvl.eaveHeightM
         });
       }
     });
@@ -8082,11 +8197,23 @@ export function deriveRoofWallSegments(
   planes: RoofPlane[]
 ): RoofWallSegment[] {
   const walls: RoofWallSegment[] = [];
+  const multiSol = solveMultiLevelEaveHeightConstraints(levels, planes);
 
   levels.forEach((lvl) => {
-    const levelPlanes = planes.filter((p) => (p.levelId || 'level-1') === lvl.id);
+    const levelSol = multiSol.byLevelId.get(lvl.id);
+    const rawLevelPlanes = planes.filter((p) => (p.levelId || 'level-1') === lvl.id);
+    const levelPlanes = levelSol?.hasActivePins
+      ? rawLevelPlanes.map((p) => {
+          const solvedH = levelSol.planeHeightsById.get(p.id);
+          return solvedH !== undefined ? { ...p, eaveHeightM: solvedH } : p;
+        })
+      : rawLevelPlanes;
+    const sharedLevelVertices =
+      levelPlanes.length > 0
+        ? resolveLevelSharedVertexElevations(levelPlanes, lvl.outline, lvl.skeleton, lvl.eaveHeightM ?? 2.7)
+        : null;
     const lowerPlanes = planes.filter(
-      (p) => (p.levelId || 'level-1') !== lvl.id && (p.eaveHeightM ?? 2.7) < lvl.eaveHeightM - 0.1
+      (p) => (p.levelId || 'level-1') !== lvl.id && (multiSol.planeHeightsById.get(p.id) ?? p.eaveHeightM ?? 2.7) < lvl.eaveHeightM - 0.1
     );
 
     getAllOutlineEdges(lvl.outline).forEach((edge) => {
@@ -8140,18 +8267,24 @@ export function deriveRoofWallSegments(
       });
 
       const matchedPlane = levelPlanes.find((p) => p.eaveEdgeId === edge.id);
-      const fallbackZ = matchedPlane?.eaveHeightM ?? edge.eaveHeightM ?? lvl.eaveHeightM ?? 2.7;
-      const sharedLevelVertices =
-        levelPlanes.length > 0
-          ? resolveLevelSharedVertexElevations(levelPlanes, lvl.outline, lvl.skeleton, fallbackZ)
-          : null;
+      const fallbackZ =
+        getPinnedEdgeHeightM(edge) ??
+        levelSol?.edgeHeightsById.get(edge.id) ??
+        matchedPlane?.eaveHeightM ??
+        edge.eaveHeightM ??
+        lvl.eaveHeightM ??
+        2.7;
 
       // Evaluate exact overlying roof Z directly above each sample point along [wallFrom -> wallTo].
       // A wall ALWAYS sits strictly below/flush with the roof plane — never extends above it.
       const evalRoofZAtWallPoint = (pt: Point2D, t: number): number => {
+        const explicitPin = getPinnedEdgeHeightM(edge);
+        if (explicitPin !== null && eaveSetbackM < 0.05 && edge.type === 'outline') {
+          return explicitPin;
+        }
         if (levelPlanes.length === 0) return fallbackZ;
         if (sharedLevelVertices) {
-          const snapped = sharedLevelVertices.vertices.find((rv) => dist(rv, pt) <= 0.16);
+          const snapped = sharedLevelVertices.vertices.find((rv) => !rv.hasConflict && dist(rv, pt) <= 0.16);
           if (snapped) {
             return +snapped.z.toFixed(3);
           }
@@ -8169,6 +8302,7 @@ export function deriveRoofWallSegments(
           // Interpolate along shared vertex heights when resting on a facet boundary
           const sv = sharedLevelVertices.getVertexForPoint(pt, fallbackZ);
           if (
+            !sv.hasConflict &&
             levelPlanes.some((pl) =>
               pl.planPolygon.some((v, idx) =>
                 distToSegment(pt, v, pl.planPolygon[(idx + 1) % pl.planPolygon.length]) <= 0.14

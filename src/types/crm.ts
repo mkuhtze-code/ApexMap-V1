@@ -1160,7 +1160,9 @@ export interface SiteTask {
 }
 
 export type FlashingSegmentKind = 'leg' | 'open_hem' | 'closed_hem' | 'crush_fold' | 'drip' | 'return' | 'hem' | 'safety_fold';
-export type PaintSide = 'left' | 'right' | 'outside' | 'inside';
+/** Canonical persisted values are 'outside' | 'inside'; 'left' | 'right' are accepted only for legacy migration. */
+export type PaintSide = 'outside' | 'inside' | 'left' | 'right';
+export type CanonicalPaintSide = 'outside' | 'inside';
 
 export type FlashingEndTreatmentType = 'square' | 'mitre_left_45' | 'mitre_right_45' | 'stop_end' | 'kick_out';
 
@@ -1171,16 +1173,25 @@ export interface FlashingEndTreatment {
   label?: string;
 }
 
+export interface SegmentTaper {
+  startWidthMm: number;
+  endWidthMm: number;
+}
+
 export interface FlashingSegment {
   id: string;
   lengthMm: number;
-  /** Optional finish-end leg length (mm) for tapered runs; defaults to lengthMm when parallel. */
+  /** Unified per-segment taper definition (start/end width mm); null or omitted when parallel. */
+  taper?: SegmentTaper | null;
+  /** @deprecated Legacy finish-end width; normalized to `taper` on load. */
   endLengthMm?: number;
-  angleDeg: number; // interior bend angle after this segment (0 = straight continuation)
+  angleDeg: number; // interior bend angle after this segment (0 = straight continuation / crush fold)
   /** Signed turn direction for reconstructing the drawn outline; omitted on legacy profiles. */
   turnDirection?: -1 | 1;
   kind: FlashingSegmentKind;
   hemGapMm?: number;
+  /** Guards measured site leg length against accidental edit/drift. */
+  locked?: boolean;
 }
 
 export interface FlashingProfile {
@@ -1197,9 +1208,9 @@ export interface FlashingProfile {
   insideRadiusMm?: number;
   kFactor?: number;
   colorName?: string;
-  /** Which face of the sheet is painted / finished when looking along the drawn path */
+  /** Single source of truth for finished/weathered face ('outside' | 'inside') */
   paintSide?: PaintSide;
-  /** Optional taper specification across the stick length (non-parallel run) */
+  /** Optional profile-level taper summary derived from segment tapers */
   taper?: {
     enabled: boolean;
     startBlankWidthMm?: number;

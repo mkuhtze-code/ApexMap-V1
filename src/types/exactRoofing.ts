@@ -38,7 +38,9 @@ export interface PlanEdge {
   from: Point2D;
   to: Point2D;
   type: EdgeType;
-  eaveHeightM?: number;
+  eaveHeightM?: number | null;
+  /** True when the user explicitly pinned/verified this edge's eave height; false/undefined = facets + pitch rule */
+  eaveHeightPinned?: boolean;
   levelId?: string;
   /** Independent wall toggle — assigning a wall never alters roof geometry */
   hasWall?: boolean;
@@ -1001,7 +1003,26 @@ export type TakeoffCompletenessCategory =
   | 'incomplete_plane'
   | 'mixed_pitch'
   | 'incomplete_penetration'
-  | 'area_sanity';
+  | 'area_sanity'
+  | 'eave_height_conflict';
+
+export type EaveHeightConflictReason =
+  | 'corner_pin_mismatch'
+  | 'pin_pitch_loop_conflict'
+  | 'pin_seam_twist'
+  | 'subfloor_eave_derived';
+
+export interface EaveHeightConstraintConflict {
+  id: string;
+  levelId: string;
+  levelCode?: string;
+  reason: EaveHeightConflictReason;
+  message: string;
+  edgeIds: string[];
+  planeIds: string[];
+  discrepancyM: number;
+  conflictPoints?: Point2D[];
+}
 
 export interface TakeoffCompletenessIssue {
   id: string;
@@ -1027,5 +1048,6 @@ export interface TakeoffCompletenessReport {
   incompletePenetrationsCount: number;
   issues: TakeoffCompletenessIssue[];
 }
+
 
 

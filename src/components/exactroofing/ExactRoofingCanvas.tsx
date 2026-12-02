@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   EdgeType,
+  EaveHeightConstraintConflict,
   RoofOutline,
   RoofLevel,
   SkeletonLine,
@@ -55,6 +56,8 @@ import {
   getRoofEdgeTypeMeta,
   getSkeletonLineTypeMeta,
   getAllOutlineEdges,
+  getPinnedEdgeHeightM,
+  isEdgeEaveHeightPinned,
   polygonCentroid,
   PlanViewportBounds,
   dist
@@ -132,7 +135,7 @@ interface Props {
   activeLevelId?: string;
   onSelectLevel?: (levelId: string) => void;
   onAddLevel?: () => void;
-  onUpdateEdgeEaveHeight?: (edgeId: string, heightM: number) => void;
+  onUpdateEdgeEaveHeight?: (edgeId: string, heightM: number | null) => void;
   onUpdateEdgeWall?: (edgeId: string, updates: { hasWall?: boolean; eaveSetbackM?: number }) => void;
   onSetEdgeMode?: (edgeId: string, mode: 'hipped' | 'gable' | 'wall' | 'apron' | 'ridge') => void;
   selectedPlaneId: string | null;
@@ -216,6 +219,7 @@ interface Props {
   onRemoveCourtyardHole?: (levelId: string, holeId: string) => void;
   onApplyEaveHeightToFace?: (targetEdgeOrPlaneId: string, heightM: number) => void;
   onApplyEaveHeightToLevel?: (levelIdOrEdgeId: string, heightM: number) => void;
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
   isFacesDirty?: boolean;
   presetPickState?:
     | null
@@ -300,6 +304,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
   onRemoveCourtyardHole,
   onApplyEaveHeightToFace,
   onApplyEaveHeightToLevel,
+  eaveHeightConflicts = [],
   isFacesDirty = false,
   presetPickState = null,
   onPickEdgeForPreset,
@@ -4840,6 +4845,35 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     </text>
                   </g>
                 )}
+                {isEdgeEaveHeightPinned(e) && (
+                  <g
+                    transform={`translate(${midX}, ${midY - (showAllDims ? 17 : 18)})`}
+                    pointerEvents="none"
+                  >
+                    <rect
+                      x="-22"
+                      y="-8"
+                      width="44"
+                      height="15"
+                      rx="4"
+                      fill="#78350f"
+                      fillOpacity="0.96"
+                      stroke="#fbbf24"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x="0"
+                      y="2.5"
+                      textAnchor="middle"
+                      fill="#fef3c7"
+                      fontSize="8"
+                      fontWeight="800"
+                      fontFamily="monospace"
+                    >
+                      Pin {(getPinnedEdgeHeightM(e) ?? 2.7).toFixed(2)}m
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
@@ -5723,6 +5757,20 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           </div>
         )}
 
+        {eaveHeightConflicts.length > 0 && (
+          <div className="absolute top-14 left-3 z-25 max-w-sm flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-950/94 border border-rose-500/65 text-[11px] text-rose-100 shadow-xl">
+            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0 mt-1" />
+            <div className="min-w-0">
+              <div className="font-extrabold text-rose-200">
+                Eave height pin conflict ({eaveHeightConflicts.length})
+              </div>
+              <div className="text-[10px] text-rose-100/90 leading-snug">
+                {eaveHeightConflicts[0].message} Clear a pin or adjust pitch.
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Roof Perimeter & Ridge/Hip/Valley Color Legend (Desktop only) */}
         {!isMobile && (
           <div className="absolute bottom-3 right-3 bg-[#080d18]/92 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-xl text-[11px] text-slate-300 flex items-center gap-3 shadow-lg pointer-events-none">
@@ -5859,51 +5907,88 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   </div>
                 )}
 
-                {/* Compact Wall Height (Z) Editor + Explicit Face / Level Propagation */}
-                {edgeObj && !readOnlyGeometry && onUpdateEdgeEaveHeight && (
-                  <div className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-amber-500/25 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-amber-300 font-bold shrink-0">Eave Z:</span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, Math.max(0.5, +(currentEdgeZ - 0.5).toFixed(2)))}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono font-bold text-[10px] cursor-pointer"
-                        >
-                          -0.5
-                        </button>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0.5"
-                          max="15"
-                          value={+currentEdgeZ.toFixed(2)}
-                          onChange={(ev) => {
-                            const v = parseFloat(ev.target.value);
-                            if (Number.isFinite(v) && v >= 0.5) {
-                              onUpdateEdgeEaveHeight(edgeObj.id, v);
+                {/* Compact Eave Height Pin Editor + Explicit Face / Level Propagation */}
+                {edgeObj && !readOnlyGeometry && onUpdateEdgeEaveHeight && (() => {
+                  const isPinned = isEdgeEaveHeightPinned(edgeObj);
+                  const pinnedZ = getPinnedEdgeHeightM(edgeObj);
+                  const displayZ = pinnedZ ?? currentEdgeZ;
+                  return (
+                    <div className="px-2.5 py-2 rounded-xl bg-slate-900/90 border border-amber-500/25 space-y-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-amber-300 font-bold shrink-0">Eave Z:</span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                                isPinned
+                                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                                  : 'bg-slate-800 text-slate-300'
+                              }`}
+                            >
+                              {isPinned ? `Pinned ${displayZ.toFixed(2)}m` : 'Pitch-ruled'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateEdgeEaveHeight(edgeObj.id, Math.max(0.5, +(displayZ - 0.5).toFixed(2)))
                             }
-                          }}
-                          className="w-14 bg-slate-950 border border-amber-500/40 rounded-lg px-1.5 py-1 text-center font-mono font-bold text-white text-[11px] tabular-nums focus:outline-hidden focus:border-amber-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, Math.min(15, +(currentEdgeZ + 0.5).toFixed(2)))}
-                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono font-bold text-[10px] cursor-pointer"
-                        >
-                          +0.5
-                        </button>
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono font-bold text-[10px] cursor-pointer"
+                          >
+                            -0.5
+                          </button>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0.5"
+                            max="15"
+                            value={+displayZ.toFixed(2)}
+                            onChange={(ev) => {
+                              const v = parseFloat(ev.target.value);
+                              if (Number.isFinite(v) && v >= 0.5) {
+                                onUpdateEdgeEaveHeight(edgeObj.id, v);
+                              }
+                            }}
+                            className="w-16 bg-slate-950 border border-amber-500/40 rounded-lg px-1.5 py-1 text-center font-mono font-bold text-white text-[11px] tabular-nums focus:outline-hidden focus:border-amber-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateEdgeEaveHeight(edgeObj.id, Math.min(15, +(displayZ + 0.5).toFixed(2)))
+                            }
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono font-bold text-[10px] cursor-pointer"
+                          >
+                            +0.5
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    {(onApplyEaveHeightToFace || onApplyEaveHeightToLevel) && (
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!isPinned ? (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, displayZ)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold cursor-pointer tabular-nums"
+                          >
+                            Pin {displayZ.toFixed(2)}m
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, null)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 text-[10px] font-extrabold cursor-pointer"
+                          >
+                            Clear pin
+                          </button>
+                        )}
                         {edgeObj.type === 'outline' && onApplyEaveHeightToFace && (
                           <button
                             type="button"
-                            onClick={() => onApplyEaveHeightToFace(edgeObj.id, currentEdgeZ)}
-                            className="px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                            onClick={() => onApplyEaveHeightToFace(edgeObj.id, displayZ)}
+                            className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer"
                           >
-                            Apply to eaves on this face
+                            Pin face eaves
                           </button>
                         )}
                         {onApplyEaveHeightToLevel && (
@@ -5912,18 +5997,18 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             onClick={() =>
                               onApplyEaveHeightToLevel(
                                 edgeObj.levelId || outline.levelId || edgeObj.id,
-                                currentEdgeZ
+                                displayZ
                               )
                             }
-                            className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"
                           >
-                            Apply to all eaves on this level
+                            Reset level plate
                           </button>
                         )}
                       </div>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
 
                 {/* Independent Wall Below Roof + Eave Width Setback (non-destructive) */}
                 {edgeObj && !readOnlyGeometry && onUpdateEdgeWall && (

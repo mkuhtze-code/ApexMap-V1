@@ -18,7 +18,8 @@ import {
   isPointInPolygon,
   ResolvedLevelSharedVertices,
   resolveEffectivePlanesWithAssets,
-  resolveLevelSharedVertexElevations
+  resolveLevelSharedVertexElevations,
+  solveMultiLevelEaveHeightConstraints
 } from '../../../utils/exactRoofingEngine';
 import {
   ColorsteelSwatch,
@@ -847,11 +848,17 @@ export function buildRoofSceneGroup(params: {
         ];
 
   const committedPlanes = deduplicateRoofPlanes(planes);
-  const bounds = computeRoof3DBounds(allLevels, committedPlanes, wallPlan);
+  const constraintSol = solveMultiLevelEaveHeightConstraints(allLevels, committedPlanes);
+  const solvedCommittedPlanes = committedPlanes.map((p) => {
+    const solvedH = constraintSol.planeHeightsById.get(p.id);
+    return solvedH !== undefined ? { ...p, eaveHeightM: solvedH } : p;
+  });
+
+  const bounds = computeRoof3DBounds(allLevels, solvedCommittedPlanes, wallPlan);
   const effectivePlanes =
     assets.length === 0 && pitchBreaks.length === 0
-      ? committedPlanes
-      : resolveEffectivePlanesWithAssets(committedPlanes, assets, pitchBreaks);
+      ? solvedCommittedPlanes
+      : resolveEffectivePlanesWithAssets(solvedCommittedPlanes, assets, pitchBreaks);
 
   const structuralPlanes = effectivePlanes.filter((p) => !p.isVirtualAssetPlane);
   const sharedVerticesByLevel = new Map<string, ResolvedLevelSharedVertices>();
@@ -1092,7 +1099,8 @@ export function buildRoofSceneGroup(params: {
       const vDist = Math.max(0, (pt.x - eaveA.x) * fallInward2D.x + (pt.y - eaveA.y) * fallInward2D.y);
       const localZ = baseH + vDist * tanPitch;
       const sv = sharedRes ? sharedRes.getVertexForPoint(pt, localZ) : null;
-      return toThreeVec(sv ? sv.x : pt.x, sv ? sv.y : pt.y, sv ? sv.z : localZ, bounds);
+      const useSharedZ = Boolean(sv && !sv.hasConflict);
+      return toThreeVec(sv ? sv.x : pt.x, sv ? sv.y : pt.y, useSharedZ ? sv!.z : localZ, bounds);
     });
 
     // Plane surface normal pointing UP (+Y positive) fitted to stitched 3D vertices

@@ -192,12 +192,15 @@ export function calculateBendParameters(
 export interface FlashingLeg {
   id: string;
   lengthMm: number;
-  /** Optional finish-end leg length (mm) for tapered runs; defaults to lengthMm when parallel. */
+  /** Unified taper specification (start/end width mm); preferred over endLengthMm. */
+  taper?: { startWidthMm: number; endWidthMm: number } | null;
+  /** @deprecated Legacy finish-end leg length (mm); read as fallback when `taper` is absent. */
   endLengthMm?: number;
   interiorAngleDeg?: number; // Interior angle to next leg (undefined for last leg)
   turnDirection?: -1 | 1; // -1 = down/CW, 1 = up/CCW
   kind?: 'leg' | 'open_hem' | 'closed_hem' | 'crush_fold' | 'drip' | 'return' | 'safety_fold' | 'hem';
   hemGapMm?: number; // For open hem, gap between return and base leg (e.g. 1.5mm to 3.0mm)
+  locked?: boolean;
 }
 
 export interface WorkshopBendStep {
@@ -285,16 +288,16 @@ export function calculateFlashingEngineering(
   const material = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
   const paintSide = options?.paintSide === 'inside' || options?.paintSide === 'right' ? 'inside' : 'outside';
 
+  const resolveStartLen = (leg: FlashingLeg) =>
+    Number(leg.taper ? leg.taper.startWidthMm : leg.lengthMm) || 0;
+  const resolveEndLen = (leg: FlashingLeg) =>
+    Number(leg.taper ? leg.taper.endWidthMm : leg.endLengthMm ?? leg.lengthMm) || 0;
+
   // 1. Calculate nominal sums (start vs finish end for tapered flashings)
-  const startNominalSumMm = legs.reduce((acc, leg) => acc + (Number(leg.lengthMm) || 0), 0);
-  const endNominalSumMm = legs.reduce(
-    (acc, leg) => acc + (Number(leg.endLengthMm ?? leg.lengthMm) || 0),
-    0
-  );
+  const startNominalSumMm = legs.reduce((acc, leg) => acc + resolveStartLen(leg), 0);
+  const endNominalSumMm = legs.reduce((acc, leg) => acc + resolveEndLen(leg), 0);
   const isTapered = legs.some(
-    (leg) =>
-      typeof leg.endLengthMm === 'number' &&
-      Math.abs(leg.endLengthMm - (Number(leg.lengthMm) || 0)) >= 0.5
+    (leg) => Math.abs(resolveEndLen(leg) - resolveStartLen(leg)) >= 0.5
   );
   const nominalSumMm = Math.max(startNominalSumMm, endNominalSumMm);
 
@@ -305,8 +308,8 @@ export function calculateFlashingEngineering(
   let endCumulativeLength = 0;
 
   legs.forEach((leg, idx) => {
-    const startLen = Number(leg.lengthMm) || 0;
-    const endLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
+    const startLen = resolveStartLen(leg);
+    const endLen = resolveEndLen(leg);
     cumulativeLength += startLen;
     endCumulativeLength += endLen;
     const legTapered = Math.abs(startLen - endLen) >= 0.5;
@@ -577,8 +580,8 @@ export function validateFlashingManufacturability(
   }
 
   legs.forEach((leg, idx) => {
-    const startLen = Number(leg.lengthMm) || 0;
-    const endLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
+    const startLen = Number(leg.taper ? leg.taper.startWidthMm : leg.lengthMm) || 0;
+    const endLen = Number(leg.taper ? leg.taper.endWidthMm : leg.endLengthMm ?? leg.lengthMm) || 0;
     const minEndLen = Math.min(startLen, endLen);
     const isHem =
       leg.kind === 'open_hem' ||
@@ -656,8 +659,8 @@ export function validateFlashingManufacturability(
 
       if (isBothInwardSquare) {
         const throatMm = Math.min(
-          Number(midLeg.lengthMm) || 0,
-          Number(midLeg.endLengthMm ?? midLeg.lengthMm) || 0
+          Number(midLeg.taper ? midLeg.taper.startWidthMm : midLeg.lengthMm) || 0,
+          Number(midLeg.taper ? midLeg.taper.endWidthMm : midLeg.endLengthMm ?? midLeg.lengthMm) || 0
         );
         const sideDepthMm = Math.max(
           Number(leg.lengthMm) || 0,
@@ -811,8 +814,8 @@ export function computeUnfoldedBlankLayout(
   let endCursorX = 0;
 
   legs.forEach((leg, idx) => {
-    const rawLen = Number(leg.lengthMm) || 0;
-    const endRawLen = Number(leg.endLengthMm ?? leg.lengthMm) || 0;
+    const rawLen = Number(leg.taper ? leg.taper.startWidthMm : leg.lengthMm) || 0;
+    const endRawLen = Number(leg.taper ? leg.taper.endWidthMm : leg.endLengthMm ?? leg.lengthMm) || 0;
     const flatW = Math.max(1, Math.round((rawLen - halfBdBefore[idx] - halfBdAfter[idx]) * 10) / 10);
     const endFlatW = Math.max(
       1,
@@ -956,7 +959,7 @@ export function splitFlashingSegment(
  * Calculates true developed blank width (mm) for a set of segments and thickness.
  */
 export function calculateDevelopedBlankWidth(
-  segments: { lengthMm: number; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
+  segments: { lengthMm: number; taper?: { startWidthMm: number; endWidthMm: number } | null; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
   thicknessMm: number = 0.55,
   materialKey?: string
 ): number {
@@ -965,6 +968,7 @@ export function calculateDevelopedBlankWidth(
   const legs: FlashingLeg[] = segments.map((s, idx) => ({
     id: `leg-${idx}`,
     lengthMm: s.lengthMm,
+    taper: s.taper ?? null,
     endLengthMm: s.endLengthMm,
     interiorAngleDeg: s.angleDeg !== undefined ? s.angleDeg : 90,
     turnDirection: s.turnDirection ?? 1,
@@ -994,7 +998,7 @@ export interface FlashingProfileBendSummary {
  * from an arbitrary array of FlashingSegments.
  */
 export function summarizeFlashingProfileBends(
-  segments: { lengthMm: number; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
+  segments: { lengthMm: number; taper?: { startWidthMm: number; endWidthMm: number } | null; endLengthMm?: number; angleDeg?: number; kind?: any; turnDirection?: -1 | 1; hemGapMm?: number }[],
   thicknessMm: number = 0.55,
   materialKey?: string
 ): FlashingProfileBendSummary {
@@ -1016,6 +1020,7 @@ export function summarizeFlashingProfileBends(
   const legs: FlashingLeg[] = segments.map((s, idx) => ({
     id: `leg-${idx}`,
     lengthMm: Number(s.lengthMm) || 0,
+    taper: s.taper ?? null,
     endLengthMm: s.endLengthMm,
     interiorAngleDeg: idx < segments.length - 1 ? (s.angleDeg !== undefined ? s.angleDeg : 90) : undefined,
     turnDirection: s.turnDirection ?? 1,
@@ -1319,6 +1324,47 @@ export const ARCHITECTURAL_FLASHING_PRESETS: FlashingTemplatePreset[] = [
       { id: 'l2', lengthMm: 110, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
       { id: 'l3', lengthMm: 95, interiorAngleDeg: 135, turnDirection: 1, kind: 'drip' },
       { id: 'l4', lengthMm: 15, kind: 'safety_fold' }
+    ]
+  },
+  {
+    id: 'preset-simple-l',
+    name: 'Simple L-Angle Flashing',
+    category: 'Barge & Edge',
+    description: 'Clean two-leg 90° internal or external corner L-angle ready for quick field sizing.',
+    nzbcStandard: 'NZMRM Standard Corner / Scriber Angle',
+    defaultMaterial: 'vitor_055',
+    tags: ['quick-shape', 'L-angle', 'corner'],
+    legs: [
+      { id: 'l1', lengthMm: 100, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l2', lengthMm: 100, kind: 'leg' }
+    ]
+  },
+  {
+    id: 'preset-simple-z',
+    name: 'Simple Z-Flashing (Step / Weather Strip)',
+    category: 'Apron & Abutment',
+    description: 'Classic three-leg step Z-flashing for horizontal cladding joins, windows, and flashings.',
+    nzbcStandard: 'NZBC E2/AS1 Horizontal Joint Z-Flashing',
+    defaultMaterial: 'vitor_055',
+    tags: ['quick-shape', 'Z-flashing', 'step'],
+    legs: [
+      { id: 'l1', lengthMm: 50, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l2', lengthMm: 40, interiorAngleDeg: 90, turnDirection: -1, kind: 'leg' },
+      { id: 'l3', lengthMm: 75, kind: 'leg' }
+    ]
+  },
+  {
+    id: 'preset-u-channel',
+    name: 'Box / U-Channel Flashing',
+    category: 'Parapet & Cap',
+    description: 'Open three-leg box channel with parallel return legs for capping, jambs, and tracks.',
+    nzbcStandard: 'NZMRM Standard Box / U-Channel',
+    defaultMaterial: 'vitor_055',
+    tags: ['quick-shape', 'channel', 'U-channel'],
+    legs: [
+      { id: 'l1', lengthMm: 50, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l2', lengthMm: 120, interiorAngleDeg: 90, turnDirection: 1, kind: 'leg' },
+      { id: 'l3', lengthMm: 50, kind: 'leg' }
     ]
   }
 ];

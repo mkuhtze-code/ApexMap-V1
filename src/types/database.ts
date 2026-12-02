@@ -70,6 +70,7 @@ export type OperationalEventType =
   | 'aerial_measure_seeded'
   | 'aerial_located'
   | 'aerial_confidence_scored'
+  | 'aerial_visual_verified'
   | 'aerial_primary_selected'
   | 'aerial_auto_seeded'
   | 'aerial_typology_chosen'

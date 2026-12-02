@@ -160,7 +160,7 @@ import type {
   AerialTypologyTemplate,
   AerialVsPlanComparison
 } from '../../linzAerial/types';
-import type { AerialConfidenceTier } from '../../linzAerial/learningTypes';
+import type { AerialConfidenceTier, FootprintClass } from '../../linzAerial/learningTypes';
 import type { ImportedEnvelopeModel, ImportedOpeningItem } from '../../planTriage/importToApexMap';
 import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
@@ -2486,6 +2486,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
       regionName?: string | null;
       confidenceTier?: AerialConfidenceTier;
       confidenceScore?: number;
+      footprintClass?: FootprintClass;
+      typologyAuto?: AerialTypologyTemplate | null;
+      typologyChangedFromAuto?: boolean;
       autoSeeded?: boolean;
       overriddenAfterAutoSeed?: boolean;
       elapsedLocateToImportMs?: number | null;
@@ -2512,6 +2515,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         regionName: options?.regionName ?? null,
         confidenceTier: options?.confidenceTier ?? null,
         confidenceScore: options?.confidenceScore ?? null,
+        footprintClass: options?.footprintClass ?? null,
+        typologyAuto: options?.typologyAuto ?? null,
+        typologyChangedFromAuto: Boolean(options?.typologyChangedFromAuto),
         autoSeeded: Boolean(options?.autoSeeded),
         overriddenAfterAutoSeed: Boolean(options?.overriddenAfterAutoSeed),
         elapsedLocateToImportMs: options?.elapsedLocateToImportMs ?? null,
@@ -2557,6 +2563,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
             search_radius_m: intent.aerialProvenance?.searchRadiusM ?? null,
             pitch_deg: imported.defaultPitchDeg,
             typology: options?.typology ?? 'hipped',
+            typology_auto: options?.typologyAuto ?? null,
+            typology_changed_from_auto: Boolean(options?.typologyChangedFromAuto),
+            footprint_class: options?.footprintClass ?? null,
             region_id: options?.regionId ?? null,
             region_name: options?.regionName ?? null,
             confidence_tier: options?.confidenceTier ?? null,
@@ -2579,6 +2588,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
             outline_ids: intent.aerialProvenance?.selectedOutlineIds ?? [],
             outline_source: intent.aerialProvenance?.outlineSource ?? 'linz_layer_101290',
             footprint_area_m2: intent.aerialProvenance?.footprintAreaM2 ?? null,
+            typology: options?.typology ?? 'hipped',
+            typology_auto: options?.typologyAuto ?? null,
+            typology_changed_from_auto: Boolean(options?.typologyChangedFromAuto),
+            footprint_class: options?.footprintClass ?? null,
             region_id: options?.regionId ?? null,
             region_name: options?.regionName ?? null,
             confidence_tier: options?.confidenceTier ?? null,

@@ -67,9 +67,15 @@ import {
 import type {
   AerialConfidenceAssessment,
   AerialConfidenceTier,
+  FootprintClass,
   ResolvedRegionPrior,
   SuggestedTypologyOption
 } from './learningTypes';
+import {
+  blendVisualIntoConfidence,
+  runVisualVerificationPass,
+  type AerialVisualVerificationState
+} from './visualVerify';
 import type {
   AerialRidgeHintLatLng,
   AerialTypologyTemplate,
@@ -97,6 +103,9 @@ interface Props {
       regionName?: string | null;
       confidenceTier?: AerialConfidenceTier;
       confidenceScore?: number;
+      footprintClass?: FootprintClass;
+      typologyAuto?: AerialTypologyTemplate | null;
+      typologyChangedFromAuto?: boolean;
       autoSeeded?: boolean;
       overriddenAfterAutoSeed?: boolean;
       elapsedLocateToImportMs?: number | null;
@@ -113,7 +122,7 @@ type BasemapProvider = 'google' | 'linz';
 
 const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
 const DEFAULT_NZ_CENTER: LatLng = { lat: -36.8585, lng: 174.7633 };
-const DEFAULT_ASSUMED_PITCH_DEG = 25;
+const DEFAULT_ASSUMED_PITCH_DEG = 22.5;
 const PIN_REQUERY_THRESHOLD_M = 12;
 
 const TYPOLOGY_OPTIONS: Array<{ id: AerialTypologyTemplate; label: string; hint: string }> = [
@@ -262,11 +271,48 @@ export const LinzAerialModal: React.FC<Props> = ({
     loadAerialLearningWorkspace()
   );
   const hasExplicitStyleOverrideRef = useRef<boolean>(false);
+  const autoSuggestedTypologyRef = useRef<AerialTypologyTemplate | null>(null);
+  const autoSuggestedTierRef = useRef<AerialConfidenceTier | null>(null);
   const locatedAtMsRef = useRef<number | null>(null);
   const [seedReady, setSeedReady] = useState<boolean>(false);
   const [wasAutoSeeded, setWasAutoSeeded] = useState<boolean>(false);
   const [overriddenAfterAutoSeed, setOverriddenAfterAutoSeed] = useState<boolean>(false);
   const [showTypologyEditor, setShowTypologyEditor] = useState<boolean>(false);
+
+  const [visualVerification, setVisualVerification] = useState<AerialVisualVerificationState>({
+    status: 'idle',
+    result: null,
+    skippedReason: null,
+    cached: false,
+    reverified: false,
+    vetoedHigh: false,
+    switchedFromTypology: null,
+    switchedToTypology: null,
+    proposedTypology: null
+  });
+  const visualVerifyAbortRef = useRef<AbortController | null>(null);
+  const visualVerifySeqRef = useRef<number>(0);
+  const linzStatusRef = useRef<LinzStatusResponse | null>(null);
+  const linzStatusPromiseRef = useRef<Promise<LinzStatusResponse | null> | null>(null);
+
+  const ensureLinzStatus = useCallback(async (): Promise<LinzStatusResponse | null> => {
+    if (linzStatusRef.current) return linzStatusRef.current;
+    if (linzStatusPromiseRef.current) return linzStatusPromiseRef.current;
+    try {
+      const p = fetch('/api/linz/status')
+        .then((r) => r.json() as Promise<LinzStatusResponse>)
+        .then((data) => {
+          linzStatusRef.current = data;
+          setLinzStatus(data);
+          return data;
+        })
+        .catch(() => null);
+      linzStatusPromiseRef.current = p;
+      return await p;
+    } finally {
+      linzStatusPromiseRef.current = null;
+    }
+  }, []);
 
   const resolvedPrior = useMemo<ResolvedRegionPrior | null>(
     () =>
@@ -312,6 +358,7 @@ export const LinzAerialModal: React.FC<Props> = ({
       type:
         | 'aerial_located'
         | 'aerial_confidence_scored'
+        | 'aerial_visual_verified'
         | 'aerial_primary_selected'
         | 'aerial_auto_seeded'
         | 'aerial_typology_chosen'
@@ -337,6 +384,287 @@ export const LinzAerialModal: React.FC<Props> = ({
       });
     },
     [actorId, actorName, project?.id]
+  );
+
+  const executeVisualHypothesisPipeline = useCallback(
+    async (params: {
+      primaryCandidate: ClassifiedOutlineCandidate;
+      totalCandidates: number;
+      deterministicAssessment: AerialConfidenceAssessment;
+      initialTypology: AerialTypologyTemplate;
+      initialPitchDeg: number;
+      initialSplitWing: boolean;
+      activePrior: ResolvedRegionPrior | null;
+      allowTypologySwitch: boolean;
+      preserveSeedReadyOnManual?: boolean;
+    }) => {
+      const {
+        primaryCandidate,
+        totalCandidates,
+        deterministicAssessment,
+        initialTypology,
+        initialPitchDeg,
+        initialSplitWing,
+        activePrior,
+        allowTypologySwitch,
+        preserveSeedReadyOnManual = false
+      } = params;
+
+      const seq = ++visualVerifySeqRef.current;
+      visualVerifyAbortRef.current?.abort();
+      const controller = new AbortController();
+      visualVerifyAbortRef.current = controller;
+
+      const emitFinalConfidence = (
+        finalAssessment: AerialConfidenceAssessment,
+        vs: AerialVisualVerificationState
+      ) => {
+        emitAerialEvent(
+          'aerial_confidence_scored',
+          `Confidence ${finalAssessment.tier} (${finalAssessment.score}/100): ${finalAssessment.reasonSummary}`,
+          {
+            confidence_tier: finalAssessment.tier,
+            confidence_score: finalAssessment.score,
+            deterministic_tier: deterministicAssessment.tier,
+            deterministic_score: deterministicAssessment.score,
+            reason: finalAssessment.reasonSummary,
+            footprint_class: finalAssessment.footprintClass,
+            class_confidence_strong: finalAssessment.classConfidenceStrong,
+            typology_auto: finalAssessment.recommendedTypology,
+            primary_outline_id: primaryCandidate.id,
+            primary_role: primaryCandidate.role,
+            primary_structural_role: primaryCandidate.areaM2 >= 55 ? 'main' : 'secondary',
+            total_candidates: totalCandidates,
+            visual_overall: vs.result?.overall ?? null,
+            visual_outline_fit: vs.result?.outlineFit ?? null,
+            visual_structure_fit: vs.result?.structureFit ?? null,
+            visual_preferred_family: vs.result?.preferredFamily ?? null,
+            visual_agrees: vs.result?.agreesWithProposal ?? null,
+            visual_veto_high: vs.vetoedHigh,
+            visual_typology_switched: Boolean(
+              vs.switchedFromTypology &&
+                vs.switchedToTypology &&
+                vs.switchedFromTypology !== vs.switchedToTypology
+            ),
+            visual_skipped: vs.skippedReason
+          },
+          activePrior
+        );
+      };
+
+      if (deterministicAssessment.tier === 'low') {
+        const skippedState: AerialVisualVerificationState = {
+          status: 'skipped',
+          result: null,
+          skippedReason: 'low_confidence',
+          cached: false,
+          reverified: false,
+          vetoedHigh: false,
+          switchedFromTypology: null,
+          switchedToTypology: null,
+          proposedTypology: initialTypology
+        };
+        setVisualVerification(skippedState);
+        emitAerialEvent(
+          'aerial_visual_verified',
+          'Visual verify skipped (deterministic Low confidence)',
+          {
+            outline_id: primaryCandidate.id,
+            deterministic_tier: deterministicAssessment.tier,
+            deterministic_score: deterministicAssessment.score,
+            visual_skipped: 'low_confidence'
+          },
+          activePrior
+        );
+        emitFinalConfidence(deterministicAssessment, skippedState);
+
+        if (!preserveSeedReadyOnManual) {
+          setSplitWing(false);
+          setSeedReady(false);
+          setWasAutoSeeded(false);
+          setOverriddenAfterAutoSeed(false);
+          setShowTypologyEditor(true);
+          setShowNearbyOutlines(true);
+        }
+        return;
+      }
+
+      if (!preserveSeedReadyOnManual) {
+        setSeedReady(false);
+        setWasAutoSeeded(false);
+      }
+
+      setVisualVerification({
+        status: 'verifying',
+        result: null,
+        skippedReason: null,
+        cached: false,
+        reverified: false,
+        vetoedHigh: false,
+        switchedFromTypology: null,
+        switchedToTypology: null,
+        proposedTypology: initialTypology
+      });
+
+      const status = await ensureLinzStatus();
+      if (seq !== visualVerifySeqRef.current || controller.signal.aborted) return;
+
+      const passResult = await runVisualVerificationPass({
+        outlineId: primaryCandidate.id,
+        ringsLatLng: primaryCandidate.ringsLatLng,
+        areaM2: primaryCandidate.areaM2,
+        deterministicAssessment,
+        initialTypology,
+        initialPitchDeg,
+        initialSplitWing,
+        templates: learningWorkspace.typologies,
+        regionLinks: learningWorkspace.regionLinks,
+        activeRegionId: activePrior?.region.id ?? null,
+        hasBasemapsKey: Boolean(status?.hasBasemapsKey),
+        allowTypologySwitch,
+        shouldSplitWing: shouldRecommendSplitWing,
+        seedPreviewProvider: (typ, sw) =>
+          computeAerialSeedPreview({
+            selectedCandidates: [primaryCandidate],
+            primaryCandidateId: primaryCandidate.id,
+            pitchDeg: initialPitchDeg,
+            typology: typ,
+            refinement: {
+              ridgeOffsetM,
+              splitWing: sw,
+              ignoreVoids,
+              customVoidsLatLng
+            }
+          }),
+        signal: controller.signal
+      });
+
+      if (seq !== visualVerifySeqRef.current || controller.signal.aborted) return;
+
+      setVisualVerification(passResult.visualState);
+      if (!preserveSeedReadyOnManual) {
+        autoSuggestedTypologyRef.current = passResult.finalTypology;
+      }
+      autoSuggestedTierRef.current = passResult.assessment.tier;
+
+      const vRes = passResult.visualState.result;
+      const switched = Boolean(
+        passResult.visualState.switchedFromTypology &&
+          passResult.visualState.switchedToTypology &&
+          passResult.visualState.switchedFromTypology !== passResult.visualState.switchedToTypology
+      );
+
+      if (passResult.visualState.status === 'verified' && vRes) {
+        emitAerialEvent(
+          'aerial_visual_verified',
+          `Visual verify ${passResult.visualState.vetoedHigh ? 'vetoed High' : vRes.agreesWithProposal ? 'agreed' : 'graded'}: ${vRes.preferredFamily} (scale ${(vRes.outlineFit * 100).toFixed(0)}%, type ${(vRes.structureFit * 100).toFixed(0)}%)`,
+          {
+            outline_id: primaryCandidate.id,
+            deterministic_tier: deterministicAssessment.tier,
+            deterministic_score: deterministicAssessment.score,
+            final_tier: passResult.assessment.tier,
+            final_score: passResult.assessment.score,
+            typology: passResult.finalTypology,
+            visual_overall: vRes.overall,
+            visual_outline_fit: vRes.outlineFit,
+            visual_structure_fit: vRes.structureFit,
+            visual_preferred_family: vRes.preferredFamily,
+            visual_agrees: vRes.agreesWithProposal,
+            visual_veto_high: passResult.visualState.vetoedHigh,
+            visual_reason: vRes.reason,
+            visual_typology_switched: switched,
+            visual_switched_from: passResult.visualState.switchedFromTypology,
+            visual_switched_to: passResult.visualState.switchedToTypology,
+            visual_reverified: passResult.visualState.reverified,
+            visual_cached: passResult.visualState.cached,
+            visual_skipped: null
+          },
+          activePrior
+        );
+      } else {
+        emitAerialEvent(
+          'aerial_visual_verified',
+          `Visual verify skipped (${passResult.visualState.skippedReason || 'unavailable'})`,
+          {
+            outline_id: primaryCandidate.id,
+            deterministic_tier: deterministicAssessment.tier,
+            deterministic_score: deterministicAssessment.score,
+            visual_skipped: passResult.visualState.skippedReason || 'unavailable'
+          },
+          activePrior
+        );
+      }
+
+      emitFinalConfidence(passResult.assessment, passResult.visualState);
+
+      if (preserveSeedReadyOnManual) {
+        return;
+      }
+
+      if (passResult.assessment.tier === 'high') {
+        setTypology(passResult.finalTypology);
+        setPitchDeg(passResult.finalPitchDeg);
+        setSplitWing(passResult.finalSplitWing);
+        setSeedReady(true);
+        setWasAutoSeeded(true);
+        setOverriddenAfterAutoSeed(false);
+        setShowTypologyEditor(false);
+        setShowNearbyOutlines(false);
+
+        emitAerialEvent(
+          'aerial_auto_seeded',
+          `Auto-seeded ${passResult.finalTypology} (${passResult.finalPitchDeg}°) at High confidence`,
+          {
+            confidence_tier: passResult.assessment.tier,
+            confidence_score: passResult.assessment.score,
+            typology: passResult.finalTypology,
+            typology_auto: passResult.finalTypology,
+            typology_changed_from_auto: switched,
+            pitch_deg: passResult.finalPitchDeg,
+            split_wing: passResult.finalSplitWing,
+            footprint_class: passResult.assessment.footprintClass,
+            outline_id: primaryCandidate.id,
+            visual_overall: vRes?.overall ?? null,
+            visual_veto_high: false
+          },
+          activePrior
+        );
+        emitAerialEvent(
+          'aerial_typology_chosen',
+          `Auto typology: ${passResult.finalTypology} @ ${passResult.finalPitchDeg}°`,
+          {
+            typology: passResult.finalTypology,
+            typology_auto: passResult.finalTypology,
+            typology_changed_from_auto: switched,
+            pitch_deg: passResult.finalPitchDeg,
+            chosen_by: 'auto',
+            confidence_tier: passResult.assessment.tier,
+            confidence_score: passResult.assessment.score,
+            footprint_class: passResult.assessment.footprintClass,
+            split_wing: passResult.finalSplitWing
+          },
+          activePrior
+        );
+      } else {
+        setTypology(passResult.finalTypology);
+        setPitchDeg(passResult.finalPitchDeg);
+        setSplitWing(passResult.finalSplitWing);
+        setSeedReady(false);
+        setWasAutoSeeded(false);
+        setOverriddenAfterAutoSeed(false);
+        setShowTypologyEditor(true);
+        setShowNearbyOutlines(false);
+      }
+    },
+    [
+      customVoidsLatLng,
+      emitAerialEvent,
+      ensureLinzStatus,
+      ignoreVoids,
+      learningWorkspace.regionLinks,
+      learningWorkspace.typologies,
+      ridgeOffsetM
+    ]
   );
 
   const fetchOutlinesAt = useCallback(
@@ -398,19 +726,8 @@ export const LinzAerialModal: React.FC<Props> = ({
             regionLinks: learningWorkspace.regionLinks
           });
 
-          emitAerialEvent(
-            'aerial_confidence_scored',
-            `Confidence ${assessment.tier} (${assessment.score}/100): ${assessment.reasonSummary}`,
-            {
-              confidence_tier: assessment.tier,
-              confidence_score: assessment.score,
-              reason: assessment.reasonSummary,
-              footprint_class: assessment.footprintClass,
-              primary_outline_id: resolved.primaryCandidate?.id ?? null,
-              total_candidates: classified.length
-            },
-            activePrior
-          );
+          autoSuggestedTypologyRef.current = assessment.recommendedTypology;
+          autoSuggestedTierRef.current = assessment.tier;
 
           if (resolved.primaryCandidate) {
             setPrimaryId(resolved.primaryCandidate.id);
@@ -422,9 +739,14 @@ export const LinzAerialModal: React.FC<Props> = ({
                 outline_id: resolved.primaryCandidate.id,
                 rank: resolved.primaryCandidate.rank,
                 footprint_m2: resolved.primaryCandidate.areaM2,
+                footprint_class: assessment.footprintClass,
+                primary_role: resolved.primaryCandidate.role,
+                primary_structural_role:
+                  resolved.primaryCandidate.areaM2 >= 55 ? 'main' : 'secondary',
                 search_radius_m: radiusUsed,
                 total_candidates: classified.length,
                 confidence_tier: assessment.tier,
+                confidence_score: assessment.score,
                 selection_mode:
                   assessment.tier === 'high'
                     ? 'auto_high'
@@ -435,67 +757,43 @@ export const LinzAerialModal: React.FC<Props> = ({
               activePrior
             );
 
+            const initialTyp =
+              assessment.recommendedTypology ??
+              (assessment.footprintClass === 'complex' ? 'envelope_only' : 'hipped');
+            const initialPitch = assessment.recommendedPitchDeg ?? DEFAULT_ASSUMED_PITCH_DEG;
+            const initialSplit = shouldRecommendSplitWing(assessment.footprintClass, initialTyp);
+
             if (hasExplicitStyleOverrideRef.current) {
               setSeedReady(true);
-            } else if (assessment.tier === 'high') {
-              const autoTypology = assessment.recommendedTypology ?? 'hipped';
-              const autoPitch = assessment.recommendedPitchDeg ?? DEFAULT_ASSUMED_PITCH_DEG;
-              setTypology(autoTypology);
-              setPitchDeg(autoPitch);
-              setSplitWing(assessment.recommendedSplitWing);
-              setSeedReady(true);
-              setWasAutoSeeded(true);
-              setOverriddenAfterAutoSeed(false);
-              setShowTypologyEditor(false);
-              setShowNearbyOutlines(false);
-
-              emitAerialEvent(
-                'aerial_auto_seeded',
-                `Auto-seeded ${autoTypology} (${autoPitch}°) at High confidence`,
-                {
-                  confidence_tier: assessment.tier,
-                  confidence_score: assessment.score,
-                  typology: autoTypology,
-                  pitch_deg: autoPitch,
-                  split_wing: assessment.recommendedSplitWing,
-                  footprint_class: assessment.footprintClass,
-                  outline_id: resolved.primaryCandidate.id
-                },
-                activePrior
-              );
-              emitAerialEvent(
-                'aerial_typology_chosen',
-                `Auto typology: ${autoTypology} @ ${autoPitch}°`,
-                {
-                  typology: autoTypology,
-                  pitch_deg: autoPitch,
-                  chosen_by: 'auto',
-                  confidence_tier: assessment.tier,
-                  split_wing: assessment.recommendedSplitWing
-                },
-                activePrior
-              );
-            } else if (assessment.tier === 'medium') {
-              const sugTypology = assessment.recommendedTypology ?? 'hipped';
-              const sugPitch = assessment.recommendedPitchDeg ?? DEFAULT_ASSUMED_PITCH_DEG;
-              setTypology(sugTypology);
-              setPitchDeg(sugPitch);
-              setSplitWing(assessment.recommendedSplitWing);
-              setSeedReady(false);
-              setWasAutoSeeded(false);
-              setOverriddenAfterAutoSeed(false);
-              setShowTypologyEditor(true);
-              setShowNearbyOutlines(false);
             } else {
-              // Low confidence: never silently guess typology or auto-seed
-              setSeedReady(false);
-              setWasAutoSeeded(false);
-              setOverriddenAfterAutoSeed(false);
-              setShowTypologyEditor(true);
-              setShowNearbyOutlines(true);
+              void executeVisualHypothesisPipeline({
+                primaryCandidate: resolved.primaryCandidate,
+                totalCandidates: classified.length,
+                deterministicAssessment: assessment,
+                initialTypology: initialTyp,
+                initialPitchDeg: initialPitch,
+                initialSplitWing: initialSplit,
+                activePrior,
+                allowTypologySwitch: true,
+                preserveSeedReadyOnManual: false
+              });
             }
           }
         } else {
+          autoSuggestedTypologyRef.current = null;
+          autoSuggestedTierRef.current = null;
+          visualVerifyAbortRef.current?.abort();
+          setVisualVerification({
+            status: 'idle',
+            result: null,
+            skippedReason: null,
+            cached: false,
+            reverified: false,
+            vetoedHigh: false,
+            switchedFromTypology: null,
+            switchedToTypology: null,
+            proposedTypology: null
+          });
           setPrimaryId(null);
           setIncludedIds(new Set());
           setSeedReady(false);
@@ -511,6 +809,7 @@ export const LinzAerialModal: React.FC<Props> = ({
     },
     [
       emitAerialEvent,
+      executeVisualHypothesisPipeline,
       learningWorkspace.profiles,
       learningWorkspace.regionLinks,
       learningWorkspace.regions,
@@ -529,6 +828,8 @@ export const LinzAerialModal: React.FC<Props> = ({
       const nextCoord = { lat: match.lat, lng: match.lng };
       locatedAtMsRef.current = Date.now();
       hasExplicitStyleOverrideRef.current = false;
+      autoSuggestedTypologyRef.current = null;
+      autoSuggestedTierRef.current = null;
       setWasAutoSeeded(false);
       setOverriddenAfterAutoSeed(false);
       setSeedReady(false);
@@ -656,31 +957,40 @@ export const LinzAerialModal: React.FC<Props> = ({
 
   // Load LINZ server status + initialize from project cache or geocode once
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      visualVerifyAbortRef.current?.abort();
+      return;
+    }
 
     let cancelled = false;
-    fetch('/api/linz/status')
-      .then((r) => r.json())
+    const statusFetch = fetch('/api/linz/status')
+      .then((r) => r.json() as Promise<LinzStatusResponse>)
       .then((data: LinzStatusResponse) => {
+        linzStatusRef.current = data;
         if (!cancelled) setLinzStatus(data);
+        return data;
       })
       .catch(() => {
-        if (!cancelled) {
-          setLinzStatus({
-            hasBasemapsKey: false,
-            hasDataKey: false,
-            hasGoogleMapsKey: Boolean(GOOGLE_MAPS_API_KEY),
-            dataLayer: 101290,
-            attribution: 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'
-          });
-        }
+        const fallbackStatus: LinzStatusResponse = {
+          hasBasemapsKey: false,
+          hasDataKey: false,
+          hasGoogleMapsKey: Boolean(GOOGLE_MAPS_API_KEY),
+          dataLayer: 101290,
+          attribution: 'LINZ Data Service & LINZ Basemaps · CC BY 4.0'
+        };
+        linzStatusRef.current = fallbackStatus;
+        if (!cancelled) setLinzStatus(fallbackStatus);
+        return fallbackStatus;
       });
+    linzStatusPromiseRef.current = statusFetch;
 
     setLearningWorkspace(loadAerialLearningWorkspace());
     const initialAddress = (project?.siteAddress || '').trim();
     const existingAerial = project?.roofPlanModel?.aerialMeasure;
     const hasExistingStyle = Boolean(existingAerial?.typology);
     hasExplicitStyleOverrideRef.current = hasExistingStyle;
+    autoSuggestedTypologyRef.current = null;
+    autoSuggestedTierRef.current = null;
     locatedAtMsRef.current = Date.now();
     setWasAutoSeeded(false);
     setOverriddenAfterAutoSeed(false);
@@ -815,7 +1125,7 @@ export const LinzAerialModal: React.FC<Props> = ({
     resolvedPrior?.profile
   ]);
 
-  const confidenceAssessment = useMemo<AerialConfidenceAssessment | null>(() => {
+  const deterministicConfidence = useMemo<AerialConfidenceAssessment | null>(() => {
     if (classifiedCandidates.length === 0) return null;
     return assessAerialIntakeConfidence({
       candidates: classifiedCandidates,
@@ -833,6 +1143,17 @@ export const LinzAerialModal: React.FC<Props> = ({
     resolvedPrior,
     suggestedTypologies
   ]);
+
+  const confidenceAssessment = useMemo<AerialConfidenceAssessment | null>(() => {
+    if (!deterministicConfidence) return null;
+    if (visualVerification.status !== 'verified' || !visualVerification.result) {
+      return deterministicConfidence;
+    }
+    return blendVisualIntoConfidence(deterministicConfidence, visualVerification.result, {
+      switchedFromTypology: visualVerification.switchedFromTypology,
+      finalTypology: visualVerification.switchedToTypology ?? typology
+    });
+  }, [deterministicConfidence, typology, visualVerification]);
 
   const secondaryCandidates = useMemo(
     () => classifiedCandidates.filter((c) => c.id !== primaryCandidate?.id),
@@ -1125,6 +1446,78 @@ export const LinzAerialModal: React.FC<Props> = ({
       rank: chosen?.rank ?? null,
       confidence_tier: confidenceAssessment?.tier ?? null
     });
+
+    if (chosen) {
+      const nextDet = assessAerialIntakeConfidence({
+        candidates: classifiedCandidates,
+        primaryCandidate: chosen,
+        resolvedPrior,
+        templates: learningWorkspace.typologies,
+        regionLinks: learningWorkspace.regionLinks
+      });
+      const initialTyp = nextDet.recommendedTypology ?? typology;
+      const initialPitch = nextDet.recommendedPitchDeg ?? pitchDeg;
+      const initialSplit = shouldRecommendSplitWing(nextDet.footprintClass, initialTyp);
+      void executeVisualHypothesisPipeline({
+        primaryCandidate: chosen,
+        totalCandidates: classifiedCandidates.length,
+        deterministicAssessment: nextDet,
+        initialTypology: initialTyp,
+        initialPitchDeg: initialPitch,
+        initialSplitWing: initialSplit,
+        activePrior: resolvedPrior,
+        allowTypologySwitch: !hasExplicitStyleOverrideRef.current,
+        preserveSeedReadyOnManual: hasExplicitStyleOverrideRef.current
+      });
+    }
+  };
+
+  const applyUserTypologySelection = (
+    nextTypology: AerialTypologyTemplate,
+    nextPitchDeg?: number,
+    eventTitle?: string
+  ) => {
+    const fpClass = confidenceAssessment?.footprintClass ?? 'rect';
+    const nextSplit = shouldRecommendSplitWing(fpClass, nextTypology);
+    const resolvedPitch = nextPitchDeg ?? pitchDeg;
+    const autoTyp = autoSuggestedTypologyRef.current;
+    const changedFromAuto = Boolean(autoTyp && nextTypology !== autoTyp);
+
+    hasExplicitStyleOverrideRef.current = true;
+    if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
+    setTypology(nextTypology);
+    if (nextPitchDeg !== undefined) setPitchDeg(nextPitchDeg);
+    setSplitWing(nextSplit);
+
+    emitAerialEvent(
+      'aerial_typology_chosen',
+      eventTitle || `Changed typology to ${nextTypology} (${resolvedPitch}°)`,
+      {
+        typology: nextTypology,
+        typology_auto: autoTyp,
+        typology_changed_from_auto: changedFromAuto,
+        pitch_deg: resolvedPitch,
+        chosen_by: 'user',
+        confidence_tier: confidenceAssessment?.tier ?? autoSuggestedTierRef.current ?? null,
+        confidence_score: confidenceAssessment?.score ?? null,
+        footprint_class: fpClass,
+        split_wing: nextSplit
+      }
+    );
+
+    if (primaryCandidate && deterministicConfidence) {
+      void executeVisualHypothesisPipeline({
+        primaryCandidate,
+        totalCandidates: classifiedCandidates.length,
+        deterministicAssessment: deterministicConfidence,
+        initialTypology: nextTypology,
+        initialPitchDeg: resolvedPitch,
+        initialSplitWing: nextSplit,
+        activePrior: resolvedPrior,
+        allowTypologySwitch: false,
+        preserveSeedReadyOnManual: true
+      });
+    }
   };
 
   const handleConfirmReviewBuild = (
@@ -1134,20 +1527,44 @@ export const LinzAerialModal: React.FC<Props> = ({
     const pickedTypology = typologyOverride ?? typology;
     const pickedPitch = pitchOverride ?? pitchDeg;
     const fpClass = confidenceAssessment?.footprintClass ?? 'rect';
+    const nextSplit = shouldRecommendSplitWing(fpClass, pickedTypology);
+    const autoTyp = autoSuggestedTypologyRef.current;
+    const changedFromAuto = Boolean(autoTyp && pickedTypology !== autoTyp);
+
     if (typologyOverride) setTypology(typologyOverride);
     if (pitchOverride !== undefined) setPitchDeg(pitchOverride);
-    if (!hasExplicitStyleOverrideRef.current) {
-      setSplitWing(shouldRecommendSplitWing(fpClass, pickedTypology));
-    }
+    setSplitWing(nextSplit);
     hasExplicitStyleOverrideRef.current = true;
     setSeedReady(true);
     emitAerialEvent('aerial_typology_chosen', `Confirmed typology: ${pickedTypology} @ ${pickedPitch}°`, {
       typology: pickedTypology,
+      typology_auto: autoTyp,
+      typology_changed_from_auto: changedFromAuto,
       pitch_deg: pickedPitch,
       chosen_by: 'user',
       confidence_tier: confidenceAssessment?.tier ?? 'medium',
-      split_wing: shouldRecommendSplitWing(fpClass, pickedTypology)
+      confidence_score: confidenceAssessment?.score ?? null,
+      footprint_class: fpClass,
+      split_wing: nextSplit
     });
+
+    if (
+      primaryCandidate &&
+      deterministicConfidence &&
+      visualVerification.proposedTypology !== pickedTypology
+    ) {
+      void executeVisualHypothesisPipeline({
+        primaryCandidate,
+        totalCandidates: classifiedCandidates.length,
+        deterministicAssessment: deterministicConfidence,
+        initialTypology: pickedTypology,
+        initialPitchDeg: pickedPitch,
+        initialSplitWing: nextSplit,
+        activePrior: resolvedPrior,
+        allowTypologySwitch: false,
+        preserveSeedReadyOnManual: true
+      });
+    }
   };
 
   const handleUsePrimaryOnly = () => {
@@ -1364,6 +1781,9 @@ export const LinzAerialModal: React.FC<Props> = ({
       const elapsedLocateToImportMs =
         locatedAtMsRef.current !== null ? Math.max(0, Date.now() - locatedAtMsRef.current) : null;
 
+      const autoTyp = autoSuggestedTypologyRef.current;
+      const typologyChangedFromAuto = Boolean(autoTyp && typology !== autoTyp);
+
       onConfirmImport(imported, intent, {
         runTakeoff,
         typology,
@@ -1371,6 +1791,9 @@ export const LinzAerialModal: React.FC<Props> = ({
         regionName: resolvedPrior?.region.name ?? null,
         confidenceTier: confidenceAssessment?.tier,
         confidenceScore: confidenceAssessment?.score,
+        footprintClass: confidenceAssessment?.footprintClass ?? 'rect',
+        typologyAuto: autoTyp,
+        typologyChangedFromAuto,
         autoSeeded: wasAutoSeeded,
         overriddenAfterAutoSeed,
         elapsedLocateToImportMs,
@@ -2277,6 +2700,37 @@ export const LinzAerialModal: React.FC<Props> = ({
                     Z{zoom} · {Math.round(viewport.width)}×{Math.round(viewport.height)}px ·{' '}
                     {viewport.mPerPx.toFixed(3)} m/px · CRS:{primaryCandidate?.sourceCrs || 'CRS:84'}
                   </div>
+                  {confidenceAssessment && (
+                    <div className="text-emerald-300">
+                      Hypothesis: {confidenceAssessment.footprintClass} (
+                      {confidenceAssessment.classConfidenceStrong ? 'strong' : 'ambig'}) ·{' '}
+                      {confidenceAssessment.score}/100 {confidenceAssessment.tier} ·{' '}
+                      {autoSuggestedTypologyRef.current || 'none'} → {typology} (
+                      {seedPreview.planeCount}p)
+                    </div>
+                  )}
+                  {visualVerification.status === 'verified' && visualVerification.result && (
+                    <div
+                      className={
+                        visualVerification.vetoedHigh ? 'text-amber-300' : 'text-sky-300'
+                      }
+                    >
+                      Visual: overall {visualVerification.result.overall.toFixed(2)} · scale{' '}
+                      {visualVerification.result.outlineFit.toFixed(2)} · type{' '}
+                      {visualVerification.result.structureFit.toFixed(2)} ·{' '}
+                      {visualVerification.result.preferredFamily}
+                      {visualVerification.result.agreesWithProposal ? ' (agrees)' : ' (mismatch)'}
+                      {visualVerification.vetoedHigh ? ' · VETO HIGH' : ''}
+                      {visualVerification.cached ? ' · cached' : ''}
+                      {' · '}
+                      {visualVerification.result.reason}
+                    </div>
+                  )}
+                  {visualVerification.status === 'skipped' && (
+                    <div className="text-slate-400">
+                      Visual: skipped ({visualVerification.skippedReason})
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2366,22 +2820,24 @@ export const LinzAerialModal: React.FC<Props> = ({
                       >
                         {confidenceAssessment.reasonSummary}
                       </div>
-                      {confidenceAssessment.tier === 'high' && (
+                      {visualVerification.status === 'verifying' ? (
+                        <div className="text-[11px] text-sky-300">
+                          Checking roof photo for scale &amp; typology fit...
+                        </div>
+                      ) : confidenceAssessment.tier === 'high' ? (
                         <div className="text-[11px] text-slate-300">
                           Auto-seeded: {activeTypologyLabel} · {pitchDeg}°
                           {splitWing ? ' · Split wings' : ''}
                         </div>
-                      )}
-                      {confidenceAssessment.tier === 'medium' && !seedReady && (
+                      ) : confidenceAssessment.tier === 'medium' && !seedReady ? (
                         <div className="text-[11px] text-slate-300">
                           Primary #1 selected — pick typology &amp; tap Build roof
                         </div>
-                      )}
-                      {confidenceAssessment.tier === 'low' && !seedReady && (
+                      ) : confidenceAssessment.tier === 'low' && !seedReady ? (
                         <div className="text-[11px] text-slate-300">
                           Ambiguous site — confirm primary building &amp; typology before seeding
                         </div>
-                      )}
+                      ) : null}
                     </div>
                     <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 shrink-0">
                       {confidenceAssessment.score}/100
@@ -2467,9 +2923,13 @@ export const LinzAerialModal: React.FC<Props> = ({
                                   key={`med-sug-${opt.template.id}`}
                                   type="button"
                                   onClick={() => {
+                                    const fpClass = confidenceAssessment?.footprintClass ?? 'rect';
                                     hasExplicitStyleOverrideRef.current = true;
                                     setTypology(opt.template.seedTypology);
                                     setPitchDeg(opt.template.defaultPitchDeg);
+                                    setSplitWing(
+                                      shouldRecommendSplitWing(fpClass, opt.template.seedTypology)
+                                    );
                                   }}
                                   className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
                                     isPicked
@@ -2804,22 +3264,13 @@ export const LinzAerialModal: React.FC<Props> = ({
                             <button
                               key={opt.template.id}
                               type="button"
-                              onClick={() => {
-                                hasExplicitStyleOverrideRef.current = true;
-                                if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
-                                setTypology(opt.template.seedTypology);
-                                setPitchDeg(opt.template.defaultPitchDeg);
-                                emitAerialEvent(
-                                  'aerial_typology_chosen',
-                                  `Selected pattern ${opt.template.name} (${opt.template.defaultPitchDeg}°)`,
-                                  {
-                                    typology: opt.template.seedTypology,
-                                    pitch_deg: opt.template.defaultPitchDeg,
-                                    chosen_by: 'user',
-                                    confidence_tier: confidenceAssessment?.tier ?? null
-                                  }
-                                );
-                              }}
+                              onClick={() =>
+                                applyUserTypologySelection(
+                                  opt.template.seedTypology,
+                                  opt.template.defaultPitchDeg,
+                                  `Selected pattern ${opt.template.name} (${opt.template.defaultPitchDeg}°)`
+                                )
+                              }
                               title={opt.reason}
                               className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition-colors ${
                                 isPicked
@@ -2842,22 +3293,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                       </label>
                       <select
                         value={typology}
-                        onChange={(e) => {
-                          const next = e.target.value as AerialTypologyTemplate;
-                          hasExplicitStyleOverrideRef.current = true;
-                          if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
-                          setTypology(next);
-                          emitAerialEvent(
-                            'aerial_typology_chosen',
-                            `Changed typology to ${next} (${pitchDeg}°)` ,
-                            {
-                              typology: next,
-                              pitch_deg: pitchDeg,
-                              chosen_by: 'user',
-                              confidence_tier: confidenceAssessment?.tier ?? null
-                            }
-                          );
-                        }}
+                        onChange={(e) =>
+                          applyUserTypologySelection(e.target.value as AerialTypologyTemplate)
+                        }
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
                       >
                         {TYPOLOGY_OPTIONS.map((opt) => (
@@ -2913,12 +3351,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        hasExplicitStyleOverrideRef.current = true;
-                        if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
                         setProfileFamily(mapProjectProfileToFamily(project?.profile));
                         setWindZone(mapProjectWindZone(project?.windZone));
-                        setTypology('hipped');
-                        setPitchDeg(15);
+                        applyUserTypologySelection('hipped', 15, 'Applied Re-Roof 15° Hip');
                       }}
                       className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >

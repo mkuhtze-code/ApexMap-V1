@@ -27,6 +27,7 @@ import {
   loadAerialLearningWorkspace,
   makeLearningId,
   saveGoldLabels,
+  saveOutlineCacheByRegion,
   saveProfiles,
   saveRegions,
   saveTypologyLibrary,
@@ -34,6 +35,8 @@ import {
   type AerialLearningWorkspaceState
 } from '../lib/aerialLearningRepository';
 import {
+  buildRegionOutlineCacheRecords,
+  computeAerialHypothesisAudit,
   computeAerialLearningMetrics,
   computeSuburbProfileFromOutlines,
   sampleGoldLabelSitesFromCache,
@@ -508,6 +511,15 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
     return map;
   }, [events, workspace.regions]);
 
+  const hypothesisAudit = useMemo(
+    () =>
+      computeAerialHypothesisAudit({
+        events,
+        outlineCacheByRegion: workspace.outlineCacheByRegion
+      }),
+    [events, workspace.outlineCacheByRegion]
+  );
+
   const projectNameMap = useMemo(() => {
     const map = new Map<string, Project>();
     projects.forEach((p) => map.set(p.id, p));
@@ -849,6 +861,11 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
   const handleRecomputeProfile = (regionId: string) => {
     const cache = workspace.outlineCacheByRegion[regionId] || [];
     const outlines = cache.map((r) => r.feature);
+    const updatedRecords = buildRegionOutlineCacheRecords(regionId, outlines);
+    const nextCache = saveOutlineCacheByRegion({
+      ...workspace.outlineCacheByRegion,
+      [regionId]: updatedRecords
+    });
     const existingProfile = workspace.profiles.find((p) => p.regionId === regionId) || null;
     const recomputed = computeSuburbProfileFromOutlines({
       regionId,
@@ -865,16 +882,73 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           ? {
               ...r,
               profileVersion: recomputed.profileVersion,
-              outlineCount: cache.length,
+              outlineCount: updatedRecords.length,
               updatedAt: new Date().toISOString()
             }
           : r
       )
     );
-    setWorkspace((prev) => ({ ...prev, profiles: nextProfiles, regions: nextRegions }));
+    setWorkspace((prev) => ({
+      ...prev,
+      outlineCacheByRegion: nextCache,
+      profiles: nextProfiles,
+      regions: nextRegions
+    }));
     setNotice({
       kind: 'ok',
-      text: `Recomputed profile v${recomputed.profileVersion} from ${cache.length} cached outlines.`
+      text: `Recomputed profile v${recomputed.profileVersion} & re-classified ${updatedRecords.length} cached outlines.`
+    });
+  };
+
+  const handleReclassifyAllCaches = () => {
+    const regionIds = Object.keys(workspace.outlineCacheByRegion);
+    if (regionIds.length === 0) return;
+    const now = new Date().toISOString();
+    const updatedCacheMap = { ...workspace.outlineCacheByRegion };
+    let nextProfiles = [...workspace.profiles];
+    let totalReclassified = 0;
+    const versionByRegion = new Map<string, { version: number; count: number }>();
+
+    for (const regionId of regionIds) {
+      const cache = updatedCacheMap[regionId] || [];
+      if (cache.length === 0) continue;
+      const outlines = cache.map((r) => r.feature);
+      const updatedRecords = buildRegionOutlineCacheRecords(regionId, outlines, now);
+      updatedCacheMap[regionId] = updatedRecords;
+      totalReclassified += updatedRecords.length;
+
+      const existingProfile = nextProfiles.find((p) => p.regionId === regionId) || null;
+      const recomputed = computeSuburbProfileFromOutlines({
+        regionId,
+        outlines,
+        previousProfile: existingProfile
+      });
+      nextProfiles = [recomputed, ...nextProfiles.filter((p) => p.regionId !== regionId)];
+      versionByRegion.set(regionId, {
+        version: recomputed.profileVersion,
+        count: updatedRecords.length
+      });
+    }
+
+    const savedCache = saveOutlineCacheByRegion(updatedCacheMap);
+    const savedProfiles = saveProfiles(nextProfiles);
+    const savedRegions = saveRegions(
+      workspace.regions.map((r) => {
+        const info = versionByRegion.get(r.id);
+        return info
+          ? { ...r, profileVersion: info.version, outlineCount: info.count, updatedAt: now }
+          : r;
+      })
+    );
+    setWorkspace((prev) => ({
+      ...prev,
+      outlineCacheByRegion: savedCache,
+      profiles: savedProfiles,
+      regions: savedRegions
+    }));
+    setNotice({
+      kind: 'ok',
+      text: `Re-classified ${totalReclassified} cached outlines across ${versionByRegion.size} region(s).`
     });
   };
 
@@ -1408,6 +1482,292 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
                 Time from pin locate to ExactRoofing import
+              </div>
+            </div>
+          </div>
+
+          {/* Hypothesis Quality Audit */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Hypothesis Quality Audit
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Calibrated class mix, auto-typology selection, confidence distribution, and
+                  High-confidence typology override rate
+                </p>
+              </div>
+              {hypothesisAudit.cacheTotalOutlines > 0 && (
+                <button
+                  type="button"
+                  onClick={handleReclassifyAllCaches}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Re-classify Caches & Profiles</span>
+                </button>
+              )}
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Top calibration KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    High + Typology Changed
+                  </div>
+                  <div
+                    className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${
+                      hypothesisAudit.highTypologyChangedRatePct !== null &&
+                      hypothesisAudit.highTypologyChangedRatePct > 15
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
+                    }`}
+                  >
+                    {hypothesisAudit.highTypologyChangedRatePct !== null
+                      ? `${hypothesisAudit.highTypologyChangedRatePct}%`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    {hypothesisAudit.highTypologyChangedCount} of{' '}
+                    {hypothesisAudit.highConfidenceSessionsCount} High sessions
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Primary Override Rate
+                  </div>
+                  <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {hypothesisAudit.primaryOverrideRatePct !== null
+                      ? `${hypothesisAudit.primaryOverrideRatePct}%`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    {hypothesisAudit.primaryOverriddenCount} of{' '}
+                    {hypothesisAudit.primaryEvaluatedCount} primary picks changed
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Cached Main-Roof Share
+                  </div>
+                  <div className="text-xl font-bold font-mono tabular-nums text-sky-700 mt-0.5">
+                    {hypothesisAudit.cachePrimarySizedPct !== null
+                      ? `${hypothesisAudit.cachePrimarySizedPct}%`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    {hypothesisAudit.cacheMainOutlines} main (55–560 m²) of{' '}
+                    {hypothesisAudit.cacheTotalOutlines} cached
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Verification KPIs (Scale + Roof Type) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Visual High Veto Rate
+                  </div>
+                  <div
+                    className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
+                      hypothesisAudit.visualVetoedHighRatePct !== null &&
+                      hypothesisAudit.visualVetoedHighRatePct > 20
+                        ? 'text-amber-700'
+                        : 'text-slate-900'
+                    }`}
+                  >
+                    {hypothesisAudit.visualVetoedHighRatePct !== null
+                      ? `${hypothesisAudit.visualVetoedHighRatePct}%`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    {hypothesisAudit.visualVetoedHighCount} vetoed of{' '}
+                    {hypothesisAudit.visualEvaluatedCount} photo-checked
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Visual Typology Switch Rate
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-indigo-700 mt-0.5">
+                    {hypothesisAudit.visualTypologySwitchedRatePct !== null
+                      ? `${hypothesisAudit.visualTypologySwitchedRatePct}%`
+                      : '—'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    {hypothesisAudit.visualTypologySwitchedCount} auto-switched of{' '}
+                    {hypothesisAudit.visualEvaluatedCount} checked
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Visual Checks · Skipped
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {hypothesisAudit.visualEvaluatedCount}
+                    <span className="text-xs font-normal text-slate-400">
+                      {' '}
+                      · {hypothesisAudit.visualSkippedCount} skipped
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                    Scale + type gate before auto-seed
+                  </div>
+                </div>
+              </div>
+
+              {/* Distribution Breakdowns */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* 1. Footprint Class Mix */}
+                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                      Footprint Class Mix
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {hypothesisAudit.liveSessionCount > 0 ? 'Live · Cache' : 'Cache'}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {hypothesisAudit.cacheClassMix.map((bucket) => {
+                      const liveBucket = hypothesisAudit.liveClassMix.find(
+                        (l) => l.key === bucket.key
+                      );
+                      return (
+                        <div key={bucket.key} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-700">{bucket.label}</span>
+                            <span className="font-mono tabular-nums text-slate-600">
+                              {hypothesisAudit.liveSessionCount > 0 && liveBucket
+                                ? `${liveBucket.pct}%`
+                                : `${bucket.pct}%`}
+                              {hypothesisAudit.cacheTotalOutlines > 0 &&
+                              hypothesisAudit.liveSessionCount > 0
+                                ? ` · cache ${bucket.pct}%`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-sky-500"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  hypothesisAudit.liveSessionCount > 0 && liveBucket
+                                    ? liveBucket.pct
+                                    : bucket.pct
+                                )}%`
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Auto Typology Mix */}
+                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                      Auto Typology Mix
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {hypothesisAudit.liveSessionCount} sess
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {hypothesisAudit.autoTypologyMix
+                      .filter((b) => b.count > 0 || b.key !== 'envelope_only')
+                      .slice(0, 6)
+                      .map((bucket) => (
+                        <div key={bucket.key} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-700">{bucket.label}</span>
+                            <span className="font-mono tabular-nums text-slate-600">
+                              {bucket.pct}% ({bucket.count})
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-500"
+                              style={{ width: `${Math.min(100, bucket.pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                {/* 3. Confidence Tier Mix */}
+                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                      Confidence Tier Mix
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">Calibrated</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {hypothesisAudit.confidenceTierMix.map((bucket) => (
+                      <div key={bucket.key} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-medium text-slate-700">{bucket.label}</span>
+                          <span className="font-mono tabular-nums text-slate-600">
+                            {bucket.pct}% ({bucket.count})
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full ${
+                              bucket.key === 'high'
+                                ? 'bg-emerald-500'
+                                : bucket.key === 'medium'
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${Math.min(100, bucket.pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. Primary Role Mix */}
+                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                      Primary Role Mix
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">#1 Ranked</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {hypothesisAudit.primaryRoleMix.map((bucket) => (
+                      <div key={bucket.key} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-medium text-slate-700">{bucket.label}</span>
+                          <span className="font-mono tabular-nums text-slate-600">
+                            {bucket.pct}% ({bucket.count})
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full ${
+                              bucket.key === 'main' ? 'bg-indigo-500' : 'bg-amber-500'
+                            }`}
+                            style={{ width: `${Math.min(100, bucket.pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

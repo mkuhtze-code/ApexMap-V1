@@ -136,11 +136,22 @@ export interface AerialConfidenceSignals {
   outlineQualityPts: number;
 }
 
+export interface FootprintClassificationDetail {
+  footprintClass: FootprintClass;
+  isStrongClass: boolean;
+  significantReflexCount: number;
+  rectangularity: number;
+  solidity: number;
+  cleanVertexCount: number;
+  reason: string;
+}
+
 export interface AerialConfidenceAssessment {
   score: number;
   tier: AerialConfidenceTier;
   reasonSummary: string;
   footprintClass: FootprintClass;
+  classConfidenceStrong: boolean;
   shouldAutoSelectPrimary: boolean;
   shouldAutoApplyTypology: boolean;
   shouldAutoBuildSeed: boolean;
@@ -149,6 +160,37 @@ export interface AerialConfidenceAssessment {
   recommendedSplitWing: boolean;
   signals: AerialConfidenceSignals;
   disqualifiers: string[];
+}
+
+export interface DistributionBucket {
+  key: string;
+  label: string;
+  count: number;
+  pct: number;
+}
+
+export interface AerialHypothesisAuditSummary {
+  cacheTotalOutlines: number;
+  cacheMainOutlines: number;
+  cacheClassMix: DistributionBucket[];
+  cachePrimarySizedPct: number | null;
+  liveSessionCount: number;
+  liveClassMix: DistributionBucket[];
+  autoTypologyMix: DistributionBucket[];
+  confidenceTierMix: DistributionBucket[];
+  primaryRoleMix: DistributionBucket[];
+  highConfidenceSessionsCount: number;
+  highTypologyChangedCount: number;
+  highTypologyChangedRatePct: number | null;
+  primaryEvaluatedCount: number;
+  primaryOverriddenCount: number;
+  primaryOverrideRatePct: number | null;
+  visualEvaluatedCount: number;
+  visualSkippedCount: number;
+  visualVetoedHighCount: number;
+  visualVetoedHighRatePct: number | null;
+  visualTypologySwitchedCount: number;
+  visualTypologySwitchedRatePct: number | null;
 }
 
 export interface AerialLearningMetricsSummary {

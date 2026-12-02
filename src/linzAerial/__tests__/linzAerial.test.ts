@@ -35,8 +35,11 @@ import {
   assessAerialIntakeConfidence,
   buildRegionOutlineCacheRecords,
   classifyFootprintShape,
+  classifyFootprintShapeDetailed,
+  computeAerialHypothesisAudit,
   computeAerialLearningMetrics,
   computeSuburbProfileFromOutlines,
+  getSuggestedTypologyDefaultForSeed,
   resolveActiveRegionForJob,
   sampleGoldLabelSitesFromCache,
   shouldRecommendSplitWing,
@@ -46,6 +49,15 @@ import {
 import type { AerialGoldLabel, SuburbProfile, TrainingRegion, TypologyRegionLink } from '../learningTypes';
 import { DEFAULT_TYPOLOGY_LIBRARY } from '../../lib/aerialLearningRepository';
 import type { ProjectEventRow } from '../../types/database';
+import {
+  blendVisualIntoConfidence,
+  clearVisualVerifyCache,
+  computeOutlineChipViewport,
+  mapVisualFamilyToLibraryTypology,
+  runVisualVerificationPass,
+  sanitizeAerialVisualVerifyResult,
+  type AerialVisualVerifyResult
+} from '../visualVerify';
 
 console.log('--- Starting LINZ Aerial Intelligence Test Suite ---');
 
@@ -1214,7 +1226,889 @@ function makeLatLngPolyFromMetres(
   assert.equal(confMetrics.medianLocateToImportSec, 10);
 }
 
+// 12. Hypothesis quality: strict shape classification, calibrated confidence caps, typology preferences, & audit summary
+{
+  const origin: LatLng = { lat: -36.7795, lng: 174.7255 };
+  const rotatePts = (pts: Array<{ x: number; y: number }>, deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    return pts.map((p) => ({
+      x: p.x * c - p.y * s,
+      y: p.x * s + p.y * c
+    }));
+  };
+  const makeCandidate = (
+    id: string,
+    rings: LatLng[][],
+    areaM2: number,
+    rankScore = 190
+  ) => {
+    const [ranked] = classifyOutlineCandidates(
+      [{ id, ringsLatLng: rings, centroid: origin, areaM2 }],
+      origin,
+      { maxCandidates: 5 }
+    );
+    return { ...ranked, rankScore };
+  };
+
+  // 12a. Rect invariants: rotated rect, elongated rect (22x6m), noisy jittered edges, shallow 0.6m porch notch
+  const rotatedRect = makeLatLngPolyFromMetres(
+    origin,
+    rotatePts(
+      [
+        { x: 0, y: 0 },
+        { x: 15, y: 0 },
+        { x: 15, y: 10 },
+        { x: 0, y: 10 }
+      ],
+      28
+    )
+  );
+  const rotRectDetail = classifyFootprintShapeDetailed([rotatedRect]);
+  assert.equal(rotRectDetail.footprintClass, 'rect');
+  assert.equal(rotRectDetail.isStrongClass, true);
+
+  const elongatedRect = makeLatLngRect(origin, 0, 0, 22, 6);
+  const elongDetail = classifyFootprintShapeDetailed([elongatedRect]);
+  assert.equal(elongDetail.footprintClass, 'rect');
+  assert.equal(elongDetail.isStrongClass, true);
+
+  const jitteredRect = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 7, y: 0.14 },
+    { x: 14, y: 0 },
+    { x: 14.12, y: 5 },
+    { x: 14, y: 10 },
+    { x: 7, y: 9.88 },
+    { x: 0, y: 10 }
+  ]);
+  assert.equal(classifyFootprintShape([jitteredRect]), 'rect');
+
+  const shallowPorchRect = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 14, y: 0 },
+    { x: 14, y: 10 },
+    { x: 4, y: 10 },
+    { x: 4, y: 9.4 },
+    { x: 0, y: 9.4 }
+  ]);
+  assert.equal(classifyFootprintShape([shallowPorchRect]), 'rect');
+
+  // 12b. Clean L, rotated L, chamfered L-elbow (non-strong L)
+  const rotatedL = makeLatLngPolyFromMetres(
+    origin,
+    rotatePts(
+      [
+        { x: 0, y: 0 },
+        { x: 16, y: 0 },
+        { x: 16, y: 7 },
+        { x: 9, y: 7 },
+        { x: 9, y: 14 },
+        { x: 0, y: 14 }
+      ],
+      33
+    )
+  );
+  const rotLDetail = classifyFootprintShapeDetailed([rotatedL]);
+  assert.equal(rotLDetail.footprintClass, 'L');
+  assert.equal(rotLDetail.isStrongClass, true);
+
+  const chamferedL = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 16, y: 0 },
+    { x: 16, y: 7 },
+    { x: 10.2, y: 7 },
+    { x: 9, y: 8.2 },
+    { x: 9, y: 14 },
+    { x: 0, y: 14 }
+  ]);
+  const chamferDetail = classifyFootprintShapeDetailed([chamferedL]);
+  assert.equal(chamferDetail.footprintClass, 'L');
+  assert.equal(chamferDetail.isStrongClass, false);
+
+  // 12c. Strict T-shape (axis & rotated) vs U-shape, Z-shape, courtyard hole, and irregular quad
+  const rotatedT = makeLatLngPolyFromMetres(
+    origin,
+    rotatePts(
+      [
+        { x: 0, y: 0 },
+        { x: 18, y: 0 },
+        { x: 18, y: 6 },
+        { x: 12, y: 6 },
+        { x: 12, y: 15 },
+        { x: 6, y: 15 },
+        { x: 6, y: 6 },
+        { x: 0, y: 6 }
+      ],
+      30
+    )
+  );
+  const rotTDetail = classifyFootprintShapeDetailed([rotatedT]);
+  assert.equal(rotTDetail.footprintClass, 'T');
+  assert.equal(rotTDetail.isStrongClass, true);
+
+  const uShape = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 18, y: 0 },
+    { x: 18, y: 12 },
+    { x: 12, y: 12 },
+    { x: 12, y: 5 },
+    { x: 6, y: 5 },
+    { x: 6, y: 12 },
+    { x: 0, y: 12 }
+  ]);
+  assert.equal(classifyFootprintShape([uShape]), 'complex');
+
+  const zShape = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 12, y: 0 },
+    { x: 12, y: 6 },
+    { x: 18, y: 6 },
+    { x: 18, y: 12 },
+    { x: 6, y: 12 },
+    { x: 6, y: 6 },
+    { x: 0, y: 6 }
+  ]);
+  assert.equal(classifyFootprintShape([zShape]), 'complex');
+
+  const outerYard = makeLatLngRect(origin, 0, 0, 18, 16);
+  const holeYard = makeLatLngRect(origin, 6, 5, 5, 5);
+  assert.equal(classifyFootprintShape([outerYard, holeYard]), 'complex');
+
+  const irregularQuad = makeLatLngPolyFromMetres(origin, [
+    { x: 0, y: 0 },
+    { x: 14, y: 0 },
+    { x: 12, y: 11 },
+    { x: 2, y: 10 }
+  ]);
+  const quadDetail = classifyFootprintShapeDetailed([irregularQuad]);
+  assert.equal(quadDetail.footprintClass, 'rect');
+  assert.equal(quadDetail.isStrongClass, false);
+
+  // Batch mix check: realistic suburban street should be mostly rect, some L, rare T
+  const suburbanStreet = [
+    rotatedRect,
+    elongatedRect,
+    jitteredRect,
+    shallowPorchRect,
+    makeLatLngRect(origin, 0, 0, 14, 9),
+    makeLatLngRect(origin, 0, 0, 12, 11),
+    makeLatLngRect(origin, 0, 0, 16, 10),
+    rotatedL,
+    chamferedL,
+    rotatedT
+  ];
+  const counts = suburbanStreet.reduce(
+    (acc, ring) => {
+      const c = classifyFootprintShape([ring]);
+      acc[c] += 1;
+      return acc;
+    },
+    { rect: 0, L: 0, T: 0, complex: 0 }
+  );
+  assert.ok(counts.rect >= 7, `Expected mostly rect in suburban mix, got ${JSON.stringify(counts)}`);
+  assert.equal(counts.T, 1);
+
+  // 12d. Conservative default pitches & typology ordering
+  const tVillaTemplate = DEFAULT_TYPOLOGY_LIBRARY.find((t) => t.id === 'typ-t-shape-villa');
+  const lGableTemplate = DEFAULT_TYPOLOGY_LIBRARY.find((t) => t.id === 'typ-l-gable-wing');
+  assert.equal(tVillaTemplate?.defaultPitchDeg, 25);
+  assert.equal(lGableTemplate?.defaultPitchDeg, 22.5);
+
+  const rectProfile = computeSuburbProfileFromOutlines({
+    regionId: 'reg-suburb',
+    outlines: [
+      { id: 'r1', ringsLatLng: [rotatedRect], centroid: origin, areaM2: 150 },
+      { id: 'r2', ringsLatLng: [elongatedRect], centroid: origin, areaM2: 132 },
+      { id: 'r3', ringsLatLng: [rotatedL], centroid: origin, areaM2: 175 }
+    ]
+  });
+  rectProfile.lockedMainAreaBand = { minM2: 110, maxM2: 240 };
+
+  const rectSuggestions = suggestTypologiesForSite({
+    primaryRingsLatLng: [rotatedRect],
+    activeProfile: rectProfile,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [
+      { id: 'bad-t-link', regionId: 'reg-suburb', typologyId: 'typ-t-shape-villa', preferenceOrder: 1 }
+    ],
+    limit: 6
+  });
+  const rectHipIdx = rectSuggestions.findIndex((s) => s.template.seedTypology === 'hipped');
+  const rectGableIdx = rectSuggestions.findIndex((s) => s.template.seedTypology === 'gable');
+  const rectMonoIdx = rectSuggestions.findIndex((s) => s.template.seedTypology === 'mono');
+  const rectTIdx = rectSuggestions.findIndex((s) => s.template.seedTypology === 't_shape');
+  assert.ok(rectHipIdx >= 0 && rectGableIdx >= 0);
+  assert.ok(rectHipIdx < rectMonoIdx && rectGableIdx < rectMonoIdx, 'Rect prefers hipped & gable ahead of mono');
+  assert.ok(rectMonoIdx < rectTIdx, 'Rect must never let linked T-villa outrank common rect styles');
+
+  const lSuggestions = suggestTypologiesForSite({
+    primaryRingsLatLng: [rotatedL],
+    activeProfile: rectProfile,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [],
+    limit: 6
+  });
+  assert.ok(
+    lSuggestions[0].template.seedTypology === 'l_shape_hip' ||
+      lSuggestions[0].template.seedTypology === 'l_shape_gable'
+  );
+
+  const complexSuggestions = suggestTypologiesForSite({
+    primaryRingsLatLng: [uShape],
+    activeProfile: rectProfile,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [],
+    limit: 6
+  });
+  assert.ok(
+    complexSuggestions[0].template.seedTypology === 'hipped' ||
+      complexSuggestions[0].template.seedTypology === 'gable'
+  );
+  const complexDefault = getSuggestedTypologyDefaultForSeed(complexSuggestions, 'complex');
+  assert.deepEqual(complexDefault, { typology: 'envelope_only', pitchDeg: 22.5 });
+
+  // 12e. Calibrated confidence caps: T, complex, chamfered L, irregular quad -> never High
+  const subRegion: TrainingRegion = {
+    id: 'reg-suburb',
+    name: 'Suburbia',
+    type: 'suburb',
+    bbox: null,
+    postalCodes: ['0629'],
+    suburbAliases: [],
+    status: 'ready',
+    priorsActive: true,
+    lastIngestAt: null,
+    outlineCount: 3,
+    profileVersion: 1,
+    curatorNote: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  const resolvedPrior = { region: subRegion, profile: rectProfile, matchMethod: 'postal_code' as const };
+
+  const tCandidate = makeCandidate('t-house', [rotatedT], 162);
+  const tConf = assessAerialIntakeConfidence({
+    candidates: [tCandidate],
+    primaryCandidate: tCandidate,
+    resolvedPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(tConf.footprintClass, 'T');
+  assert.equal(tConf.tier, 'medium');
+  assert.ok(tConf.score <= 68);
+  assert.equal(tConf.shouldAutoBuildSeed, false);
+  assert.ok(tConf.reasonSummary.toLowerCase().includes('t-shape'));
+
+  const uCandidate = makeCandidate('u-house', [uShape], 180);
+  const uConf = assessAerialIntakeConfidence({
+    candidates: [uCandidate],
+    primaryCandidate: uCandidate,
+    resolvedPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(uConf.footprintClass, 'complex');
+  assert.equal(uConf.tier, 'medium');
+  assert.ok(uConf.score <= 68);
+  assert.equal(uConf.recommendedTypology, 'envelope_only');
+  assert.equal(uConf.recommendedPitchDeg, 22.5);
+  assert.equal(uConf.shouldAutoBuildSeed, false);
+
+  const chamferCandidate = makeCandidate('chamfer-l', [chamferedL], 155);
+  const chamferConf = assessAerialIntakeConfidence({
+    candidates: [chamferCandidate],
+    primaryCandidate: chamferCandidate,
+    resolvedPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(chamferConf.footprintClass, 'L');
+  assert.equal(chamferConf.classConfidenceStrong, false);
+  assert.equal(chamferConf.tier, 'medium');
+  assert.equal(chamferConf.shouldAutoBuildSeed, false);
+
+  const quadCandidate = makeCandidate('irreg-quad', [irregularQuad], 125);
+  const quadConf = assessAerialIntakeConfidence({
+    candidates: [quadCandidate],
+    primaryCandidate: quadCandidate,
+    resolvedPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(quadConf.footprintClass, 'rect');
+  assert.equal(quadConf.classConfidenceStrong, false);
+  assert.equal(quadConf.tier, 'medium');
+  assert.equal(quadConf.shouldAutoBuildSeed, false);
+
+  // Clean rotated rect stays High even if region erroneously linked T-villa
+  const rotRectCandidate = makeCandidate('rot-rect', [rotatedRect], 150);
+  const rotRectConf = assessAerialIntakeConfidence({
+    candidates: [rotRectCandidate],
+    primaryCandidate: rotRectCandidate,
+    resolvedPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [
+      { id: 'bad-t-link', regionId: 'reg-suburb', typologyId: 'typ-t-shape-villa', preferenceOrder: 1 }
+    ]
+  });
+  assert.equal(rotRectConf.tier, 'high');
+  assert.equal(rotRectConf.shouldAutoBuildSeed, true);
+  assert.ok(rotRectConf.recommendedTypology === 'hipped' || rotRectConf.recommendedTypology === 'gable');
+
+  // 12f. Audit instrumentation summary across outline cache & aerial_* events
+  const nowAudit = Date.now();
+  const auditCache = buildRegionOutlineCacheRecords('reg-suburb', [
+    { id: 'c1', ringsLatLng: [rotatedRect], centroid: origin, areaM2: 150 },
+    { id: 'c2', ringsLatLng: [elongatedRect], centroid: origin, areaM2: 132 },
+    { id: 'c3', ringsLatLng: [rotatedL], centroid: origin, areaM2: 175 },
+    { id: 'c4', ringsLatLng: [rotatedT], centroid: origin, areaM2: 162 },
+    { id: 'c5', ringsLatLng: [makeLatLngRect(origin, 0, 0, 6, 6)], centroid: origin, areaM2: 36 }
+  ]);
+  const auditEvents: ProjectEventRow[] = [
+    // Session 1: High rect -> hipped -> unchanged
+    {
+      id: 'au1',
+      project_id: 'audit-p1',
+      actor_id: 'u1',
+      type: 'aerial_confidence_scored',
+      title: 'High rect',
+      details: {
+        region_id: 'reg-suburb',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 50000).toISOString()
+    },
+    {
+      id: 'au2',
+      project_id: 'audit-p1',
+      actor_id: 'u1',
+      type: 'aerial_primary_selected',
+      title: 'Primary main',
+      details: {
+        region_id: 'reg-suburb',
+        footprint_m2: 150,
+        primary_structural_role: 'main',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 49000).toISOString()
+    },
+    {
+      id: 'au3',
+      project_id: 'audit-p1',
+      actor_id: 'u1',
+      type: 'aerial_auto_seeded',
+      title: 'Auto hipped',
+      details: {
+        region_id: 'reg-suburb',
+        typology: 'hipped',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 48000).toISOString()
+    },
+    {
+      id: 'au4',
+      project_id: 'audit-p1',
+      actor_id: 'u1',
+      type: 'aerial_imported',
+      title: 'Imported hipped',
+      details: {
+        region_id: 'reg-suburb',
+        typology: 'hipped',
+        typology_auto: 'hipped',
+        typology_changed_from_auto: false
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 45000).toISOString()
+    },
+    // Session 2: High rect -> auto hipped -> user changed to gable -> primary overridden
+    {
+      id: 'au5',
+      project_id: 'audit-p2',
+      actor_id: 'u1',
+      type: 'aerial_confidence_scored',
+      title: 'High rect 2',
+      details: {
+        region_id: 'reg-suburb',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 20000).toISOString()
+    },
+    {
+      id: 'au6',
+      project_id: 'audit-p2',
+      actor_id: 'u1',
+      type: 'aerial_primary_selected',
+      title: 'Primary secondary',
+      details: {
+        region_id: 'reg-suburb',
+        footprint_m2: 42,
+        primary_structural_role: 'secondary',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 19000).toISOString()
+    },
+    {
+      id: 'au7',
+      project_id: 'audit-p2',
+      actor_id: 'u1',
+      type: 'aerial_auto_seeded',
+      title: 'Auto hipped',
+      details: {
+        region_id: 'reg-suburb',
+        typology: 'hipped',
+        footprint_class: 'rect',
+        confidence_tier: 'high'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 18000).toISOString()
+    },
+    {
+      id: 'au8',
+      project_id: 'audit-p2',
+      actor_id: 'u1',
+      type: 'aerial_typology_chosen',
+      title: 'User chose gable',
+      details: {
+        region_id: 'reg-suburb',
+        chosen_by: 'user',
+        typology: 'gable',
+        typology_auto: 'hipped',
+        typology_changed_from_auto: true
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 17000).toISOString()
+    },
+    {
+      id: 'au9',
+      project_id: 'audit-p2',
+      actor_id: 'u1',
+      type: 'aerial_outline_overridden',
+      title: 'Switched primary',
+      details: { region_id: 'reg-suburb', override_kind: 'make_primary' },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowAudit - 16000).toISOString()
+    }
+  ];
+
+  const audit = computeAerialHypothesisAudit({
+    events: auditEvents,
+    outlineCacheByRegion: { 'reg-suburb': auditCache },
+    regionId: 'reg-suburb'
+  });
+  assert.equal(audit.cacheTotalOutlines, 5);
+  assert.equal(audit.cacheMainOutlines, 4);
+  assert.equal(audit.cachePrimarySizedPct, 80);
+  assert.equal(audit.cacheClassMix.find((b) => b.key === 'rect')?.pct, 50);
+  assert.equal(audit.cacheClassMix.find((b) => b.key === 'L')?.pct, 25);
+  assert.equal(audit.cacheClassMix.find((b) => b.key === 'T')?.pct, 25);
+  assert.equal(audit.liveSessionCount, 2);
+  assert.equal(audit.highConfidenceSessionsCount, 2);
+  assert.equal(audit.highTypologyChangedCount, 1);
+  assert.equal(audit.highTypologyChangedRatePct, 50);
+  assert.equal(audit.primaryEvaluatedCount, 2);
+  assert.equal(audit.primaryOverriddenCount, 1);
+  assert.equal(audit.primaryOverrideRatePct, 50);
+  assert.equal(audit.primaryRoleMix.find((b) => b.key === 'main')?.count, 1);
+  assert.equal(audit.primaryRoleMix.find((b) => b.key === 'secondary')?.count, 1);
+  assert.equal(audit.autoTypologyMix.find((b) => b.key === 'hipped')?.pct, 100);
+}
+
+// 13. Automated visual verification (scale + type): schema sanitization, veto, switch loop guard, cache & audit
+await (async () => {
+  const origin: LatLng = { lat: -36.7795, lng: 174.7255 };
+  const rectRing = makeLatLngRect(origin, -7, -5, 14, 10);
+  const mockChip = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+
+  // 13a. Viewport picks sharp zoom 19 or 20 fitting 384px chip
+  const chipSpec = computeOutlineChipViewport([rectRing]);
+  assert.ok(chipSpec !== null);
+  assert.ok(chipSpec.viewport.zoom >= 19 && chipSpec.viewport.zoom <= 20);
+  assert.equal(chipSpec.viewport.width, 384);
+
+  // 13b. Sanitization bounds [0,1], strips pitch/metre text, enforces vetoHigh thresholds, rejects malformed JSON
+  assert.equal(sanitizeAerialVisualVerifyResult(null, 'hipped'), null);
+  assert.equal(sanitizeAerialVisualVerifyResult({ outlineFit: 'bad' }, 'hipped'), null);
+  const sanitizedMismatch = sanitizeAerialVisualVerifyResult(
+    {
+      outlineFit: 1.4,
+      structureFit: 0.35,
+      overall: 0.48,
+      preferredFamily: 'hip',
+      agreesWithProposal: true, // contradictory flag should be corrected when preferredFamily !== proposedFamily
+      vetoHigh: false,
+      reason: 'Plain 25 deg 14m hip box, not T-villa'
+    },
+    't_shape'
+  );
+  assert.ok(sanitizedMismatch !== null);
+  assert.equal(sanitizedMismatch.outlineFit, 1);
+  assert.equal(sanitizedMismatch.preferredFamily, 'hipped');
+  assert.equal(sanitizedMismatch.agreesWithProposal, false);
+  assert.equal(sanitizedMismatch.vetoHigh, true);
+  assert.ok(!/25\s*deg|14m/i.test(sanitizedMismatch.reason), 'Must strip pitch/metre claims from reason');
+
+  // 13c. Family mapping honors library + region links, and returns null for unclear
+  assert.equal(
+    mapVisualFamilyToLibraryTypology({
+      preferredFamily: 'unclear',
+      footprintClass: 'rect',
+      templates: DEFAULT_TYPOLOGY_LIBRARY
+    }),
+    null
+  );
+  const mappedGable = mapVisualFamilyToLibraryTypology({
+    preferredFamily: 'gable',
+    footprintClass: 'rect',
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [
+      { id: 'rl1', regionId: 'reg-v', typologyId: 'typ-simple-gable-suburban', preferenceOrder: 1 }
+    ],
+    activeRegionId: 'reg-v'
+  });
+  assert.equal(mappedGable?.typology, 'gable');
+  assert.equal(mappedGable?.templateId, 'typ-simple-gable-suburban');
+
+  const mappedL = mapVisualFamilyToLibraryTypology({
+    preferredFamily: 'l_shape',
+    footprintClass: 'L',
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: [{ id: 'rl2', regionId: 'reg-v', typologyId: 'typ-l-gable-wing', preferenceOrder: 1 }],
+    activeRegionId: 'reg-v'
+  });
+  assert.equal(mappedL?.typology, 'l_shape_gable');
+  assert.equal(mappedL?.templateId, 'typ-l-gable-wing');
+
+  // 13d. Confidence blending: veto forces <= medium, agree preserves High, T never becomes High
+  const rectRanked = classifyOutlineCandidates(
+    [{ id: 'vis-rect', ringsLatLng: [rectRing], centroid: origin, areaM2: 140 }],
+    origin,
+    { maxCandidates: 5 }
+  );
+  const suburbProf = computeSuburbProfileFromOutlines({
+    regionId: 'reg-vis',
+    outlines: [
+      { id: 'v1', ringsLatLng: [rectRing], centroid: origin, areaM2: 140 },
+      { id: 'v2', ringsLatLng: [rectRing], centroid: origin, areaM2: 155 },
+      { id: 'v3', ringsLatLng: [rectRing], centroid: origin, areaM2: 165 }
+    ]
+  });
+  suburbProf.lockedMainAreaBand = { minM2: 110, maxM2: 220 };
+  const visPrior = {
+    region: {
+      id: 'reg-vis',
+      name: 'VisBay',
+      type: 'suburb' as const,
+      bbox: null,
+      postalCodes: ['0629'],
+      suburbAliases: [],
+      status: 'ready' as const,
+      priorsActive: true,
+      lastIngestAt: null,
+      outlineCount: 3,
+      profileVersion: 1,
+      curatorNote: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    },
+    profile: suburbProf,
+    matchMethod: 'bbox' as const
+  };
+
+  const highDet = assessAerialIntakeConfidence({
+    candidates: rectRanked,
+    primaryCandidate: rectRanked[0],
+    resolvedPrior: visPrior,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    regionLinks: []
+  });
+  assert.equal(highDet.tier, 'high');
+
+  const vetoedBlend = blendVisualIntoConfidence(highDet, {
+    outlineFit: 0.42,
+    structureFit: 0.75,
+    overall: 0.5,
+    preferredFamily: 'hipped',
+    agreesWithProposal: true,
+    vetoHigh: true,
+    reason: 'outline clips tree overhang'
+  });
+  assert.equal(vetoedBlend.tier, 'medium');
+  assert.ok(vetoedBlend.score <= 68);
+  assert.equal(vetoedBlend.shouldAutoBuildSeed, false);
+  assert.ok(vetoedBlend.reasonSummary.startsWith('Medium · visual:'));
+
+  const agreeingBlend = blendVisualIntoConfidence(highDet, {
+    outlineFit: 0.92,
+    structureFit: 0.88,
+    overall: 0.9,
+    preferredFamily: 'hipped',
+    agreesWithProposal: true,
+    vetoHigh: false,
+    reason: 'clean hip matches roof'
+  });
+  assert.equal(agreeingBlend.tier, 'high');
+  assert.equal(agreeingBlend.shouldAutoBuildSeed, true);
+
+  // Medium/Low deterministic never promoted to High by visual
+  const medDet = { ...highDet, tier: 'medium' as const, score: 62, shouldAutoBuildSeed: false, shouldAutoApplyTypology: false };
+  const medBlend = blendVisualIntoConfidence(medDet, {
+    outlineFit: 0.98,
+    structureFit: 0.96,
+    overall: 0.97,
+    preferredFamily: 'hipped',
+    agreesWithProposal: true,
+    vetoHigh: false,
+    reason: 'perfect match'
+  });
+  assert.equal(medBlend.tier, 'medium');
+  assert.ok(medBlend.score <= 68);
+
+  // Null visual preserves deterministic result intact
+  assert.deepEqual(blendVisualIntoConfidence(highDet, null), highDet);
+
+  // 13e. runVisualVerificationPass: Low deterministic skips transport completely
+  clearVisualVerifyCache();
+  let lowCalls = 0;
+  const lowRes = await runVisualVerificationPass({
+    outlineId: 'vis-low',
+    ringsLatLng: [rectRing],
+    areaM2: 140,
+    deterministicAssessment: { ...highDet, tier: 'low', score: 34, shouldAutoBuildSeed: false },
+    initialTypology: 'hipped',
+    initialPitchDeg: 17.5,
+    initialSplitWing: false,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    hasBasemapsKey: true,
+    allowTypologySwitch: true,
+    chipOverrideDataUrl: mockChip,
+    transport: async () => {
+      lowCalls += 1;
+      return { available: true, result: null };
+    }
+  });
+  assert.equal(lowCalls, 0);
+  assert.equal(lowRes.visualState.status, 'skipped');
+  assert.equal(lowRes.visualState.skippedReason, 'low_confidence');
+  assert.equal(lowRes.assessment.tier, 'low');
+
+  // 13f. Fail-safe on transport error / unavailable preserves deterministic assessment
+  clearVisualVerifyCache();
+  const failRes = await runVisualVerificationPass({
+    outlineId: 'vis-fail',
+    ringsLatLng: [rectRing],
+    areaM2: 140,
+    deterministicAssessment: highDet,
+    initialTypology: 'hipped',
+    initialPitchDeg: 17.5,
+    initialSplitWing: false,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    hasBasemapsKey: true,
+    allowTypologySwitch: true,
+    chipOverrideDataUrl: mockChip,
+    transport: async () => {
+      throw new Error('network down');
+    }
+  });
+  assert.equal(failRes.visualState.status, 'skipped');
+  assert.equal(failRes.visualState.skippedReason, 'network_error');
+  assert.equal(failRes.assessment.tier, 'high');
+
+  // 13g. Typology mismatch switches once + rebuilds seed + enforces MAX_REVERIFY_ATTEMPTS = 1 (never loops)
+  clearVisualVerifyCache();
+  const seenProposals: string[] = [];
+  const switchRes = await runVisualVerificationPass({
+    outlineId: 'vis-switch',
+    ringsLatLng: [rectRing],
+    areaM2: 140,
+    deterministicAssessment: highDet,
+    initialTypology: 'hipped',
+    initialPitchDeg: 17.5,
+    initialSplitWing: false,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    hasBasemapsKey: true,
+    allowTypologySwitch: true,
+    chipOverrideDataUrl: mockChip,
+    seedPreviewProvider: (typ) => ({
+      segments: [{ from: origin, to: origin, type: typ === 'gable' ? 'ridge' : 'hip' }]
+    }),
+    transport: async (payload) => {
+      seenProposals.push(payload.proposedTypology);
+      if (payload.proposedTypology === 'hipped') {
+        return {
+          available: true,
+          result: {
+            outlineFit: 0.88,
+            structureFit: 0.32,
+            overall: 0.62,
+            preferredFamily: 'gable',
+            agreesWithProposal: false,
+            vetoHigh: true,
+            reason: 'clear gable end visible'
+          }
+        };
+      }
+      // Even if re-verify still flags something (say prefers mono), it must NOT trigger a 3rd call!
+      return {
+        available: true,
+        result: {
+          outlineFit: 0.9,
+          structureFit: 0.42,
+          overall: 0.65,
+          preferredFamily: 'mono',
+          agreesWithProposal: false,
+          vetoHigh: true,
+          reason: 'low ridge ambiguous'
+        }
+      };
+    }
+  });
+  assert.deepEqual(seenProposals, ['hipped', 'gable']);
+  assert.equal(switchRes.finalTypology, 'gable');
+  assert.equal(switchRes.visualState.switchedFromTypology, 'hipped');
+  assert.equal(switchRes.visualState.switchedToTypology, 'gable');
+  assert.equal(switchRes.visualState.reverified, true);
+  assert.equal(switchRes.visualState.vetoedHigh, true);
+  assert.equal(switchRes.assessment.tier, 'medium');
+
+  // 13h. Cache hit avoids duplicate transport calls for identical outline + typology + bbox + zoom
+  clearVisualVerifyCache();
+  let cacheCalls = 0;
+  const goodResult: AerialVisualVerifyResult = {
+    outlineFit: 0.9,
+    structureFit: 0.88,
+    overall: 0.89,
+    preferredFamily: 'hipped',
+    agreesWithProposal: true,
+    vetoHigh: false,
+    reason: 'solid hip roof match'
+  };
+  const cacheTransport = async () => {
+    cacheCalls += 1;
+    return { available: true, result: goodResult };
+  };
+  const firstRun = await runVisualVerificationPass({
+    outlineId: 'vis-cache',
+    ringsLatLng: [rectRing],
+    areaM2: 140,
+    deterministicAssessment: highDet,
+    initialTypology: 'hipped',
+    initialPitchDeg: 17.5,
+    initialSplitWing: false,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    hasBasemapsKey: true,
+    allowTypologySwitch: true,
+    chipOverrideDataUrl: mockChip,
+    transport: cacheTransport
+  });
+  const secondRun = await runVisualVerificationPass({
+    outlineId: 'vis-cache',
+    ringsLatLng: [rectRing],
+    areaM2: 140,
+    deterministicAssessment: highDet,
+    initialTypology: 'hipped',
+    initialPitchDeg: 17.5,
+    initialSplitWing: false,
+    templates: DEFAULT_TYPOLOGY_LIBRARY,
+    hasBasemapsKey: true,
+    allowTypologySwitch: true,
+    chipOverrideDataUrl: mockChip,
+    transport: cacheTransport
+  });
+  assert.equal(cacheCalls, 1);
+  assert.equal(firstRun.visualState.cached, false);
+  assert.equal(secondRun.visualState.cached, true);
+  assert.equal(secondRun.assessment.tier, 'high');
+
+  // 13i. Audit summary counts visual evaluated, skipped, High veto rate, and typology switch rate
+  const nowV = Date.now();
+  const visualAuditEvents: ProjectEventRow[] = [
+    // Evaluated + High vetoed + typology switched
+    {
+      id: 'va1',
+      project_id: 'vp1',
+      actor_id: 'u1',
+      type: 'aerial_visual_verified',
+      title: 'Visual veto',
+      details: {
+        region_id: 'reg-vis',
+        visual_overall: 0.58,
+        visual_veto_high: true,
+        visual_typology_switched: true
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowV - 30000).toISOString()
+    },
+    // Evaluated + clean pass
+    {
+      id: 'va2',
+      project_id: 'vp2',
+      actor_id: 'u1',
+      type: 'aerial_visual_verified',
+      title: 'Visual pass',
+      details: {
+        region_id: 'reg-vis',
+        visual_overall: 0.91,
+        visual_veto_high: false,
+        visual_typology_switched: false
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowV - 20000).toISOString()
+    },
+    // Skipped (low confidence or no key)
+    {
+      id: 'va3',
+      project_id: 'vp3',
+      actor_id: 'u1',
+      type: 'aerial_visual_verified',
+      title: 'Visual skipped',
+      details: {
+        region_id: 'reg-vis',
+        visual_skipped: 'low_confidence'
+      },
+      related_file_id: null,
+      is_client_visible: false,
+      created_at: new Date(nowV - 10000).toISOString()
+    }
+  ];
+  const visualAudit = computeAerialHypothesisAudit({
+    events: visualAuditEvents,
+    outlineCacheByRegion: {},
+    regionId: 'reg-vis'
+  });
+  assert.equal(visualAudit.visualEvaluatedCount, 2);
+  assert.equal(visualAudit.visualSkippedCount, 1);
+  assert.equal(visualAudit.visualVetoedHighCount, 1);
+  assert.equal(visualAudit.visualVetoedHighRatePct, 50);
+  assert.equal(visualAudit.visualTypologySwitchedCount, 1);
+  assert.equal(visualAudit.visualTypologySwitchedRatePct, 50);
+})();
+
 console.log('✓ All LINZ Aerial Intelligence tests passed.');
+
 
 
 

@@ -18,7 +18,12 @@ import {
   normalizeCoordinatePairToWgs84,
   parseLinzRingsToWgs84
 } from './src/linzAerial/linzGeometry';
-import type { LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
+import type { AerialTypologyTemplate, LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
+import {
+  AERIAL_VISUAL_VERIFY_SYSTEM_INSTRUCTION,
+  sanitizeAerialVisualVerifyResult,
+  typologyToVisualFamily
+} from './src/linzAerial/visualVerifyShared';
 import { isValidAppRole } from './src/lib/authority';
 import type { Database } from './src/types/database';
 
@@ -2119,6 +2124,122 @@ app.get('/api/linz/tiles/:z/:x/:y', async (req, res) => {
   } catch (err) {
     console.error('LINZ tile proxy error:', err);
     return res.status(502).end();
+  }
+});
+
+/**
+ * Automated Aerial Visual Verification (Scale + Roof Family only).
+ * Sends tight aerial crop + cyan outline to Gemini for JSON grading.
+ * Degrades cleanly if GEMINI_API_KEY is absent or upstream errors occur.
+ */
+app.post('/api/linz/visual-verify', async (req, res) => {
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawDataUrl = typeof body.chipImageDataUrl === 'string' ? body.chipImageDataUrl.trim() : '';
+    if (!rawDataUrl || rawDataUrl.length > 2_500_000) {
+      return res.status(400).json({ available: false, reason: 'invalid_image', result: null });
+    }
+    const imgMatch = rawDataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!imgMatch) {
+      return res.status(400).json({ available: false, reason: 'invalid_image_format', result: null });
+    }
+
+    const allowedTypologies = new Set<AerialTypologyTemplate>([
+      'hipped',
+      'gable',
+      'l_shape_hip',
+      'l_shape_gable',
+      't_shape',
+      'mono',
+      'envelope_only'
+    ]);
+    const rawTypology = String(body.proposedTypology || 'hipped') as AerialTypologyTemplate;
+    const proposedTypology: AerialTypologyTemplate = allowedTypologies.has(rawTypology)
+      ? rawTypology
+      : 'hipped';
+    const proposedFamily = typologyToVisualFamily(proposedTypology);
+
+    const footprintClass =
+      body.footprintClass === 'rect' ||
+      body.footprintClass === 'L' ||
+      body.footprintClass === 'T' ||
+      body.footprintClass === 'complex'
+        ? body.footprintClass
+        : 'rect';
+    const deterministicScore = Number.isFinite(Number(body.deterministicScore))
+      ? Math.round(Number(body.deterministicScore))
+      : 70;
+    const deterministicTier =
+      body.deterministicTier === 'high' ||
+      body.deterministicTier === 'medium' ||
+      body.deterministicTier === 'low'
+        ? body.deterministicTier
+        : 'medium';
+
+    if (!ai) {
+      return res.json({ available: false, reason: 'missing_api_key', result: null });
+    }
+
+    const imagePart = {
+      inlineData: {
+        mimeType: imgMatch[1].toLowerCase(),
+        data: imgMatch[2]
+      }
+    };
+
+    const promptText = `Verify this top-down NZ residential aerial crop with proposed cyan building outline.
+Proposed typology: ${proposedTypology} (family: ${proposedFamily})
+Geometry footprint class: ${footprintClass}
+Deterministic confidence: ${deterministicTier} (${deterministicScore}/100)
+Grade outlineFit (scale vs roof mass) and structureFit (type vs proposed family) and return JSON only.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: [{ text: promptText }, imagePart],
+      config: {
+        systemInstruction: AERIAL_VISUAL_VERIFY_SYSTEM_INSTRUCTION,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            outlineFit: { type: Type.NUMBER },
+            structureFit: { type: Type.NUMBER },
+            overall: { type: Type.NUMBER },
+            preferredFamily: { type: Type.STRING },
+            agreesWithProposal: { type: Type.BOOLEAN },
+            vetoHigh: { type: Type.BOOLEAN },
+            reason: { type: Type.STRING }
+          },
+          required: [
+            'outlineFit',
+            'structureFit',
+            'overall',
+            'preferredFamily',
+            'agreesWithProposal',
+            'vetoHigh',
+            'reason'
+          ]
+        }
+      }
+    });
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse((response.text ?? '').trim());
+    } catch {
+      return res.json({ available: false, reason: 'bad_json', result: null });
+    }
+
+    const sanitized = sanitizeAerialVisualVerifyResult(parsed, proposedTypology);
+    if (!sanitized) {
+      return res.json({ available: false, reason: 'bad_json', result: null });
+    }
+
+    return res.json({ available: true, result: sanitized });
+  } catch (error) {
+    console.error('Server LINZ aerial visual verification error:', error);
+    return res.json({ available: false, reason: 'verify_failed', result: null });
   }
 });
 

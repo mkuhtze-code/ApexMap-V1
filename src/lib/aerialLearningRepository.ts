@@ -74,7 +74,7 @@ export const DEFAULT_TYPOLOGY_LIBRARY: TypologyTemplate[] = [
     id: 'typ-l-gable-wing',
     name: 'L-Shape Gable Wing',
     footprintClass: 'L',
-    defaultPitchDeg: 25,
+    defaultPitchDeg: 22.5,
     seedTypology: 'l_shape_gable',
     regionTags: ['barge-ends', 'villa', 'contemporary'],
     era: '1980s–Present',
@@ -87,11 +87,11 @@ export const DEFAULT_TYPOLOGY_LIBRARY: TypologyTemplate[] = [
     id: 'typ-t-shape-villa',
     name: 'T-Shape Villa / Character',
     footprintClass: 'T',
-    defaultPitchDeg: 30,
+    defaultPitchDeg: 25,
     seedTypology: 't_shape',
     regionTags: ['heritage', 'inner-suburb', 'corrugate'],
     era: '1900s–1940s',
-    notes: 'Steeper pitched projecting front gable + rear wing ridges and valleys.',
+    notes: 'Projecting front gable + rear wing ridges and valleys (conservative 25° default unless region specifies steeper).',
     isActive: true,
     createdAt: '2026-01-15T00:00:00.000Z',
     updatedAt: '2026-01-15T00:00:00.000Z'
@@ -143,12 +143,31 @@ export function loadAerialLearningWorkspace(): AerialLearningWorkspaceState {
     {}
   );
   const storedTypologies = safeReadJson<TypologyTemplate[] | null>(KEYS.typologies, null);
-  const typologies =
+  let typologies =
     Array.isArray(storedTypologies) && storedTypologies.length > 0
       ? storedTypologies
       : DEFAULT_TYPOLOGY_LIBRARY;
 
-  if (!storedTypologies) {
+  // Gently update unedited legacy 30° T-villa seed to conservative 25° default
+  if (Array.isArray(storedTypologies) && storedTypologies.length > 0) {
+    let migrated = false;
+    typologies = storedTypologies.map((tpl) => {
+      if (
+        tpl.id === 'typ-t-shape-villa' &&
+        tpl.updatedAt === '2026-01-15T00:00:00.000Z' &&
+        tpl.defaultPitchDeg === 30
+      ) {
+        migrated = true;
+        return {
+          ...tpl,
+          defaultPitchDeg: 25,
+          updatedAt: '2026-03-01T00:00:00.000Z'
+        };
+      }
+      return tpl;
+    });
+    if (migrated) safeWriteJson(KEYS.typologies, typologies);
+  } else {
     safeWriteJson(KEYS.typologies, typologies);
   }
 

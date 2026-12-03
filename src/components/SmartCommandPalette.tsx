@@ -31,6 +31,7 @@ interface Props {
   onOpenCodeAudit?: () => void;
   onOpenAIPolisher?: () => void;
   onExportExcel?: () => void;
+  onJumpToStage?: (stage: 'site_context' | 'measure_model' | 'flashings' | 'takeoff_order' | 'quote_proposal' | 'site_install') => void;
 }
 
 export const SmartCommandPalette: React.FC<Props> = ({
@@ -46,7 +47,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
   onOpenSmartTakeoff,
   onOpenCodeAudit,
   onOpenAIPolisher,
-  onExportExcel
+  onExportExcel,
+  onJumpToStage
 }) => {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -137,6 +139,32 @@ export const SmartCommandPalette: React.FC<Props> = ({
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 px-1">
               Smart Actions &amp; Tools
             </span>
+            {onJumpToStage && (
+              <div className="mb-2.5 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'site_context', label: '1. Site & Context' },
+                    { id: 'measure_model', label: '2. Measure & Model (M)' },
+                    { id: 'flashings', label: '3. Flashings (F)' },
+                    { id: 'takeoff_order', label: '4. Take-off & Order (O)' },
+                    { id: 'quote_proposal', label: '5. Quote & Proposal' },
+                    { id: 'site_install', label: '6. Site / Install' }
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      onJumpToStage(st.id);
+                      onClose();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-100/80 hover:bg-slate-900 hover:text-white text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {onOpenExactRoofing && (
                 <button

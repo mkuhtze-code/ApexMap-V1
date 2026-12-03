@@ -1,0 +1,533 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ClipboardList,
+  PenTool,
+  Send,
+  Smartphone
+} from 'lucide-react';
+import {
+  Lead,
+  MasterPricingCatalogue,
+  Project,
+  ProjectProgressNote,
+  Quote,
+  SiteVisitInspection,
+  TeamMember,
+  CoilMaterial,
+  RoofingProfile
+} from '../types/crm';
+import {
+  EnvelopeRevisionKind,
+  EnvelopeSnapshot,
+  ExactRoofModelSnapshot,
+  LayoutResult,
+  RoofBomSummary,
+  RoofFlashingAssignment,
+  RoofPlane
+} from '../types/exactRoofing';
+import {
+  computeJobSummaryStats,
+  JOB_STAGES,
+  JobStageId
+} from '../utils/jobStages';
+import { StageRail } from './StageRail';
+import { SiteContextStage } from './SiteContextStage';
+import { ExactRoofingHub } from './exactroofing/ExactRoofingHub';
+import { FlashingDesigner } from './FlashingDesigner';
+import { FlashingWorkshop } from './FlashingWorkshop';
+import { TakeoffOrderStage } from './TakeoffOrderStage';
+import { QuoteBuilder } from './QuoteBuilder';
+import { ProjectProgress } from './ProjectProgress';
+import { OnsiteJobHub } from './OnsiteJobHub';
+import { FlashingProfile } from '../types/crm';
+import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
+import { buildRoofBillOfMaterials } from '../utils/exactRoofingBomBridge';
+import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
+
+interface Props {
+  project: Project;
+  projects: Project[];
+  quotes: Quote[];
+  leads: Lead[];
+  catalogue: MasterPricingCatalogue;
+  teamMembers: TeamMember[];
+  inspections: SiteVisitInspection[];
+  activeStage: JobStageId;
+  activeMemberName: string;
+  selectedQuoteId?: string;
+  initialIntakeMode?: 'aerial' | 'plan_triage' | null;
+  onClearInitialIntakeMode?: () => void;
+  onSelectStage: (stage: JobStageId) => void;
+  onUpdateProject: (updated: Project) => void;
+  onUpdateQuote: (updated: Quote) => void;
+  onAddQuote: (newQuote: Quote) => void;
+  onAddInspection: (inspection: SiteVisitInspection) => void;
+  onSaveFlashingToLibrary: (
+    profile: FlashingProfile
+  ) => 'saved' | 'duplicate' | 'storage-error';
+  onPushBomToQuote: (opts: {
+    targetQuoteId: string | 'new';
+    profile: RoofingProfile;
+    material: CoilMaterial;
+    colorName: string;
+    markupPercent: number;
+    includeHardware: boolean;
+    includeUnderlay: boolean;
+    includeLabourEstimate: boolean;
+    replaceExistingSections: boolean;
+    revisionKind: EnvelopeRevisionKind;
+    envelope: EnvelopeSnapshot;
+    stillCaptureFailed?: boolean;
+    bom: RoofBomSummary;
+    snapshot: ExactRoofModelSnapshot;
+    project?: Project;
+  }) => void;
+  onSaveRoofToProject: (
+    planes: RoofPlane[],
+    layout?: LayoutResult,
+    flashingAssignments?: RoofFlashingAssignment[],
+    snapshot?: ExactRoofModelSnapshot
+  ) => void;
+  onOpenMobileRail: () => void;
+  onOpenCommandPalette: () => void;
+  onOpenClientPortal: (projectId: string, quoteId?: string) => void;
+  onOpenAllJobs: () => void;
+  onOpenCatalogue: () => void;
+  onOpenApprovals: () => void;
+  onOpenLogTime: () => void;
+  onOpenOneDrive: () => void;
+  onOpenSiteApprovals: () => void;
+  onSwitchPersona: () => void;
+}
+
+export const JobShell: React.FC<Props> = ({
+  project,
+  projects,
+  quotes,
+  leads,
+  catalogue,
+  teamMembers,
+  inspections,
+  activeStage,
+  activeMemberName,
+  selectedQuoteId,
+  initialIntakeMode,
+  onClearInitialIntakeMode,
+  onSelectStage,
+  onUpdateProject,
+  onUpdateQuote,
+  onAddQuote,
+  onAddInspection,
+  onSaveFlashingToLibrary,
+  onPushBomToQuote,
+  onSaveRoofToProject,
+  onOpenMobileRail,
+  onOpenCommandPalette,
+  onOpenClientPortal,
+  onOpenAllJobs,
+  onOpenCatalogue,
+  onOpenApprovals,
+  onOpenLogTime,
+  onOpenOneDrive,
+  onOpenSiteApprovals,
+  onSwitchPersona
+}) => {
+  const [measureIntakeOverride, setMeasureIntakeOverride] = useState<
+    'aerial' | 'plan_triage' | null
+  >(null);
+  const [flashingMode, setFlashingMode] = useState<'designer' | 'workshop'>('designer');
+  const [installMode, setInstallMode] = useState<'progress' | 'field'>('progress');
+  const [todayPlanText, setTodayPlanText] = useState('');
+  const [sharePlanWithClient, setSharePlanWithClient] = useState(true);
+  const [planSavedToast, setPlanSavedToast] = useState(false);
+
+  const stats = useMemo(
+    () => computeJobSummaryStats(project, quotes),
+    [project, quotes]
+  );
+
+  const pendingApprovalsCount = useMemo(
+    () =>
+      projects.reduce(
+        (sum, p) =>
+          sum + (p.siteUpdateSubmissions || []).filter((s) => s.approvalStatus === 'pending').length,
+        0
+      ),
+    [projects]
+  );
+
+  const effectiveIntake = initialIntakeMode ?? measureIntakeOverride;
+
+  const handlePrimaryCta = () => {
+    const idx = JOB_STAGES.findIndex((s) => s.id === activeStage);
+    if (activeStage === 'site_install') {
+      onOpenClientPortal(project.id, stats.activeQuote?.id);
+      return;
+    }
+    if (idx >= 0 && idx < JOB_STAGES.length - 1) {
+      onSelectStage(JOB_STAGES[idx + 1].id);
+    }
+  };
+
+  const handlePublishTodaysPlan = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!todayPlanText.trim()) return;
+    const entry: ProjectProgressNote = {
+      id: `note-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0],
+      author: activeMemberName,
+      title: project.jobStage === 'completed' ? 'Handover Note' : "Today's plan",
+      note: todayPlanText.trim(),
+      isPublicToClient: sharePlanWithClient
+    };
+    onUpdateProject({
+      ...project,
+      publicProgressNotes: [entry, ...(project.publicProgressNotes || [])]
+    });
+    setTodayPlanText('');
+    setPlanSavedToast(true);
+    setTimeout(() => setPlanSavedToast(false), 3000);
+  };
+
+  const handleQuickPushBomToQuote = () => {
+    const model = (project.roofPlanModel || {}) as Record<string, any>;
+    const planes: RoofPlane[] = Array.isArray(model.planes) ? model.planes : [];
+    if (planes.length === 0) {
+      onSelectStage('quote_proposal');
+      return;
+    }
+    const levels = Array.isArray(model.levels) ? model.levels : [];
+    const layout = model.layout || null;
+    const assignments = Array.isArray(model.flashingAssignments)
+      ? model.flashingAssignments
+      : [];
+    const assets = Array.isArray(model.assets) ? model.assets : [];
+    const assignableLines =
+      levels.length > 0
+        ? getAssignableRoofLinesMultiLevel(levels, planes, assets)
+        : [];
+    const bom = buildRoofBillOfMaterials({
+      planes,
+      levels,
+      layout,
+      assignments,
+      assignableLines,
+      assets
+    });
+    const orderPack = model.orderPack;
+    if (!orderPack) {
+      onSelectStage('quote_proposal');
+      return;
+    }
+    const snapshotModel: ExactRoofModelSnapshot = {
+      ...(model as ExactRoofModelSnapshot),
+      planes,
+      levels,
+      layout,
+      flashingAssignments: assignments,
+      bom
+    };
+    const envelope = buildEnvelopeSnapshot({
+      kind: 'measured',
+      revision: (model.envelopeSnapshot?.revision || 0) + 1,
+      model: snapshotModel,
+      bom,
+      orderPack,
+      areaSanity: { ok: true }
+    });
+    onPushBomToQuote({
+      targetQuoteId: stats.activeQuote?.id || 'new',
+      profile: project.profile,
+      material: project.material,
+      colorName: project.colorName,
+      markupPercent: stats.activeQuote?.markupPercent ?? 25,
+      includeHardware: true,
+      includeUnderlay: true,
+      includeLabourEstimate: true,
+      replaceExistingSections: true,
+      revisionKind: 'measured',
+      envelope,
+      bom,
+      snapshot: {
+        ...snapshotModel,
+        envelopeSnapshot: envelope
+      },
+      project
+    });
+    onSelectStage('quote_proposal');
+  };
+
+  const roofAssignments: RoofFlashingAssignment[] = useMemo(() => {
+    const model = (project.roofPlanModel || {}) as Record<string, any>;
+    return Array.isArray(model.flashingAssignments) ? model.flashingAssignments : [];
+  }, [project.roofPlanModel]);
+
+  return (
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[#070b14] overflow-hidden">
+      <StageRail
+        project={project}
+        activeStage={activeStage}
+        stats={stats}
+        onSelectStage={onSelectStage}
+        onPrimaryCta={handlePrimaryCta}
+        onOpenMobileRail={onOpenMobileRail}
+        onOpenCommandPalette={onOpenCommandPalette}
+        onOpenClientPortal={() =>
+          onOpenClientPortal(project.id, stats.activeQuote?.id)
+        }
+        onOpenAllJobs={onOpenAllJobs}
+        onOpenLogTime={onOpenLogTime}
+        onOpenOneDrive={onOpenOneDrive}
+        onOpenSiteApprovals={onOpenSiteApprovals}
+        onSwitchPersona={onSwitchPersona}
+        pendingApprovalsCount={pendingApprovalsCount}
+      />
+
+      {/* Embedded Stage Workspace */}
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+        {activeStage === 'site_context' && (
+          <SiteContextStage
+            project={project}
+            onUpdateProject={onUpdateProject}
+            onLaunchMeasure={(intake) => {
+              setMeasureIntakeOverride(intake ?? null);
+              onSelectStage('measure_model');
+            }}
+          />
+        )}
+
+        {activeStage === 'measure_model' && (
+          <div className="flex-1 min-h-0 p-1.5 sm:p-2 bg-[#070b14] flex flex-col overflow-hidden">
+            <ExactRoofingHub
+              embedded
+              project={project}
+              projects={projects}
+              quotes={quotes}
+              activeQuote={stats.activeQuote}
+              activeMemberName={activeMemberName}
+              onOpenMobileMenu={onOpenMobileRail}
+              onUpdateProject={onUpdateProject}
+              onPushBomToQuote={(opts) => {
+                onPushBomToQuote(opts);
+                onSelectStage('quote_proposal');
+              }}
+              onOpenFlashingOrders={() => {
+                setFlashingMode('workshop');
+                onSelectStage('flashings');
+              }}
+              initialIntakeMode={effectiveIntake}
+              onClearInitialIntakeMode={() => {
+                setMeasureIntakeOverride(null);
+                onClearInitialIntakeMode?.();
+              }}
+              onSaveToProject={onSaveRoofToProject}
+            />
+          </div>
+        )}
+
+        {activeStage === 'flashings' && (
+          <div className="flex-1 min-h-0 flex flex-col bg-[#070b14] overflow-hidden">
+            {/* Compact Mode Switcher */}
+            <div className="px-3 py-1.5 bg-[#090e1a] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setFlashingMode('designer')}
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    flashingMode === 'designer'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                  <span>Profile Designer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlashingMode('workshop')}
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    flashingMode === 'workshop'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Library &amp; Cut List</span>
+                </button>
+              </div>
+              <span className="text-[11px] font-mono text-slate-400 hidden sm:inline tabular-nums">
+                {(project.flashingProfiles || []).length} custom · {roofAssignments.length} roof edge rules
+              </span>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              {flashingMode === 'designer' ? (
+                <div className="flex-1 min-h-0 p-1.5 sm:p-2 overflow-hidden flex flex-col">
+                  <FlashingDesigner
+                    embedded
+                    project={project}
+                    activeMemberName={activeMemberName}
+                    onUpdateProject={onUpdateProject}
+                    onSaveToLibrary={onSaveFlashingToLibrary}
+                    onClose={() => setFlashingMode('workshop')}
+                  />
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4">
+                  <FlashingWorkshop
+                    view="orders"
+                    onChangeView={() => undefined}
+                    projects={projects}
+                    activeMemberName={activeMemberName}
+                    project={project}
+                    theme="dark"
+                    roofAssignments={roofAssignments}
+                    onUpdateProject={onUpdateProject}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeStage === 'takeoff_order' && (
+          <TakeoffOrderStage
+            project={project}
+            activeQuote={stats.activeQuote}
+            activeMemberName={activeMemberName}
+            onUpdateProject={onUpdateProject}
+            onOpenMeasureModel={() => onSelectStage('measure_model')}
+            onOpenFlashings={() => onSelectStage('flashings')}
+            onPushToQuote={handleQuickPushBomToQuote}
+            onOpenQuoteStage={() => onSelectStage('quote_proposal')}
+          />
+        )}
+
+        {activeStage === 'quote_proposal' && (
+          <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 text-slate-900 p-3 sm:p-5">
+            <QuoteBuilder
+              quotes={quotes}
+              leads={leads}
+              projects={projects}
+              catalogue={catalogue}
+              onUpdateQuote={onUpdateQuote}
+              onAddQuote={onAddQuote}
+              onUpdateProject={onUpdateProject}
+              onNavigateToCatalogue={onOpenCatalogue}
+              onOpenClientPortalQuote={(quoteId, projId) =>
+                onOpenClientPortal(projId || project.id, quoteId)
+              }
+              initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
+              initialProjectId={project.id}
+            />
+          </div>
+        )}
+
+        {activeStage === 'site_install' && (
+          <div className="flex-1 min-h-0 overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4 space-y-3">
+            {/* Compact Today's Plan + Switcher Bar */}
+            <div className="max-w-7xl mx-auto bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setInstallMode('progress')}
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      installMode === 'progress'
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
+                  >
+                    <ClipboardList className="w-3.5 h-3.5" />
+                    <span>Progress, QA &amp; Handover</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInstallMode('field')}
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      installMode === 'field'
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Field Sheet &amp; Crew Log</span>
+                  </button>
+                </div>
+
+                {planSavedToast && (
+                  <span className="text-xs text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Updated Today&apos;s Plan for portal</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Publish Today's Plan */}
+              <form
+                onSubmit={handlePublishTodaysPlan}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1 border-t border-slate-800/70"
+              >
+                <input
+                  type="text"
+                  value={todayPlanText}
+                  onChange={(e) => setTodayPlanText(e.target.value)}
+                  placeholder="Today's plan for crew & homeowner (e.g. Ridge vent + north apron flashings going on today; roof sealed before 4pm)"
+                  className="flex-1 h-9 px-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                />
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sharePlanWithClient}
+                    onChange={(e) => setSharePlanWithClient(e.target.checked)}
+                    className="rounded border-slate-700 bg-slate-900"
+                  />
+                  <span>Show on Client Portal</span>
+                </label>
+                <button
+                  type="submit"
+                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Post Update</span>
+                </button>
+              </form>
+            </div>
+
+            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-3 sm:p-5">
+              {installMode === 'progress' ? (
+                <ProjectProgress
+                  projects={projects}
+                  quotes={quotes}
+                  onUpdateProject={onUpdateProject}
+                  onOpenClientPortal={(id) =>
+                    onOpenClientPortal(id, stats.activeQuote?.id)
+                  }
+                  selectedProjectId={project.id}
+                  teamMembers={teamMembers}
+                  onOpenExactRoofing={(_, opts) => {
+                    if (opts?.openAerial) setMeasureIntakeOverride('aerial');
+                    onSelectStage('measure_model');
+                  }}
+                  onOpenQuoteSummary={() => onSelectStage('quote_proposal')}
+                  onOpenApprovals={onOpenApprovals}
+                />
+              ) : (
+                <OnsiteJobHub
+                  projects={projects}
+                  onUpdateProject={onUpdateProject}
+                  initialProjectId={project.id}
+                  teamMembers={teamMembers}
+                  inspections={inspections}
+                  onAddInspection={onAddInspection}
+                  onOpenAdvanced={() => setInstallMode('progress')}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

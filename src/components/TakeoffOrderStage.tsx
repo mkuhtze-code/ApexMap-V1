@@ -1,0 +1,573 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Layers,
+  Package,
+  Printer,
+  Ruler,
+  ShoppingCart
+} from 'lucide-react';
+import {
+  OnsiteMaterialOrder,
+  Project,
+  Quote
+} from '../types/crm';
+import {
+  ExactRoofModelSnapshot,
+  LayoutResult,
+  RoofAsset,
+  RoofFlashingAssignment,
+  RoofLevel,
+  RoofPlane,
+  WallPlan
+} from '../types/exactRoofing';
+import {
+  buildCompleteBomMaterialOrder,
+  buildOrderPack,
+  buildRoofBillOfMaterials,
+  exportOrderPackToCsv
+} from '../utils/exactRoofingBomBridge';
+import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
+import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
+import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
+import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
+import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
+import { extractModelMetrics } from '../utils/jobStages';
+
+interface Props {
+  project: Project;
+  activeQuote?: Quote;
+  activeMemberName: string;
+  onUpdateProject: (updated: Project) => void;
+  onOpenMeasureModel: () => void;
+  onOpenFlashings: () => void;
+  onPushToQuote: () => void;
+  onOpenQuoteStage: () => void;
+}
+
+function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8;') {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export const TakeoffOrderStage: React.FC<Props> = ({
+  project,
+  activeMemberName,
+  onUpdateProject,
+  onOpenMeasureModel,
+  onOpenFlashings,
+  onPushToQuote,
+  onOpenQuoteStage
+}) => {
+  const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
+    'The Roofing Store (Albany)'
+  );
+  const [urgency, setUrgency] = useState<OnsiteMaterialOrder['urgency']>(
+    'Standard Delivery'
+  );
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const metrics = useMemo(() => extractModelMetrics(project), [project]);
+  const model = (project.roofPlanModel || {}) as Record<string, any>;
+  const planes: RoofPlane[] = useMemo(
+    () => (Array.isArray(model.planes) ? model.planes : []),
+    [model.planes]
+  );
+  const levels: RoofLevel[] = useMemo(
+    () => (Array.isArray(model.levels) ? model.levels : []),
+    [model.levels]
+  );
+  const layout: LayoutResult | null = model.layout || null;
+  const assignments: RoofFlashingAssignment[] = useMemo(
+    () => (Array.isArray(model.flashingAssignments) ? model.flashingAssignments : []),
+    [model.flashingAssignments]
+  );
+  const assets: RoofAsset[] = useMemo(
+    () => (Array.isArray(model.assets) ? model.assets : []),
+    [model.assets]
+  );
+  const wallPlan: WallPlan | null = model.wallPlan || null;
+
+  const libraryProfiles = useMemo(
+    () => getMergedFlashingLibrary(project),
+    [project]
+  );
+
+  const assignableLines = useMemo(() => {
+    if (levels.length === 0) return [];
+    return getAssignableRoofLinesMultiLevel(levels, planes, assets);
+  }, [levels, planes, assets]);
+
+  const bom = useMemo(() => {
+    if (planes.length === 0) return null;
+    return buildRoofBillOfMaterials({
+      planes,
+      levels,
+      layout,
+      assignments,
+      assignableLines,
+      assets
+    });
+  }, [planes, levels, layout, assignments, assignableLines, assets]);
+
+  const orderPack = useMemo(() => {
+    if (!bom || planes.length === 0) return null;
+    return buildOrderPack({
+      project,
+      planes,
+      levels,
+      layout,
+      bom,
+      assignableLines,
+      assignments,
+      libraryProfiles,
+      assets,
+      wallPlan
+    });
+  }, [
+    project,
+    planes,
+    levels,
+    layout,
+    bom,
+    assignableLines,
+    assignments,
+    libraryProfiles,
+    assets,
+    wallPlan
+  ]);
+
+  const compliance = useMemo(
+    () =>
+      evaluateRoofCompliance({
+        profileName: project.profile,
+        materialName: project.material,
+        windZone: project.windZone,
+        exposureZone: project.exposureZone,
+        pitchDeg: metrics.pitchDeg,
+        maxRunM: metrics.maxRunM
+      }),
+    [
+      project.profile,
+      project.material,
+      project.windZone,
+      project.exposureZone,
+      metrics.pitchDeg,
+      metrics.maxRunM
+    ]
+  );
+
+  const handleSaveMaterialOrder = () => {
+    if (!bom || !orderPack) return;
+    const newOrder = buildCompleteBomMaterialOrder({
+      project,
+      orderedBy: activeMemberName,
+      supplier,
+      urgency,
+      bom,
+      includeSheets: true,
+      includeFlashings: true,
+      includeHardware: true,
+      includeUnderlay: true
+    });
+    const markedOrder: OnsiteMaterialOrder = {
+      ...newOrder,
+      status: 'Sent to The Roofing Store'
+    };
+
+    const snapshotModel: ExactRoofModelSnapshot = {
+      ...(model as ExactRoofModelSnapshot),
+      planes,
+      levels,
+      layout: layout ?? undefined,
+      flashingAssignments: assignments,
+      bom
+    };
+
+    const envelope = buildEnvelopeSnapshot({
+      kind: 'measured',
+      revision: (project.roofPlanModel?.envelopeSnapshot?.revision || 0) + 1,
+      model: snapshotModel,
+      bom,
+      orderPack,
+      areaSanity: { ok: true }
+    });
+
+    onUpdateProject({
+      ...project,
+      materialOrders: [markedOrder, ...(project.materialOrders || [])],
+      roofPlanModel: {
+        ...(project.roofPlanModel || {}),
+        bom,
+        orderPack,
+        envelopeSnapshot: envelope
+      }
+    });
+    setSavedNotice(`Saved supplier order ${markedOrder.orderNumber} (${markedOrder.items.length} lines).`);
+    setTimeout(() => setSavedNotice(null), 4000);
+  };
+
+  const handleExportCsv = () => {
+    if (!orderPack) return;
+    const csv = exportOrderPackToCsv(orderPack);
+    downloadTextFile(
+      `${project.projectNumber || 'Archtech'}-OrderPack.csv`,
+      csv
+    );
+  };
+
+  const handleDownloadFlashingPdf = async () => {
+    if (!orderPack) return;
+    const pdfBytes = await generateFlashingShopPackPdf({
+      projectNumber: project.projectNumber,
+      projectTitle: project.title,
+      clientName: project.clientName,
+      siteAddress: project.siteAddress,
+      generatedBy: activeMemberName,
+      profiles: libraryProfiles,
+      lines: orderPack.flashings.map((fl) => ({
+        profileId: fl.profile_id,
+        profileName: fl.description,
+        productCode: fl.code,
+        colorName: fl.color,
+        material: project.material,
+        quantity: fl.qty,
+        pieceLengthLm: fl.length_mm / 1000,
+        totalLinearMetres: fl.total_lm,
+        girthTier: fl.girth_tier,
+        developedBlankWidthMm: fl.girth_mm,
+        notes: fl.notes
+      }))
+    });
+    const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.projectNumber || 'Archtech'}-Flashing-Shop-Pack.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="h-full overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4">
+      <div className="max-w-7xl mx-auto space-y-3">
+        {/* Top Action & Order Pack Bar */}
+        <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <Package className="w-4 h-4 text-sky-400" />
+              <span>Take-off &amp; Roll-Forming Order Pack</span>
+              <span className="text-xs font-mono text-slate-400 font-normal">
+                · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
+                {project.colorName}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+              {bom
+                ? `${bom.totalRoofAreaM2} m² net · ${bom.totalSheetsCount} sheets (${bom.totalOrderedLm.toFixed(1)} lm) · ${bom.flashingAssignments.length} flashing runs`
+                : 'No 3D roof model saved yet — model roof planes in Stage 2 to auto-generate cut lengths.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {bom ? (
+              <>
+                <select
+                  value={supplier}
+                  onChange={(e) =>
+                    setSupplier(e.target.value as OnsiteMaterialOrder['supplier'])
+                  }
+                  className="h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
+                >
+                  <option value="The Roofing Store (Albany)">
+                    The Roofing Store (Albany)
+                  </option>
+                  <option value="The Roofing Store (East Tamaki)">
+                    The Roofing Store (East Tamaki)
+                  </option>
+                  <option value="The Roofing Store (Highbrook)">
+                    The Roofing Store (Highbrook)
+                  </option>
+                  <option value="The Roofing Store (Hamilton)">
+                    The Roofing Store (Hamilton)
+                  </option>
+                </select>
+
+                <select
+                  value={urgency}
+                  onChange={(e) =>
+                    setUrgency(e.target.value as OnsiteMaterialOrder['urgency'])
+                  }
+                  className="h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
+                >
+                  <option value="Standard Delivery">Standard Delivery</option>
+                  <option value="Foreman Branch Collection">Foreman Branch Collection</option>
+                  <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadFlashingPdf}
+                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Flashing PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveMaterialOrder}
+                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Lock Supplier Order</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onPushToQuote}
+                  className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Build Quote from Take-off</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenMeasureModel}
+                className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Ruler className="w-3.5 h-3.5" />
+                <span>Open Measure &amp; Model →</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {savedNotice && (
+          <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{savedNotice}</span>
+          </div>
+        )}
+
+        {compliance.pitchConflict && (
+          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{compliance.pitchMessage}</span>
+            </span>
+          </div>
+        )}
+
+        {bom && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            {/* Sheet Cut Schedule */}
+            <div className="lg:col-span-7 bg-[#0c1220] border border-slate-800 rounded-xl overflow-hidden">
+              <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Long-Run Sheet Schedule ({bom.totalSheetsCount} sheets)
+                </span>
+                <span className="text-xs font-mono text-slate-400 tabular-nums">
+                  {bom.totalOrderedLm.toFixed(1)} lm · Offcuts reused:{' '}
+                  {bom.totalOffcutsReused ?? 0}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs tabular-nums">
+                  <thead className="bg-slate-900/80 text-[11px] text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th className="px-3 py-2 font-semibold">Length</th>
+                      <th className="px-3 py-2 font-semibold">Qty</th>
+                      <th className="px-3 py-2 font-semibold">Faces</th>
+                      <th className="px-3 py-2 font-semibold text-right">Linear m</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {bom.sheetGroups.map((grp, idx) => (
+                      <tr key={idx} className="hover:bg-slate-900/50">
+                        <td className="px-3 py-2 font-mono font-semibold text-white">
+                          {grp.lengthMm} mm ({grp.lengthM.toFixed(2)} m)
+                        </td>
+                        <td className="px-3 py-2 font-mono text-sky-300 font-bold">
+                          {grp.count}
+                        </td>
+                        <td className="px-3 py-2 text-slate-300">
+                          {grp.targetCodes.join(', ') || 'Main'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-right text-slate-300">
+                          {(grp.lengthM * grp.count).toFixed(2)} lm
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Hardware, Flashings & Underlay */}
+            <div className="lg:col-span-5 space-y-3">
+              <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Flashings Schedule ({bom.flashingAssignments.length})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenFlashings}
+                    className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
+                  >
+                    Edit Flashings →
+                  </button>
+                </div>
+
+                {bom.flashingAssignments.length > 0 ? (
+                  <div className="space-y-1 max-h-48 overflow-y-auto text-xs">
+                    {bom.flashingAssignments.map((fl) => (
+                      <div
+                        key={fl.id}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800/80 flex items-center justify-between gap-2 tabular-nums"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-medium text-slate-100 block truncate">
+                            {fl.profileName}
+                          </span>
+                          <span className="text-[11px] text-slate-400 truncate block">
+                            {fl.lineLabel} · {fl.girthTier || 'Custom'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-slate-200 shrink-0">
+                          {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No edge flashing rules assigned yet — open Flashings stage to map ridges, barges &amp; aprons.
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2 text-xs tabular-nums">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 pb-1.5">
+                  Underlay &amp; Fasteners
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Synthetic Underlay (75 m² rolls)</span>
+                  <span className="font-mono text-white font-semibold">
+                    {bom.estimatedUnderlayRolls} rolls
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">
+                    Class 4 Crest Screws ({bom.estimatedScrewCount} screws)
+                  </span>
+                  <span className="font-mono text-white font-semibold">
+                    {bom.estimatedScrewBoxes} × 500pk
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Vented EPDM Foam Closures</span>
+                  <span className="font-mono text-white font-semibold">
+                    {bom.estimatedFoamClosureM} lm
+                  </span>
+                </div>
+                {bom.penetrationKitCount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Penetration / Boot Kits</span>
+                    <span className="font-mono text-white font-semibold">
+                      {bom.penetrationKitCount} kits
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Saved Job Material Orders Register */}
+        {(project.materialOrders || []).length > 0 && (
+          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <ClipboardList className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Saved Supplier Orders ({(project.materialOrders || []).length})</span>
+              </span>
+              <button
+                type="button"
+                onClick={onOpenQuoteStage}
+                className="text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
+              >
+                Open Quote &amp; Proposal →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {(project.materialOrders || []).map((ord) => (
+                <div
+                  key={ord.id}
+                  className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono font-bold text-white flex items-center gap-2">
+                      <span>{ord.orderNumber}</span>
+                      <span className="text-[11px] font-sans font-medium text-emerald-300">
+                        · {ord.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const csvRows = [
+                        'Category,Item,Quantity,Unit',
+                        ...ord.items.map(
+                          (it) =>
+                            `"${it.category}","${it.itemDescription.replace(/"/g, '""')}",${it.quantity},"${it.unit}"`
+                        )
+                      ].join('\n');
+                      downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
+                    }}
+                    className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>CSV</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

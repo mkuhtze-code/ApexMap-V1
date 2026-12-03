@@ -361,6 +361,20 @@ export interface Project {
   driveFolderId?: string;
   driveFolderUrl?: string;
   createdBy?: string;
+  colourConfirmedAt?: string;
+  colourConfirmationNote?: string;
+  portalMessages?: ClientPortalMessage[];
+}
+
+export interface ClientPortalMessage {
+  id: string;
+  senderType: 'client' | 'staff';
+  senderName: string;
+  message: string;
+  createdAt: string;
+  category?: 'question' | 'variation' | 'colour_confirm' | 'site_update';
+  photoDataUrl?: string;
+  photoCaption?: string;
 }
 
 export interface CoilStock {

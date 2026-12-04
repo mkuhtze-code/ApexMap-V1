@@ -13,12 +13,9 @@ import {
 } from './src/planTriage/triageDiagnosisShared';
 import {
   computeLatLngCentroid,
-  computeLatLngRingsAreaM2,
-  isValidNzWgs84Coord,
-  normalizeCoordinatePairToWgs84,
-  parseLinzRingsToWgs84
+  computeLatLngRingsAreaM2
 } from './src/linzAerial/linzGeometry';
-import type { AerialTypologyTemplate, LatLng, LinzGeocodeResult, LinzOutlineFeature } from './src/linzAerial/types';
+import type { AerialTypologyTemplate, LatLng, LinzOutlineFeature } from './src/linzAerial/types';
 import {
   AERIAL_VISUAL_VERIFY_SYSTEM_INSTRUCTION,
   sanitizeAerialVisualVerifyResult,
@@ -26,6 +23,21 @@ import {
 } from './src/linzAerial/visualVerifyShared';
 import { isValidAppRole } from './src/lib/authority';
 import type { Database } from './src/types/database';
+import {
+  LINZ_ATTRIBUTION,
+  extractLinzProvidedAreaM2,
+  fetchLinzOutlinesServer,
+  geocodeNzAddressServer,
+  getLinzKeys,
+  isValidNzCoord,
+  parseGeoJsonRings
+} from './src/mcp/linzServerHelpers';
+import { resolveMcpActorFromRequest } from './src/mcp/auth';
+import { createMcpApiKeyStore } from './src/mcp/apiKeyStore';
+import { executeMcpTool } from './src/mcp/executor';
+import { getMcpDiscoveryPayload } from './src/mcp/registry';
+import { createMcpStore, createServerSupabaseAdminClient } from './src/mcp/store';
+import { McpError, STAFF_ROLES } from './src/mcp/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1380,37 +1392,7 @@ app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
 // LINZ AERIAL INTELLIGENCE PROXY ROUTES (KEYS STAY STRICTLY SERVER-SIDE)
 // ============================================================================
 
-const LINZ_ATTRIBUTION = 'LINZ Data Service & LINZ Basemaps · CC BY 4.0';
-
-function getLinzKeys() {
-  return {
-    basemapsKey: (process.env.LINZ_BASEMAPS_API_KEY || '').trim(),
-    dataKey: (process.env.LINZ_DATA_API_KEY || '').trim()
-  };
-}
-
-function isValidNzCoord(lat: number, lng: number): boolean {
-  return isValidNzWgs84Coord(lat, lng);
-}
-
-function normalizeNzPair(pair: unknown, crsHint?: string | null): LatLng | null {
-  return normalizeCoordinatePairToWgs84(pair, crsHint).coord;
-}
-
-function parseGeoJsonRings(
-  coords: unknown,
-  crsHint?: string | null
-): { rings: LatLng[][]; convertedFromNztmCount: number; rejectedCount: number } {
-  return parseLinzRingsToWgs84(coords, crsHint);
-}
-
-function extractLinzProvidedAreaM2(props: Record<string, unknown>): number | null {
-  const raw =
-    props.shape_area ?? props.Shape_Area ?? props.area_sqm ?? props.area ?? props.footprint_area;
-  if (raw === undefined || raw === null || raw === '') return null;
-  const num = Number(raw);
-  return Number.isFinite(num) && num > 0 ? +num.toFixed(2) : null;
-}
+// LINZ shared helpers imported from ./src/mcp/linzServerHelpers
 
 app.get('/api/linz/status', (_req, res) => {
   const { basemapsKey, dataKey } = getLinzKeys();
@@ -1532,96 +1514,8 @@ app.get('/api/linz/geocode', async (req, res) => {
     return res.status(400).json({ error: 'Address query must be between 2 and 200 characters.' });
   }
 
-  const sanitizedQuery = rawQuery.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  const results: LinzGeocodeResult[] = [];
-  const { dataKey } = getLinzKeys();
-
-  // 1. Try LINZ NZ Street Address (Layer 105689) if LINZ_DATA_API_KEY is configured
-  if (dataKey) {
-    try {
-      const cqlEscaped = sanitizedQuery.replace(/['\\%_]/g, '').trim();
-      if (cqlEscaped.length >= 2) {
-        const cqlFilter = `full_address ILIKE '%${cqlEscaped}%'`;
-        const wfsUrl =
-          `https://data.linz.govt.nz/services;key=${encodeURIComponent(dataKey)}/wfs/layer-105689` +
-          `?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-105689` +
-          `&outputFormat=application/json&srsName=CRS:84&count=6&cql_filter=${encodeURIComponent(cqlFilter)}`;
-        const wfsRes = await fetch(wfsUrl, { signal: AbortSignal.timeout(6500) });
-        if (wfsRes.ok) {
-          const geo = (await wfsRes.json()) as {
-            features?: Array<{
-              geometry?: { type?: string; coordinates?: unknown };
-              properties?: Record<string, unknown>;
-            }>;
-          };
-          for (const feat of geo.features || []) {
-            const pt =
-              feat.geometry?.type === 'Point'
-                ? normalizeNzPair(feat.geometry.coordinates)
-                : null;
-            if (!pt) continue;
-            const props = feat.properties || {};
-            const label = String(props.full_address || props.address_ascii || sanitizedQuery);
-            results.push({
-              label,
-              lat: pt.lat,
-              lng: pt.lng,
-              source: 'linz_address',
-              suburb: props.suburb_locality ? String(props.suburb_locality) : null,
-              city: props.town_city ? String(props.town_city) : null
-            });
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('LINZ address WFS lookup failed, falling back to Nominatim NZ:', err);
-    }
-  }
-
-  // 2. Nominatim NZ restricted lookup (real NZ address search without exposing any keys)
-  if (results.length === 0) {
-    try {
-      const nomUrl =
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=nz&limit=6&addressdetails=1` +
-        `&q=${encodeURIComponent(sanitizedQuery)}`;
-      const nomRes = await fetch(nomUrl, {
-        headers: {
-          'User-Agent': 'ApexMap-Archtech-NZ/1.0',
-          Accept: 'application/json'
-        },
-        signal: AbortSignal.timeout(6500)
-      });
-      if (nomRes.ok) {
-        const items = (await nomRes.json()) as Array<{
-          display_name?: string;
-          lat?: string;
-          lon?: string;
-          address?: Record<string, string>;
-        }>;
-        for (const item of items) {
-          const lat = Number(item.lat);
-          const lng = Number(item.lon);
-          if (!isValidNzCoord(lat, lng)) continue;
-          results.push({
-            label: item.display_name || sanitizedQuery,
-            lat,
-            lng,
-            source: 'nominatim_nz',
-            suburb: item.address?.suburb || item.address?.neighbourhood || null,
-            city: item.address?.city || item.address?.town || item.address?.village || null
-          });
-        }
-      }
-    } catch (err) {
-      console.warn('Nominatim NZ geocode failed:', err);
-    }
-  }
-
-  return res.json({
-    results,
-    available: results.length > 0,
-    attribution: LINZ_ATTRIBUTION
-  });
+  const result = await geocodeNzAddressServer(rawQuery);
+  return res.json(result);
 });
 
 app.get('/api/linz/outlines', async (req, res) => {
@@ -1634,123 +1528,24 @@ app.get('/api/linz/outlines', async (req, res) => {
     return res.status(400).json({ error: 'Coordinates must lie within New Zealand bounds.' });
   }
 
-  const { dataKey } = getLinzKeys();
-  if (!dataKey) {
-    return res.json({
+  const result = await fetchLinzOutlinesServer({ lat, lng, radiusM });
+  if (!result.available && result.httpStatus) {
+    return res.status(result.httpStatus).json({
       available: false,
-      reason: 'missing_linz_data_key',
-      layerId: 101290,
-      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
+      reason: result.reason,
+      layerId: result.layerId,
+      attribution: result.attribution,
       outlines: []
     });
   }
 
-  const latRad = (lat * Math.PI) / 180;
-  const dLat = radiusM / 111132.92;
-  const dLng = radiusM / (111412.84 * Math.cos(latRad));
-  const minLat = (lat - dLat).toFixed(7);
-  const maxLat = (lat + dLat).toFixed(7);
-  const minLng = (lng - dLng).toFixed(7);
-  const maxLng = (lng + dLng).toFixed(7);
-
-  try {
-    const wfsUrl =
-      `https://data.linz.govt.nz/services;key=${encodeURIComponent(dataKey)}/wfs/layer-101290` +
-      `?service=WFS&version=2.0.0&request=GetFeature&typeNames=layer-101290` +
-      `&outputFormat=application/json&srsName=CRS:84` +
-      `&bbox=${minLng},${minLat},${maxLng},${maxLat},CRS:84&count=35`;
-
-    const wfsRes = await fetch(wfsUrl, { signal: AbortSignal.timeout(8000) });
-    if (!wfsRes.ok) {
-      return res.status(502).json({
-        available: false,
-        reason: `linz_wfs_${wfsRes.status}`,
-        layerId: 101290,
-        attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
-        outlines: []
-      });
-    }
-
-    const geo = (await wfsRes.json()) as {
-      crs?: { properties?: { name?: string } };
-      features?: Array<{
-        id?: string | number;
-        geometry?: { type?: string; coordinates?: unknown };
-        properties?: Record<string, unknown>;
-      }>;
-    };
-
-    const crsName = geo.crs?.properties?.name || 'CRS:84';
-    let convertedNztmTotal = 0;
-    let rejectedCoordTotal = 0;
-    const outlines: LinzOutlineFeature[] = [];
-    for (const feat of geo.features || []) {
-      const props = feat.properties || {};
-      const baseId = String(props.building_id || feat.id || outlines.length + 1);
-      const geomType = feat.geometry?.type;
-      const polygons: LatLng[][][] = [];
-      const linzProvidedAreaM2 = extractLinzProvidedAreaM2(props);
-
-      if (geomType === 'Polygon') {
-        const parsed = parseGeoJsonRings(feat.geometry?.coordinates, crsName);
-        convertedNztmTotal += parsed.convertedFromNztmCount;
-        rejectedCoordTotal += parsed.rejectedCount;
-        if (parsed.rings.length > 0) polygons.push(parsed.rings);
-      } else if (geomType === 'MultiPolygon' && Array.isArray(feat.geometry?.coordinates)) {
-        for (const polyCoords of feat.geometry.coordinates) {
-          const parsed = parseGeoJsonRings(polyCoords, crsName);
-          convertedNztmTotal += parsed.convertedFromNztmCount;
-          rejectedCoordTotal += parsed.rejectedCount;
-          if (parsed.rings.length > 0) polygons.push(parsed.rings);
-        }
-      }
-
-      polygons.forEach((ringsLatLng, polyIdx) => {
-        const centroid = computeLatLngCentroid(ringsLatLng[0]);
-        const areaM2 = computeLatLngRingsAreaM2(ringsLatLng);
-        if (areaM2 < 4) return;
-        outlines.push({
-          id: polygons.length > 1 ? `${baseId}-${polyIdx + 1}` : baseId,
-          name: props.name ? String(props.name) : null,
-          use: props.use ? String(props.use) : null,
-          suburb: props.suburb_locality ? String(props.suburb_locality) : null,
-          territorialAuthority: props.territorial_authority
-            ? String(props.territorial_authority)
-            : null,
-          captureFrom: props.capture_source_from ? String(props.capture_source_from) : null,
-          captureTo: props.capture_source_to ? String(props.capture_source_to) : null,
-          lastModified: props.last_modified ? String(props.last_modified) : null,
-          ringsLatLng,
-          centroid,
-          areaM2,
-          linzProvidedAreaM2,
-          sourceCrs: convertedNztmTotal > 0 ? `${crsName}->CRS:84` : crsName
-        });
-      });
-    }
-
-    if (convertedNztmTotal > 0 || rejectedCoordTotal > 0) {
-      console.warn(
-        `[LINZ 101290 /outlines] CRS=${crsName}, convertedFromNztm=${convertedNztmTotal}, rejectedCoords=${rejectedCoordTotal}`
-      );
-    }
-
-    return res.json({
-      available: true,
-      layerId: 101290,
-      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
-      outlines
-    });
-  } catch (err) {
-    console.error('LINZ Layer 101290 WFS error:', err);
-    return res.status(502).json({
-      available: false,
-      reason: 'linz_wfs_error',
-      layerId: 101290,
-      attribution: 'LINZ Data Service · Layer 101290 (CC BY 4.0)',
-      outlines: []
-    });
-  }
+  return res.json({
+    available: result.available,
+    reason: result.reason,
+    layerId: result.layerId,
+    attribution: result.attribution,
+    outlines: result.outlines
+  });
 });
 
 // Resolve NZ suburb or postal_code bounding box via Nominatim NZ (no mass Google Geocode)
@@ -2244,54 +2039,79 @@ Grade outlineFit (scale vs roof mass) and structureFit (type vs proposed family)
 });
 
 // ============================================================================
-// ADMIN USER MANAGEMENT (Server-verified JWT + Admin role check)
+// ADMIN HELPERS & USER / MCP KEY MANAGEMENT (Server-verified JWT + Admin check)
 // ============================================================================
-app.post('/api/admin/users', async (req, res) => {
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+async function requireVerifiedAdminSession(
+  req: express.Request,
+  res: express.Response
+): Promise<{
+  adminClient: ReturnType<typeof createClient<Database>>;
+  adminProfile: { id: string; full_name: string; email: string };
+} | null> {
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
   if (!supabaseUrl || !serviceRoleKey) {
-    return res.status(503).json({
+    res.status(503).json({
       ok: false,
       requiresServiceKey: true,
       error:
-        'Server-side user creation requires SUPABASE_SERVICE_ROLE_KEY to be configured in server environment variables.'
+        'Server-side admin management requires SUPABASE_SERVICE_ROLE_KEY to be configured in server environment variables.'
     });
+    return null;
   }
 
   const authHeader = req.headers.authorization || '';
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!bearerToken) {
-    return res.status(401).json({ ok: false, error: 'Authentication token is required.' });
+    res.status(401).json({ ok: false, error: 'Authentication token is required.' });
+    return null;
   }
 
   const adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 
+  const { data: authData, error: authError } = await adminClient.auth.getUser(bearerToken);
+  if (authError || !authData.user) {
+    res.status(401).json({ ok: false, error: 'Invalid or expired authentication session.' });
+    return null;
+  }
+
+  const { data: callerProfile, error: callerErr } = await adminClient
+    .from('profiles')
+    .select('id, full_name, email, role_default, is_active')
+    .eq('id', authData.user.id)
+    .maybeSingle();
+
+  if (
+    callerErr ||
+    !callerProfile ||
+    !callerProfile.is_active ||
+    callerProfile.role_default !== 'admin'
+  ) {
+    res.status(403).json({
+      ok: false,
+      error: 'Forbidden: active Admin role is required.'
+    });
+    return null;
+  }
+
+  return {
+    adminClient,
+    adminProfile: {
+      id: callerProfile.id,
+      full_name: callerProfile.full_name,
+      email: callerProfile.email
+    }
+  };
+}
+
+app.post('/api/admin/users', async (req, res) => {
   try {
-    const { data: authData, error: authError } = await adminClient.auth.getUser(bearerToken);
-    if (authError || !authData.user) {
-      return res.status(401).json({ ok: false, error: 'Invalid or expired authentication session.' });
-    }
-
-    const { data: callerProfile, error: callerErr } = await adminClient
-      .from('profiles')
-      .select('id, role_default, is_active')
-      .eq('id', authData.user.id)
-      .maybeSingle();
-
-    if (
-      callerErr ||
-      !callerProfile ||
-      !callerProfile.is_active ||
-      callerProfile.role_default !== 'admin'
-    ) {
-      return res.status(403).json({
-        ok: false,
-        error: 'Forbidden: active Admin role is required to create users.'
-      });
-    }
+    const authCtx = await requireVerifiedAdminSession(req, res);
+    if (!authCtx) return;
+    const { adminClient } = authCtx;
 
     const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -2355,6 +2175,208 @@ app.post('/api/admin/users', async (req, res) => {
     console.error('Admin user creation failed:', err);
     return res.status(500).json({ ok: false, error: 'Internal error creating user.' });
   }
+});
+
+// ============================================================================
+// APEXMAP MCP (MODEL CONTEXT PROTOCOL) TOOL SERVER & API KEY ROUTES
+// ============================================================================
+const serverSupabaseAdmin = createServerSupabaseAdminClient();
+const mcpStore = createMcpStore({
+  seedInitialData: true,
+  supabaseClient: serverSupabaseAdmin
+});
+const mcpApiKeyStore = createMcpApiKeyStore({
+  supabaseClient: serverSupabaseAdmin
+});
+
+app.get('/api/admin/mcp-keys', async (req, res) => {
+  try {
+    const authCtx = await requireVerifiedAdminSession(req, res);
+    if (!authCtx) return;
+    const keys = await mcpApiKeyStore.listKeys();
+    return res.json({ ok: true, keys });
+  } catch (err) {
+    const status = err instanceof McpError ? err.httpStatus : 500;
+    const message = err instanceof Error ? err.message : 'Unable to list MCP API keys.';
+    return res.status(status).json({ ok: false, error: message });
+  }
+});
+
+app.post('/api/admin/mcp-keys', async (req, res) => {
+  try {
+    const authCtx = await requireVerifiedAdminSession(req, res);
+    if (!authCtx) return;
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+
+    const created = await mcpApiKeyStore.createKey({
+      name: typeof body.name === 'string' ? body.name : '',
+      scopes: body.scopes,
+      roleHint: typeof body.roleHint === 'string' ? body.roleHint : 'estimator',
+      createdBy: authCtx.adminProfile.id,
+      expiresInDays:
+        typeof body.expiresInDays === 'number' ? body.expiresInDays : undefined,
+      expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : undefined
+    });
+
+    await mcpStore.recordAudit({
+      tool: 'admin_create_mcp_key',
+      mode: 'write',
+      requestId: null,
+      actorId: authCtx.adminProfile.id,
+      actorName: authCtx.adminProfile.full_name || authCtx.adminProfile.email,
+      role: 'admin',
+      authSource: 'supabase_jwt',
+      apiKeyId: created.key.id,
+      keyPrefix: created.key.keyPrefix,
+      ok: true,
+      summary: `Issued MCP key "${created.key.name}" (${created.key.keyPrefix})`
+    });
+
+    return res.status(201).json({
+      ok: true,
+      key: created.key,
+      rawKey: created.rawKey
+    });
+  } catch (err) {
+    const status = err instanceof McpError ? err.httpStatus : 500;
+    const message = err instanceof Error ? err.message : 'Unable to create MCP API key.';
+    return res.status(status).json({ ok: false, error: message });
+  }
+});
+
+app.post('/api/admin/mcp-keys/:keyId/revoke', async (req, res) => {
+  try {
+    const authCtx = await requireVerifiedAdminSession(req, res);
+    if (!authCtx) return;
+    const revoked = await mcpApiKeyStore.revokeKey(req.params.keyId);
+
+    await mcpStore.recordAudit({
+      tool: 'admin_revoke_mcp_key',
+      mode: 'write',
+      requestId: null,
+      actorId: authCtx.adminProfile.id,
+      actorName: authCtx.adminProfile.full_name || authCtx.adminProfile.email,
+      role: 'admin',
+      authSource: 'supabase_jwt',
+      apiKeyId: revoked.id,
+      keyPrefix: revoked.keyPrefix,
+      ok: true,
+      summary: `Revoked MCP key "${revoked.name}" (${revoked.keyPrefix})`
+    });
+
+    return res.json({ ok: true, key: revoked });
+  } catch (err) {
+    const status = err instanceof McpError ? err.httpStatus : 500;
+    const message = err instanceof Error ? err.message : 'Unable to revoke MCP API key.';
+    return res.status(status).json({ ok: false, error: message });
+  }
+});
+
+function handleMcpDiscovery(req: express.Request, res: express.Response) {
+  return resolveMcpActorFromRequest(req, mcpApiKeyStore)
+    .then((actor) => {
+      if (!actor.authenticated) {
+        return res.status(401).json({
+          ok: false,
+          error: {
+            code: 'unauthorized',
+            message: 'Authentication is required to discover MCP tools.'
+          }
+        });
+      }
+      if (actor.authSource === 'client_portal' || !STAFF_ROLES.includes(actor.role)) {
+        return res.status(403).json({
+          ok: false,
+          error: {
+            code: 'unauthorized',
+            message: 'Staff credentials are required to list the full MCP tool catalog.'
+          }
+        });
+      }
+      const catalog = getMcpDiscoveryPayload();
+      return res.json({
+        ...catalog,
+        actor: {
+          authSource: actor.authSource,
+          role: actor.role,
+          scopes: actor.scopes,
+          apiKeyId: actor.apiKeyId ?? null
+        },
+        tools: catalog.tools.map((t) => ({
+          ...t,
+          permittedByScope: actor.scopes.includes(t.requiredScope)
+        }))
+      });
+    })
+    .catch((err) => {
+      console.error('MCP discovery error:', err);
+      return res.status(500).json({
+        ok: false,
+        error: { code: 'internal', message: 'Failed to load MCP tool catalog.' }
+      });
+    });
+}
+
+app.get('/api/mcp/tools', handleMcpDiscovery);
+app.post('/api/mcp/tools', handleMcpDiscovery);
+
+app.post('/api/mcp/invoke', async (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : null;
+  if (!body || typeof body.tool !== 'string') {
+    return res.status(400).json({
+      ok: false,
+      tool: typeof body?.tool === 'string' ? body.tool : '',
+      requestId: typeof body?.requestId === 'string' ? body.requestId : null,
+      error: {
+        code: 'validation',
+        message: 'Request body must be a JSON object with a string "tool" field.'
+      }
+    });
+  }
+
+  const actor = await resolveMcpActorFromRequest(req, mcpApiKeyStore);
+  const result = await executeMcpTool({
+    tool: body.tool,
+    arguments: body.arguments ?? {},
+    requestId: body.requestId,
+    confirmed: body.confirmed,
+    actor,
+    store: mcpStore
+  });
+  return res.status(result.httpStatus).json(result.body);
+});
+
+app.post('/api/mcp/tools/:toolName', async (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+
+  let toolArgs: unknown = body.arguments;
+  if (toolArgs === undefined) {
+    const flatArgs: Record<string, unknown> = { ...body };
+    delete flatArgs.requestId;
+    delete flatArgs.confirmed;
+    delete flatArgs.tool;
+    toolArgs = flatArgs;
+  }
+
+  const actor = await resolveMcpActorFromRequest(req, mcpApiKeyStore);
+  const result = await executeMcpTool({
+    tool: req.params.toolName,
+    arguments: toolArgs,
+    requestId: body.requestId,
+    confirmed: body.confirmed,
+    actor,
+    store: mcpStore
+  });
+  return res.status(result.httpStatus).json(result.body);
 });
 
 // ============================================================================

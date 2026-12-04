@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   History,
+  KeyRound,
   Plus,
   Search,
   ShieldAlert,
   UserCheck,
   UserPlus,
   UserX,
+  Users,
   X
 } from 'lucide-react';
 import { TeamMember } from '../types/crm';
@@ -33,12 +35,14 @@ interface AdminUsersPageProps {
   teamMembers: TeamMember[];
   onUpdateTeamMembers: (members: TeamMember[]) => void;
   onReturnToJobs?: () => void;
+  onOpenMcpKeys?: () => void;
 }
 
 export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   teamMembers,
   onUpdateTeamMembers,
-  onReturnToJobs
+  onReturnToJobs,
+  onOpenMcpKeys
 }) => {
   const { activeRole, profile, supabaseUser, isLocalFallbackMode } = useAuth();
   const isAllowed = canManageUsers(activeRole);
@@ -228,6 +232,24 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-8">
+      {/* Admin Sub-Nav Tabs */}
+      {onOpenMcpKeys && (
+        <div className="flex items-center gap-1 border-b border-slate-200 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-2 text-sky-700 border-b-2 border-sky-700">
+            <Users className="w-3.5 h-3.5" />
+            <span>Users &amp; Roles</span>
+          </span>
+          <button
+            type="button"
+            onClick={onOpenMcpKeys}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-slate-600 hover:text-slate-900 border-b-2 border-transparent cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>MCP API Keys</span>
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>

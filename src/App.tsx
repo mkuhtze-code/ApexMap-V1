@@ -54,6 +54,7 @@ import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
 import { AdminUsersPage } from './components/AdminUsersPage';
+import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
 import { AdminLearningPage } from './components/AdminLearningPage';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
@@ -1221,6 +1222,14 @@ export default function App() {
                 <AdminUsersPage
                   teamMembers={teamMembers}
                   onUpdateTeamMembers={setTeamMembers}
+                  onReturnToJobs={() => setActiveTab('projects')}
+                  onOpenMcpKeys={() => setActiveTab('admin_mcp_keys')}
+                />
+              )}
+
+              {activeTab === 'admin_mcp_keys' && (
+                <AdminMcpKeysPage
+                  onOpenUsersAdmin={() => setActiveTab('admin')}
                   onReturnToJobs={() => setActiveTab('projects')}
                 />
               )}

@@ -12,6 +12,7 @@ import {
   FileText,
   FolderKanban,
   HardHat,
+  KeyRound,
   Layers,
   Mail,
   Map as MapIcon,
@@ -159,6 +160,7 @@ export const JobRail: React.FC<Props> = ({
     { tab: 'automations', label: 'Email Automations', icon: Mail },
     { tab: 'admin_learning', label: 'Aerial Learning', icon: MapIcon, adminOnly: true },
     { tab: 'admin', label: 'Users & Roles', icon: Settings, adminOnly: true },
+    { tab: 'admin_mcp_keys', label: 'MCP API Keys', icon: KeyRound, adminOnly: true },
     { tab: 'account', label: 'Account & Role', icon: UserCircle }
   ];
 

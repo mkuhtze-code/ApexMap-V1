@@ -43,6 +43,7 @@ export type NavTab =
   | 'client_portal'
   | 'account'
   | 'admin'
+  | 'admin_mcp_keys'
   | 'admin_learning';
 
 export type StudioSubTool = 'studio' | 'plan_triage' | 'aerial';

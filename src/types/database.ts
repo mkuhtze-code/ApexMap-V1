@@ -126,6 +126,20 @@ export type QuoteMetaRow = {
   updated_at: string;
 };
 
+export type McpApiKeyRow = {
+  id: string;
+  name: string;
+  key_prefix: string;
+  key_hash: string;
+  scopes: string[];
+  role_hint: Exclude<AppRoleName, 'client'>;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -260,6 +274,31 @@ export type Database = {
           version?: number;
           total?: number;
           drive_pdf_id?: string | null;
+        };
+        Relationships: [];
+      };
+      mcp_api_keys: {
+        Row: McpApiKeyRow;
+        Insert: {
+          id?: string;
+          name: string;
+          key_prefix: string;
+          key_hash: string;
+          scopes?: string[];
+          role_hint?: Exclude<AppRoleName, 'client'>;
+          created_by?: string | null;
+          created_at?: string;
+          last_used_at?: string | null;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: {
+          name?: string;
+          scopes?: string[];
+          role_hint?: Exclude<AppRoleName, 'client'>;
+          last_used_at?: string | null;
+          expires_at?: string | null;
+          revoked_at?: string | null;
         };
         Relationships: [];
       };

@@ -13,13 +13,17 @@ export type JobStageId =
   | 'quote_proposal'
   | 'site_install';
 
+export type ActiveToolId = JobStageId;
+
 export interface JobStageMeta {
   id: JobStageId;
   order: number;
   label: string;
   shortLabel: string;
+  toolLabel: string;
+  shortcut?: string;
   description: string;
-  primaryCtaLabel: string;
+  primaryCtaLabel?: string;
 }
 
 export const JOB_STAGES: JobStageMeta[] = [
@@ -27,51 +31,62 @@ export const JOB_STAGES: JobStageMeta[] = [
     id: 'site_context',
     order: 1,
     label: 'Site & Context',
-    shortLabel: 'Site',
-    description: 'Address, wind zone, profile spec & intake setup',
-    primaryCtaLabel: 'Measure & Model →'
+    shortLabel: 'Spec',
+    toolLabel: 'Job Spec',
+    description: 'Address, wind zone & profile spec',
+    primaryCtaLabel: 'Measure Roof'
   },
   {
     id: 'measure_model',
     order: 2,
     label: 'Measure & Model',
-    shortLabel: 'Measure',
-    description: 'LINZ aerial, plan triage & 3D roof envelope',
-    primaryCtaLabel: 'Check Flashings →'
+    shortLabel: 'Exact Roofing',
+    toolLabel: 'Exact Roofing',
+    shortcut: 'M',
+    description: 'LINZ aerial, plans & 3D roof model'
   },
   {
     id: 'flashings',
     order: 3,
     label: 'Flashings',
     shortLabel: 'Flashings',
-    description: 'Profile designer, edge assignments & workshop folds',
-    primaryCtaLabel: 'Build Take-off & Order →'
+    toolLabel: 'Flashings',
+    shortcut: 'F',
+    description: '2D/3D flashing designer & cut list'
   },
   {
     id: 'takeoff_order',
     order: 4,
     label: 'Take-off & Order',
-    shortLabel: 'Order',
-    description: 'Sheet lengths, coils, flashings & roll-former pack',
-    primaryCtaLabel: 'Open Quote & Proposal →'
+    shortLabel: 'Take-off',
+    toolLabel: 'Take-off & Order',
+    shortcut: 'O',
+    description: 'Sheet lengths, coils & order pack',
+    primaryCtaLabel: 'Build Quote'
   },
   {
     id: 'quote_proposal',
     order: 5,
     label: 'Quote & Proposal',
-    shortLabel: 'Quote',
-    description: 'Client pricing, compliance & portal issue',
-    primaryCtaLabel: 'Hand Over to Site →'
+    shortLabel: 'Quotes',
+    toolLabel: 'Quotes',
+    shortcut: 'Q',
+    description: 'Pricing matrix & client proposal',
+    primaryCtaLabel: 'Client Portal'
   },
   {
     id: 'site_install',
     order: 6,
     label: 'Site / Install',
-    shortLabel: 'Install',
-    description: 'Daily plan, weather-tight sequence, photos & PS3',
-    primaryCtaLabel: 'Open Client Portal'
+    shortLabel: 'Site',
+    toolLabel: 'Site & Install',
+    shortcut: 'S',
+    description: 'Today’s plan, QA, photos & PS3',
+    primaryCtaLabel: 'Client Portal'
   }
 ];
+
+export const JOB_TOOLS = JOB_STAGES;
 
 export type StageState = 'complete' | 'in_progress' | 'attention' | 'pending';
 
@@ -98,6 +113,60 @@ export interface JobSummaryStats {
 }
 
 const LAST_STAGE_STORAGE_KEY = 'archtech_job_last_stage_v1';
+const RECENT_NAV_STORAGE_KEY = 'archtech_recent_nav_v1';
+
+export interface RecentNavState {
+  recentProjectIds: string[];
+  recentTools: ActiveToolId[];
+}
+
+export function readRecentNav(): RecentNavState {
+  try {
+    const raw = localStorage.getItem(RECENT_NAV_STORAGE_KEY);
+    if (!raw) return { recentProjectIds: [], recentTools: [] };
+    const parsed = JSON.parse(raw) as Partial<RecentNavState>;
+    const validIds = new Set<string>(JOB_STAGES.map((s) => s.id));
+    return {
+      recentProjectIds: Array.isArray(parsed.recentProjectIds)
+        ? parsed.recentProjectIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      recentTools: Array.isArray(parsed.recentTools)
+        ? parsed.recentTools.filter((t): t is ActiveToolId => typeof t === 'string' && validIds.has(t))
+        : []
+    };
+  } catch {
+    return { recentProjectIds: [], recentTools: [] };
+  }
+}
+
+export function recordRecentJob(projectId: string): RecentNavState {
+  const current = readRecentNav();
+  if (!projectId) return current;
+  const next: RecentNavState = {
+    recentProjectIds: [projectId, ...current.recentProjectIds.filter((id) => id !== projectId)].slice(0, 5),
+    recentTools: current.recentTools
+  };
+  try {
+    localStorage.setItem(RECENT_NAV_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function recordRecentTool(toolId: ActiveToolId): RecentNavState {
+  const current = readRecentNav();
+  const next: RecentNavState = {
+    recentProjectIds: current.recentProjectIds,
+    recentTools: [toolId, ...current.recentTools.filter((t) => t !== toolId)].slice(0, 5)
+  };
+  try {
+    localStorage.setItem(RECENT_NAV_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
 
 export function readLastStageForJob(projectId: string): JobStageId | null {
   try {
@@ -180,7 +249,7 @@ export function extractModelMetrics(project: Project): {
     planeCount: planes.length,
     flashingCount: assignments.length + (project.flashingProfiles?.length || 0),
     hasPlanes: planes.length > 0,
-    hasBom: Boolean(bom && Number(bom?.totalSheetCount || 0) > 0),
+    hasBom: Boolean(bom && Number(bom?.totalSheetCount || bom?.totalSheetsCount || 0) > 0),
     eaveConflictsCount: eaveConflicts
   };
 }
@@ -210,11 +279,10 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
     );
   }
   if (metrics.eaveConflictsCount > 0) {
-    conflicts.push(`${metrics.eaveConflictsCount} eave height pin conflict${metrics.eaveConflictsCount > 1 ? 's' : ''}`);
+    conflicts.push(`${metrics.eaveConflictsCount} eave height conflict${metrics.eaveConflictsCount > 1 ? 's' : ''}`);
   }
 
   const hasSiteContext = Boolean(project.siteAddress && project.profile && project.windZone);
-  const hasModel = metrics.hasPlanes || metrics.areaM2 > 0;
   const hasFlashings = metrics.flashingCount > 0;
   const materialOrderCount = (project.materialOrders || []).length;
   const hasTakeoffOrder = metrics.hasBom || materialOrderCount > 0;
@@ -230,7 +298,6 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
     project.jobStage === 'completed' ||
     project.progressPercent > 0;
 
-  // Determine natural current incomplete stage in workflow order
   let incompleteStageId: JobStageId = 'site_context';
   if (!hasSiteContext) {
     incompleteStageId = 'site_context';

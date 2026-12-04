@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   FileUp,
   MapPin,
@@ -72,6 +74,7 @@ export const SiteContextStage: React.FC<Props> = ({
 }) => {
   const modelMetrics = useMemo(() => extractModelMetrics(project), [project]);
   const [newPlanName, setNewPlanName] = useState('');
+  const [showComplianceDetails, setShowComplianceDetails] = useState(false);
 
   const compliance = useMemo(
     () =>
@@ -155,15 +158,13 @@ export const SiteContextStage: React.FC<Props> = ({
         {/* Left: Core Site & Spec Form */}
         <div className="lg:col-span-8 space-y-3">
           {/* Quick Intake Launchers */}
-          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-sky-400" />
-                <span>Roof Geometry Intake</span>
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Start from LINZ aerial outlines or architectural PDF/plans — auto-populates roof planes &amp; m².
-              </p>
+          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <MapPin className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>Roof Intake</span>
+              <span className="text-xs font-mono font-normal text-slate-400 tabular-nums">
+                · {modelMetrics.hasPlanes ? `${modelMetrics.areaM2} m² · ${modelMetrics.planeCount} faces` : 'No model'}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
@@ -172,7 +173,7 @@ export const SiteContextStage: React.FC<Props> = ({
                 className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Compass className="w-3.5 h-3.5" />
-                <span>LINZ Aerial Intake</span>
+                <span>LINZ Aerial</span>
               </button>
               <button
                 type="button"
@@ -188,7 +189,7 @@ export const SiteContextStage: React.FC<Props> = ({
                 className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>Open Studio</span>
+                <span>3D Studio</span>
               </button>
             </div>
           </div>
@@ -461,53 +462,88 @@ export const SiteContextStage: React.FC<Props> = ({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white truncate">
                 {compliance.pitchConflict ? (
                   <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                 ) : (
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 )}
-                <span>{compliance.spec.displayName}</span>
+                <span className="truncate">{compliance.spec.displayName}</span>
               </div>
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                Cover {compliance.spec.effectiveCoverDisplay} · Min {compliance.spec.minPitchDeg}°
+              <span
+                className={`text-[11px] font-semibold shrink-0 ${
+                  compliance.pitchConflict ? 'text-amber-300' : 'text-emerald-400'
+                }`}
+              >
+                {compliance.pitchConflict ? 'Pitch Conflict' : 'Compliant'}
               </span>
             </div>
 
-            <div
-              className={`text-xs leading-relaxed ${
-                compliance.pitchConflict ? 'text-amber-200' : 'text-emerald-300'
-              }`}
-            >
-              {compliance.pitchMessage}
-            </div>
-
-            <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400">Gauge Recommendation</span>
-                <span className="font-mono font-semibold text-slate-200">
-                  {compliance.selectedGaugeMm} (rec. {compliance.recommendedGaugeMm})
+            {/* Scannable 2x2 Spec Grid */}
+            <div className="grid grid-cols-2 gap-1.5 text-xs tabular-nums">
+              <div className="px-2.5 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span className="text-[11px] text-slate-500 block">Cover</span>
+                <span className="font-mono font-semibold text-white">
+                  {compliance.spec.effectiveCoverDisplay}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {compliance.gaugeRationale}
-              </p>
-              {compliance.gaugeUpgradeSuggested && (
-                <div className="flex items-center gap-1.5 text-[11px] text-amber-300 pt-0.5">
-                  <Wind className="w-3.5 h-3.5 shrink-0" />
-                  <span>Consider 0.55 mm BMT for {project.windZone} wind zone / long runs.</span>
-                </div>
-              )}
+              <div className="px-2.5 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span className="text-[11px] text-slate-500 block">Min / Roof Pitch</span>
+                <span
+                  className={`font-mono font-semibold ${
+                    compliance.pitchConflict ? 'text-amber-300' : 'text-white'
+                  }`}
+                >
+                  {compliance.spec.minPitchDeg}° / {project.roofPitchDegrees ?? modelMetrics.pitchDeg}°
+                </span>
+              </div>
+              <div className="px-2.5 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span className="text-[11px] text-slate-500 block">Gauge</span>
+                <span className="font-mono font-semibold text-white">
+                  {compliance.selectedGaugeMm}
+                </span>
+              </div>
+              <div className="px-2.5 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                <span className="text-[11px] text-slate-500 block">Wind</span>
+                <span className="font-semibold text-white truncate block">{project.windZone}</span>
+              </div>
             </div>
 
-            <ul className="space-y-1 text-[11px] text-slate-400">
-              {compliance.complianceBullets.slice(0, 3).map((b, i) => (
+            {compliance.gaugeUpgradeSuggested && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300">
+                <Wind className="w-3.5 h-3.5 shrink-0" />
+                <span>Recommend {compliance.recommendedGaugeMm} for {project.windZone} wind</span>
+              </div>
+            )}
+
+            <ul className="space-y-1 text-[11px] text-slate-300">
+              {compliance.complianceBullets.slice(0, 2).map((b, i) => (
                 <li key={i} className="flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500/80 shrink-0 mt-0.5" />
                   <span>{b}</span>
                 </li>
               ))}
             </ul>
+
+            <button
+              type="button"
+              onClick={() => setShowComplianceDetails((v) => !v)}
+              className="w-full pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
+            >
+              <span>Compliance details</span>
+              {showComplianceDetails ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {showComplianceDetails && (
+              <div className="space-y-1.5 text-[11px] text-slate-400 pt-1">
+                <p>{compliance.pitchMessage}</p>
+                <p>{compliance.gaugeRationale}</p>
+              </div>
+            )}
           </div>
 
           {/* Site Photos & Plan Register */}
@@ -544,9 +580,7 @@ export const SiteContextStage: React.FC<Props> = ({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-500">
-                No site photos yet — upload roof access or fascia photos for crew &amp; estimating.
-              </p>
+              <p className="text-xs text-slate-500">No site photos yet.</p>
             )}
 
             <form onSubmit={handleAddPlanRecord} className="flex gap-1.5 pt-1 border-t border-slate-800/80">

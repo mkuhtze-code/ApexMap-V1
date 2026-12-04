@@ -1,21 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   Calendar,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Compass,
   Database,
   FileSpreadsheet,
+  FileText,
   FolderKanban,
+  HardHat,
   Layers,
   Mail,
   Map as MapIcon,
+  Package,
   PenTool,
   Plus,
   Search,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   UserCircle,
   Users,
@@ -23,7 +29,12 @@ import {
 } from 'lucide-react';
 import { Project, Quote } from '../types/crm';
 import { NavTab } from './Sidebar';
-import { computeJobSummaryStats, getJobAddressHeadline, JobStageId } from '../utils/jobStages';
+import {
+  ActiveToolId,
+  computeJobSummaryStats,
+  getJobAddressHeadline,
+  JOB_TOOLS
+} from '../utils/jobStages';
 import { useAuth } from '../contexts/AuthContext';
 import { canManageUsers, ROLE_LABELS } from '../lib/authority';
 import { ArchtechLogo } from './ArchtechLogo';
@@ -33,18 +44,28 @@ interface Props {
   quotes: Quote[];
   selectedProjectId: string;
   activeTab: NavTab;
-  activeStage: JobStageId;
+  activeStage: ActiveToolId;
   inJobShell: boolean;
   isCollapsed: boolean;
   setIsCollapsed: (val: boolean) => void;
   focusSearchTrigger?: number;
   onSelectJob: (projectId: string) => void;
+  onSelectTool: (tool: ActiveToolId) => void;
   onNavigateCompanyTab: (tab: NavTab) => void;
   onOpenClientPortal: (projectId?: string) => void;
   onQuickNewJob: () => void;
   onOpenCommandPalette: () => void;
   onCloseMobile?: () => void;
 }
+
+const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
+  site_context: SlidersHorizontal,
+  measure_model: Compass,
+  flashings: PenTool,
+  takeoff_order: Package,
+  quote_proposal: FileText,
+  site_install: HardHat
+};
 
 export const JobRail: React.FC<Props> = ({
   projects,
@@ -57,6 +78,7 @@ export const JobRail: React.FC<Props> = ({
   setIsCollapsed,
   focusSearchTrigger = 0,
   onSelectJob,
+  onSelectTool,
   onNavigateCompanyTab,
   onOpenClientPortal,
   onQuickNewJob,
@@ -109,6 +131,11 @@ export const JobRail: React.FC<Props> = ({
     );
   }, [projects, filter]);
 
+  const activeJob = useMemo(
+    () => projects.find((p) => p.id === selectedProjectId) || projects[0],
+    [projects, selectedProjectId]
+  );
+
   const companyItems: {
     tab: NavTab;
     label: string;
@@ -154,18 +181,13 @@ export const JobRail: React.FC<Props> = ({
       {/* Top Bar */}
       <div className="h-11 px-2.5 border-b border-slate-800/80 flex items-center justify-between gap-1.5 shrink-0">
         {!isCollapsed ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-500 truncate">
-              Jobs
-            </span>
-          </div>
+          <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
         ) : (
           <button
             type="button"
             onClick={() => setIsCollapsed(false)}
             className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:bg-slate-800/80 cursor-pointer mx-auto"
-            title="Expand Jobs Rail"
+            title="Expand Navigation"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -199,7 +221,7 @@ export const JobRail: React.FC<Props> = ({
                 type="button"
                 onClick={() => setIsCollapsed(true)}
                 className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                title="Collapse Jobs Rail"
+                title="Collapse Navigation"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -208,9 +230,91 @@ export const JobRail: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Inline Fast Search */}
-      {!isCollapsed && (
-        <div className="p-2 border-b border-slate-800/70 shrink-0">
+      {/* Persistent Active Job Selector Chip (Axis 1 Anchor) */}
+      {!isCollapsed && activeJob && (
+        <div className="px-2 pt-2 pb-1.5 border-b border-slate-800/70 shrink-0">
+          <div className="text-[11px] font-medium text-slate-400 px-1 mb-1 flex items-center justify-between">
+            <span>Current Job</span>
+            <span className="font-mono text-slate-500">{activeJob.projectNumber}</span>
+          </div>
+          <select
+            aria-label="Current active job"
+            value={activeJob.id}
+            onChange={(e) => onSelectJob(e.target.value)}
+            className="w-full h-8 px-2 rounded-lg bg-slate-900 border border-slate-700/90 text-xs font-semibold text-white focus:outline-none focus:border-sky-500 cursor-pointer truncate"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {getJobAddressHeadline(p)} — {p.clientName}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Axis 2: First-Class Tools (1-click direct entry from anywhere) */}
+      <nav aria-label="Primary Tools" className="px-1.5 py-2 border-b border-slate-800/70 space-y-0.5 shrink-0">
+        {!isCollapsed && (
+          <div className="px-2 pb-1 text-[11px] font-semibold text-slate-500 flex items-center justify-between">
+            <span>Tools</span>
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              className="text-[10px] font-mono text-slate-400 hover:text-white cursor-pointer"
+              title="Command Palette (Cmd/Ctrl+K)"
+            >
+              ⌘K
+            </button>
+          </div>
+        )}
+
+        {JOB_TOOLS.map((tool) => {
+          const Icon = TOOL_ICONS[tool.id];
+          const isToolActive = inJobShell && activeStage === tool.id;
+          return (
+            <button
+              key={tool.id}
+              type="button"
+              onClick={() => {
+                onSelectTool(tool.id);
+                onCloseMobile?.();
+              }}
+              title={tool.shortcut ? `${tool.toolLabel} (${tool.shortcut})` : tool.toolLabel}
+              className={`w-full rounded-lg transition-colors cursor-pointer flex items-center ${
+                isCollapsed
+                  ? 'h-9 w-10 mx-auto justify-center'
+                  : 'h-8 px-2.5 justify-between gap-2'
+              } ${
+                isToolActive
+                  ? 'bg-sky-600/20 text-white border border-sky-500/40'
+                  : 'text-slate-300 hover:bg-slate-900 hover:text-white border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isToolActive ? 'text-sky-400' : 'text-slate-400'
+                  }`}
+                />
+                {!isCollapsed && (
+                  <span className="text-xs font-medium truncate whitespace-nowrap">
+                    {tool.toolLabel}
+                  </span>
+                )}
+              </span>
+              {!isCollapsed && tool.shortcut && (
+                <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                  {tool.shortcut}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Search & Fast Job Switcher List */}
+      {!isCollapsed ? (
+        <div className="px-2 pt-2 pb-1 shrink-0">
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
             <input
@@ -218,10 +322,10 @@ export const JobRail: React.FC<Props> = ({
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filter jobs ( / )"
+              placeholder="Switch job ( / )"
               className="w-full h-8 pl-8 pr-7 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500/70"
             />
-            {filter ? (
+            {filter && (
               <button
                 type="button"
                 onClick={() => setFilter('')}
@@ -229,22 +333,10 @@ export const JobRail: React.FC<Props> = ({
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenCommandPalette}
-                className="absolute right-1.5 text-[10px] font-mono text-slate-500 hover:text-slate-300 px-1 py-0.5 rounded border border-slate-800 cursor-pointer"
-                title="Command Palette (Cmd/Ctrl+K)"
-              >
-                ⌘K
-              </button>
             )}
           </div>
         </div>
-      )}
-
-      {/* Collapsed Quick + Button */}
-      {isCollapsed && (
+      ) : (
         <div className="p-1.5 border-b border-slate-800/70 flex flex-col items-center gap-1">
           <button
             type="button"
@@ -257,11 +349,10 @@ export const JobRail: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Active Jobs List */}
-      <div className="flex-1 overflow-y-auto py-1.5 px-1.5 space-y-0.5">
+      <div className="flex-1 overflow-y-auto py-1 px-1.5 space-y-0.5">
         {!isCollapsed && (
-          <div className="px-2 py-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            <span>Active Jobs ({filteredProjects.length})</span>
+          <div className="px-2 py-1 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+            <span>Jobs ({filteredProjects.length})</span>
             {pendingApprovalsCount > 0 && (
               <button
                 type="button"
@@ -269,19 +360,16 @@ export const JobRail: React.FC<Props> = ({
                 className="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <ShieldAlert className="w-3 h-3" />
-                <span>{pendingApprovalsCount} pending</span>
+                <span>{pendingApprovalsCount}</span>
               </button>
             )}
           </div>
         )}
 
         {filteredProjects.map((proj) => {
-          const isSelected = inJobShell && proj.id === selectedProjectId;
+          const isSelected = proj.id === selectedProjectId;
           const stats = computeJobSummaryStats(proj, quotes);
           const address = getJobAddressHeadline(proj);
-          const stageLabel = isSelected
-            ? stats.stageStatuses[activeStage]?.meta.shortLabel
-            : stats.stageStatuses[stats.incompleteStageId]?.meta.shortLabel;
 
           if (isCollapsed) {
             return (
@@ -293,16 +381,13 @@ export const JobRail: React.FC<Props> = ({
                   onCloseMobile?.();
                 }}
                 title={`${address} · ${proj.clientName}`}
-                className={`w-10 h-10 mx-auto rounded-lg flex items-center justify-center text-[11px] font-bold transition-colors cursor-pointer relative ${
+                className={`w-10 h-9 mx-auto rounded-lg flex items-center justify-center text-[11px] font-bold transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-slate-800 text-white border border-sky-500/60'
                     : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
                 }`}
               >
                 {address.slice(0, 2).toUpperCase()}
-                {stats.conflicts.length > 0 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 absolute top-1.5 right-1.5" />
-                )}
               </button>
             );
           }
@@ -315,15 +400,12 @@ export const JobRail: React.FC<Props> = ({
                 onSelectJob(proj.id);
                 onCloseMobile?.();
               }}
-              className={`w-full text-left px-2.5 py-2 rounded-lg transition-colors cursor-pointer relative flex flex-col gap-0.5 ${
+              className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex flex-col gap-0.5 border ${
                 isSelected
-                  ? 'bg-slate-800/95 text-white'
-                  : 'text-slate-400 hover:bg-slate-900/90 hover:text-slate-100'
+                  ? 'bg-slate-800/90 text-white border-slate-700'
+                  : 'text-slate-400 hover:bg-slate-900/90 hover:text-slate-100 border-transparent'
               }`}
             >
-              {isSelected && (
-                <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-sky-400" />
-              )}
               <div className="flex items-center justify-between gap-1.5 min-w-0">
                 <span
                   className={`text-xs font-semibold truncate ${
@@ -332,17 +414,17 @@ export const JobRail: React.FC<Props> = ({
                 >
                   {address}
                 </span>
-                {stats.conflicts.length > 0 ? (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
-                    title={stats.conflicts[0]}
+                {stats.conflicts.length > 0 && (
+                  <AlertTriangle
+                    className="w-3 h-3 text-amber-400 shrink-0"
+                    aria-label={stats.conflicts[0]}
                   />
-                ) : null}
+                )}
               </div>
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 truncate tabular-nums">
                 <span className="truncate">{proj.clientName}</span>
-                <span className="shrink-0 text-slate-400 font-medium">
-                  {stageLabel} · {stats.totalAreaM2}m²
+                <span className="shrink-0 font-mono text-slate-400">
+                  {stats.totalAreaM2}m²
                 </span>
               </div>
             </button>
@@ -350,8 +432,8 @@ export const JobRail: React.FC<Props> = ({
         })}
 
         {!isCollapsed && filteredProjects.length === 0 && (
-          <div className="px-3 py-6 text-center text-xs text-slate-500">
-            No jobs match &ldquo;{filter}&rdquo;.
+          <div className="px-3 py-4 text-center text-xs text-slate-500">
+            No matching jobs.
           </div>
         )}
       </div>
@@ -364,9 +446,9 @@ export const JobRail: React.FC<Props> = ({
               isCollapsed ? 'left-14 bottom-2' : 'left-2 right-2 bottom-14'
             } bg-[#0d1424] border border-slate-700/90 rounded-xl shadow-2xl p-1.5 z-50 max-h-[75vh] overflow-y-auto`}
           >
-            <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-800/80 mb-1 flex items-center justify-between">
-              <span>Company &amp; Global Tools</span>
-              <span className="text-slate-400 font-mono">{ROLE_LABELS[activeRole]}</span>
+            <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-800/80 mb-1 flex items-center justify-between">
+              <span>Company Tools</span>
+              <span className="font-mono text-slate-500">{ROLE_LABELS[activeRole]}</span>
             </div>
             <div className="space-y-0.5">
               {visibleCompanyItems.map((item) => {
@@ -407,7 +489,7 @@ export const JobRail: React.FC<Props> = ({
                   className="w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 text-emerald-300 hover:bg-emerald-950/50 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>Preview Client Portal</span>
+                  <span>Client Portal</span>
                 </button>
               </div>
             </div>
@@ -422,7 +504,7 @@ export const JobRail: React.FC<Props> = ({
               ? 'bg-slate-800 text-white border-slate-700'
               : 'bg-slate-900/80 text-slate-300 hover:text-white border-slate-800 hover:border-slate-700'
           }`}
-          title="Company tools: Price Book, Coil & Stock, Learning, Schedule, Admin"
+          title="Company tools: Jobs Board, Price Book, Coil Stock, Admin"
         >
           <span className="flex items-center gap-2 min-w-0">
             <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
@@ -447,7 +529,7 @@ export const JobRail: React.FC<Props> = ({
         {!isCollapsed && (
           <div className="px-1.5 flex items-center justify-between text-[10px] text-slate-500">
             <span className="truncate">{profile?.full_name || ROLE_LABELS[activeRole]}</span>
-            <span className="font-mono text-slate-600 shrink-0">J · M · F · O</span>
+            <span className="font-mono text-slate-600 shrink-0">M · F · O · Q · S</span>
           </div>
         )}
       </div>

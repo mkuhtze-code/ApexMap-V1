@@ -34,7 +34,16 @@ import { INITIAL_PRICING_CATALOGUE } from './data/pricingCatalogue';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { JobShell } from './components/JobShell';
-import { JobStageId, resolveDefaultStageForJob, writeLastStageForJob } from './utils/jobStages';
+import {
+  ActiveToolId,
+  JobStageId,
+  readRecentNav,
+  RecentNavState,
+  recordRecentJob,
+  recordRecentTool,
+  resolveDefaultStageForJob,
+  writeLastStageForJob
+} from './utils/jobStages';
 import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
@@ -140,7 +149,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_TEAM_MEMBERS;
   });
 
-  // App Layout & Navigation state (job-centric by default)
+  // App Layout & Navigation state (Two-axis: Tools + Persistent Job Context)
   const [activeTab, setActiveTab] = useState<NavTab>('projects');
   const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
@@ -153,7 +162,11 @@ export default function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
   const [railFocusTrigger, setRailFocusTrigger] = useState<number>(0);
-  const [stageByJobId, setStageByJobId] = useState<Record<string, JobStageId>>({});
+  const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
+  const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
+    const initialProj = projects[0];
+    return initialProj ? resolveDefaultStageForJob(initialProj, quotes) : 'measure_model';
+  });
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(
     () => Boolean((window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded)
   );
@@ -184,13 +197,25 @@ export default function App() {
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
 
-  const activeJobStage: JobStageId = activeProject
-    ? stageByJobId[activeProject.id] || resolveDefaultStageForJob(activeProject, quotes)
-    : 'site_context';
+  const activeJobStage: JobStageId = activeTool;
+
+  const handleSelectTool = (toolId: ActiveToolId, explicitProjectId?: string) => {
+    const targetProjectId = explicitProjectId || activeProject?.id;
+    setIsClientPortalMode(false);
+    setActiveTool(toolId);
+    setRecentNav(recordRecentTool(toolId));
+    if (targetProjectId) {
+      writeLastStageForJob(targetProjectId, toolId);
+      setActiveTab('projects');
+    } else if (toolId === 'measure_model') {
+      setActiveTab('exact_roofing');
+    } else if (toolId === 'quote_proposal') {
+      setActiveTab('quotes');
+    }
+  };
 
   const handleSelectJobStage = (projectId: string, stageId: JobStageId) => {
-    setStageByJobId((prev) => ({ ...prev, [projectId]: stageId }));
-    writeLastStageForJob(projectId, stageId);
+    handleSelectTool(stageId, projectId);
   };
 
   const handleSelectStudioTool = (tool: StudioSubTool) => {
@@ -204,8 +229,7 @@ export default function App() {
       setExactRoofingInitialIntake(null);
     }
     if (activeProject) {
-      handleSelectJobStage(activeProject.id, 'measure_model');
-      setActiveTab('projects');
+      handleSelectTool('measure_model', activeProject.id);
     } else {
       setActiveTab('exact_roofing');
     }
@@ -302,7 +326,7 @@ export default function App() {
   const [isSiteApprovalsModalOpen, setIsSiteApprovalsModalOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
 
-  // Global Keyboard Shortcuts: Cmd+K palette, / focus search, J jobs, M measure, F flashings, O order
+  // Global Keyboard Shortcuts: Cmd+K palette, / focus search, J jobs, M measure, F flashings, O order, Q quotes, S site
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -337,18 +361,21 @@ export default function App() {
         } else {
           setRailFocusTrigger((c) => c + 1);
         }
-      } else if (key === 'm' && activeProject) {
+      } else if (key === 'm') {
         e.preventDefault();
-        setActiveTab('projects');
-        handleSelectJobStage(activeProject.id, 'measure_model');
-      } else if (key === 'f' && activeProject) {
+        handleSelectTool('measure_model');
+      } else if (key === 'f') {
         e.preventDefault();
-        setActiveTab('projects');
-        handleSelectJobStage(activeProject.id, 'flashings');
-      } else if (key === 'o' && activeProject) {
+        handleSelectTool('flashings');
+      } else if (key === 'o') {
         e.preventDefault();
-        setActiveTab('projects');
-        handleSelectJobStage(activeProject.id, 'takeoff_order');
+        handleSelectTool('takeoff_order');
+      } else if (key === 'q') {
+        e.preventDefault();
+        handleSelectTool('quote_proposal');
+      } else if (key === 's') {
+        e.preventDefault();
+        handleSelectTool('site_install');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -507,6 +534,7 @@ export default function App() {
     setSelectedQuoteId(undefined);
     setPrefillQuoteLead(null);
     setIsClientPortalMode(false);
+    setRecentNav(recordRecentJob(projectId));
     setActiveTab('projects');
   };
 
@@ -874,7 +902,7 @@ export default function App() {
           : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
       }
     >
-      {/* Desktop Job-Centric Rail */}
+      {/* Desktop Two-Axis Rail */}
       {!isMobile && (
         <JobRail
           projects={projects}
@@ -887,6 +915,7 @@ export default function App() {
           setIsCollapsed={setIsSidebarCollapsed}
           focusSearchTrigger={railFocusTrigger}
           onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+          onSelectTool={(toolId) => handleSelectTool(toolId)}
           onNavigateCompanyTab={(tab) => {
             setIsClientPortalMode(false);
             setActiveTab(tab);
@@ -899,7 +928,7 @@ export default function App() {
         />
       )}
 
-      {/* Mobile Slide-Over Job Rail Drawer */}
+      {/* Mobile Slide-Over Two-Axis Drawer */}
       {isMobile && isMobileNavOpen && (
         <div
           className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex"
@@ -917,6 +946,7 @@ export default function App() {
               setIsCollapsed={() => setIsMobileNavOpen(false)}
               focusSearchTrigger={railFocusTrigger}
               onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+              onSelectTool={(toolId) => handleSelectTool(toolId)}
               onNavigateCompanyTab={(tab) => {
                 setIsClientPortalMode(false);
                 setActiveTab(tab);
@@ -936,7 +966,7 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {gmpQuotaBanner}
 
-        {/* Active Job Shell (Primary Workflow) */}
+        {/* Active Job Shell (Primary Workspace) */}
         {inJobShell && activeProject ? (
           <JobShell
             project={activeProject}
@@ -952,6 +982,7 @@ export default function App() {
             initialIntakeMode={exactRoofingInitialIntake}
             onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
             onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
+            onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
             onUpdateProject={handleUpdateProject}
             onUpdateQuote={handleUpdateQuote}
             onAddQuote={handleAddQuote}
@@ -1000,23 +1031,31 @@ export default function App() {
                     type="button"
                     onClick={() => setIsMobileNavOpen(true)}
                     className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
+                    aria-label="Open Navigation"
                   >
                     ☰
                   </button>
                 )}
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-xs font-semibold text-slate-300 truncate">
                   Company Workspace
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsCommandPaletteOpen(true)}
+                  className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-medium cursor-pointer whitespace-nowrap"
+                >
+                  Search / Tools (⌘K)
+                </button>
                 {activeProject && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('projects')}
                     className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    ← Back to {activeProject.siteAddress.split(',')[0]}
+                    {activeProject.siteAddress.split(',')[0]} →
                   </button>
                 )}
               </div>
@@ -1244,24 +1283,27 @@ export default function App() {
         quotes={quotes}
         projects={projects}
         leads={leads}
-        onJumpToStage={
-          activeProject
-            ? (stage) => {
-                setIsClientPortalMode(false);
-                setActiveTab('projects');
-                handleSelectJobStage(activeProject.id, stage);
-              }
-            : undefined
+        recentProjectIds={recentNav.recentProjectIds}
+        recentTools={recentNav.recentTools}
+        onJumpToStage={(stage) => handleSelectTool(stage)}
+        onOpenCompanyTab={(tab) => {
+          setIsClientPortalMode(false);
+          setActiveTab(tab);
+        }}
+        onOpenClientPortal={() =>
+          handleOpenClientPortal(activeProject?.id || projects[0]?.id || '', activeProjectQuote?.id)
         }
         onSelectQuote={(id) => {
           const q = quotes.find((item) => item.id === id);
-          if (q?.projectId) setSelectedProjectId(q.projectId);
+          if (q?.projectId) {
+            setSelectedProjectId(q.projectId);
+            setRecentNav(recordRecentJob(q.projectId));
+          }
           setSelectedQuoteId(id);
           setPrefillQuoteLead(null);
           setIsClientPortalMode(false);
           if (q?.projectId || activeProject) {
-            setActiveTab('projects');
-            handleSelectJobStage(q?.projectId || activeProject!.id, 'quote_proposal');
+            handleSelectTool('quote_proposal', q?.projectId || activeProject!.id);
           } else {
             setActiveTab('quotes');
           }
@@ -1272,42 +1314,6 @@ export default function App() {
         onSelectLead={() => {
           setIsClientPortalMode(false);
           setActiveTab('leads');
-        }}
-        onOpenExactRoofing={() => {
-          setIsClientPortalMode(false);
-          if (activeProject) {
-            setActiveTab('projects');
-            handleSelectJobStage(activeProject.id, 'measure_model');
-          } else {
-            setActiveTab('exact_roofing');
-          }
-        }}
-        onOpenSmartTakeoff={() => {
-          setIsClientPortalMode(false);
-          if (activeProject) {
-            setActiveTab('projects');
-            handleSelectJobStage(activeProject.id, 'takeoff_order');
-          } else {
-            setActiveTab('quotes');
-          }
-        }}
-        onOpenCodeAudit={() => {
-          setIsClientPortalMode(false);
-          if (activeProject) {
-            setActiveTab('projects');
-            handleSelectJobStage(activeProject.id, 'quote_proposal');
-          } else {
-            setActiveTab('quotes');
-          }
-        }}
-        onOpenAIPolisher={() => {
-          setIsClientPortalMode(false);
-          if (activeProject) {
-            setActiveTab('projects');
-            handleSelectJobStage(activeProject.id, 'quote_proposal');
-          } else {
-            setActiveTab('quotes');
-          }
         }}
       />
     </div>

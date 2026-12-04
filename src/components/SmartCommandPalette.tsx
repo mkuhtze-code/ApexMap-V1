@@ -1,20 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Quote, Project, Lead } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
-import { 
-  Search, 
-  Sparkles, 
-  ShieldCheck, 
-  FileText, 
-  User, 
-  Building, 
-  Download, 
-  ExternalLink, 
-  ArrowRight,
-  X,
-  Command,
-  Plus,
-  Compass
+import {
+  ActiveToolId,
+  getJobAddressHeadline,
+  JOB_TOOLS
+} from '../utils/jobStages';
+import { NavTab } from './Sidebar';
+import {
+  Building,
+  Clock,
+  Compass,
+  Database,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  FolderKanban,
+  HardHat,
+  Package,
+  PenTool,
+  Search,
+  SlidersHorizontal,
+  Users,
+  X
 } from 'lucide-react';
 
 interface Props {
@@ -23,16 +31,30 @@ interface Props {
   quotes: Quote[];
   projects: Project[];
   leads: Lead[];
+  recentProjectIds?: string[];
+  recentTools?: ActiveToolId[];
   onSelectQuote?: (quoteId: string) => void;
   onSelectProject?: (projectId: string) => void;
   onSelectLead?: (leadId: string) => void;
+  onOpenCompanyTab?: (tab: NavTab) => void;
+  onOpenClientPortal?: () => void;
+  onJumpToStage?: (stage: ActiveToolId) => void;
+  // Backward-compatible optional handlers
   onOpenExactRoofing?: () => void;
   onOpenSmartTakeoff?: () => void;
   onOpenCodeAudit?: () => void;
   onOpenAIPolisher?: () => void;
   onExportExcel?: () => void;
-  onJumpToStage?: (stage: 'site_context' | 'measure_model' | 'flashings' | 'takeoff_order' | 'quote_proposal' | 'site_install') => void;
 }
+
+const TOOL_ICON_MAP: Record<ActiveToolId, React.FC<{ className?: string }>> = {
+  site_context: SlidersHorizontal,
+  measure_model: Compass,
+  flashings: PenTool,
+  takeoff_order: Package,
+  quote_proposal: FileText,
+  site_install: HardHat
+};
 
 export const SmartCommandPalette: React.FC<Props> = ({
   isOpen,
@@ -40,28 +62,27 @@ export const SmartCommandPalette: React.FC<Props> = ({
   quotes,
   projects,
   leads,
+  recentProjectIds = [],
+  recentTools = [],
   onSelectQuote,
   onSelectProject,
   onSelectLead,
-  onOpenExactRoofing,
-  onOpenSmartTakeoff,
-  onOpenCodeAudit,
-  onOpenAIPolisher,
-  onExportExcel,
-  onJumpToStage
+  onOpenCompanyTab,
+  onOpenClientPortal,
+  onJumpToStage,
+  onOpenExactRoofing
 }) => {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setTimeout(() => inputRef.current?.focus(), 40);
     } else {
       setQuery('');
     }
   }, [isOpen]);
 
-  // Global keyboard shortcut listener for Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
@@ -72,286 +93,392 @@ export const SmartCommandPalette: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const q = query.toLowerCase().trim();
 
-  // Filter quotes
-  const filteredQuotes = quotes.filter(quote => 
-    !q || 
-    quote.quoteNumber.toLowerCase().includes(q) ||
-    quote.clientName.toLowerCase().includes(q) ||
-    quote.siteAddress.toLowerCase().includes(q) ||
-    (quote.profile && quote.profile.toLowerCase().includes(q))
-  ).slice(0, 4);
+  const toolEntries = useMemo(() => {
+    const jobToolItems = JOB_TOOLS.map((t) => ({
+      id: t.id,
+      label: t.toolLabel,
+      hint: t.description,
+      shortcut: t.shortcut,
+      icon: TOOL_ICON_MAP[t.id],
+      onClick: () => {
+        if (onJumpToStage) {
+          onJumpToStage(t.id);
+        } else if (t.id === 'measure_model' && onOpenExactRoofing) {
+          onOpenExactRoofing();
+        }
+        onClose();
+      }
+    }));
 
-  // Filter projects
-  const filteredProjects = projects.filter(proj =>
-    !q ||
-    proj.title.toLowerCase().includes(q) ||
-    proj.clientName.toLowerCase().includes(q) ||
-    proj.siteAddress.toLowerCase().includes(q)
-  ).slice(0, 3);
+    const companyToolItems = [
+      ...(onOpenCompanyTab
+        ? [
+            {
+              id: 'status_board',
+              label: 'All Jobs Board',
+              hint: 'Job list & status overview',
+              shortcut: undefined as string | undefined,
+              icon: FolderKanban,
+              onClick: () => {
+                onOpenCompanyTab('status_board');
+                onClose();
+              }
+            },
+            {
+              id: 'catalogue',
+              label: 'Price Book',
+              hint: 'TRS rates & profiles',
+              shortcut: undefined as string | undefined,
+              icon: FileSpreadsheet,
+              onClick: () => {
+                onOpenCompanyTab('catalogue');
+                onClose();
+              }
+            },
+            {
+              id: 'inventory',
+              label: 'Coil & Stock',
+              hint: 'Colorsteel coil stock',
+              shortcut: undefined as string | undefined,
+              icon: Database,
+              onClick: () => {
+                onOpenCompanyTab('inventory');
+                onClose();
+              }
+            }
+          ]
+        : []),
+      ...(onOpenClientPortal
+        ? [
+            {
+              id: 'client_portal',
+              label: 'Client Portal',
+              hint: 'Homeowner & builder view',
+              shortcut: undefined as string | undefined,
+              icon: ExternalLink,
+              onClick: () => {
+                onOpenClientPortal();
+                onClose();
+              }
+            }
+          ]
+        : [])
+    ];
 
-  // Filter leads
-  const filteredLeads = leads.filter(lead => 
-    !q || 
-    lead.clientName.toLowerCase().includes(q) ||
-    lead.projectAddress.toLowerCase().includes(q) ||
-    (lead.companyOrArchitect && lead.companyOrArchitect.toLowerCase().includes(q))
-  ).slice(0, 3);
+    const combined = [...jobToolItems, ...companyToolItems];
+    if (!q) return combined;
+    return combined.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.hint.toLowerCase().includes(q) ||
+        (item.shortcut && item.shortcut.toLowerCase() === q)
+    );
+  }, [q, onJumpToStage, onOpenExactRoofing, onOpenCompanyTab, onOpenClientPortal, onClose]);
+
+  const recentJobs = useMemo(() => {
+    if (q) return [];
+    return recentProjectIds
+      .map((id) => projects.find((p) => p.id === id))
+      .filter((p): p is Project => Boolean(p))
+      .slice(0, 3);
+  }, [q, recentProjectIds, projects]);
+
+  const recentToolMetas = useMemo(() => {
+    if (q) return [];
+    return recentTools
+      .map((tid) => JOB_TOOLS.find((t) => t.id === tid))
+      .filter((t): t is (typeof JOB_TOOLS)[number] => Boolean(t))
+      .slice(0, 3);
+  }, [q, recentTools]);
+
+  const filteredProjects = useMemo(
+    () =>
+      projects
+        .filter(
+          (proj) =>
+            !q ||
+            proj.title.toLowerCase().includes(q) ||
+            proj.clientName.toLowerCase().includes(q) ||
+            proj.siteAddress.toLowerCase().includes(q) ||
+            proj.projectNumber.toLowerCase().includes(q)
+        )
+        .slice(0, 5),
+    [projects, q]
+  );
+
+  const filteredQuotes = useMemo(
+    () =>
+      quotes
+        .filter(
+          (quote) =>
+            !q ||
+            quote.quoteNumber.toLowerCase().includes(q) ||
+            quote.clientName.toLowerCase().includes(q) ||
+            quote.siteAddress.toLowerCase().includes(q) ||
+            (quote.profile && quote.profile.toLowerCase().includes(q))
+        )
+        .slice(0, 5),
+    [quotes, q]
+  );
+
+  const filteredLeads = useMemo(
+    () =>
+      leads
+        .filter(
+          (lead) =>
+            !q ||
+            lead.clientName.toLowerCase().includes(q) ||
+            lead.projectAddress.toLowerCase().includes(q) ||
+            (lead.companyOrArchitect && lead.companyOrArchitect.toLowerCase().includes(q))
+        )
+        .slice(0, 3),
+    [leads, q]
+  );
+
+  if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-2xs flex items-start justify-center pt-20 p-4">
-      <div 
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col max-h-[80vh] animate-in fade-in-0 zoom-in-95 duration-150"
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#0d1424] text-slate-100 rounded-2xl border border-slate-700/90 shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Search Input Bar */}
-        <div className="p-4 border-b border-slate-200 flex items-center gap-3 bg-slate-50">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" />
+        {/* Search Input */}
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3 bg-[#090e1a]">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search quotes, projects, architects, or type smart commands..."
-            className="w-full bg-transparent text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none"
+            placeholder="Jump to tool, job address, quote, or lead..."
+            className="w-full bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
           />
           {query && (
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={() => setQuery('')}
-              className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              className="text-slate-400 hover:text-white p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <span className="text-[10px] font-mono font-semibold bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-500 shrink-0">
-            ESC to close
+          <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-400 shrink-0">
+            ESC
           </span>
         </div>
 
-        {/* Results Body */}
-        <div className="overflow-y-auto p-4 space-y-4 flex-1">
-          {/* Quick Smart Actions */}
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 px-1">
-              Smart Actions &amp; Tools
-            </span>
-            {onJumpToStage && (
-              <div className="mb-2.5 flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'site_context', label: '1. Site & Context' },
-                    { id: 'measure_model', label: '2. Measure & Model (M)' },
-                    { id: 'flashings', label: '3. Flashings (F)' },
-                    { id: 'takeoff_order', label: '4. Take-off & Order (O)' },
-                    { id: 'quote_proposal', label: '5. Quote & Proposal' },
-                    { id: 'site_install', label: '6. Site / Install' }
-                  ] as const
-                ).map((st) => (
+        {/* Results */}
+        <div className="overflow-y-auto p-3 sm:p-4 space-y-4 flex-1">
+          {/* Recent Items */}
+          {(recentJobs.length > 0 || recentToolMetas.length > 0) && (
+            <div>
+              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-slate-500" />
+                <span>Recent</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentToolMetas.map((tool) => (
                   <button
-                    key={st.id}
+                    key={`rec-tool-${tool.id}`}
                     type="button"
                     onClick={() => {
-                      onJumpToStage(st.id);
+                      onJumpToStage?.(tool.id);
                       onClose();
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-100/80 hover:bg-slate-900 hover:text-white text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    {st.label}
+                    <span>{tool.toolLabel}</span>
+                    {tool.shortcut && (
+                      <span className="text-[10px] font-mono text-slate-500">
+                        {tool.shortcut}
+                      </span>
+                    )}
+                  </button>
+                ))}
+                {recentJobs.map((proj) => (
+                  <button
+                    key={`rec-job-${proj.id}`}
+                    type="button"
+                    onClick={() => {
+                      onSelectProject?.(proj.id);
+                      onClose();
+                    }}
+                    className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sky-300 font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Building className="w-3 h-3 text-slate-400" />
+                    <span>{getJobAddressHeadline(proj)}</span>
                   </button>
                 ))}
               </div>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {onOpenExactRoofing && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenExactRoofing();
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl border border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
-                >
-                  <div className="p-1.5 bg-blue-600 text-white rounded-lg shadow-xs group-hover:bg-blue-700 transition-colors">
-                    <Compass className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-black text-slate-900 block text-xs flex items-center gap-1.5">
-                      <span>Exact Roofing Engine</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-100 text-blue-700 font-bold">AI CAD</span>
-                    </span>
-                    <span className="text-[11px] text-slate-500">Plan Canvas, 3D model &amp; offcuts</span>
-                  </div>
-                </button>
-              )}
-
-              {onOpenSmartTakeoff && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenSmartTakeoff();
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/50 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
-                >
-                  <div className="p-1.5 bg-sky-100 text-sky-700 rounded-lg group-hover:bg-sky-700 group-hover:text-white transition-colors">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block text-xs">Smart Scope Takeoff</span>
-                    <span className="text-[11px] text-slate-500">Auto-calculate trays, flashings &amp; clips</span>
-                  </div>
-                </button>
-              )}
-
-              {onOpenCodeAudit && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenCodeAudit();
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
-                >
-                  <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-lg group-hover:bg-emerald-700 group-hover:text-white transition-colors">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block text-xs">NZBC Code Audit</span>
-                    <span className="text-[11px] text-slate-500">Live slope, wind &amp; durability check</span>
-                  </div>
-                </button>
-              )}
-
-              {onOpenAIPolisher && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenAIPolisher();
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl border border-slate-200 hover:border-purple-300 hover:bg-purple-50/50 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
-                >
-                  <div className="p-1.5 bg-purple-100 text-purple-700 rounded-lg group-hover:bg-purple-700 group-hover:text-white transition-colors">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block text-xs">AI Proposal Polisher</span>
-                    <span className="text-[11px] text-slate-500">Tailored cover letter generator</span>
-                  </div>
-                </button>
-              )}
-
-              {onExportExcel && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onExportExcel();
-                    onClose();
-                  }}
-                  className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-100 flex items-center gap-2.5 text-left transition-all cursor-pointer group"
-                >
-                  <div className="p-1.5 bg-slate-100 text-slate-700 rounded-lg group-hover:bg-slate-800 group-hover:text-white transition-colors">
-                    <Download className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block text-xs">Export to Excel</span>
-                    <span className="text-[11px] text-slate-500">Download formatted CSV matrix</span>
-                  </div>
-                </button>
-              )}
             </div>
-          </div>
+          )}
 
-          {/* Quotes Section */}
-          {filteredQuotes.length > 0 && (
+          {/* Direct Tools */}
+          {toolEntries.length > 0 && (
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 px-1">
-                Quotes ({filteredQuotes.length})
-              </span>
-              <div className="space-y-1.5">
-                {filteredQuotes.map((qItem) => (
-                  <div
-                    key={qItem.id}
-                    onClick={() => {
-                      if (onSelectQuote) onSelectQuote(qItem.id);
-                      onClose();
-                    }}
-                    className="p-2.5 rounded-xl hover:bg-slate-100 flex items-center justify-between cursor-pointer transition-colors border border-transparent hover:border-slate-200"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
-                        <FileText className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900">{qItem.quoteNumber}</span>
-                          <span className="text-slate-400">·</span>
-                          <span className="font-semibold text-slate-700">{qItem.clientName}</span>
-                          <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono uppercase ${
-                            qItem.status === 'accepted' ? 'bg-emerald-100 text-emerald-800 font-bold' : 'bg-slate-200 text-slate-700'
-                          }`}>
-                            {qItem.status}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 block mt-0.5">
-                          {qItem.siteAddress} · {qItem.profile} ({qItem.roofAreaM2} m²)
+              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                Tools
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {toolEntries.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onClick}
+                      className="px-2.5 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Icon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        <span className="font-semibold text-slate-100 truncate">
+                          {item.label}
                         </span>
-                      </div>
-                    </div>
-                    <div className="text-right font-mono font-bold text-slate-900 text-xs">
-                      {formatNZD(qItem.totalNZD)}
-                    </div>
-                  </div>
-                ))}
+                      </span>
+                      {item.shortcut && (
+                        <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                          {item.shortcut}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* Projects Section */}
+          {/* Jobs */}
           {filteredProjects.length > 0 && (
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 px-1">
-                Projects ({filteredProjects.length})
-              </span>
-              <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                Jobs
+              </div>
+              <div className="space-y-1">
                 {filteredProjects.map((pItem) => (
-                  <div
+                  <button
                     key={pItem.id}
+                    type="button"
                     onClick={() => {
-                      if (onSelectProject) onSelectProject(pItem.id);
+                      onSelectProject?.(pItem.id);
                       onClose();
                     }}
-                    className="p-2.5 rounded-xl hover:bg-slate-100 flex items-center justify-between cursor-pointer transition-colors border border-transparent hover:border-slate-200"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
-                        <Building className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-900 block">{pItem.title}</span>
-                        <span className="text-[11px] text-slate-500 block mt-0.5">
-                          {pItem.clientName} · {pItem.siteAddress}
-                        </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Building className="w-4 h-4 text-slate-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">
+                          {getJobAddressHeadline(pItem)}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {pItem.clientName} · {pItem.profile}
+                        </div>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
-                      {pItem.status}
+                    <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                      {pItem.roofAreaM2}m²
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
           )}
+
+          {/* Quotes */}
+          {filteredQuotes.length > 0 && (
+            <div>
+              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                Quotes
+              </div>
+              <div className="space-y-1">
+                {filteredQuotes.map((qItem) => (
+                  <button
+                    key={qItem.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectQuote?.(qItem.id);
+                      onClose();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">
+                          {qItem.quoteNumber} · {qItem.clientName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {qItem.siteAddress} · {qItem.status}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-mono font-semibold text-slate-200 tabular-nums shrink-0">
+                      {formatNZD(qItem.totalNZD)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Leads */}
+          {filteredLeads.length > 0 && (
+            <div>
+              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                Leads
+              </div>
+              <div className="space-y-1">
+                {filteredLeads.map((lItem) => (
+                  <button
+                    key={lItem.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectLead?.(lItem.id);
+                      onClose();
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white truncate">
+                          {lItem.clientName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {lItem.projectAddress}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-slate-400 shrink-0">
+                      {lItem.stage}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {q &&
+            toolEntries.length === 0 &&
+            filteredProjects.length === 0 &&
+            filteredQuotes.length === 0 &&
+            filteredLeads.length === 0 && (
+              <div className="py-8 text-center text-slate-400">
+                No tools, jobs, quotes, or leads match &ldquo;{query}&rdquo;.
+              </div>
+            )}
         </div>
 
         {/* Footer */}
-        <div className="p-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-400 flex items-center justify-between">
-          <span>Tip: Press <strong>Cmd+K</strong> or <strong>Ctrl+K</strong> anywhere in the app to open</span>
-          <span>Archtech Intelligence System</span>
+        <div className="px-4 py-2.5 bg-[#090e1a] border-t border-slate-800 text-[11px] text-slate-500 flex items-center justify-between">
+          <span>Shortcuts: M Measure · F Flashings · O Take-off · Q Quotes · S Site</span>
+          <span className="font-mono">⌘K</span>
         </div>
       </div>
     </div>

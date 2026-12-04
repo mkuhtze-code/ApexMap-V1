@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
   Copy,
   DollarSign,
   Download,
@@ -537,30 +536,26 @@ export const ClientPortal: React.FC<Props> = ({
     <div className="min-h-screen bg-[#070b12] text-slate-100 pb-20 sm:pb-10 font-sans">
       {/* Compact Header & Trust Strip */}
       <header className="sticky top-0 z-30 bg-[#0b101d]/95 backdrop-blur-xs border-b border-slate-800/90">
-        <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-start sm:items-center justify-between gap-3 min-w-0">
+        <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
             <div className="min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
-                <span className="text-[11px] font-semibold text-sky-300">
-                  {stageLabelMap[portalStage]}
-                </span>
-              </div>
-              <h1 className="text-base sm:text-lg font-bold text-white tracking-tight truncate mt-0.5">
+              <h1 className="text-sm sm:text-base font-bold text-white tracking-tight truncate">
                 {project.siteAddress}
               </h1>
               <div className="text-[11px] text-slate-400 truncate">
-                {project.clientName} · LBP Marcus Kuhtze (BP134821) · Archtech 10-Yr Weather-Tight
+                {project.clientName} · LBP Marcus Kuhtze BP134821 · NZBC E2/AS1 · 10-Yr Workmanship
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-1.5 shrink-0">
             {activeQuote && (
               <button
                 type="button"
                 onClick={handleCopySecureLink}
-                className="h-9 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                title="Copy Secure Link"
               >
                 {copiedLink ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -574,26 +569,10 @@ export const ClientPortal: React.FC<Props> = ({
             <button
               type="button"
               onClick={onReturnToStaff}
-              className="h-9 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Staff View</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={primaryAction.onClick}
-              className={`hidden sm:inline-flex h-9 px-4 rounded-lg text-xs font-bold items-center gap-1.5 cursor-pointer transition-colors ${
-                primaryAction.tone === 'emerald'
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : primaryAction.tone === 'amber'
-                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                  : primaryAction.tone === 'slate'
-                  ? 'bg-slate-800 text-emerald-300 border border-emerald-500/40'
-                  : 'bg-sky-600 hover:bg-sky-500 text-white'
-              }`}
-            >
-              <span>{primaryAction.label}</span>
+              <span>Staff</span>
             </button>
           </div>
         </div>
@@ -649,54 +628,71 @@ export const ClientPortal: React.FC<Props> = ({
         {/* HERO: Live 3D Roof View / Fallback Spec */}
         <ClientPortalRoofView project={project} activeQuote={activeQuote} />
 
-        {/* Stage Snapshot Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
-          <div className="p-3 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">
-              {isAccepted ? 'Agreed Contract (incl. GST)' : 'Quoted Investment (incl. GST)'}
+        {/* Focal Status & Single Primary Action Bar (Above Fold) */}
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#0c1220] border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span
+              className={`font-bold ${
+                portalStage === 'complete' || isAccepted
+                  ? 'text-emerald-400'
+                  : isExpired
+                  ? 'text-amber-300'
+                  : 'text-sky-300'
+              }`}
+            >
+              {stageLabelMap[portalStage]}
             </span>
-            <span className="text-base font-bold font-mono text-white mt-0.5 block">
+            <span className="text-slate-600" aria-hidden="true">·</span>
+            <span className="font-mono font-bold text-white tabular-nums">
+              {formatNZD(agreedContractTotal)} incl. GST
+            </span>
+            {portalStage === 'quote' && !isExpired && (
+              <>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <span className="text-slate-400 tabular-nums">
+                  {daysRemaining} day{daysRemaining === 1 ? '' : 's'} left
+                </span>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={primaryAction.onClick}
+            className={`hidden sm:inline-flex h-9 px-4 rounded-lg text-xs font-bold items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+              primaryAction.tone === 'emerald'
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : primaryAction.tone === 'amber'
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                : primaryAction.tone === 'slate'
+                ? 'bg-slate-800 text-emerald-300 border border-emerald-500/40'
+                : 'bg-sky-600 hover:bg-sky-500 text-white'
+            }`}
+          >
+            <span>{primaryAction.label}</span>
+          </button>
+        </div>
+
+        {/* Tight 3-Number Financial & Scope Strip */}
+        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
+            <span className="text-[11px] text-slate-400 block">Total</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-white mt-0.5 block">
               {formatNZD(agreedContractTotal)}
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">Paid / Balance</span>
-            <span className="text-base font-bold font-mono text-emerald-400 mt-0.5 block">
-              {formatNZD(totalPaid)}{' '}
-              <span className="text-[11px] text-slate-400 font-normal">
-                / {formatNZD(balanceRemaining)} left
-              </span>
+          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
+            <span className="text-[11px] text-slate-400 block">Paid</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-emerald-400 mt-0.5 block">
+              {formatNZD(totalPaid)}
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">Roof Scope</span>
-            <span className="text-sm font-bold text-white mt-0.5 block truncate">
-              {modelMetrics.areaM2} m² · {project.colorName}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">
-              {portalStage === 'quote' ? 'Quote Valid' : 'Install Progress'}
-            </span>
-            <span className="text-sm font-bold text-white mt-0.5 flex items-center gap-1.5">
-              {portalStage === 'quote' ? (
-                <>
-                  <Clock className="w-3.5 h-3.5 text-sky-400" />
-                  <span>
-                    {isExpired
-                      ? 'Expired'
-                      : `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left`}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{project.progressPercent}%</span>
-                </>
-              )}
+          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
+            <span className="text-[11px] text-slate-400 block">Remaining</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-slate-200 mt-0.5 block">
+              {formatNZD(balanceRemaining)}
             </span>
           </div>
         </div>
@@ -791,7 +787,7 @@ export const ClientPortal: React.FC<Props> = ({
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
-                  Itemized roofing breakdown, payment milestones &amp; digital sign-off
+                  Breakdown · Payment milestones · Digital sign-off
                 </div>
               </div>
               {openSections.quoteDetail ? (
@@ -1164,10 +1160,10 @@ export const ClientPortal: React.FC<Props> = ({
                 <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="font-bold text-white">
-                      Archtech Owner Handover Pack ({addressHeadline})
+                      Owner Handover Pack ({addressHeadline})
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      Includes 10-Year Workmanship Guarantee, Colorsteel® care schedule, and LBP BP134821 compliance details.
+                      10-Yr Workmanship · Colorsteel® Care · LBP BP134821
                     </div>
                   </div>
                   <button

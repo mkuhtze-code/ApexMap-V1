@@ -267,21 +267,13 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     <div className="h-full overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4">
       <div className="max-w-7xl mx-auto space-y-3">
         {/* Top Action & Order Pack Bar */}
-        <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
-              <Package className="w-4 h-4 text-sky-400" />
-              <span>Take-off &amp; Roll-Forming Order Pack</span>
-              <span className="text-xs font-mono text-slate-400 font-normal">
-                · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
-                {project.colorName}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
-              {bom
-                ? `${bom.totalRoofAreaM2} m² net · ${bom.totalSheetsCount} sheets (${bom.totalOrderedLm.toFixed(1)} lm) · ${bom.flashingAssignments.length} flashing runs`
-                : 'No 3D roof model saved yet — model roof planes in Stage 2 to auto-generate cut lengths.'}
-            </p>
+        <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+            <Package className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>Take-off &amp; Order</span>
+            <span className="text-xs font-mono text-slate-400 font-normal tabular-nums">
+              · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) · {project.colorName}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -363,11 +355,25 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>Open Measure &amp; Model →</span>
+                <span>Open Exact Roofing</span>
               </button>
             )}
           </div>
         </div>
+
+        {!bom && (
+          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-6 text-center space-y-2.5">
+            <div className="text-sm font-semibold text-slate-200">No roof model saved yet.</div>
+            <button
+              type="button"
+              onClick={onOpenMeasureModel}
+              className="h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Ruler className="w-3.5 h-3.5" />
+              <span>Open Exact Roofing</span>
+            </button>
+          </div>
+        )}
 
         {savedNotice && (
           <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
@@ -386,7 +392,27 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         )}
 
         {bom && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
+                <span className="text-[11px] text-slate-400 block">Net Area</span>
+                <span className="text-sm font-mono font-bold text-white">{bom.totalRoofAreaM2} m²</span>
+              </div>
+              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
+                <span className="text-[11px] text-slate-400 block">Sheets</span>
+                <span className="text-sm font-mono font-bold text-white">{bom.totalSheetsCount}</span>
+              </div>
+              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
+                <span className="text-[11px] text-slate-400 block">Ordered Length</span>
+                <span className="text-sm font-mono font-bold text-white">{bom.totalOrderedLm.toFixed(1)} lm</span>
+              </div>
+              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
+                <span className="text-[11px] text-slate-400 block">Flashing Runs</span>
+                <span className="text-sm font-mono font-bold text-white">{bom.flashingAssignments.length}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
             {/* Sheet Cut Schedule */}
             <div className="lg:col-span-7 bg-[#0c1220] border border-slate-800 rounded-xl overflow-hidden">
               <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
@@ -469,9 +495,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">
-                    No edge flashing rules assigned yet — open Flashings stage to map ridges, barges &amp; aprons.
-                  </p>
+                  <p className="text-xs text-slate-500">No flashing rules assigned.</p>
                 )}
               </div>
 
@@ -510,6 +534,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
               </div>
             </div>
           </div>
+          </>
         )}
 
         {/* Saved Job Material Orders Register */}

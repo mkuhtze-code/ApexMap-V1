@@ -28,7 +28,6 @@ import {
 } from '../types/exactRoofing';
 import {
   computeJobSummaryStats,
-  JOB_STAGES,
   JobStageId
 } from '../utils/jobStages';
 import { StageRail } from './StageRail';
@@ -59,6 +58,7 @@ interface Props {
   initialIntakeMode?: 'aerial' | 'plan_triage' | null;
   onClearInitialIntakeMode?: () => void;
   onSelectStage: (stage: JobStageId) => void;
+  onSelectJob: (projectId: string) => void;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote: (updated: Quote) => void;
   onAddQuote: (newQuote: Quote) => void;
@@ -115,6 +115,7 @@ export const JobShell: React.FC<Props> = ({
   initialIntakeMode,
   onClearInitialIntakeMode,
   onSelectStage,
+  onSelectJob,
   onUpdateProject,
   onUpdateQuote,
   onAddQuote,
@@ -160,13 +161,16 @@ export const JobShell: React.FC<Props> = ({
   const effectiveIntake = initialIntakeMode ?? measureIntakeOverride;
 
   const handlePrimaryCta = () => {
-    const idx = JOB_STAGES.findIndex((s) => s.id === activeStage);
-    if (activeStage === 'site_install') {
-      onOpenClientPortal(project.id, stats.activeQuote?.id);
+    if (activeStage === 'site_context') {
+      onSelectStage('measure_model');
       return;
     }
-    if (idx >= 0 && idx < JOB_STAGES.length - 1) {
-      onSelectStage(JOB_STAGES[idx + 1].id);
+    if (activeStage === 'takeoff_order') {
+      handleQuickPushBomToQuote();
+      return;
+    }
+    if (activeStage === 'quote_proposal' || activeStage === 'site_install') {
+      onOpenClientPortal(project.id, stats.activeQuote?.id);
     }
   };
 
@@ -267,9 +271,11 @@ export const JobShell: React.FC<Props> = ({
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[#070b14] overflow-hidden">
       <StageRail
         project={project}
+        projects={projects}
         activeStage={activeStage}
         stats={stats}
         onSelectStage={onSelectStage}
+        onSelectJob={onSelectJob}
         onPrimaryCta={handlePrimaryCta}
         onOpenMobileRail={onOpenMobileRail}
         onOpenCommandPalette={onOpenCommandPalette}
@@ -473,7 +479,7 @@ export const JobShell: React.FC<Props> = ({
                   type="text"
                   value={todayPlanText}
                   onChange={(e) => setTodayPlanText(e.target.value)}
-                  placeholder="Today's plan for crew & homeowner (e.g. Ridge vent + north apron flashings going on today; roof sealed before 4pm)"
+                  placeholder="Today's plan for crew & portal..."
                   className="flex-1 h-9 px-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
                 />
                 <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2 shrink-0 cursor-pointer">

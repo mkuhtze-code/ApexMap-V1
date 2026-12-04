@@ -137,17 +137,11 @@ export const ClientPortalRoofView: React.FC<Props> = ({ project, activeQuote }) 
             <div className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
               <Eye className="w-4 h-4" />
               <span>
-                {has3DModel
-                  ? 'Architectural profile & site specification'
-                  : 'Model in progress — preliminary site specification'}
+                {has3DModel ? 'Profile & Spec' : 'Site Specification'}
               </span>
             </div>
 
-            <p className="text-slate-300 leading-relaxed">
-              {compliance.spec.plainEnglishWhy}
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 pt-1 tabular-nums">
+            <div className="grid grid-cols-2 gap-2 tabular-nums">
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
                 <span className="text-[11px] text-slate-400 block">Effective Cover</span>
                 <span className="font-mono font-bold text-white">
@@ -155,19 +149,19 @@ export const ClientPortalRoofView: React.FC<Props> = ({ project, activeQuote }) 
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Min NZMRM Pitch</span>
+                <span className="text-[11px] text-slate-400 block">Min / Roof Pitch</span>
                 <span className="font-mono font-bold text-white">
-                  {compliance.spec.minPitchDeg}° (Roof: {metrics.pitchDeg}°)
+                  {compliance.spec.minPitchDeg}° / {metrics.pitchDeg}°
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Steel Thickness</span>
+                <span className="text-[11px] text-slate-400 block">Steel BMT</span>
                 <span className="font-mono font-bold text-white">
-                  {compliance.selectedGaugeMm} BMT
+                  {compliance.selectedGaugeMm}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Selected Colour</span>
+                <span className="text-[11px] text-slate-400 block">Colour</span>
                 <span className="font-semibold text-white flex items-center gap-1.5">
                   <span
                     className="w-2.5 h-2.5 rounded-full inline-block border border-white/30"

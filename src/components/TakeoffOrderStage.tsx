@@ -267,14 +267,14 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4">
       <div className="max-w-7xl mx-auto space-y-3">
         {/* Top Action & Order Pack Bar */}
-        <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white">
+        <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white min-w-0">
             <Package className="w-4 h-4 text-sky-400 shrink-0" />
             <span>Take-off &amp; Order</span>
-            <span className="text-xs font-mono text-slate-400 font-normal tabular-nums">
+            <span className="text-xs font-mono text-slate-300 font-normal tabular-nums truncate">
               · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) · {project.colorName}
             </span>
           </div>
@@ -287,7 +287,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   onChange={(e) =>
                     setSupplier(e.target.value as OnsiteMaterialOrder['supplier'])
                   }
-                  className="h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
                   <option value="The Roofing Store (Albany)">
                     The Roofing Store (Albany)
@@ -308,7 +308,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   onChange={(e) =>
                     setUrgency(e.target.value as OnsiteMaterialOrder['urgency'])
                   }
-                  className="h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
                   <option value="Standard Delivery">Standard Delivery</option>
                   <option value="Foreman Branch Collection">Foreman Branch Collection</option>
@@ -319,7 +319,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleExportCsv}
-                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] hover:bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                   <span>CSV</span>
@@ -329,7 +329,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleDownloadFlashingPdf}
-                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] hover:bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="w-3.5 h-3.5 text-amber-400" />
                   <span>Flashing PDF</span>
@@ -339,7 +339,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleSaveMaterialOrder}
-                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
                   <span>Lock Order</span>
@@ -349,7 +349,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={onPushToQuote}
-                  className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>Build Quote</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -360,7 +360,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 type="button"
                 {...getPressableProps(reduced)}
                 onClick={onOpenMeasureModel}
-                className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Ruler className="w-3.5 h-3.5" />
                 <span>Open Measure</span>
@@ -370,12 +370,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         </div>
 
         {!bom && (
-          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-6 text-center space-y-2.5">
-            <div className="text-sm font-semibold text-slate-200">No roof model saved yet.</div>
+          <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-6 text-center space-y-2.5">
+            <div className="text-sm font-semibold text-slate-100">No roof model saved yet.</div>
             <button
               type="button"
               onClick={onOpenMeasureModel}
-              className="h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 sm:h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Ruler className="w-3.5 h-3.5" />
               <span>Open Exact Roofing</span>
@@ -402,39 +402,39 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         {bom && (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
-              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Net Area</span>
+              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
+                <span className="text-[11px] text-slate-300 block">Net Area</span>
                 <span className="text-sm font-mono font-bold text-white">{bom.totalRoofAreaM2} m²</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Sheets</span>
+              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
+                <span className="text-[11px] text-slate-300 block">Sheets</span>
                 <span className="text-sm font-mono font-bold text-white">{bom.totalSheetsCount}</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Ordered Length</span>
+              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
+                <span className="text-[11px] text-slate-300 block">Ordered Length</span>
                 <span className="text-sm font-mono font-bold text-white">{bom.totalOrderedLm.toFixed(1)} lm</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[#0c1220] border border-slate-800">
-                <span className="text-[11px] text-slate-400 block">Flashing Runs</span>
+              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
+                <span className="text-[11px] text-slate-300 block">Flashing Runs</span>
                 <span className="text-sm font-mono font-bold text-white">{bom.flashingAssignments.length}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
             {/* Sheet Cut Schedule */}
-            <div className="lg:col-span-7 bg-[#0c1220] border border-slate-800 rounded-xl overflow-hidden">
-              <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <div className="lg:col-span-7 bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl overflow-hidden">
+              <div className="px-3 py-2 border-b border-[color:var(--bench-border)] flex flex-wrap items-center justify-between gap-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Long-Run Sheet Schedule ({bom.totalSheetsCount} sheets)
                 </span>
-                <span className="text-xs font-mono text-slate-400 tabular-nums">
+                <span className="text-xs font-mono text-slate-300 tabular-nums">
                   {bom.totalOrderedLm.toFixed(1)} lm · Offcuts reused:{' '}
                   {bom.totalOffcutsReused ?? 0}
                 </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-slate-900/80 text-[11px] text-slate-400 border-b border-slate-800">
+                  <thead className="bg-[var(--bench-input)] text-[11px] text-slate-300 border-b border-[color:var(--bench-border)]">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Length</th>
                       <th className="px-3 py-2 font-semibold">Qty</th>
@@ -444,17 +444,17 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-800/70">
                     {bom.sheetGroups.map((grp, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/50">
+                      <tr key={idx} className="hover:bg-[var(--bench-elevated)]/60">
                         <td className="px-3 py-2 font-mono font-semibold text-white">
                           {grp.lengthMm} mm ({grp.lengthM.toFixed(2)} m)
                         </td>
                         <td className="px-3 py-2 font-mono text-sky-300 font-bold">
                           {grp.count}
                         </td>
-                        <td className="px-3 py-2 text-slate-300">
+                        <td className="px-3 py-2 text-slate-200">
                           {grp.targetCodes.join(', ') || 'Main'}
                         </td>
-                        <td className="px-3 py-2 font-mono text-right text-slate-300">
+                        <td className="px-3 py-2 font-mono text-right text-slate-200">
                           {(grp.lengthM * grp.count).toFixed(2)} lm
                         </td>
                       </tr>
@@ -466,59 +466,59 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
             {/* Hardware, Flashings & Underlay */}
             <div className="lg:col-span-5 space-y-3">
-              <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-[color:var(--bench-border)] pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-amber-400" />
                     <span>Flashings Schedule ({bom.flashingAssignments.length})</span>
                   </span>
                   <button
                     type="button"
                     onClick={onOpenFlashings}
-                    className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 px-2 text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer flex items-center"
                   >
                     Edit Flashings →
                   </button>
                 </div>
 
                 {bom.flashingAssignments.length > 0 ? (
-                  <div className="space-y-1 max-h-48 overflow-y-auto text-xs">
+                  <div className="space-y-1 max-h-48 overflow-y-auto overscroll-contain text-xs">
                     {bom.flashingAssignments.map((fl) => (
                       <div
                         key={fl.id}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800/80 flex items-center justify-between gap-2 tabular-nums"
+                        className="px-2.5 py-2 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] flex items-center justify-between gap-2 tabular-nums"
                       >
                         <div className="min-w-0">
                           <span className="font-medium text-slate-100 block truncate">
                             {fl.profileName}
                           </span>
-                          <span className="text-[11px] text-slate-400 truncate block">
+                          <span className="text-[11px] text-slate-300 truncate block">
                             {fl.lineLabel} · {fl.girthTier || 'Custom'}
                           </span>
                         </div>
-                        <span className="font-mono text-slate-200 shrink-0">
+                        <span className="font-mono text-slate-100 shrink-0">
                           {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">No flashing rules assigned.</p>
+                  <p className="text-xs text-slate-300">No flashing rules assigned.</p>
                 )}
               </div>
 
-              <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2 text-xs tabular-nums">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 pb-1.5">
+              <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2 text-xs tabular-nums">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-300 border-b border-[color:var(--bench-border)] pb-1.5">
                   Underlay &amp; Fasteners
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Synthetic Underlay (75 m² rolls)</span>
+                  <span className="text-slate-300">Synthetic Underlay (75 m² rolls)</span>
                   <span className="font-mono text-white font-semibold">
                     {bom.estimatedUnderlayRolls} rolls
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">
+                  <span className="text-slate-300">
                     Class 4 Crest Screws ({bom.estimatedScrewCount} screws)
                   </span>
                   <span className="font-mono text-white font-semibold">
@@ -526,14 +526,14 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Vented EPDM Foam Closures</span>
+                  <span className="text-slate-300">Vented EPDM Foam Closures</span>
                   <span className="font-mono text-white font-semibold">
                     {bom.estimatedFoamClosureM} lm
                   </span>
                 </div>
                 {bom.penetrationKitCount > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Penetration / Boot Kits</span>
+                    <span className="text-slate-300">Penetration / Boot Kits</span>
                     <span className="font-mono text-white font-semibold">
                       {bom.penetrationKitCount} kits
                     </span>
@@ -547,16 +547,16 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
         {/* Saved Job Material Orders Register */}
         {(project.materialOrders || []).length > 0 && (
-          <div className="bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <ClipboardList className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Saved Supplier Orders ({(project.materialOrders || []).length})</span>
               </span>
               <button
                 type="button"
                 onClick={onOpenQuoteStage}
-                className="text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-2 text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer flex items-center"
               >
                 Open Quote &amp; Proposal →
               </button>
@@ -565,7 +565,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
               {(project.materialOrders || []).map((ord) => (
                 <div
                   key={ord.id}
-                  className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-3 text-xs"
+                  className="p-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="font-mono font-bold text-white flex items-center gap-2">
@@ -574,7 +574,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                         · {ord.status}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
+                    <div className="text-[11px] text-slate-300 truncate">
                       {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
                     </div>
                   </div>
@@ -590,7 +590,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                       ].join('\n');
                       downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
                     }}
-                    className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>CSV</span>

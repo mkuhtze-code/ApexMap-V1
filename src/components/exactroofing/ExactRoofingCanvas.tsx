@@ -2928,9 +2928,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 ml-auto">
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2 ml-auto">
         {/* Unified CAD Tools (Mobile) + Dims Toggle & Zoom / Reset Controls */}
-        <div className="pointer-events-auto relative flex items-center gap-0.5 p-0.5 rounded-xl bg-[#090d16]/92 backdrop-blur-md border border-slate-800 shadow-xl shrink-0">
+        <div className="pointer-events-auto relative flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--bench-chrome)] border border-[color:var(--bench-border)] shadow-xl shrink-0">
           {isMobile && !readOnlyGeometry && (
             <>
               <button
@@ -2941,30 +2941,30 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   setDraftPoints([]);
                   setLineStartPt(null);
                 }}
-                className={`min-h-[36px] min-w-[36px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                   activeTool === 'set_pitch'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-slate-200 hover:text-white hover:bg-slate-800'
                 }`}
                 aria-label="Select & Inspect"
                 title="Select & Inspect"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil className="w-4 h-4" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsMobileToolsOpen((v) => !v)}
-                className={`min-h-[36px] min-w-[36px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                   isMobileToolsOpen ||
                   ['draw_roof', 'scale_plan', 'add_line', 'add_feature', 'adjust_shape', 'delete_line'].includes(activeTool)
                     ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    : 'text-slate-200 hover:text-white hover:bg-slate-800'
                 }`}
                 aria-label="CAD Drawing Tools"
                 title="CAD Drawing Tools"
               >
-                <Wrench className="w-3.5 h-3.5" />
+                <Wrench className="w-4 h-4" />
               </button>
 
               {onSelectLineForFlashing && (
@@ -2976,22 +2976,22 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     setDraftPoints([]);
                     setLineStartPt(null);
                   }}
-                  className={`min-h-[36px] min-w-[36px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
+                  className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                     activeTool === 'assign_flashing'
                       ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      : 'text-slate-200 hover:text-white hover:bg-slate-800'
                   }`}
                   aria-label="Assign Flashing"
                   title="Assign Flashing"
                 >
-                  <PenTool className="w-3.5 h-3.5" />
+                  <PenTool className="w-4 h-4" />
                 </button>
               )}
 
-              <div className="w-px h-5 bg-slate-800 mx-0.5 shrink-0" />
+              <div className="w-px h-6 bg-slate-700/80 mx-0.5 shrink-0" />
 
               {isMobileToolsOpen && (
-                <div className="absolute top-full right-0 mt-1.5 w-60 bg-[#090d16]/96 backdrop-blur-md border border-slate-700/90 rounded-2xl p-2 shadow-2xl space-y-1.5 z-30 animate-in fade-in slide-in-from-top-2">
+                <div className="absolute top-full right-0 mt-1.5 w-64 bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] rounded-2xl p-2 shadow-2xl space-y-1.5 z-30">
                   <div className="grid grid-cols-3 gap-1.5">
                     {allToolButtons
                       .filter((b) => b.id !== 'set_pitch' && b.id !== 'assign_flashing')
@@ -3006,12 +3006,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                               btn.onClick();
                               setIsMobileToolsOpen(false);
                             }}
-                            className={`min-h-[44px] px-1.5 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer border ${
+                            className={`min-h-[48px] px-1.5 py-1.5 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer border ${
                               isActive
                                 ? `${btn.activeClass} border-transparent`
                                 : btn.id === 'auto_lines'
-                                ? 'bg-sky-950/60 border-sky-500/40 text-sky-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
+                                ? 'bg-sky-950/60 border-sky-500/45 text-sky-200'
+                                : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100 hover:bg-slate-800'
                             }`}
                           >
                             <Icon className="w-4 h-4" />
@@ -3026,9 +3026,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       handleStartBlank();
                       setIsMobileToolsOpen(false);
                     }}
-                    className="w-full min-h-[38px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full min-h-[44px] rounded-xl bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
                     <span>Clear &amp; Draw Blank Roof</span>
                   </button>
                 </div>
@@ -3040,10 +3040,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setMultiSelectMode((v) => !v)}
-              className={`min-h-[36px] px-2 flex items-center justify-center gap-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              className={`${
+                isMobile ? 'min-h-[44px] px-2.5' : 'min-h-[34px] px-2'
+              } flex items-center justify-center gap-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 multiSelectMode || totalMultiSelectedCount >= 2
-                  ? 'bg-cyan-600/35 text-cyan-200 border border-cyan-500/50'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-cyan-600/35 text-cyan-100 border border-cyan-400/60'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
               }`}
               title="Multi-Select faces, edges & lines (or Shift+Click)"
             >
@@ -3056,24 +3058,28 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowAllDims((v) => !v)}
-            className={`min-h-[36px] min-w-[36px] px-2 flex items-center justify-center gap-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+            className={`${
+              isMobile ? 'min-h-[44px] min-w-[44px] px-2' : 'min-h-[34px] min-w-[34px] px-2'
+            } flex items-center justify-center gap-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
               showAllDims
-                ? 'bg-sky-600/30 text-sky-300 border border-sky-500/40'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-sky-600/30 text-sky-200 border border-sky-400/50'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title={showAllDims ? 'Hide All Lengths (Minimal Codes)' : 'Show Edge & Line Lengths'}
             aria-label="Toggle Dimension Labels"
           >
-            <Ruler className="w-3.5 h-3.5" />
+            <Ruler className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             {!isMobile && <span>{showAllDims ? 'Dims' : 'Codes'}</span>}
           </button>
-          <button
-            onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
-            title="Zoom Out"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
+          {!isMobile && (
+            <button
+              onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              title="Zoom Out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+          )}
           {!isMobile && (
             <button
               type="button"
@@ -3081,29 +3087,34 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
               }}
-              className="min-h-[36px] px-2 rounded-lg text-[10px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
+              className="min-h-[34px] px-2 rounded-lg text-[11px] font-mono font-bold text-slate-200 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
               title="Reset Fit (0)"
             >
               {Math.round(zoom * 100)}%
             </button>
           )}
-          <button
-            onClick={() => setZoom((z) => Math.min(6.0, +(z + 0.25).toFixed(2)))}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
-            title="Zoom In"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
+          {!isMobile && (
+            <button
+              onClick={() => setZoom((z) => Math.min(6.0, +(z + 0.25).toFixed(2)))}
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              title="Zoom In"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          )}
           {(zoom !== 1 || pan.x !== 0 || pan.y !== 0) && (
             <button
               onClick={() => {
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
               }}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-sky-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className={`${
+                isMobile ? 'min-h-[44px] min-w-[44px]' : 'min-h-[34px] min-w-[34px]'
+              } flex items-center justify-center rounded-lg text-sky-300 hover:text-white hover:bg-slate-800 cursor-pointer`}
               title="Reset Fit (0)"
+              aria-label="Reset Zoom and Pan"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
+              <Maximize2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             </button>
           )}
         </div>
@@ -3786,7 +3797,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           isDimmedByLevel
                             ? 0.12
                             : isSelected || isMultiSelected
-                            ? 0.56
+                            ? 0.58
                             : isInstalled
                             ? 0.48
                             : 0.34
@@ -3802,21 +3813,31 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             ? '#ffffff'
                             : plane.color || '#3b82f6'
                         }
-                        strokeOpacity={isDimmedByLevel ? 0.35 : 0.95}
+                        strokeOpacity={isDimmedByLevel ? 0.35 : 0.96}
                         strokeWidth={
                           isMultiSelected
-                            ? '4.2'
+                            ? '4.4'
                             : hasPlaneConflict
                             ? '3.2'
                             : isStart
                             ? '3.8'
                             : isSelected
-                            ? '3'
+                            ? '3.4'
                             : '1.8'
                         }
                         strokeDasharray={isMultiSelected ? '7 3' : hasPlaneConflict ? '6 3' : undefined}
                         className="transition-all group-hover:fill-opacity-50"
                       />
+                      {(isSelected || isMultiSelected) && (
+                        <polygon
+                          points={pointsStr}
+                          fill="none"
+                          stroke={isMultiSelected ? '#38bdf8' : '#7dd3fc'}
+                          strokeWidth="7"
+                          strokeOpacity="0.28"
+                          pointerEvents="none"
+                        />
+                      )}
                       {hasPlaneConflict && (
                         <polygon
                           points={pointsStr}
@@ -5981,26 +6002,26 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-20px)] max-w-sm bg-[#0b101d]/96 backdrop-blur-md border border-slate-700 text-white rounded-2xl p-3 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
-                  isMobile ? 'bottom-2.5' : 'bottom-4'
+                className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-sm bg-[var(--bench-elevated)] border border-[color:var(--bench-border-active)] text-white rounded-2xl p-3 shadow-2xl space-y-2 ${
+                  isMobile ? 'bottom-2' : 'bottom-4'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-7 h-7 rounded-full flex items-center justify-center font-mono font-black text-xs text-white shrink-0 border-2 bg-[#090d16]"
+                      className="w-7 h-7 rounded-full flex items-center justify-center font-mono font-black text-xs text-white shrink-0 border-2 bg-[var(--bench-input)]"
                       style={{ borderColor: assignment ? '#10b981' : badgeColor }}
                     >
                       {badgeCode}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-white truncate">{badgeTitle}</div>
+                      <div className="text-xs font-bold text-white truncate">{badgeTitle}</div>
                       <div className="text-[11px] font-mono text-slate-300 tabular-nums">
                         Plan: <strong className="text-white">{planLenM}m</strong>
                         {edgeObj && (
                           <span>
                             {' '}
-                            · Z: <strong className="text-amber-400">{currentEdgeZ.toFixed(1)}m</strong>
+                            · Z: <strong className="text-amber-300">{currentEdgeZ.toFixed(1)}m</strong>
                           </span>
                         )}
                         {assignable && assignable.trueSlopeLengthM !== planLenM && (
@@ -6012,7 +6033,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setInspectedLine(null)}
-                    className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0"
+                    className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
                     aria-label="Close Line Info"
                   >
                     <X className="w-4 h-4" />
@@ -6341,8 +6362,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-20px)] max-w-xl bg-[#0b101d]/96 backdrop-blur-md border border-cyan-500/45 text-white rounded-2xl p-2.5 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
-              isMobile ? 'bottom-2.5' : 'bottom-4'
+            className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-xl bg-[var(--bench-elevated)] backdrop-blur-md border border-[color:var(--bench-border-active)] text-white rounded-2xl p-2.5 shadow-2xl space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
+              isMobile ? 'bottom-2' : 'bottom-4'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -6360,7 +6381,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         .join(' · ')}
                 </span>
               </div>
-              <div className="flex items-center gap-1 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
                   onClick={() =>
@@ -6375,7 +6396,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         .map((p) => p.id)
                     )
                   }
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-[11px] sm:text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
                 >
                   This Level Faces
                 </button>
@@ -6387,7 +6408,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         outline.edges.filter((ed) => ed.type === 'outline').map((ed) => ed.id)
                       )
                     }
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-emerald-300 cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-[11px] sm:text-[10px] font-bold text-emerald-300 cursor-pointer whitespace-nowrap"
                   >
                     Level Eaves
                   </button>
@@ -6399,7 +6420,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       allDisplayEdges.filter((ed) => ed.type === 'outline').map((ed) => ed.id)
                     )
                   }
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-emerald-300 cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-[11px] sm:text-[10px] font-bold text-emerald-300 cursor-pointer whitespace-nowrap"
                 >
                   All Eaves
                 </button>
@@ -6410,7 +6431,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       allDisplayEdges.filter((ed) => ed.type === 'unclassified').map((ed) => ed.id)
                     )
                   }
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-[11px] sm:text-[10px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
                 >
                   Unclassified
                 </button>
@@ -6617,7 +6638,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-20px)] max-w-md bg-[#0b101d]/96 backdrop-blur-md border border-slate-700 text-white rounded-2xl p-3 shadow-2xl space-y-2.5 animate-in fade-in slide-in-from-bottom-2"
+            className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md bg-[var(--bench-elevated)] border border-[color:var(--bench-border-active)] text-white rounded-2xl p-3 shadow-2xl space-y-2.5"
           >
             {(() => {
               const isStart =
@@ -6640,22 +6661,21 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         {selectedPlaneObj.code}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-xs font-black text-white truncate flex items-center gap-1.5">
+                        <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
                           <span>
-                            Area {selectedPlaneObj.code} · {selectedPlaneObj.name}
+                            Face {selectedPlaneObj.code} · {selectedPlaneObj.name}
                           </span>
                         </div>
                         <div className="text-[11px] font-mono text-slate-300 tabular-nums">
                           {selectedPlaneObj.pitchDeg}° · Z:{(selectedPlaneObj.eaveHeightM ?? 2.7).toFixed(1)}m ·{' '}
-                          {selectedPlaneObj.area ? `${selectedPlaneObj.area.toFixed(1)}m²` : 'Area'} · Plan run{' '}
-                          {modeledMm}mm
+                          {selectedPlaneObj.area ? `${selectedPlaneObj.area.toFixed(1)}m²` : 'Area'} · {modeledMm}mm
                         </div>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => onSelectPlane(null)}
-                      className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0"
+                      className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
                       aria-label="Close Area Info"
                     >
                       <X className="w-4 h-4" />
@@ -6663,17 +6683,17 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   </div>
 
                   {!readOnlyGeometry && onUpdatePlaneOrderedSheetLength && (
-                    <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[10px]">
-                        <span className="font-extrabold uppercase tracking-wider text-sky-300">
-                          Actual Sheet Length to Order
+                    <div className="bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-xl p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-sky-300">
+                          Sheet Order Length
                         </span>
                         {isOverridden ? (
                           <span className="font-mono font-bold text-emerald-300 tabular-nums">
                             Order: {orderedMm}mm (Plan {modeledMm}mm)
                           </span>
                         ) : (
-                          <span className="font-mono text-slate-400 tabular-nums">
+                          <span className="font-mono text-slate-300 tabular-nums">
                             Modeled: {modeledMm}mm
                           </span>
                         )}
@@ -6704,16 +6724,16 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             }}
                             placeholder={String(modeledMm || 5450)}
                             aria-label="Actual Sheet Length to Order in mm"
-                            className="w-full min-h-[38px] bg-slate-900 border border-sky-500/40 rounded-xl pl-3 pr-10 py-1.5 text-sm font-mono font-black text-white tabular-nums focus:outline-hidden focus:border-sky-400"
+                            className="w-full min-h-[44px] sm:min-h-[38px] bg-[var(--bench-surface)] border border-sky-500/45 rounded-xl pl-3 pr-10 py-1.5 text-sm font-mono font-bold text-white tabular-nums focus:outline-hidden focus:border-sky-400"
                           />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold text-slate-400 pointer-events-none">
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold text-slate-300 pointer-events-none">
                             mm
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={commitFaceSheetDraft}
-                          className="min-h-[38px] px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                          className="min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
                           title="Apply Actual Sheet Length to BOM"
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -6723,16 +6743,13 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => onUpdatePlaneOrderedSheetLength(selectedPlaneObj.id, undefined)}
-                            className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
+                            className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold cursor-pointer shrink-0"
                             title={`Reset to modeled ${modeledMm}mm`}
                           >
                             Reset
                           </button>
                         )}
                       </div>
-                      <p className="text-[10px] text-slate-400">
-                        Updates BOM &amp; cut lengths only — roof plan geometry stays unchanged.
-                      </p>
                     </div>
                   )}
 
@@ -6742,10 +6759,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={onOpenInspector}
-                          className="flex-1 min-h-[38px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 min-h-[44px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/45 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Sliders className="w-3.5 h-3.5" />
-                          <span>Pitch &amp; Lay Details</span>
+                          <span>Inspect Face</span>
                         </button>
                       )}
 
@@ -6753,10 +6770,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onSetStartPlane(selectedPlaneObj.id)}
-                          className="min-h-[38px] px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/45 text-emerald-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Star className="w-3.5 h-3.5" />
-                          <span>Make Start Face</span>
+                          <span>Start Face</span>
                         </button>
                       )}
 
@@ -6767,10 +6784,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             if (onDeletePlanes) onDeletePlanes([selectedPlaneObj.id]);
                             else onDeletePlane(selectedPlaneObj.id);
                           }}
-                          className="min-h-[38px] px-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/45 text-rose-200 text-xs font-extrabold flex items-center gap-1 cursor-pointer ml-auto"
+                          className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/45 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer ml-auto"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete Face</span>
+                          <span>Delete</span>
                         </button>
                       )}
                     </div>
@@ -6796,7 +6813,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-20px)] max-w-md bg-[#0b101d]/96 backdrop-blur-md border border-amber-500/45 text-white rounded-2xl p-3 shadow-2xl space-y-2.5 animate-in fade-in slide-in-from-bottom-2"
+                className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md bg-[var(--bench-elevated)] border border-amber-500/50 text-white rounded-2xl p-3 shadow-2xl space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -6807,7 +6824,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       W{selectedWallFacetObj.code}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-white truncate">
+                      <div className="text-xs font-bold text-white truncate">
                         Wall {selectedWallFacetObj.code} · {kindMeta.shortLabel} · {cladMeta.shortLabel}
                       </div>
                       <div className="text-[11px] font-mono text-slate-300 tabular-nums">
@@ -6825,7 +6842,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       onSelectWallFacet?.(null);
                       setSelectedWallFacetIds([]);
                     }}
-                    className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0"
+                    className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
                     aria-label="Close Wall Info"
                   >
                     <X className="w-4 h-4" />
@@ -6837,20 +6854,20 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => onOpenWallElevation(selectedWallFacetObj.id)}
-                      className="flex-1 min-h-[38px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Building2 className="w-3.5 h-3.5" />
-                      <span>Openings &amp; Elevation ({selectedWallFacetObj.openings.length})</span>
+                      <span>Elevation ({selectedWallFacetObj.openings.length})</span>
                     </button>
                   )}
                   {isMobile && onOpenInspector && (
                     <button
                       type="button"
                       onClick={onOpenInspector}
-                      className="min-h-[38px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/45 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5" />
-                      <span>Wall Details</span>
+                      <span>Details</span>
                     </button>
                   )}
                 </div>
@@ -6872,8 +6889,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     transform: 'translate(-50%, -100%) translateY(-12px)'
                   }
             }
-            className={`absolute z-40 w-60 bg-[#0b101d]/96 backdrop-blur-md border border-blue-500/70 text-white rounded-2xl p-3 shadow-2xl space-y-2.5 animate-in fade-in zoom-in-95 ${
-              isMobile ? 'bottom-2.5 left-1/2 -translate-x-1/2' : ''
+            className={`absolute z-40 w-[min(280px,calc(100%-16px))] sm:w-60 bg-[var(--bench-elevated)] backdrop-blur-md border border-[color:var(--bench-border-active)] text-white rounded-2xl p-3 shadow-2xl space-y-2.5 animate-in fade-in zoom-in-95 ${
+              isMobile ? 'bottom-2 left-1/2 -translate-x-1/2' : ''
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -6881,15 +6898,15 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 <h4 className="font-extrabold text-[11px] text-sky-300 uppercase tracking-wider truncate">
                   {editingMeasurement.type === 'edge' ? 'Edge Length' : 'Roof Line Length'}
                 </h4>
-                <p className="text-[10px] text-slate-400 truncate">{editingMeasurement.label}</p>
+                <p className="text-[11px] text-slate-300 truncate">{editingMeasurement.label}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMeasurement(null)}
-                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
                 title="Close"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 sm:w-3.5 h-4 sm:h-3.5" />
               </button>
             </div>
 
@@ -6921,16 +6938,16 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                   }}
                   placeholder="6.2 or 6200"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold text-white tabular-nums focus:outline-hidden focus:border-blue-500"
+                  className="w-full min-h-[44px] sm:min-h-0 bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-xl pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold text-white tabular-nums focus:outline-hidden focus:border-blue-500"
                 />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-300 font-bold pointer-events-none">
                   {parseFloat(measurementInput) > 40 ? 'mm' : 'm'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMeasurement(null)}
-                className="p-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-md cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-md cursor-pointer shrink-0 flex items-center justify-center"
                 title="Done (Enter)"
               >
                 <Check className="w-4 h-4" />
@@ -6960,7 +6977,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     setMeasurementInput(nextStr);
                     applyMeasurementImmediate(nextStr, editingMeasurement);
                   }}
-                  className="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[10px] font-mono tabular-nums cursor-pointer"
+                  className="min-h-[40px] sm:min-h-0 py-1.5 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 font-bold text-[11px] sm:text-[10px] font-mono tabular-nums cursor-pointer"
                 >
                   {chip.label}m
                 </button>
@@ -6976,17 +6993,17 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 if (!targetEdge) return null;
                 const isEdgeGable = targetEdge.type === 'verge' || targetEdge.type === 'rake';
                 return (
-                  <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-950 rounded-lg border border-slate-800">
+                  <div className="grid grid-cols-2 gap-1 p-0.5 bg-[var(--bench-input)] rounded-lg border border-[color:var(--bench-border)]">
                     <button
                       type="button"
                       onClick={() => {
                         onToggleEdgeGable(targetEdge.id, 'hipped');
                         setEditingMeasurement(null);
                       }}
-                      className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                      className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[10px] font-bold transition-all cursor-pointer ${
                         !isEdgeGable
                           ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-white'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       Hipped
@@ -6997,10 +7014,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         onToggleEdgeGable(targetEdge.id, 'gable');
                         setEditingMeasurement(null);
                       }}
-                      className={`py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                      className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[10px] font-bold transition-all cursor-pointer ${
                         isEdgeGable
                           ? 'bg-indigo-600 text-white'
-                          : 'text-slate-400 hover:text-white'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       Gable
@@ -7017,9 +7034,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   setEditingMeasurement(null);
                   onSelectLineForFlashing(targetId);
                 }}
-                className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="w-full min-h-[44px] sm:min-h-0 py-1.5 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] sm:text-[10px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <PenTool className="w-3 h-3" />
+                <PenTool className="w-3.5 sm:w-3 h-3.5 sm:h-3" />
                 <span>Assign Flashing</span>
               </button>
             )}

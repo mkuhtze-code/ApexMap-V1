@@ -10,11 +10,11 @@ import { Transition, Variants } from 'motion/react';
 export const EASE_PRECISION = [0.2, 0.8, 0.2, 1] as const;
 
 export const DURATIONS = {
-  press: 0.11,
+  press: 0.14,
   fast: 0.15,
   ui: 0.18,
-  panel: 0.21,
-  settle: 0.22
+  panel: 0.2,
+  settle: 0.2
 } as const;
 
 export function prefersReducedMotion(): boolean {
@@ -78,7 +78,7 @@ export const inspectorDrawerVariants: Variants = {
 export const inspectorMobileSheetVariants: Variants = {
   closed: {
     opacity: 0,
-    y: 24,
+    y: 28,
     transition: { duration: DURATIONS.fast, ease: EASE_PRECISION }
   },
   open: {
@@ -94,7 +94,7 @@ export const inspectorMobileSheetVariants: Variants = {
 export const jobPickerVariants: Variants = {
   closed: {
     opacity: 0,
-    scale: 0.98,
+    scale: 0.985,
     y: -4,
     transition: { duration: DURATIONS.fast, ease: EASE_PRECISION }
   },
@@ -115,7 +115,7 @@ export const jobBackdropVariants: Variants = {
  * 4. entitySelect: Crisp inspector bind crossfade when switching selected plane / edge / wall
  */
 export const entitySelectVariants: Variants = {
-  initial: { opacity: 0.65, y: 3 },
+  initial: { opacity: 0.72, y: 3 },
   animate: {
     opacity: 1,
     y: 0,
@@ -127,7 +127,7 @@ export const entitySelectVariants: Variants = {
  * 5. recomputeSettle: Tactile settle pulse on dependent flashings, metrics, and geometry statuses
  */
 export const recomputeSettleVariants: Variants = {
-  initial: { opacity: 0.72, scale: 0.99 },
+  initial: { opacity: 0.75, scale: 0.99 },
   settled: {
     opacity: 1,
     scale: 1,
@@ -141,7 +141,7 @@ export const recomputeSettleVariants: Variants = {
 export function getPressableProps(reduced: boolean | null | undefined = false) {
   if (reduced) return {};
   return {
-    whileTap: { scale: 0.975 },
+    whileTap: { scale: 0.978 },
     transition: { duration: DURATIONS.press, ease: EASE_PRECISION }
   };
 }

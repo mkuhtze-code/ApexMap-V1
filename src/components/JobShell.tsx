@@ -281,7 +281,7 @@ export const JobShell: React.FC<Props> = ({
   const isMeasureCanvasActive = isShellActive && activeStage === 'measure_model';
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[#070b14] overflow-hidden">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[var(--bench-canvas)] overflow-hidden">
       <StageRail
         project={project}
         projects={projects}
@@ -313,7 +313,7 @@ export const JobShell: React.FC<Props> = ({
           aria-hidden={!isMeasureCanvasActive}
           className={
             activeStage === 'measure_model'
-              ? 'flex-1 min-h-0 p-1 sm:p-1.5 bg-[#070b14] flex flex-col overflow-hidden'
+              ? 'flex-1 min-h-0 p-0 sm:p-1.5 bg-[var(--bench-canvas)] flex flex-col overflow-hidden'
               : 'hidden'
           }
         >
@@ -368,19 +368,19 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 flex flex-col bg-[#070b14] overflow-hidden"
+            className="flex-1 min-h-0 flex flex-col bg-[var(--bench-canvas)] overflow-hidden"
           >
             {/* Compact Mode Switcher */}
-            <div className="px-3 py-1.5 bg-[#090e1a] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1">
+            <div className="px-2 sm:px-3 py-1.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5">
                 <motion.button
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={() => setFlashingMode('designer')}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                     flashingMode === 'designer'
                       ? 'bg-sky-600 text-white'
-                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                      : 'bg-[var(--bench-surface)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
                   }`}
                 >
                   <PenTool className="w-3.5 h-3.5" />
@@ -390,24 +390,24 @@ export const JobShell: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={() => setFlashingMode('workshop')}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                     flashingMode === 'workshop'
                       ? 'bg-sky-600 text-white'
-                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                      : 'bg-[var(--bench-surface)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
                   }`}
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
                   <span>Library &amp; Cut List</span>
                 </motion.button>
               </div>
-              <span className="text-[11px] font-mono text-slate-400 hidden sm:inline tabular-nums">
+              <span className="text-[11px] font-mono text-slate-300 hidden sm:inline tabular-nums">
                 {(project.flashingProfiles || []).length} custom · {roofAssignments.length} edge rules
               </span>
             </div>
 
             <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
               {flashingMode === 'designer' ? (
-                <div className="flex-1 min-h-0 p-1 sm:p-1.5 overflow-hidden flex flex-col">
+                <div className="flex-1 min-h-0 p-0 sm:p-1.5 overflow-hidden flex flex-col">
                   <FlashingDesigner
                     embedded
                     project={project}
@@ -418,7 +418,7 @@ export const JobShell: React.FC<Props> = ({
                   />
                 </div>
               ) : (
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4">
                   <FlashingWorkshop
                     view="orders"
                     onChangeView={() => undefined}
@@ -462,7 +462,7 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto bg-slate-50 text-slate-900 p-3 sm:p-5"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 text-slate-900 p-2.5 sm:p-5"
           >
             <QuoteBuilder
               quotes={quotes}
@@ -488,37 +488,37 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4 space-y-3"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4 space-y-3"
           >
             {/* Compact Today's Plan + Switcher Bar */}
-            <div className="max-w-7xl mx-auto bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2.5">
+            <div className="max-w-7xl mx-auto bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
                   <motion.button
                     type="button"
                     {...getPressableProps(reduced)}
                     onClick={() => setInstallMode('progress')}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'progress'
                         ? 'bg-sky-600 text-white'
-                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                        : 'bg-[var(--bench-input)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
                     }`}
                   >
-                    <ClipboardList className="w-3.5 h-3.5" />
-                    <span>Progress, QA &amp; Handover</span>
+                    <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Progress &amp; QA</span>
                   </motion.button>
                   <motion.button
                     type="button"
                     {...getPressableProps(reduced)}
                     onClick={() => setInstallMode('field')}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'field'
                         ? 'bg-sky-600 text-white'
-                        : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                        : 'bg-[var(--bench-input)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
                     }`}
                   >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    <span>Field Sheet &amp; Crew Log</span>
+                    <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Field Sheet</span>
                   </motion.button>
                 </div>
 
@@ -533,28 +533,28 @@ export const JobShell: React.FC<Props> = ({
               {/* Publish Today's Plan */}
               <form
                 onSubmit={handlePublishTodaysPlan}
-                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1 border-t border-slate-800/70"
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-[color:var(--bench-border)]"
               >
                 <input
                   type="text"
                   value={todayPlanText}
                   onChange={(e) => setTodayPlanText(e.target.value)}
                   placeholder="Today's plan for crew & portal..."
-                  className="flex-1 h-9 px-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                  className="flex-1 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
                 />
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2 shrink-0 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-slate-200 px-2 min-h-[44px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sharePlanWithClient}
                     onChange={(e) => setSharePlanWithClient(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-900"
+                    className="w-4 h-4 rounded border-slate-600 bg-[var(--bench-input)]"
                   />
                   <span>Show on Client Portal</span>
                 </label>
                 <motion.button
                   type="submit"
                   {...getPressableProps(reduced)}
-                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Post Update</span>
@@ -562,7 +562,7 @@ export const JobShell: React.FC<Props> = ({
               </form>
             </div>
 
-            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-3 sm:p-5">
+            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5">
               {installMode === 'progress' ? (
                 <ProjectProgress
                   projects={projects}

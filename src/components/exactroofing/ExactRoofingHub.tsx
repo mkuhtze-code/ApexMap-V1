@@ -5453,27 +5453,27 @@ export const ExactRoofingHub: React.FC<Props> = ({
   // ============================================================================
   if (isMobile) {
     const mobileRootClass = isFullscreen
-      ? 'fixed inset-0 z-[75] h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans select-none overflow-hidden'
+      ? 'fixed inset-0 z-[75] h-[100dvh] w-full flex flex-col bg-[var(--bench-canvas)] text-white font-sans select-none overflow-hidden'
       : embedded
-      ? 'h-[78dvh] min-h-[520px] w-full flex flex-col bg-[#070b14] text-white font-sans select-none overflow-hidden rounded-2xl border border-slate-800 shadow-xl relative'
-      : 'h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans select-none overflow-hidden';
+      ? 'flex-1 min-h-0 h-full w-full flex flex-col bg-[var(--bench-canvas)] text-white font-sans select-none overflow-hidden relative'
+      : 'h-[100dvh] w-full flex flex-col bg-[var(--bench-canvas)] text-white font-sans select-none overflow-hidden';
 
     return (
       <div className={mobileRootClass}>
         {/* Floating Toast Notice */}
         {notice && (
-          <div className="fixed top-14 left-3 right-3 z-[85] bg-emerald-950/95 text-emerald-200 border border-emerald-600/80 px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center justify-between shadow-2xl animate-in fade-in">
+          <div className="fixed top-14 left-3 right-3 z-[85] bg-emerald-950/95 text-emerald-100 border border-emerald-500/70 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between shadow-2xl">
             <div className="flex items-center gap-2 truncate">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="truncate">{notice}</span>
             </div>
-            <button onClick={() => setNotice(null)} className="text-emerald-400 ml-2 font-bold">
+            <button onClick={() => setNotice(null)} className="min-h-[36px] min-w-[36px] flex items-center justify-center text-emerald-300 ml-2 font-bold">
               ✕
             </button>
           </div>
         )}
         {pendingAutoLinesConfirm && !isReadOnlyGeometry && (
-          <div className="fixed top-14 left-3 right-3 z-[86] bg-[#0b101d]/98 border border-amber-500/60 text-white px-3.5 py-2.5 rounded-2xl text-xs flex flex-col gap-2 shadow-2xl">
+          <div className="fixed top-14 left-3 right-3 z-[86] bg-[var(--bench-elevated)] border border-amber-500/60 text-white px-3.5 py-2.5 rounded-xl text-xs flex flex-col gap-2 shadow-2xl">
             <div className="font-bold text-amber-200">
               Replace {pendingAutoLinesConfirm.existingLineCount} existing roof lines &amp; rebuild{' '}
               {pendingAutoLinesConfirm.existingPlaneCount} faces?
@@ -5482,14 +5482,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setPendingAutoLinesConfirm(null)}
-                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer"
+                className="min-h-[44px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
               >
                 Keep Existing
               </button>
               <button
                 type="button"
                 onClick={() => executeAutoLines(pendingAutoLinesConfirm.targetIds)}
-                className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-extrabold cursor-pointer"
+                className="min-h-[44px] px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
               >
                 Overwrite Lines
               </button>
@@ -5497,19 +5497,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Ultra-Slim Single-Row Mobile Header (Zero Overlap & Clean Spacing) */}
+        {/* Slim Single-Row Mobile Bench Control Strip */}
         <header
-          className={`shrink-0 bg-[#0b101d] border-b border-slate-800/90 px-2.5 py-1.5 z-30 ${
-            !embedded || isFullscreen ? 'pt-[calc(0.45rem+env(safe-area-inset-top))]' : ''
+          className={`shrink-0 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] px-1.5 sm:px-2.5 py-1 z-30 ${
+            !embedded || isFullscreen ? 'pt-[calc(0.4rem+env(safe-area-inset-top))]' : ''
           }`}
         >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1 min-w-0">
+            <div className="flex items-center gap-1 min-w-0 flex-1">
               {onBackToJob && project && !embedded && (
                 <button
                   type="button"
                   onClick={() => onBackToJob(project.id)}
-                  className="h-10 px-2.5 flex items-center justify-center gap-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 flex items-center justify-center gap-1 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 text-slate-100 border border-[color:var(--bench-border)] text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
                   title="Back to Job Home"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -5520,19 +5520,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
               {onOpenMobileMenu && !embedded && (
                 <button
                   onClick={onOpenMobileMenu}
-                  className="h-10 w-10 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 text-slate-200 border border-[color:var(--bench-border)] cursor-pointer shrink-0"
                   aria-label="Open Navigation Menu"
                 >
                   <Menu className="w-4 h-4" />
                 </button>
               )}
 
-              {/* Combined Stage, Project, Actions & Templates Pop-Out Hub Menu */}
-              <div className="relative min-w-0" ref={mobileHubMenuRef}>
+              {/* Combined Stage, Actions & Templates Pop-Out Hub Menu */}
+              <div className="relative shrink-0" ref={mobileHubMenuRef}>
                 <button
                   type="button"
                   onClick={() => setIsMobileHubMenuOpen((v) => !v)}
-                  className="h-10 px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer max-w-full"
+                  className="min-h-[44px] px-2 rounded-lg bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
@@ -5553,20 +5553,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       : 'Install'}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                    className={`w-3.5 h-3.5 text-slate-300 shrink-0 transition-transform ${
                       isMobileHubMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 {isMobileHubMenuOpen && (
-                  <div className="absolute top-full left-0 mt-1.5 w-72 max-w-[calc(100vw-20px)] bg-[#0b101d]/98 backdrop-blur-md border border-slate-700 rounded-2xl p-2.5 shadow-2xl space-y-2.5 z-50 animate-in fade-in slide-in-from-top-1 max-h-[75dvh] overflow-y-auto">
+                  <div className="absolute top-full left-0 mt-1.5 w-72 max-w-[calc(100vw-20px)] bg-[var(--bench-elevated)] backdrop-blur-md border border-[color:var(--bench-border-active)] rounded-2xl p-2.5 shadow-2xl space-y-2.5 z-50 animate-in fade-in slide-in-from-top-1 max-h-[75dvh] overflow-y-auto overscroll-contain">
                     {/* 1. Stage Switcher */}
                     <div className="space-y-1">
-                      <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
+                      <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
                         Job Stage
                       </div>
-                      <div className="grid grid-cols-3 gap-1 p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
+                      <div className="grid grid-cols-3 gap-1 p-0.5 bg-[var(--bench-input)] rounded-xl border border-[color:var(--bench-border)]">
                         {(['quoting', 'measuring', 'installing'] as const).map((st) => (
                           <button
                             key={st}
@@ -5575,14 +5575,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
                               handleSelectStage(st);
                               setIsMobileHubMenuOpen(false);
                             }}
-                            className={`min-h-[36px] rounded-lg text-[11px] font-extrabold capitalize transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                            className={`min-h-[44px] rounded-lg text-[11px] font-extrabold capitalize transition-all cursor-pointer flex items-center justify-center gap-1 ${
                               lifecycleStage === st
                                 ? st === 'quoting'
                                   ? 'bg-blue-600 text-white'
                                   : st === 'measuring'
                                   ? 'bg-sky-600 text-white'
                                   : 'bg-emerald-600 text-white'
-                                : 'text-slate-400 hover:text-white'
+                                : 'text-slate-300 hover:text-white'
                             }`}
                           >
                             {st === 'measuring' && measureLocked && <Lock className="w-2.5 h-2.5" />}
@@ -5593,14 +5593,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     </div>
 
                     {/* Quick Stage Lock / Unlock / Save / Fullscreen Controls */}
-                    <div className="grid grid-cols-2 gap-1">
+                    <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => {
                           handleSaveToProject();
                           setIsMobileHubMenuOpen(false);
                         }}
-                        className="min-h-[38px] px-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>Save Stage</span>
@@ -5613,7 +5613,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setIsFullscreen(!isFullscreen);
                             setIsMobileHubMenuOpen(false);
                           }}
-                          className="min-h-[38px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                           <span>{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
@@ -5626,7 +5626,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             handleRequestLockMeasure();
                             setIsMobileHubMenuOpen(false);
                           }}
-                          className="min-h-[38px] px-2 rounded-xl bg-amber-600/25 border border-amber-500/50 text-amber-300 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-amber-600/25 border border-amber-500/50 text-amber-300 disabled:bg-slate-800 disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Lock className="w-3.5 h-3.5" />
                           <span>Lock Measure</span>
@@ -5638,7 +5638,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             handleUnlockMeasure();
                             setIsMobileHubMenuOpen(false);
                           }}
-                          className="min-h-[38px] px-2 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Unlock className="w-3.5 h-3.5" />
                           <span>Unlock</span>
@@ -5651,13 +5651,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setIsOrderModalOpen(true);
                             setIsMobileHubMenuOpen(false);
                           }}
-                          className="min-h-[38px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <ShoppingCart className="w-3.5 h-3.5" />
                           <span>Orders &amp; BOM</span>
                         </button>
                       ) : (
-                        <div className="min-h-[38px] px-2 rounded-xl bg-slate-900 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5">
+                        <div className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5">
                           <Lock className="w-3.5 h-3.5" />
                           <span>Spec Locked</span>
                         </div>
@@ -5671,7 +5671,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                           handleUnlockMeasure();
                           setIsMobileHubMenuOpen(false);
                         }}
-                        className="w-full min-h-[38px] rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full min-h-[44px] rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Unlock className="w-3.5 h-3.5" />
                         <span>Unlock Measure for Variations</span>
@@ -5681,10 +5681,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     {/* 2. Active Job Context (Locked when entered from Job Home; selectable only in standalone) */}
                     {project && onBackToJob && !embedded ? (
                       <div className="space-y-1">
-                        <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
+                        <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
                           Active Job
                         </div>
-                        <div className="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-200 truncate">
+                        <div className="px-2.5 py-2 rounded-xl bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs font-bold text-slate-200 truncate">
                           {project.projectNumber} · {project.clientName} — {project.title}
                         </div>
                       </div>
@@ -5692,7 +5692,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       projects.length > 0 &&
                       onSelectProject && (
                         <div className="space-y-1">
-                          <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
+                          <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
                             Active Job
                           </div>
                           <select
@@ -5701,7 +5701,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                               onSelectProject(e.target.value);
                               setIsMobileHubMenuOpen(false);
                             }}
-                            className="w-full min-h-10 bg-slate-900 border border-slate-800 rounded-xl px-2.5 text-xs font-bold text-slate-200 outline-none"
+                            className="w-full min-h-[44px] bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-xl px-2.5 text-xs font-bold text-slate-200 outline-none"
                             aria-label="Select Project"
                           >
                             {projects.map((p) => (
@@ -5715,14 +5715,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     )}
 
                     {lifecycleStage !== 'installing' && (
-                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => {
                             setIsMobileHubMenuOpen(false);
                             handleGenerateLayoutClick();
                           }}
-                          className="min-h-[36px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Scissors className="w-3.5 h-3.5" />
                           <span>Cuts &amp; Offcuts</span>
@@ -5733,7 +5733,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setIsMobileHubMenuOpen(false);
                             setActiveTab('flashing_workshop');
                           }}
-                          className="min-h-[36px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Ruler className="w-3.5 h-3.5" />
                           <span>Flashings</span>
@@ -5743,11 +5743,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
                     {/* 3. Roof Templates & Import (when editable) */}
                     {!isReadOnlyGeometry && (
-                      <div className="space-y-1 pt-1 border-t border-slate-800">
-                        <div className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1">
+                      <div className="space-y-1.5 pt-1.5 border-t border-[color:var(--bench-border)]">
+                        <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
                           Shapes &amp; Import
                         </div>
-                        <div className="grid grid-cols-2 gap-1">
+                        <div className="grid grid-cols-2 gap-1.5">
                           {[
                             { key: 'rectangle_14x10' as const, label: 'Hip & Ridge' },
                             { key: 'l_shape_standard' as const, label: 'L-Shape' },
@@ -5763,24 +5763,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
                                 handleSelectPreset(item.key);
                                 setIsMobileHubMenuOpen(false);
                               }}
-                              className={`min-h-[36px] px-2 rounded-xl text-[11px] font-bold text-left truncate cursor-pointer border ${
+                              className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold text-left truncate cursor-pointer border ${
                                 selectedPreset === item.key
                                   ? 'bg-blue-600/25 border-blue-500/50 text-white'
-                                  : 'bg-slate-900 border-slate-800 text-slate-300'
+                                  : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-200'
                               }`}
                             >
                               {item.label}
                             </button>
                           ))}
                         </div>
-                        <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                           <button
                             type="button"
                             onClick={() => {
                               setIsMobileHubMenuOpen(false);
                               setIsImportModalOpen(true);
                             }}
-                            className="min-h-[38px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <Upload className="w-3.5 h-3.5" />
                             <span>Import CAD</span>
@@ -5791,7 +5791,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                               handleStartBlank();
                               setIsMobileHubMenuOpen(false);
                             }}
-                            className="min-h-[38px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                            className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Draw Blank</span>
@@ -5804,7 +5804,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setActiveTab('canvas_plan');
                             setOpenPlanModalSignal((s) => s + 1);
                           }}
-                          className="w-full min-h-[38px] px-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full min-h-[44px] px-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <FileImage className="w-3.5 h-3.5" />
                           <span>Load Plan (2-Pt Scale)</span>
@@ -5814,16 +5814,77 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </div>
                 )}
               </div>
+              {/* Inline Plan / 3D / Checks Switcher inside Embedded Mode (avoids duplicate bottom bar) */}
+              {embedded && !isFullscreen && (
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] min-w-0 overflow-x-auto">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('canvas_plan')}
+                    className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                      activeTab === 'canvas_plan'
+                        ? 'bg-sky-600/25 text-white border border-sky-500/45'
+                        : 'text-slate-300 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    Plan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('view_3d')}
+                    className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                      activeTab === 'view_3d'
+                        ? 'bg-sky-600/25 text-white border border-sky-500/45'
+                        : 'text-slate-300 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    3D
+                  </button>
+                  {lifecycleStage === 'measuring' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('measure_check')}
+                      className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                        activeTab === 'measure_check'
+                          ? 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/45'
+                          : completenessReport.blockersCount > 0
+                          ? 'text-amber-300 border border-transparent'
+                          : 'text-slate-300 hover:text-white border border-transparent'
+                      }`}
+                    >
+                      Check{completenessReport.blockersCount > 0 ? ` (${completenessReport.blockersCount})` : ''}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Right Cluster: 1 Primary CTA Per Stage + Calm Utility */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Right Cluster: Inspect + 1 Primary CTA Per Stage + Utility */}
+            <div className="flex items-center gap-1 shrink-0">
+              {embedded && !isFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => setIsInspectorOpen((v) => !v)}
+                  className={`min-h-[44px] min-w-[44px] px-2 rounded-lg border flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors ${
+                    isInspectorOpen
+                      ? 'bg-sky-600/25 border-sky-500/50 text-white'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-200 hover:text-white'
+                  }`}
+                  aria-label="Inspect Selection"
+                  title={selectedPlane ? `Inspect Face ${selectedPlane.code}` : 'Inspect Roof & Wall Spec'}
+                >
+                  <Sliders className="w-4 h-4 text-sky-400 shrink-0" />
+                  {selectedPlane && (
+                    <span className="font-mono text-[11px]">{selectedPlane.code}</span>
+                  )}
+                </button>
+              )}
+
               {lifecycleStage === 'installing' ? (
                 <>
                   <button
                     type="button"
                     onClick={handleAdvanceNextInstallPack}
-                    className={`h-9 px-2.5 rounded-xl text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] px-2.5 rounded-lg text-white text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                       installGateBlocked
                         ? 'bg-amber-600 hover:bg-amber-500'
                         : 'bg-emerald-600 hover:bg-emerald-500'
@@ -5832,40 +5893,34 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <Package className="w-3.5 h-3.5" />
                     <span>
                       {installGateBlocked
-                        ? 'Lock measure'
+                        ? 'Lock'
                         : nextIncompletePack
-                        ? `Next · ${nextIncompletePack.code}`
-                        : 'Order Pack'}
+                        ? `Pack ${nextIncompletePack.code}`
+                        : 'Packs'}
                     </span>
                   </button>
-                  {isFullscreen && embedded ? (
+                  {isFullscreen && embedded && (
                     <button
                       onClick={() => setIsFullscreen(false)}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 text-sky-300 border border-[color:var(--bench-border)] cursor-pointer"
                       aria-label="Exit Fullscreen"
                     >
                       <Minimize2 className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleSaveToProject}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 cursor-pointer"
-                      aria-label="Save Progress"
-                    >
-                      <Save className="w-4 h-4" />
                     </button>
                   )}
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setIsAiDrawerOpen(true)}
-                    className="h-9 w-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 flex items-center justify-center cursor-pointer"
-                    aria-label="Open Assistant"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                  </button>
+                  {(!embedded || isFullscreen) && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAiDrawerOpen(true)}
+                      className="min-h-[44px] min-w-[44px] rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-sky-300 flex items-center justify-center cursor-pointer"
+                      aria-label="Open Assistant"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </button>
+                  )}
 
                   {lifecycleStage === 'quoting' ? (
                     <button
@@ -5873,17 +5928,17 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         setOrderModalTab('order_pack');
                         setIsOrderModalOpen(true);
                       }}
-                      className="h-9 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       aria-label="Generate draft order"
                     >
                       <ShoppingCart className="w-3.5 h-3.5" />
-                      <span>Draft Order</span>
+                      <span>Order</span>
                     </button>
                   ) : !measureLocked ? (
                     <button
                       onClick={handleRequestLockMeasure}
                       disabled={!completenessReport.canLockMeasure || !areaSanity.ok}
-                      className={`h-9 px-2.5 rounded-xl text-white text-[11px] font-extrabold flex items-center gap-1 whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${
+                      className={`min-h-[44px] px-2.5 rounded-lg text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${
                         completenessReport.blockersCount > 0 || !areaSanity.ok
                           ? 'bg-rose-700 hover:bg-rose-600'
                           : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer'
@@ -5894,13 +5949,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       <span>
                         {completenessReport.blockersCount > 0 || !areaSanity.ok
                           ? `Fix (${Math.max(1, completenessReport.blockersCount)})`
-                          : 'Confirm & Lock'}
+                          : 'Lock'}
                       </span>
                     </button>
                   ) : (
                     <button
                       onClick={handleUnlockMeasure}
-                      className="h-9 px-2.5 rounded-xl bg-amber-950/70 border border-amber-500/40 text-amber-300 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-2.5 rounded-lg bg-amber-950/70 border border-amber-500/45 text-amber-200 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       aria-label="Unlock Measure"
                     >
                       <Unlock className="w-3.5 h-3.5" />
@@ -5908,21 +5963,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     </button>
                   )}
 
-                  {isFullscreen && embedded ? (
+                  {isFullscreen && embedded && (
                     <button
                       onClick={() => setIsFullscreen(false)}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 text-sky-300 border border-[color:var(--bench-border)] cursor-pointer"
                       aria-label="Exit Fullscreen"
                     >
                       <Minimize2 className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleSaveToProject}
-                      className="h-9 w-9 flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 cursor-pointer"
-                      aria-label="Save Progress"
-                    >
-                      <Save className="w-4 h-4" />
                     </button>
                   )}
                 </>
@@ -5932,7 +5979,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         </header>
 
         {/* Full-Bleed Active Viewport */}
-        <main className="flex-1 min-h-0 relative overflow-hidden p-1 flex flex-col">
+        <main className="flex-1 min-h-0 relative overflow-hidden p-0 flex flex-col">
           {activeTab === 'canvas_plan' && renderAerialSeedStatusBar()}
           {activeTab === 'canvas_plan' && (
             <ExactRoofingCanvas
@@ -6183,20 +6230,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
           )}
 
           {activeTab === 'flashing_workshop' && (
-            <div className="h-full overflow-y-auto px-1.5 pt-1.5">
+            <div className="h-full overflow-y-auto overscroll-contain px-1.5 pt-1.5">
               {lifecycleStage === 'installing' ? (
                 installGateBlocked ? (
                   <div className="h-full flex items-center justify-center p-4">
-                    <div className="bg-[#0b101d] border border-amber-500/40 rounded-2xl p-5 max-w-sm text-center space-y-3">
+                    <div className="bg-[var(--bench-surface)] border border-amber-500/40 rounded-2xl p-5 max-w-sm text-center space-y-3">
                       <Lock className="w-7 h-7 text-amber-400 mx-auto" />
                       <div className="text-sm font-black text-white">Lock a measure before install</div>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-300">
                         Flashing stick counts and shop notes require a locked measured EnvelopeSnapshot.
                       </p>
                       <button
                         type="button"
                         onClick={() => handleSelectStage('measuring')}
-                        className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                        className="w-full min-h-[44px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
                       >
                         Go to Measure &amp; Lock
                       </button>
@@ -6230,22 +6277,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
         {/* Contextual Mobile Tools Drawer (Quote & Measure — Demoted Walls, 3D, Cuts, Flashings, Undo, Presets) */}
         {isMobileToolsOpen && lifecycleStage !== 'installing' && (
           <div
-            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex flex-col justify-end"
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] flex flex-col justify-end"
             onClick={() => setIsMobileToolsOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#0c121e] border-t border-slate-700/80 rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3 max-h-[78dvh] overflow-y-auto animate-in slide-in-from-bottom-3"
+              className="bg-[var(--bench-elevated)] border-t border-[color:var(--bench-border-active)] rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3 max-h-[78dvh] overflow-y-auto overscroll-contain animate-in slide-in-from-bottom-3"
             >
-              <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
+              <div className="w-10 h-1 bg-slate-500 rounded-full mx-auto" />
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
                   Actions &amp; Tools
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsMobileToolsOpen(false)}
-                  className="text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] px-3 text-xs font-bold text-slate-300 hover:text-white cursor-pointer flex items-center justify-end"
                 >
                   Done
                 </button>
@@ -6276,7 +6323,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className={`min-h-[44px] px-3 rounded-2xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
                     activeTab === 'wall_plan'
                       ? 'bg-amber-600/25 border-amber-500/50 text-amber-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-100'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -6294,7 +6341,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className={`min-h-[44px] px-3 rounded-2xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
                     activeTab === 'view_3d'
                       ? 'bg-blue-600/25 border-blue-500/50 text-blue-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-100'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -6312,7 +6359,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className={`min-h-[44px] px-3 rounded-2xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
                     activeTab === 'layout_results'
                       ? 'bg-sky-600/25 border-sky-500/50 text-sky-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-100'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -6330,7 +6377,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className={`min-h-[44px] px-3 rounded-2xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
                     activeTab === 'flashing_workshop'
                       ? 'bg-sky-600/25 border-sky-500/50 text-sky-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-100'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -6341,7 +6388,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               </div>
 
               {!isReadOnlyGeometry && (
-                <div className="space-y-2 pt-2 border-t border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-[color:var(--bench-border)]">
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -6368,9 +6415,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </div>
 
                   {!measureLocked && (
-                    <div className="p-2.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
+                    <div className="p-2.5 rounded-2xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-300 font-bold">
                           Flashing Spec &amp; Rules
                         </span>
                         <button
@@ -6379,7 +6426,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setIsMobileToolsOpen(false);
                             setIsFlashingRulesModalOpen(true);
                           }}
-                          className="text-[11px] font-bold text-sky-300 hover:text-sky-200 cursor-pointer"
+                          className="min-h-[36px] px-2 text-[11px] font-bold text-sky-300 hover:text-sky-200 cursor-pointer"
                         >
                           Edit Rules
                         </button>
@@ -6388,7 +6435,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         <select
                           value={windZoneCode}
                           onChange={(e) => setWindZoneCode(e.target.value as WindZoneCode)}
-                          className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-bold"
+                          className="min-h-[44px] bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-lg px-2 text-white font-bold"
                           aria-label="Wind Zone"
                         >
                           {(['L', 'M', 'H', 'VH', 'EH'] as const).map((wz) => (
@@ -6400,7 +6447,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                           onChange={(e) =>
                             setRoofProfileFamily(e.target.value as Exclude<RoofProfileFamily, '*'>)
                           }
-                          className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-bold"
+                          className="min-h-[44px] bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-lg px-2 text-white font-bold"
                           aria-label="Profile Family"
                         >
                           <option value="corrugate">Corrugate</option>
@@ -6410,7 +6457,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         <select
                           value={ventedRidge}
                           onChange={(e) => setVentedRidge(e.target.value as VentedRidgeOption)}
-                          className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-bold"
+                          className="min-h-[44px] bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-lg px-2 text-white font-bold"
                           aria-label="Vented Ridge"
                         >
                           <option value="none">Std Ridge</option>
@@ -6427,7 +6474,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         setIsMobileToolsOpen(false);
                         setIsPlanTriageOpen(true);
                       }}
-                      className="min-h-[42px] px-2 rounded-xl bg-sky-950/50 border border-sky-500/40 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-2 rounded-xl bg-sky-950/50 border border-sky-500/40 text-sky-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 shrink-0" />
                       <span>Plan Triage</span>
@@ -6438,7 +6485,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         setIsMobileToolsOpen(false);
                         setIsAerialModalOpen(true);
                       }}
-                      className="min-h-[42px] px-2 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-2 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5 shrink-0" />
                       <span>LINZ Aerial</span>
@@ -6450,7 +6497,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         setActiveTab('canvas_plan');
                         setOpenPlanModalSignal((s) => s + 1);
                       }}
-                      className="min-h-[42px] px-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <FileImage className="w-3.5 h-3.5 shrink-0" />
                       <span>2-Pt Plan</span>
@@ -6461,7 +6508,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         setIsMobileToolsOpen(false);
                         setIsImportModalOpen(true);
                       }}
-                      className="min-h-[42px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5 shrink-0" />
                       <span>Import</span>
@@ -6472,7 +6519,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         handleStartBlank();
                         setIsMobileToolsOpen(false);
                       }}
-                      className="min-h-[42px] px-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5 shrink-0" />
                       <span>Blank</span>
@@ -6486,7 +6533,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         handleUndo();
                         setIsMobileToolsOpen(false);
                       }}
-                      className="w-full min-h-[42px] px-3.5 rounded-2xl bg-slate-900 border border-amber-500/35 text-left flex items-center justify-between text-xs font-bold text-amber-300 cursor-pointer"
+                      className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[var(--bench-surface)] border border-amber-500/35 text-left flex items-center justify-between text-xs font-bold text-amber-300 cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
                         <Undo2 className="w-4 h-4" />
@@ -6503,14 +6550,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
         {/* Read-Only Field Views Sheet (Install Mode Only — Zero Modeller Tools) */}
         {isInstallViewsOpen && lifecycleStage === 'installing' && (
           <div
-            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex flex-col justify-end"
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] flex flex-col justify-end"
             onClick={() => setIsInstallViewsOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#0c121e] border-t border-slate-700/80 rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5 animate-in slide-in-from-bottom-3"
+              className="bg-[var(--bench-elevated)] border-t border-[color:var(--bench-border-active)] rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2.5 overscroll-contain animate-in slide-in-from-bottom-3"
             >
-              <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
+              <div className="w-10 h-1 bg-slate-500 rounded-full mx-auto" />
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
                   Read-Only Field References
@@ -6518,7 +6565,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsInstallViewsOpen(false)}
-                  className="text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] px-3 text-xs font-bold text-slate-300 hover:text-white cursor-pointer flex items-center justify-end"
                 >
                   Done
                 </button>
@@ -6582,10 +6629,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Calm Stage-Pure Bottom Thumb Bar (<= 4 Items, Never a 5-Tab Studio Bar) */}
+        {/* Dedicated Stage Bottom Bar (Only in Standalone / Fullscreen; embedded uses JobRail bottom bar) */}
+        {(!embedded || isFullscreen) && (
         <nav
           aria-label="ApexMap Stage Navigation"
-          className={`shrink-0 bg-[#0b101d]/95 backdrop-blur-md border-t border-slate-800 px-2 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] grid gap-1.5 z-30 ${
+          className={`shrink-0 bg-[var(--bench-chrome)] border-t border-[color:var(--bench-border)] px-2 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] grid gap-1.5 z-30 ${
             lifecycleStage === 'measuring' ? 'grid-cols-4' : 'grid-cols-3'
           }`}
         >
@@ -6597,10 +6645,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   setIsInstallViewsOpen(false);
                   setActiveTab('layout_results');
                 }}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === 'layout_results'
-                    ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-600/20 text-emerald-200 border border-emerald-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Package className="w-4 h-4 shrink-0" />
@@ -6613,10 +6661,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   setIsInstallViewsOpen(false);
                   setActiveTab('flashing_workshop');
                 }}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === 'flashing_workshop'
-                    ? 'bg-sky-600/25 text-sky-300 border border-sky-500/40'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/25 text-sky-200 border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Ruler className="w-4 h-4 shrink-0" />
@@ -6626,13 +6674,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsInstallViewsOpen((v) => !v)}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   isInstallViewsOpen ||
                   activeTab === 'canvas_plan' ||
                   activeTab === 'view_3d' ||
                   isInspectorOpen
-                    ? 'bg-blue-600/20 text-blue-300 border border-blue-500/35'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-sky-200 border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Compass className="w-4 h-4 shrink-0" />
@@ -6644,10 +6692,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('measure_check')}
-                className={`min-h-11 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition-all cursor-pointer relative ${
+                className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer relative ${
                   activeTab === 'measure_check'
-                    ? 'bg-emerald-600/25 text-emerald-300 border border-emerald-500/40'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <ClipboardCheck className="w-4 h-4 mb-0.5" />
@@ -6659,10 +6707,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('canvas_plan')}
-                className={`min-h-11 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
+                className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
                   activeTab === 'canvas_plan'
-                    ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-white border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Compass className="w-4 h-4 mb-0.5" />
@@ -6672,14 +6720,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsMobileToolsOpen((v) => !v)}
-                className={`min-h-11 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
+                className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
                   isMobileToolsOpen ||
                   activeTab === 'wall_plan' ||
                   activeTab === 'view_3d' ||
                   activeTab === 'layout_results' ||
                   activeTab === 'flashing_workshop'
-                    ? 'bg-sky-600/20 text-sky-300 border border-sky-500/35'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-sky-200 border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <LayoutTemplate className="w-4 h-4 mb-0.5" />
@@ -6689,14 +6737,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsInspectorOpen(!isInspectorOpen)}
-                className={`min-h-11 flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
+                className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
                   isInspectorOpen
-                    ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-white border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Sliders className="w-4 h-4 mb-0.5" />
-                <span className="truncate max-w-[60px]">
+                <span className="truncate max-w-[64px]">
                   {selectedPlane ? `Face ${selectedPlane.code}` : 'Inspect'}
                 </span>
               </button>
@@ -6706,10 +6754,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('canvas_plan')}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === 'canvas_plan'
-                    ? 'bg-blue-600/20 text-blue-300 border border-blue-500/35'
-                    : 'text-slate-300 hover:text-white bg-slate-900/70 border border-slate-800'
+                    ? 'bg-sky-600/20 text-white border border-sky-500/45'
+                    : 'text-slate-200 hover:text-white bg-[var(--bench-surface)] border border-[color:var(--bench-border)]'
                 }`}
               >
                 <Compass className="w-4 h-4 shrink-0" />
@@ -6719,14 +6767,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsMobileToolsOpen((v) => !v)}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   isMobileToolsOpen ||
                   activeTab === 'wall_plan' ||
                   activeTab === 'view_3d' ||
                   activeTab === 'layout_results' ||
                   activeTab === 'flashing_workshop'
-                    ? 'bg-sky-600/20 text-sky-300 border border-sky-500/35'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-sky-200 border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <LayoutTemplate className="w-4 h-4 shrink-0" />
@@ -6736,10 +6784,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsInspectorOpen(!isInspectorOpen)}
-                className={`min-h-11 flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] flex items-center justify-center gap-1.5 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   isInspectorOpen
-                    ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-sky-600/20 text-white border border-sky-500/45'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <Sliders className="w-4 h-4 shrink-0" />
@@ -6750,6 +6798,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             </>
           )}
         </nav>
+        )}
 
         {/* Slide-Up Mobile Inspector Bottom Sheet */}
         <ExactRoofingInspectorDrawer

@@ -33,9 +33,17 @@ import { canManageUsers, ROLE_LABELS } from '../lib/authority';
 import {
   TOOL_INDICATOR_TRANSITION,
   getPressableProps,
+  inspectorMobileSheetVariants,
   jobBackdropVariants,
   jobPickerVariants
 } from '../ui/motion';
+import {
+  BENCH_BORDERS,
+  BENCH_FOCUS_RING,
+  BENCH_SAFE_AREA,
+  BENCH_SURFACES,
+  BENCH_TEXT
+} from '../ui/tokens';
 
 interface Props {
   variant?: 'rail' | 'bottom';
@@ -59,7 +67,7 @@ const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
   site_install: HardHat
 };
 
-// Mobile sticky bottom bar prioritizes the 5 primary bench tools + Brief in sheet
+// Mobile sticky bottom bar prioritizes the 5 primary bench tools + Brief in More sheet
 const MOBILE_PRIMARY_TOOL_IDS: ActiveToolId[] = [
   'measure_model',
   'flashings',
@@ -160,7 +168,7 @@ export const JobRail: React.FC<Props> = ({
       <>
         <nav
           aria-label="Mobile Field Tools"
-          className="fixed bottom-0 inset-x-0 z-40 bg-[#080d18]/95 backdrop-blur-md border-t border-slate-800/90 px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5 select-none"
+          className={`fixed bottom-0 inset-x-0 z-40 ${BENCH_SURFACES.chrome} border-t ${BENCH_BORDERS.hairline} px-1.5 pt-1 ${BENCH_SAFE_AREA.bottom} flex items-center justify-around gap-1 select-none`}
         >
           {mobileTools.map((tool) => {
             const Icon = TOOL_ICONS[tool.id];
@@ -175,23 +183,29 @@ export const JobRail: React.FC<Props> = ({
                   onSelectTool(tool.id);
                 }}
                 aria-current={isToolActive ? 'page' : undefined}
-                className={`relative flex-1 min-w-0 min-h-[44px] py-1 px-1 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                  isToolActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                className={`relative flex-1 min-w-0 min-h-[48px] py-1 px-0.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${BENCH_FOCUS_RING} ${
+                  isToolActive ? 'text-white' : `${BENCH_TEXT.secondary} hover:text-white`
                 }`}
               >
                 {isToolActive && (
                   <motion.span
                     layoutId="mobileToolActivePill"
                     transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
-                    className="absolute inset-0 rounded-lg bg-sky-600/20 border border-sky-500/40 pointer-events-none"
-                  />
+                    className={`absolute inset-0 rounded-lg bg-sky-600/20 border ${BENCH_BORDERS.active} pointer-events-none`}
+                  >
+                    <span className="absolute top-0 inset-x-3 h-[2px] rounded-b bg-sky-400" />
+                  </motion.span>
                 )}
                 <Icon
-                  className={`w-4 h-4 relative z-10 ${
-                    isToolActive ? 'text-sky-400' : 'text-slate-400'
+                  className={`w-[18px] h-[18px] relative z-10 ${
+                    isToolActive ? 'text-sky-300' : BENCH_TEXT.muted
                   }`}
                 />
-                <span className="text-[10px] font-medium leading-none truncate relative z-10">
+                <span
+                  className={`text-[11px] leading-tight tracking-tight truncate relative z-10 ${
+                    isToolActive ? 'font-semibold text-white' : 'font-medium text-slate-300'
+                  }`}
+                >
                   {tool.toolLabel}
                 </span>
               </motion.button>
@@ -203,16 +217,16 @@ export const JobRail: React.FC<Props> = ({
             {...getPressableProps(reduced)}
             onClick={() => setIsCompanyOpen((v) => !v)}
             aria-expanded={isCompanyOpen}
-            className={`relative min-w-[50px] min-h-[44px] py-1 px-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+            className={`relative min-w-[50px] min-h-[48px] py-1 px-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
               !inJobShell || isCompanyOpen || (inJobShell && activeStage === 'site_context')
-                ? 'text-white bg-slate-800/80 border border-slate-700'
-                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                ? `text-white ${BENCH_SURFACES.elevated} ${BENCH_BORDERS.active}`
+                : `${BENCH_TEXT.secondary} hover:text-white border-transparent`
             }`}
           >
-            <MoreHorizontal className="w-4 h-4" />
-            <span className="text-[10px] font-medium leading-none">More</span>
+            <MoreHorizontal className="w-[18px] h-[18px]" />
+            <span className="text-[11px] font-medium leading-tight">More</span>
             {pendingApprovalsCount > 0 && (
-              <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-amber-400" />
+              <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-amber-400" />
             )}
           </motion.button>
         </nav>
@@ -224,48 +238,50 @@ export const JobRail: React.FC<Props> = ({
               initial="closed"
               animate="open"
               exit="closed"
-              className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-end justify-center"
+              className="fixed inset-0 z-50 bg-slate-950/75 flex items-end justify-center"
               onClick={() => setIsCompanyOpen(false)}
             >
               <motion.div
-                variants={jobPickerVariants}
+                variants={inspectorMobileSheetVariants}
                 initial="closed"
                 animate="open"
                 exit="closed"
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-h-[82dvh] bg-[#0d1424] border-t border-slate-700/90 rounded-t-2xl p-3 pb-[max(16px,env(safe-area-inset-bottom))] overflow-y-auto text-xs text-slate-200 space-y-3"
+                className={`w-full max-h-[85dvh] ${BENCH_SURFACES.elevated} border-t ${BENCH_BORDERS.hairline} rounded-t-2xl px-3.5 pt-2.5 ${BENCH_SAFE_AREA.bottomSheet} overflow-y-auto overscroll-contain text-xs text-slate-100 space-y-3`}
               >
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
+                <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-2.5`}>
                   <div>
-                    <div className="font-semibold text-white">Job Brief &amp; Company</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-sm font-semibold text-white">Job Brief &amp; Company</div>
+                    <div className={`text-xs ${BENCH_TEXT.muted}`}>
                       {profile?.full_name || ROLE_LABELS[activeRole]}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsCompanyOpen(false)}
-                    className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 cursor-pointer"
+                    className={`min-h-[44px] min-w-[44px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
+                    aria-label="Close menu"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
 
                 {/* Quick Actions */}
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setIsCompanyOpen(false);
                       onSelectTool('site_context');
                     }}
-                    className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-left font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    className={`min-h-[48px] px-2.5 py-2 rounded-xl border text-left font-semibold flex items-center gap-1.5 cursor-pointer ${
                       inJobShell && activeStage === 'site_context'
-                        ? 'bg-sky-600/20 border-sky-500/40 text-white'
-                        : 'bg-slate-900 border-slate-800 text-slate-200'
+                        ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
+                        : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} text-slate-100`
                     }`}
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <SlidersHorizontal className="w-4 h-4 text-sky-400 shrink-0" />
                     <span className="truncate">Job Brief</span>
                   </button>
                   <button
@@ -274,9 +290,9 @@ export const JobRail: React.FC<Props> = ({
                       setIsCompanyOpen(false);
                       onQuickNewJob();
                     }}
-                    className="min-h-[44px] px-2.5 py-2 rounded-lg bg-sky-600 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[48px] px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <Plus className="w-4 h-4 shrink-0" />
                     <span className="truncate">New Job</span>
                   </button>
                   <button
@@ -285,15 +301,15 @@ export const JobRail: React.FC<Props> = ({
                       setIsCompanyOpen(false);
                       onOpenClientPortal(selectedProjectId);
                     }}
-                    className="min-h-[44px] px-2.5 py-2 rounded-lg bg-emerald-950/60 border border-emerald-700/40 text-emerald-300 font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[48px] px-2.5 py-2 rounded-xl bg-emerald-950/70 border border-emerald-600/45 text-emerald-200 font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <Sparkles className="w-4 h-4 shrink-0" />
                     <span className="truncate">Portal</span>
                   </button>
                 </div>
 
                 {/* Company Views Grid */}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   {visibleCompanyItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = !inJobShell && activeTab === item.tab;
@@ -302,14 +318,14 @@ export const JobRail: React.FC<Props> = ({
                         key={item.tab}
                         type="button"
                         onClick={() => handleSelectCompany(item.tab)}
-                        className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-left font-medium flex items-center justify-between gap-2 cursor-pointer ${
+                        className={`min-h-[48px] px-3 py-2 rounded-xl border text-left font-medium flex items-center justify-between gap-2 cursor-pointer ${
                           isActive
-                            ? 'bg-sky-600/20 text-sky-300 border-sky-500/40'
-                            : 'bg-slate-900/80 text-slate-200 border-slate-800'
+                            ? `bg-sky-600/20 text-white ${BENCH_BORDERS.active}`
+                            : `${BENCH_SURFACES.surface} text-slate-100 ${BENCH_BORDERS.hairline}`
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-300' : BENCH_TEXT.muted}`} />
                           <span className="truncate">{item.label}</span>
                         </span>
                         {item.badge && (
@@ -332,7 +348,7 @@ export const JobRail: React.FC<Props> = ({
   return (
     <aside
       aria-label="Primary Tool Rail"
-      className="w-[68px] h-full bg-[#070b14] border-r border-slate-800/90 text-slate-200 flex flex-col items-center justify-between py-2 px-1.5 shrink-0 select-none relative z-30"
+      className={`w-[72px] h-full ${BENCH_SURFACES.chrome} border-r ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} flex flex-col items-center justify-between py-2 px-1.5 shrink-0 select-none relative z-30`}
     >
       {/* Top & Primary First-Class Tools */}
       <nav aria-label="Primary Tools" className="w-full flex flex-col items-center gap-1">
@@ -347,25 +363,31 @@ export const JobRail: React.FC<Props> = ({
               onClick={() => onSelectTool(tool.id)}
               title={tool.shortcut ? `${tool.toolLabel} (${tool.shortcut})` : tool.toolLabel}
               aria-current={isToolActive ? 'page' : undefined}
-              className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+              className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${BENCH_FOCUS_RING} ${
                 isToolActive
                   ? 'text-white'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
+                  : `${BENCH_TEXT.secondary} hover:text-white hover:bg-slate-900/90`
               }`}
             >
               {isToolActive && (
                 <motion.span
                   layoutId="desktopToolActivePill"
                   transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
-                  className="absolute inset-0 rounded-lg bg-sky-600/20 border border-sky-500/40 pointer-events-none"
-                />
+                  className={`absolute inset-0 rounded-lg bg-sky-600/20 border ${BENCH_BORDERS.active} pointer-events-none`}
+                >
+                  <span className="absolute left-0 inset-y-2 w-[2.5px] rounded-r bg-sky-400" />
+                </motion.span>
               )}
               <Icon
                 className={`w-4 h-4 relative z-10 ${
-                  isToolActive ? 'text-sky-400' : 'text-slate-400'
+                  isToolActive ? 'text-sky-300' : BENCH_TEXT.muted
                 }`}
               />
-              <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap relative z-10">
+              <span
+                className={`text-[11px] leading-none tracking-tight whitespace-nowrap relative z-10 ${
+                  isToolActive ? 'font-semibold text-white' : 'font-medium'
+                }`}
+              >
                 {tool.toolLabel}
               </span>
             </motion.button>
@@ -375,7 +397,7 @@ export const JobRail: React.FC<Props> = ({
 
       {/* Bottom Quick Job + Company Popover */}
       <div
-        className="w-full flex flex-col items-center gap-1.5 pt-2 border-t border-slate-800/80 relative"
+        className={`w-full flex flex-col items-center gap-1.5 pt-2 border-t ${BENCH_BORDERS.subtle} relative`}
         ref={companyMenuRef}
       >
         <AnimatePresence>
@@ -385,11 +407,11 @@ export const JobRail: React.FC<Props> = ({
               initial="closed"
               animate="open"
               exit="closed"
-              className="absolute left-[64px] bottom-0 w-56 bg-[#0d1424] border border-slate-700/90 rounded-xl shadow-2xl p-1.5 z-50 max-h-[78vh] overflow-y-auto origin-bottom-left"
+              className={`absolute left-[68px] bottom-0 w-56 ${BENCH_SURFACES.elevated} border ${BENCH_BORDERS.hairline} rounded-xl shadow-2xl p-1.5 z-50 max-h-[78vh] overflow-y-auto origin-bottom-left`}
             >
-              <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-800/80 mb-1 flex items-center justify-between">
+              <div className={`px-2.5 py-1.5 text-[11px] font-semibold ${BENCH_TEXT.secondary} border-b ${BENCH_BORDERS.subtle} mb-1 flex items-center justify-between`}>
                 <span>Company</span>
-                <span className="font-mono text-slate-500">{ROLE_LABELS[activeRole]}</span>
+                <span className={`font-mono ${BENCH_TEXT.muted}`}>{ROLE_LABELS[activeRole]}</span>
               </div>
               <div className="space-y-0.5">
                 {visibleCompanyItems.map((item) => {
@@ -402,16 +424,16 @@ export const JobRail: React.FC<Props> = ({
                       onClick={() => handleSelectCompany(item.tab)}
                       className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-sky-600/20 text-sky-300 border border-sky-500/30'
-                          : 'text-slate-300 hover:bg-slate-800/90 hover:text-white'
+                          ? `bg-sky-600/20 text-white border ${BENCH_BORDERS.active}`
+                          : `${BENCH_TEXT.secondary} hover:bg-slate-800/90 hover:text-white`
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-sky-300' : BENCH_TEXT.muted}`} />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.badge && (
-                        <span className="text-[10px] font-mono font-bold text-amber-300 tabular-nums">
+                        <span className="text-[11px] font-mono font-bold text-amber-300 tabular-nums">
                           {item.badge}
                         </span>
                       )}
@@ -419,7 +441,7 @@ export const JobRail: React.FC<Props> = ({
                   );
                 })}
 
-                <div className="border-t border-slate-800 my-1 pt-1">
+                <div className={`border-t ${BENCH_BORDERS.subtle} my-1 pt-1`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -442,10 +464,10 @@ export const JobRail: React.FC<Props> = ({
           {...getPressableProps(reduced)}
           onClick={onQuickNewJob}
           title="New Roofing Job"
-          className="w-full py-1.5 px-1 rounded-lg bg-sky-600/15 hover:bg-sky-600/30 border border-sky-500/35 text-sky-300 hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+          className={`w-full py-1.5 px-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border ${BENCH_BORDERS.active} text-sky-200 hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
         >
           <Plus className="w-3.5 h-3.5" />
-          <span className="text-[10px] font-semibold leading-none">+ Job</span>
+          <span className="text-[11px] font-semibold leading-none">+ Job</span>
         </motion.button>
 
         <motion.button
@@ -454,16 +476,16 @@ export const JobRail: React.FC<Props> = ({
           onClick={() => setIsCompanyOpen((v) => !v)}
           aria-expanded={isCompanyOpen}
           title="Company tools: Jobs Board, Price Book, Coil Stock, Admin"
-          className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors border ${
+          className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
             !inJobShell || isCompanyOpen
-              ? 'bg-slate-800 text-white border-slate-700'
-              : 'bg-slate-900/70 text-slate-400 hover:text-white border-slate-800 hover:border-slate-700'
+              ? `${BENCH_SURFACES.elevated} text-white ${BENCH_BORDERS.active}`
+              : `${BENCH_SURFACES.surface} ${BENCH_TEXT.secondary} hover:text-white ${BENCH_BORDERS.hairline}`
           }`}
         >
           <Building2 className="w-4 h-4" />
-          <span className="text-[10px] font-medium leading-none">Company</span>
+          <span className="text-[11px] font-medium leading-none">Company</span>
           {pendingApprovalsCount > 0 && (
-            <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-amber-400" />
+            <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-amber-400" />
           )}
         </motion.button>
       </div>

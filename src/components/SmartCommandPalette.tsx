@@ -360,7 +360,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
           initial={reduced ? false : 'closed'}
           animate="open"
           exit={reduced ? undefined : 'closed'}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-950/75 flex items-stretch sm:items-start justify-center p-0 sm:pt-20 sm:p-4"
           onClick={onClose}
         >
           <motion.div
@@ -368,41 +368,49 @@ export const SmartCommandPalette: React.FC<Props> = ({
             initial={reduced ? false : 'closed'}
             animate="open"
             exit={reduced ? undefined : 'closed'}
-            className="bg-[#0d1424] text-slate-100 rounded-2xl border border-slate-700/90 shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col max-h-[82vh]"
+            className="bg-[var(--bench-elevated)] text-slate-100 rounded-none sm:rounded-2xl border-0 sm:border sm:border-[color:var(--bench-border)] shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col h-[100dvh] sm:h-auto sm:max-h-[82vh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Search Input */}
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3 bg-[#090e1a]">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-[color:var(--bench-border)] flex items-center gap-2 sm:gap-3 bg-[var(--bench-input)] shrink-0">
+              <Search className="w-4 h-4 text-slate-300 shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Jump to tool, job address, quote, or lead..."
-                className="w-full bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
+                className="w-full min-h-[44px] sm:min-h-0 bg-transparent text-sm font-medium text-white placeholder-slate-400 focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 text-slate-300 hover:text-white p-1.5 flex items-center justify-center cursor-pointer"
+                  aria-label="Clear search"
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
-              <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-400 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="sm:hidden min-h-[44px] px-3 rounded-lg bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-slate-200 font-semibold cursor-pointer shrink-0"
+              >
+                Close
+              </button>
+              <span className="hidden sm:inline text-[10px] font-mono bg-[var(--bench-surface)] px-2 py-0.5 rounded border border-[color:var(--bench-border)] text-slate-300 shrink-0">
                 ESC
               </span>
             </div>
 
             {/* Results */}
-            <div className="overflow-y-auto p-3 sm:p-4 space-y-4 flex-1">
+            <div className="overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4 flex-1">
               {/* Recent Items */}
               {(recentJobs.length > 0 || recentToolMetas.length > 0) && (
                 <div>
-                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  <div className="text-[11px] font-semibold text-slate-300 mb-1.5 px-1 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
                     <span>Recent</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -421,15 +429,15 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             onJumpToStage?.(tool.id);
                             onClose();
                           }}
-                          className={`h-8 px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                          className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                             isActive
                               ? 'bg-sky-600/20 border-sky-500/50 text-white'
-                              : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] text-slate-100'
                           }`}
                         >
                           <span>{tool.toolLabel}</span>
                           {tool.shortcut && (
-                            <span className="text-[10px] font-mono text-slate-500">
+                            <span className="text-[10px] font-mono text-slate-400">
                               {tool.shortcut}
                             </span>
                           )}
@@ -451,13 +459,13 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             onSelectProject?.(proj.id);
                             onClose();
                           }}
-                          className={`h-8 px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                          className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                             isActive
                               ? 'bg-sky-600/20 border-sky-500/50 text-white'
-                              : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-sky-300'
+                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] text-sky-300'
                           }`}
                         >
-                          <Building className="w-3 h-3 text-slate-400" />
+                          <Building className="w-3.5 h-3.5 text-slate-300" />
                           <span>{getJobAddressHeadline(proj)}</span>
                         </button>
                       );
@@ -469,7 +477,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
               {/* Direct Tools */}
               {toolEntries.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                  <div className="text-[11px] font-semibold text-slate-300 mb-1.5 px-1">
                     Tools
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -486,20 +494,20 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
                           onClick={item.onClick}
-                          className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          className={`min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-sky-600/20 border-sky-500/50 text-white'
-                              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 hover:border-slate-700'
+                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] hover:border-[color:var(--bench-border-strong)]'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
-                            <Icon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <Icon className="w-4 sm:w-3.5 h-4 sm:h-3.5 text-sky-400 shrink-0" />
                             <span className="font-semibold text-slate-100 truncate">
                               {item.label}
                             </span>
                           </span>
                           {item.shortcut && (
-                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
                               {item.shortcut}
                             </span>
                           )}
@@ -513,7 +521,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
               {/* Jobs */}
               {filteredProjects.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                  <div className="text-[11px] font-semibold text-slate-300 mb-1.5 px-1">
                     Jobs
                   </div>
                   <div className="space-y-1">
@@ -532,24 +540,24 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             onSelectProject?.(pItem.id);
                             onClose();
                           }}
-                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-sky-600/15 border-sky-500/45'
-                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <Building className="w-4 h-4 text-slate-400 shrink-0" />
+                            <Building className="w-4 h-4 text-slate-300 shrink-0" />
                             <div className="min-w-0">
                               <div className="font-semibold text-white truncate">
                                 {getJobAddressHeadline(pItem)}
                               </div>
-                              <div className="text-[11px] text-slate-400 truncate">
+                              <div className="text-[11px] text-slate-300 truncate">
                                 {pItem.clientName} · {pItem.profile}
                               </div>
                             </div>
                           </div>
-                          <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                          <span className="text-[11px] font-mono text-slate-300 tabular-nums shrink-0">
                             {pItem.roofAreaM2}m²
                           </span>
                         </button>
@@ -562,7 +570,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
               {/* Quotes */}
               {filteredQuotes.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                  <div className="text-[11px] font-semibold text-slate-300 mb-1.5 px-1">
                     Quotes
                   </div>
                   <div className="space-y-1">
@@ -581,10 +589,10 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             onSelectQuote?.(qItem.id);
                             onClose();
                           }}
-                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-sky-600/15 border-sky-500/45'
-                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -593,12 +601,12 @@ export const SmartCommandPalette: React.FC<Props> = ({
                               <div className="font-semibold text-white truncate">
                                 {qItem.quoteNumber} · {qItem.clientName}
                               </div>
-                              <div className="text-[11px] text-slate-400 truncate">
+                              <div className="text-[11px] text-slate-300 truncate">
                                 {qItem.siteAddress} · {qItem.status}
                               </div>
                             </div>
                           </div>
-                          <span className="font-mono font-semibold text-slate-200 tabular-nums shrink-0">
+                          <span className="font-mono font-semibold text-slate-100 tabular-nums shrink-0">
                             {formatNZD(qItem.totalNZD)}
                           </span>
                         </button>
@@ -611,7 +619,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
               {/* Leads */}
               {filteredLeads.length > 0 && (
                 <div>
-                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                  <div className="text-[11px] font-semibold text-slate-300 mb-1.5 px-1">
                     Leads
                   </div>
                   <div className="space-y-1">
@@ -630,10 +638,10 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             onSelectLead?.(lItem.id);
                             onClose();
                           }}
-                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-sky-600/15 border-sky-500/45'
-                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -642,12 +650,12 @@ export const SmartCommandPalette: React.FC<Props> = ({
                               <div className="font-semibold text-white truncate">
                                 {lItem.clientName}
                               </div>
-                              <div className="text-[11px] text-slate-400 truncate">
+                              <div className="text-[11px] text-slate-300 truncate">
                                 {lItem.projectAddress}
                               </div>
                             </div>
                           </div>
-                          <span className="text-[11px] text-slate-400 shrink-0">
+                          <span className="text-[11px] text-slate-300 shrink-0">
                             {lItem.stage}
                           </span>
                         </button>
@@ -662,16 +670,16 @@ export const SmartCommandPalette: React.FC<Props> = ({
                 filteredProjects.length === 0 &&
                 filteredQuotes.length === 0 &&
                 filteredLeads.length === 0 && (
-                  <div className="py-8 text-center text-slate-400">
+                  <div className="py-8 text-center text-slate-300">
                     No tools, jobs, quotes, or leads match &ldquo;{query}&rdquo;.
                   </div>
                 )}
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-2.5 bg-[#090e1a] border-t border-slate-800 text-[11px] text-slate-500 flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-[var(--bench-chrome)] border-t border-[color:var(--bench-border)] text-[11px] text-slate-400 flex items-center justify-between pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:pb-2.5">
               <span>↑↓ Navigate · Enter Open · M Measure · F Flashings · O Order · Q Quote · S Site</span>
-              <span className="font-mono">⌘K</span>
+              <span className="font-mono hidden sm:inline">⌘K</span>
             </div>
           </motion.div>
         </motion.div>

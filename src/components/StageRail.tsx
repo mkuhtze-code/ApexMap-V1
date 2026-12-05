@@ -25,6 +25,13 @@ import { ROLE_LABELS } from '../lib/authority';
 import { ArchtechLogo } from './ArchtechLogo';
 import { JobPickerPopover } from './JobPickerPopover';
 import { getPressableProps, jobPickerVariants } from '../ui/motion';
+import {
+  BENCH_BORDERS,
+  BENCH_FOCUS_RING,
+  BENCH_SAFE_AREA,
+  BENCH_SURFACES,
+  BENCH_TEXT
+} from '../ui/tokens';
 
 interface Props {
   project: Project;
@@ -98,15 +105,16 @@ export const StageRail: React.FC<Props> = ({
     .join('') || 'AR';
 
   return (
-    <header className="bg-[#080d18] border-b border-slate-800/90 text-slate-100 shrink-0 z-30 select-none">
-      <div className="px-2 sm:px-3.5 h-11 flex items-center justify-between gap-2">
-        {/* Left: Compact Brand Mark | Address-First Job Chip | Live Model Telemetry */}
-        <div className="flex items-center gap-2 min-w-0">
+    <header className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} ${BENCH_TEXT.primary} ${BENCH_SAFE_AREA.top} shrink-0 z-30 select-none`}>
+      <div className="px-2 sm:px-3.5 min-h-[52px] sm:min-h-0 sm:h-11 py-1 sm:py-0 flex items-center justify-between gap-1.5 sm:gap-2">
+        {/* Left: Brand Mark (sm+) | Address-First Job Chip | Live Model Telemetry */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenAllJobs}
-            className="w-7 h-7 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            className={`hidden sm:flex w-8 h-8 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} items-center justify-center shrink-0 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
             title="All Jobs Board"
+            aria-label="All Jobs Board"
           >
             <ArchtechLogo variant="icon" className="h-4 w-4" />
           </button>
@@ -127,25 +135,25 @@ export const StageRail: React.FC<Props> = ({
           </span>
 
           {/* Scannable Unboxed Roof Spec Telemetry */}
-          <div className="hidden xl:flex items-center gap-1.5 text-[11px] text-slate-400 font-mono tabular-nums whitespace-nowrap truncate">
-            <span aria-hidden="true" className="text-slate-700">·</span>
-            <span className="text-slate-300">{stats.compliance.spec.displayName}</span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
+          <div className={`hidden xl:flex items-center gap-1.5 text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} whitespace-nowrap truncate`}>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className={BENCH_TEXT.secondary}>{stats.compliance.spec.displayName}</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
             <span>{project.colorName}</span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
             <span>{project.windZone}</span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
-            <span className="text-slate-200 font-semibold">{stats.totalAreaM2}m²</span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-white font-semibold">{stats.totalAreaM2}m²</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
             <span>{stats.pitchDeg}°</span>
           </div>
         </div>
 
-        {/* Right: Light Stage Status Dots | Conflict | Value | Search | Sticky Primary CTA | Account | Actions */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Right: Stage Status | Conflict | Value | Search | Sticky CTA | Account (sm+) | Actions */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Light Non-Blocking Status Segments (click jumps without gates) */}
           <div
-            className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/60 border border-slate-800/80"
+            className={`hidden md:flex items-center gap-1 px-2 py-1 rounded-md ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.subtle}`}
             aria-label="Job workflow indicators"
           >
             {JOB_STAGES.map((st) => {
@@ -158,7 +166,7 @@ export const StageRail: React.FC<Props> = ({
                   ? 'bg-emerald-400'
                   : entry?.state === 'in_progress'
                   ? 'bg-sky-400'
-                  : 'bg-slate-700';
+                  : 'bg-slate-600';
 
               return (
                 <button
@@ -167,7 +175,7 @@ export const StageRail: React.FC<Props> = ({
                   onClick={() => onSelectStage(st.id)}
                   title={`${st.toolLabel}${entry?.badgeText ? ` · ${entry.badgeText}` : ''}`}
                   className={`h-1.5 rounded-xs transition-all cursor-pointer ${
-                    isCurrent ? 'w-4 ring-1 ring-white/75' : 'w-2 opacity-75 hover:opacity-100'
+                    isCurrent ? 'w-4 ring-1 ring-white/80' : 'w-2 opacity-75 hover:opacity-100'
                   } ${barColor}`}
                 />
               );
@@ -181,9 +189,10 @@ export const StageRail: React.FC<Props> = ({
               {...getPressableProps(reduced)}
               onClick={() => onSelectStage('measure_model')}
               title={stats.conflicts.join(' | ')}
-              className="h-8 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+              className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 px-2 rounded-lg bg-amber-500/18 hover:bg-amber-500/28 border border-amber-400/50 text-amber-200 text-xs sm:text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <AlertTriangle className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="sm:hidden text-[11px] font-mono">{stats.conflicts.length}</span>
               <span className="hidden lg:inline">
                 {stats.conflicts.length} Conflict{stats.conflicts.length > 1 ? 's' : ''}
               </span>
@@ -192,7 +201,7 @@ export const StageRail: React.FC<Props> = ({
 
           {/* Contract Value Readout */}
           {stats.contractTotalNZD > 0 && (
-            <span className="hidden lg:inline text-xs font-mono font-semibold text-slate-300 tabular-nums px-1 whitespace-nowrap">
+            <span className={`hidden lg:inline text-xs ${BENCH_TEXT.numeric} font-semibold ${BENCH_TEXT.secondary} px-1 whitespace-nowrap`}>
               {formatNZD(stats.contractTotalNZD)}
             </span>
           )}
@@ -202,12 +211,12 @@ export const StageRail: React.FC<Props> = ({
             type="button"
             {...getPressableProps(reduced)}
             onClick={onOpenCommandPalette}
-            className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center gap-1.5 text-slate-300 hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
+            className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 sm:px-2 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} flex items-center justify-center gap-1.5 ${BENCH_TEXT.secondary} hover:text-white cursor-pointer shrink-0 whitespace-nowrap ${BENCH_FOCUS_RING}`}
             title="Search jobs & tools (Cmd/Ctrl+K)"
             aria-label="Search jobs and tools"
           >
-            <Search className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline text-[10px] font-mono text-slate-500">⌘K</span>
+            <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span className={`hidden xl:inline text-[11px] font-mono ${BENCH_TEXT.muted}`}>⌘K</span>
           </motion.button>
 
           {/* Single Sticky Primary Action (only for tools with a next handoff CTA) */}
@@ -216,19 +225,19 @@ export const StageRail: React.FC<Props> = ({
               type="button"
               {...getPressableProps(reduced)}
               onClick={onPrimaryCta}
-              className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors max-w-[118px] sm:max-w-none truncate ${BENCH_FOCUS_RING}`}
             >
               {currentToolMeta.primaryCtaLabel}
             </motion.button>
           )}
 
-          {/* Account / Role Trigger */}
+          {/* Account / Role Trigger (on mobile accessible via Overflow menu to keep 360px bar clean) */}
           <motion.button
             type="button"
             {...getPressableProps(reduced)}
             onClick={() => (onOpenAccount ? onOpenAccount() : setMoreOpen((v) => !v))}
             title={`${displayName} · ${ROLE_LABELS[activeRole]}`}
-            className="h-8 w-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center text-[11px] font-mono font-bold text-slate-200 hover:text-white cursor-pointer shrink-0"
+            className={`hidden sm:flex h-8 w-8 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} items-center justify-center text-[11px] font-mono font-bold text-slate-100 hover:text-white cursor-pointer shrink-0 ${BENCH_FOCUS_RING}`}
             aria-label="Account and Role"
           >
             {initials}
@@ -240,7 +249,7 @@ export const StageRail: React.FC<Props> = ({
               type="button"
               {...getPressableProps(reduced)}
               onClick={() => setMoreOpen((v) => !v)}
-              className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
+              className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer shrink-0 ${BENCH_FOCUS_RING}`}
               aria-label="Job Actions"
               aria-expanded={moreOpen}
             >
@@ -254,9 +263,9 @@ export const StageRail: React.FC<Props> = ({
                   initial="closed"
                   animate="open"
                   exit="closed"
-                  className="absolute right-0 mt-1.5 w-52 bg-[#0d1424] border border-slate-700/90 rounded-xl shadow-2xl p-1.5 z-50 text-xs origin-top-right"
+                  className={`absolute right-0 mt-1.5 w-60 sm:w-56 ${BENCH_SURFACES.elevated} border ${BENCH_BORDERS.hairline} rounded-xl shadow-2xl p-1.5 z-50 text-xs origin-top-right`}
                 >
-                  <div className="px-2.5 py-1 text-[11px] font-mono text-slate-500 border-b border-slate-800 mb-1 truncate">
+                  <div className={`px-2.5 py-1.5 text-[11px] font-mono ${BENCH_TEXT.muted} border-b ${BENCH_BORDERS.subtle} mb-1 truncate`}>
                     {project.projectNumber} · {project.region}
                   </div>
                   <button
@@ -265,10 +274,10 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onOpenClientPortal();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-emerald-300 hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-emerald-300 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Client Portal</span>
+                    <ExternalLink className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                    <span className="font-medium">Client Portal</span>
                   </button>
                   <button
                     type="button"
@@ -276,10 +285,10 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onOpenSiteApprovals();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-slate-800/90 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="flex items-center gap-2">
-                      <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="flex items-center gap-2.5">
+                      <ShieldAlert className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400" />
                       <span>Site Approvals</span>
                     </span>
                     {pendingApprovalsCount > 0 && (
@@ -294,9 +303,9 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onOpenLogTime();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <Clock className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
                     <span>Log Site Hours</span>
                   </button>
                   <button
@@ -305,9 +314,9 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onOpenOneDrive();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <Cloud className="w-3.5 h-3.5 text-sky-400" />
+                    <Cloud className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-400" />
                     <span>OneDrive Sync</span>
                   </button>
                   <button
@@ -316,9 +325,9 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onOpenAllJobs();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <FolderKanban className="w-3.5 h-3.5 text-slate-400" />
+                    <FolderKanban className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
                     <span>All Jobs Board</span>
                   </button>
                   {onOpenAccount && (
@@ -328,9 +337,9 @@ export const StageRail: React.FC<Props> = ({
                         setMoreOpen(false);
                         onOpenAccount();
                       }}
-                      className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                     >
-                      <UserCircle className="w-3.5 h-3.5 text-slate-400" />
+                      <UserCircle className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
                       <span>Account ({ROLE_LABELS[activeRole]})</span>
                     </button>
                   )}
@@ -340,9 +349,9 @@ export const StageRail: React.FC<Props> = ({
                       setMoreOpen(false);
                       onSwitchPersona();
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-left text-slate-400 hover:text-white hover:bg-slate-800/90 flex items-center gap-2 cursor-pointer border-t border-slate-800 mt-1 pt-2"
+                    className={`w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left ${BENCH_TEXT.secondary} hover:text-white hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer border-t ${BENCH_BORDERS.subtle} mt-1 pt-2`}
                   >
-                    <UserCheck className="w-3.5 h-3.5" />
+                    <UserCheck className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                     <span>Preview Client View</span>
                   </button>
                 </motion.div>

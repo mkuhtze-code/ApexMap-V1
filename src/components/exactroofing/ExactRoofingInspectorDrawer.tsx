@@ -543,8 +543,54 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
     .filter((f) => isWallFacetUndetailed(f))
     .map((f) => f.id);
 
+  const totalMultiEntityCount =
+    selectedPlanesList.length +
+    selectedEdgesList.length +
+    selectedSkeletonList.length +
+    selectedWallFacetsList.length;
+
+  const inspectorEntityTitle = React.useMemo(() => {
+    if (hasMultiRoofOrWallSelection) {
+      return `Batch (${totalMultiEntityCount} Selected)`;
+    }
+    if (selectedAsset) {
+      return selectedAsset.label || `${selectedAsset.type.replace('_', ' ')}`;
+    }
+    if (selectedPitchBreak) {
+      return 'Pitch Break Line';
+    }
+    if (selectedPlane) {
+      return `Face ${selectedPlane.code} · ${selectedPlane.pitchDeg}°`;
+    }
+    if (selectedWallFacet) {
+      return `Wall ${selectedWallFacet.code} · ${selectedWallFacet.lengthM.toFixed(1)}m`;
+    }
+    if (selectedEdgesList.length === 1) {
+      const e = selectedEdgesList[0];
+      const meta = getRoofEdgeTypeMeta(e.type);
+      const len = dist(e.from, e.to).toFixed(1);
+      return `${meta.label} · ${len}m`;
+    }
+    if (selectedSkeletonList.length === 1) {
+      const s = selectedSkeletonList[0];
+      const meta = getSkeletonLineTypeMeta(s.suggestedType);
+      const len = dist(s.from, s.to).toFixed(1);
+      return `${meta.label} · ${len}m`;
+    }
+    return 'Roof & Wall Overview';
+  }, [
+    hasMultiRoofOrWallSelection,
+    totalMultiEntityCount,
+    selectedAsset,
+    selectedPitchBreak,
+    selectedPlane,
+    selectedWallFacet,
+    selectedEdgesList,
+    selectedSkeletonList
+  ]);
+
   const inspectorBody = (
-    <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5 text-xs font-sans">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 text-xs font-sans">
       {recomputeSeq > 0 && (
         <div
           key={`recompute-${recomputeSeq}`}
@@ -3726,7 +3772,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
     </div>
   );
 
-  // Mobile: Render as native slide-up Bottom Sheet with compositor motion
+  // Mobile: Render as native slide-up Bottom Sheet (40–85% viewport height) with compositor motion
   if (isMobile) {
     return (
       <AnimatePresence>
@@ -3736,7 +3782,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             initial={reduced ? false : 'closed'}
             animate="open"
             exit={reduced ? undefined : 'closed'}
-            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex flex-col justify-end"
+            className="fixed inset-0 z-50 bg-slate-950/75 flex flex-col justify-end"
             onClick={onClose}
           >
             <motion.div
@@ -3745,30 +3791,25 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               animate="open"
               exit={reduced ? undefined : 'closed'}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-[#0c121e] border-t border-slate-700/80 text-white rounded-t-3xl shadow-2xl flex flex-col max-h-[82dvh] pb-[env(safe-area-inset-bottom)]"
+              className="w-full bg-[var(--bench-elevated)] border-t border-[color:var(--bench-border)] text-white rounded-t-2xl shadow-2xl flex flex-col min-h-[42dvh] max-h-[85dvh] pb-[env(safe-area-inset-bottom)]"
             >
-              {/* Drag Handle + Header */}
-              <div className="pt-2.5 pb-3 px-4 border-b border-slate-800 bg-slate-950/60 rounded-t-3xl space-y-2">
-                <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-blue-400" />
-                    <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-200">
-                      {hasMultiRoofOrWallSelection
-                        ? 'Batch Edit Inspector'
-                        : selectedPlane
-                        ? 'Area Inspector'
-                        : selectedWallFacet
-                        ? `Wall ${selectedWallFacet.code} Inspector`
-                        : 'Roof & Wall Overview'}
+              {/* Drag Handle + Entity-Specific Header */}
+              <div className="pt-2.5 pb-2.5 px-3.5 border-b border-[color:var(--bench-border)] bg-[var(--bench-chrome)] rounded-t-2xl space-y-2 shrink-0">
+                <div className="w-10 h-1.5 bg-slate-500/80 rounded-full mx-auto" />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sliders className="w-4 h-4 text-sky-400 shrink-0" />
+                    <h3 className="font-bold text-[13px] tracking-tight text-white truncate tabular-nums">
+                      {inspectorEntityTitle}
                     </h3>
                   </div>
                   <button
+                    type="button"
                     onClick={onClose}
-                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-200 hover:text-white cursor-pointer shrink-0"
                     aria-label="Close Inspector"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
               </div>
@@ -3784,7 +3825,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
   if (embeddedInRightPanel) {
     if (!isOpen) return null;
     return (
-      <div className="w-full flex-1 min-h-0 bg-[#0c121e] text-white flex flex-col">
+      <div className="w-full flex-1 min-h-0 bg-[var(--bench-elevated)] text-white flex flex-col">
         {inspectorBody}
       </div>
     );
@@ -3799,26 +3840,22 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
           initial={reduced ? false : 'closed'}
           animate="open"
           exit={reduced ? undefined : 'closed'}
-          className="w-80 xl:w-88 shrink-0 bg-[#0c121e] border-l border-slate-800 text-white flex flex-col h-full min-h-0 shadow-2xl z-20"
+          className="w-80 xl:w-96 shrink-0 bg-[var(--bench-elevated)] border-l border-[color:var(--bench-border)] text-white flex flex-col h-full min-h-0 shadow-2xl z-20"
         >
-          <div className="p-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 shrink-0">
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-blue-400" />
-              <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-300">
-                {hasMultiRoofOrWallSelection
-                  ? 'Batch Edit Inspector'
-                  : selectedPlane
-                  ? 'Roof Area Inspector'
-                  : selectedWallFacet
-                  ? `Wall ${selectedWallFacet.code} Inspector`
-                  : 'Roof & Wall Overview'}
+          <div className="p-3 border-b border-[color:var(--bench-border)] flex items-center justify-between gap-2 bg-[var(--bench-chrome)] shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sliders className="w-4 h-4 text-sky-400 shrink-0" />
+              <h3 className="font-bold text-xs uppercase tracking-wider text-slate-200 truncate tabular-nums">
+                {inspectorEntityTitle}
               </h3>
             </div>
 
             <button
+              type="button"
               onClick={onClose}
-              className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0"
               title="Close Inspector"
+              aria-label="Close Inspector"
             >
               <X className="w-4 h-4" />
             </button>

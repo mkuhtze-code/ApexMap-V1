@@ -24,6 +24,19 @@
   --stage-onsite: #0d9488;
   --stage-qa: #059669;
   --stage-complete: #475569;
+
+  /* Precision Dark-Bench Field Instrument Elevation & Hairline Tokens */
+  --bench-canvas: #05080f;
+  --bench-chrome: #0a101d;
+  --bench-surface: #101829;
+  --bench-elevated: #162035;
+  --bench-input: #080d18;
+  --bench-border: rgba(148, 163, 184, 0.22);
+  --bench-border-subtle: rgba(148, 163, 184, 0.13);
+  --bench-border-active: rgba(56, 189, 248, 0.55);
+  --bench-text-primary: #f8fafc;
+  --bench-text-secondary: #cbd5e1;
+  --bench-text-muted: #94a3b8;
 }
 
 @layer base {
@@ -33,6 +46,7 @@
     background-color: #f8fafc;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
 
   code, kbd, samp, pre {

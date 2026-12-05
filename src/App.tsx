@@ -915,7 +915,7 @@ export default function App() {
       <div
         className={
           isFullscreenCanvas
-            ? 'h-[100dvh] w-full bg-[#070b14] text-slate-100 flex font-sans antialiased overflow-hidden'
+            ? 'h-[100dvh] w-full bg-[var(--bench-canvas)] text-slate-100 flex font-sans antialiased overflow-hidden'
             : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
         }
       >
@@ -940,10 +940,10 @@ export default function App() {
           />
         )}
 
-        {/* Main Workspace Frame (Mobile adds bottom space for sticky 56px tool bar) */}
+        {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
         <div
           className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-            isMobile ? 'pb-[calc(56px+env(safe-area-inset-bottom))]' : ''
+            isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
           }`}
         >
           {gmpQuotaBanner}

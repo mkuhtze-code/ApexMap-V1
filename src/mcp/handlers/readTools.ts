@@ -332,10 +332,13 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
         levels.length > 0
           ? getAssignableRoofLinesMultiLevel(levels, planes, assets, pitchBreaks)
           : [];
-      const staleReport = detectStaleFlashingAssignments(assignableLines, assignments);
+      const staleReport = detectStaleFlashingAssignments(assignableLines, assignments, {
+        previousConflicts: snap?.flashingConflicts || []
+      });
       const customProfiles = rec.project.flashingProfiles || [];
 
       return {
+        warnings: staleReport.warnings,
         data: {
           jobId: rec.project.id,
           updatedAt: rec.updatedAt,
@@ -376,7 +379,8 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
           })),
           availableDefaultProfilesCount: DEFAULT_ARCHITECTURAL_PROFILES.length,
           staleCount: staleReport.staleItems.length,
-          orphanCount: staleReport.orphanAssignments.length
+          orphanCount: staleReport.orphanAssignments.length,
+          flashingConflicts: staleReport.flashingConflicts
         }
       };
     }
@@ -586,6 +590,8 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
           jobId: rec.project.id,
           hasModel: true,
           updatedAt: rec.updatedAt,
+          flashingConflicts: computed.flashingConflicts,
+          pitchConflicts: computed.pitchConflicts,
           ...computed.completenessReport
         }
       };

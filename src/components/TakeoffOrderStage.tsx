@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { getPressableProps } from '../ui/motion';
 import {
   AlertTriangle,
   ArrowRight,
@@ -72,6 +74,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   onPushToQuote,
   onOpenQuoteStage
 }) => {
+  const reduced = useReducedMotion();
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
     'The Roofing Store (Albany)'
   );
@@ -312,51 +315,56 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
                 </select>
 
-                <button
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={handleExportCsv}
-                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                   <span>CSV</span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={handleDownloadFlashingPdf}
-                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="w-3.5 h-3.5 text-amber-400" />
                   <span>Flashing PDF</span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={handleSaveMaterialOrder}
-                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Lock Supplier Order</span>
-                </button>
+                  <span>Lock Order</span>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={onPushToQuote}
-                  className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <span>Build Quote from Take-off</span>
+                  <span>Build Quote</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </motion.button>
               </>
             ) : (
-              <button
+              <motion.button
                 type="button"
+                {...getPressableProps(reduced)}
                 onClick={onOpenMeasureModel}
-                className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>Open Exact Roofing</span>
-              </button>
+                <span>Open Measure</span>
+              </motion.button>
             )}
           </div>
         </div>

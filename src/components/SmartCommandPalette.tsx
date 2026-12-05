@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Quote, Project, Lead } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
 import {
@@ -24,6 +25,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { jobBackdropVariants, jobPickerVariants } from '../ui/motion';
 
 interface Props {
   isOpen: boolean;
@@ -45,6 +47,12 @@ interface Props {
   onOpenCodeAudit?: () => void;
   onOpenAIPolisher?: () => void;
   onExportExcel?: () => void;
+}
+
+interface PaletteItem {
+  key: string;
+  section: 'recent' | 'tools' | 'jobs' | 'quotes' | 'leads';
+  onSelect: () => void;
 }
 
 const TOOL_ICON_MAP: Record<ActiveToolId, React.FC<{ className?: string }>> = {
@@ -73,25 +81,20 @@ export const SmartCommandPalette: React.FC<Props> = ({
   onOpenExactRoofing
 }) => {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 40);
+      setActiveIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 30);
     } else {
       setQuery('');
+      setActiveIndex(0);
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const q = query.toLowerCase().trim();
 
@@ -237,250 +240,442 @@ export const SmartCommandPalette: React.FC<Props> = ({
     [leads, q]
   );
 
-  if (!isOpen) return null;
+  const flatItems: PaletteItem[] = useMemo(() => {
+    const items: PaletteItem[] = [];
+    recentToolMetas.forEach((tool) => {
+      items.push({
+        key: `rec-tool-${tool.id}`,
+        section: 'recent',
+        onSelect: () => {
+          onJumpToStage?.(tool.id);
+          onClose();
+        }
+      });
+    });
+    recentJobs.forEach((proj) => {
+      items.push({
+        key: `rec-job-${proj.id}`,
+        section: 'recent',
+        onSelect: () => {
+          onSelectProject?.(proj.id);
+          onClose();
+        }
+      });
+    });
+    toolEntries.forEach((item) => {
+      items.push({
+        key: `tool-${item.id}`,
+        section: 'tools',
+        onSelect: item.onClick
+      });
+    });
+    filteredProjects.forEach((pItem) => {
+      items.push({
+        key: `proj-${pItem.id}`,
+        section: 'jobs',
+        onSelect: () => {
+          onSelectProject?.(pItem.id);
+          onClose();
+        }
+      });
+    });
+    filteredQuotes.forEach((qItem) => {
+      items.push({
+        key: `quote-${qItem.id}`,
+        section: 'quotes',
+        onSelect: () => {
+          onSelectQuote?.(qItem.id);
+          onClose();
+        }
+      });
+    });
+    filteredLeads.forEach((lItem) => {
+      items.push({
+        key: `lead-${lItem.id}`,
+        section: 'leads',
+        onSelect: () => {
+          onSelectLead?.(lItem.id);
+          onClose();
+        }
+      });
+    });
+    return items;
+  }, [
+    recentToolMetas,
+    recentJobs,
+    toolEntries,
+    filteredProjects,
+    filteredQuotes,
+    filteredLeads,
+    onJumpToStage,
+    onSelectProject,
+    onSelectQuote,
+    onSelectLead,
+    onClose
+  ]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [q]);
+
+  useEffect(() => {
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIndex((idx) =>
+          flatItems.length === 0 ? 0 : (idx + 1) % flatItems.length
+        );
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((idx) =>
+          flatItems.length === 0 ? 0 : (idx - 1 + flatItems.length) % flatItems.length
+        );
+      } else if (e.key === 'Enter') {
+        const chosen = flatItems[activeIndex];
+        if (chosen) {
+          e.preventDefault();
+          chosen.onSelect();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, flatItems, activeIndex, onClose]);
+
+  const indexForKey = (key: string) => flatItems.findIndex((i) => i.key === key);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-[#0d1424] text-slate-100 rounded-2xl border border-slate-700/90 shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col max-h-[82vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Search Input */}
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3 bg-[#090e1a]">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to tool, job address, quote, or lead..."
-            className="w-full bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="text-slate-400 hover:text-white p-1 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-          <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-400 shrink-0">
-            ESC
-          </span>
-        </div>
-
-        {/* Results */}
-        <div className="overflow-y-auto p-3 sm:p-4 space-y-4 flex-1">
-          {/* Recent Items */}
-          {(recentJobs.length > 0 || recentToolMetas.length > 0) && (
-            <div>
-              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-slate-500" />
-                <span>Recent</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {recentToolMetas.map((tool) => (
-                  <button
-                    key={`rec-tool-${tool.id}`}
-                    type="button"
-                    onClick={() => {
-                      onJumpToStage?.(tool.id);
-                      onClose();
-                    }}
-                    className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                  >
-                    <span>{tool.toolLabel}</span>
-                    {tool.shortcut && (
-                      <span className="text-[10px] font-mono text-slate-500">
-                        {tool.shortcut}
-                      </span>
-                    )}
-                  </button>
-                ))}
-                {recentJobs.map((proj) => (
-                  <button
-                    key={`rec-job-${proj.id}`}
-                    type="button"
-                    onClick={() => {
-                      onSelectProject?.(proj.id);
-                      onClose();
-                    }}
-                    className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sky-300 font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                  >
-                    <Building className="w-3 h-3 text-slate-400" />
-                    <span>{getJobAddressHeadline(proj)}</span>
-                  </button>
-                ))}
-              </div>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          variants={jobBackdropVariants}
+          initial={reduced ? false : 'closed'}
+          animate="open"
+          exit={reduced ? undefined : 'closed'}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4"
+          onClick={onClose}
+        >
+          <motion.div
+            variants={jobPickerVariants}
+            initial={reduced ? false : 'closed'}
+            animate="open"
+            exit={reduced ? undefined : 'closed'}
+            className="bg-[#0d1424] text-slate-100 rounded-2xl border border-slate-700/90 shadow-2xl max-w-2xl w-full overflow-hidden text-xs flex flex-col max-h-[82vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Search Input */}
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-3 bg-[#090e1a]">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Jump to tool, job address, quote, or lead..."
+                className="w-full bg-transparent text-sm font-medium text-white placeholder-slate-500 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+              <span className="text-[10px] font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-slate-400 shrink-0">
+                ESC
+              </span>
             </div>
-          )}
 
-          {/* Direct Tools */}
-          {toolEntries.length > 0 && (
-            <div>
-              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
-                Tools
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                {toolEntries.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={item.onClick}
-                      className="px-2.5 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Icon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                        <span className="font-semibold text-slate-100 truncate">
-                          {item.label}
-                        </span>
-                      </span>
-                      {item.shortcut && (
-                        <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                          {item.shortcut}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Results */}
+            <div className="overflow-y-auto p-3 sm:p-4 space-y-4 flex-1">
+              {/* Recent Items */}
+              {(recentJobs.length > 0 || recentToolMetas.length > 0) && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Recent</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {recentToolMetas.map((tool) => {
+                      const idx = indexForKey(`rec-tool-${tool.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={`rec-tool-${tool.id}`}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={() => {
+                            onJumpToStage?.(tool.id);
+                            onClose();
+                          }}
+                          className={`h-8 px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 border-sky-500/50 text-white'
+                              : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                          }`}
+                        >
+                          <span>{tool.toolLabel}</span>
+                          {tool.shortcut && (
+                            <span className="text-[10px] font-mono text-slate-500">
+                              {tool.shortcut}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {recentJobs.map((proj) => {
+                      const idx = indexForKey(`rec-job-${proj.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={`rec-job-${proj.id}`}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={() => {
+                            onSelectProject?.(proj.id);
+                            onClose();
+                          }}
+                          className={`h-8 px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 border-sky-500/50 text-white'
+                              : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-sky-300'
+                          }`}
+                        >
+                          <Building className="w-3 h-3 text-slate-400" />
+                          <span>{getJobAddressHeadline(proj)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Direct Tools */}
+              {toolEntries.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                    Tools
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {toolEntries.map((item) => {
+                      const Icon = item.icon;
+                      const idx = indexForKey(`tool-${item.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={item.id}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={item.onClick}
+                          className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 border-sky-500/50 text-white'
+                              : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span className="font-semibold text-slate-100 truncate">
+                              {item.label}
+                            </span>
+                          </span>
+                          {item.shortcut && (
+                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                              {item.shortcut}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Jobs */}
+              {filteredProjects.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                    Jobs
+                  </div>
+                  <div className="space-y-1">
+                    {filteredProjects.map((pItem) => {
+                      const idx = indexForKey(`proj-${pItem.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={pItem.id}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={() => {
+                            onSelectProject?.(pItem.id);
+                            onClose();
+                          }}
+                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/15 border-sky-500/45'
+                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Building className="w-4 h-4 text-slate-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white truncate">
+                                {getJobAddressHeadline(pItem)}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {pItem.clientName} · {pItem.profile}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                            {pItem.roofAreaM2}m²
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Quotes */}
+              {filteredQuotes.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                    Quotes
+                  </div>
+                  <div className="space-y-1">
+                    {filteredQuotes.map((qItem) => {
+                      const idx = indexForKey(`quote-${qItem.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={qItem.id}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={() => {
+                            onSelectQuote?.(qItem.id);
+                            onClose();
+                          }}
+                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/15 border-sky-500/45'
+                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <FileText className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white truncate">
+                                {qItem.quoteNumber} · {qItem.clientName}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {qItem.siteAddress} · {qItem.status}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="font-mono font-semibold text-slate-200 tabular-nums shrink-0">
+                            {formatNZD(qItem.totalNZD)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Leads */}
+              {filteredLeads.length > 0 && (
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
+                    Leads
+                  </div>
+                  <div className="space-y-1">
+                    {filteredLeads.map((lItem) => {
+                      const idx = indexForKey(`lead-${lItem.id}`);
+                      const isActive = activeIndex === idx;
+                      return (
+                        <button
+                          key={lItem.id}
+                          ref={(el) => {
+                            if (idx >= 0) itemRefs.current[idx] = el;
+                          }}
+                          type="button"
+                          onMouseEnter={() => idx >= 0 && setActiveIndex(idx)}
+                          onClick={() => {
+                            onSelectLead?.(lItem.id);
+                            onClose();
+                          }}
+                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/15 border-sky-500/45'
+                              : 'bg-slate-900/60 hover:bg-slate-800 border-transparent hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-white truncate">
+                                {lItem.clientName}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate">
+                                {lItem.projectAddress}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-slate-400 shrink-0">
+                            {lItem.stage}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {q &&
+                toolEntries.length === 0 &&
+                filteredProjects.length === 0 &&
+                filteredQuotes.length === 0 &&
+                filteredLeads.length === 0 && (
+                  <div className="py-8 text-center text-slate-400">
+                    No tools, jobs, quotes, or leads match &ldquo;{query}&rdquo;.
+                  </div>
+                )}
             </div>
-          )}
 
-          {/* Jobs */}
-          {filteredProjects.length > 0 && (
-            <div>
-              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
-                Jobs
-              </div>
-              <div className="space-y-1">
-                {filteredProjects.map((pItem) => (
-                  <button
-                    key={pItem.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectProject?.(pItem.id);
-                      onClose();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Building className="w-4 h-4 text-slate-400 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-semibold text-white truncate">
-                          {getJobAddressHeadline(pItem)}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {pItem.clientName} · {pItem.profile}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
-                      {pItem.roofAreaM2}m²
-                    </span>
-                  </button>
-                ))}
-              </div>
+            {/* Footer */}
+            <div className="px-4 py-2.5 bg-[#090e1a] border-t border-slate-800 text-[11px] text-slate-500 flex items-center justify-between">
+              <span>↑↓ Navigate · Enter Open · M Measure · F Flashings · O Order · Q Quote · S Site</span>
+              <span className="font-mono">⌘K</span>
             </div>
-          )}
-
-          {/* Quotes */}
-          {filteredQuotes.length > 0 && (
-            <div>
-              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
-                Quotes
-              </div>
-              <div className="space-y-1">
-                {filteredQuotes.map((qItem) => (
-                  <button
-                    key={qItem.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectQuote?.(qItem.id);
-                      onClose();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-amber-400 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-semibold text-white truncate">
-                          {qItem.quoteNumber} · {qItem.clientName}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {qItem.siteAddress} · {qItem.status}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="font-mono font-semibold text-slate-200 tabular-nums shrink-0">
-                      {formatNZD(qItem.totalNZD)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Leads */}
-          {filteredLeads.length > 0 && (
-            <div>
-              <div className="text-[11px] font-semibold text-slate-400 mb-1.5 px-1">
-                Leads
-              </div>
-              <div className="space-y-1">
-                {filteredLeads.map((lItem) => (
-                  <button
-                    key={lItem.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectLead?.(lItem.id);
-                      onClose();
-                    }}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900/60 hover:bg-slate-800 border border-transparent hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Users className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-semibold text-white truncate">
-                          {lItem.clientName}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {lItem.projectAddress}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-slate-400 shrink-0">
-                      {lItem.stage}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {q &&
-            toolEntries.length === 0 &&
-            filteredProjects.length === 0 &&
-            filteredQuotes.length === 0 &&
-            filteredLeads.length === 0 && (
-              <div className="py-8 text-center text-slate-400">
-                No tools, jobs, quotes, or leads match &ldquo;{query}&rdquo;.
-              </div>
-            )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-4 py-2.5 bg-[#090e1a] border-t border-slate-800 text-[11px] text-slate-500 flex items-center justify-between">
-          <span>Shortcuts: M Measure · F Flashings · O Take-off · Q Quotes · S Site</span>
-          <span className="font-mono">⌘K</span>
-        </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

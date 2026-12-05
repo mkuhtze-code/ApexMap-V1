@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   EdgeType,
   EaveHeightConstraintConflict,
+  FlashingRebuildConflict,
+  PitchRuleConflict,
   RoofOutline,
   RoofLevel,
   SkeletonLine,
@@ -220,6 +222,10 @@ interface Props {
   onApplyEaveHeightToFace?: (targetEdgeOrPlaneId: string, heightM: number) => void;
   onApplyEaveHeightToLevel?: (levelIdOrEdgeId: string, heightM: number) => void;
   eaveHeightConflicts?: EaveHeightConstraintConflict[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  recomputeSeq?: number;
+  isHostActive?: boolean;
   isFacesDirty?: boolean;
   presetPickState?:
     | null
@@ -305,6 +311,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
   onApplyEaveHeightToFace,
   onApplyEaveHeightToLevel,
   eaveHeightConflicts = [],
+  flashingConflicts = [],
+  pitchConflicts = [],
+  recomputeSeq = 0,
+  isHostActive = true,
   isFacesDirty = false,
   presetPickState = null,
   onPickEdgeForPreset,
@@ -313,6 +323,35 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
   onCancelBuild
 }) => {
   const { isMobile, isTouchDevice } = useDeviceDetection();
+
+  // Direct geometry-first conflict sets (pulsed on planes, edges, lines, and junctions)
+  const conflictPlaneIds = useMemo(() => {
+    const ids = new Set<string>();
+    eaveHeightConflicts.forEach((c) => c.planeIds?.forEach((pid) => ids.add(pid)));
+    pitchConflicts.forEach((c) => {
+      if (c.planeId) ids.add(c.planeId);
+    });
+    return ids;
+  }, [eaveHeightConflicts, pitchConflicts]);
+
+  const conflictLineIds = useMemo(() => {
+    const ids = new Set<string>();
+    eaveHeightConflicts.forEach((c) => c.edgeIds?.forEach((eid) => ids.add(eid)));
+    flashingConflicts.forEach((c) => {
+      if (c.lineId) ids.add(c.lineId);
+    });
+    return ids;
+  }, [eaveHeightConflicts, flashingConflicts]);
+
+  const conflictJunctionPoints = useMemo(() => {
+    const pts: { x: number; y: number; message: string }[] = [];
+    eaveHeightConflicts.forEach((c) => {
+      (c.conflictPoints || []).forEach((pt) => {
+        pts.push({ x: pt.x, y: pt.y, message: c.message });
+      });
+    });
+    return pts;
+  }, [eaveHeightConflicts]);
 
   const [activeTool, setActiveTool] = useState<SimpleToolMode>(
     outline.points.length === 0 ? (planUnderlay && !planUnderlay.isCalibrated ? 'scale_plan' : 'draw_roof') : 'set_pitch'
@@ -1001,6 +1040,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isHostActive) return;
       if (isTypingTarget(e.target) || isFirstLineModalOpen || isTwoPointScaleModalOpen || isPlanModalOpen) {
         return;
       }
@@ -1158,6 +1198,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, [
+    isHostActive,
     isFirstLineModalOpen,
     isTwoPointScaleModalOpen,
     isPlanModalOpen,
@@ -3732,32 +3773,64 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     : 'cursor-pointer group'
                 }
               >
-                <polygon
-                  points={pointsStr}
-                  fill={isInstalled ? '#059669' : plane.color || '#2563eb'}
-                  fillOpacity={
-                    isDimmedByLevel
-                      ? 0.12
-                      : isSelected || isMultiSelected
-                      ? 0.56
-                      : isInstalled
-                      ? 0.48
-                      : 0.34
-                  }
-                  stroke={
-                    isMultiSelected
-                      ? '#38bdf8'
-                      : isStart
-                      ? '#10b981'
-                      : isSelected
-                      ? '#ffffff'
-                      : plane.color || '#3b82f6'
-                  }
-                  strokeOpacity={isDimmedByLevel ? 0.35 : 0.95}
-                  strokeWidth={isMultiSelected ? '4.2' : isStart ? '3.8' : isSelected ? '3' : '1.8'}
-                  strokeDasharray={isMultiSelected ? '7 3' : undefined}
-                  className="transition-all group-hover:fill-opacity-50"
-                />
+                {(() => {
+                  const hasPlaneConflict = conflictPlaneIds.has(plane.id);
+                  const isEavePlaneConflict = eaveHeightConflicts.some((c) => c.planeIds?.includes(plane.id));
+                  const conflictHex = isEavePlaneConflict ? '#fb7185' : '#f59e0b';
+                  return (
+                    <>
+                      <polygon
+                        points={pointsStr}
+                        fill={isInstalled ? '#059669' : plane.color || '#2563eb'}
+                        fillOpacity={
+                          isDimmedByLevel
+                            ? 0.12
+                            : isSelected || isMultiSelected
+                            ? 0.56
+                            : isInstalled
+                            ? 0.48
+                            : 0.34
+                        }
+                        stroke={
+                          isMultiSelected
+                            ? '#38bdf8'
+                            : hasPlaneConflict
+                            ? conflictHex
+                            : isStart
+                            ? '#10b981'
+                            : isSelected
+                            ? '#ffffff'
+                            : plane.color || '#3b82f6'
+                        }
+                        strokeOpacity={isDimmedByLevel ? 0.35 : 0.95}
+                        strokeWidth={
+                          isMultiSelected
+                            ? '4.2'
+                            : hasPlaneConflict
+                            ? '3.2'
+                            : isStart
+                            ? '3.8'
+                            : isSelected
+                            ? '3'
+                            : '1.8'
+                        }
+                        strokeDasharray={isMultiSelected ? '7 3' : hasPlaneConflict ? '6 3' : undefined}
+                        className="transition-all group-hover:fill-opacity-50"
+                      />
+                      {hasPlaneConflict && (
+                        <polygon
+                          points={pointsStr}
+                          fill="none"
+                          stroke={conflictHex}
+                          strokeWidth="6"
+                          strokeOpacity="0.28"
+                          pointerEvents="none"
+                          className="bench-conflict-pulse"
+                        />
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* Clipped True-Scale 762mm Long-Run Sheet Course Ribs */}
                 {courseSegments.length > 0 && (
@@ -4523,16 +4596,33 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   stroke="transparent"
                   strokeWidth={isTouchDevice ? '28' : '20'}
                 />
-                {(assignedFlashing || isInspected || isMultiLine) && (
+                {(conflictLineIds.has(s.id) || assignedFlashing || isInspected || isMultiLine) && (
                   <line
                     x1={x1}
                     y1={y1}
                     x2={x2}
                     y2={y2}
-                    stroke={isMultiLine ? '#38bdf8' : isInspected ? '#ffffff' : '#10b981'}
-                    strokeOpacity={isMultiLine ? '0.68' : isInspected ? '0.65' : '0.45'}
-                    strokeWidth={isMultiLine ? '9.5' : '8.5'}
+                    stroke={
+                      conflictLineIds.has(s.id)
+                        ? '#f59e0b'
+                        : isMultiLine
+                        ? '#38bdf8'
+                        : isInspected
+                        ? '#ffffff'
+                        : '#10b981'
+                    }
+                    strokeOpacity={
+                      conflictLineIds.has(s.id)
+                        ? '0.78'
+                        : isMultiLine
+                        ? '0.68'
+                        : isInspected
+                        ? '0.65'
+                        : '0.45'
+                    }
+                    strokeWidth={conflictLineIds.has(s.id) ? '10' : isMultiLine ? '9.5' : '8.5'}
                     strokeLinecap="round"
+                    className={conflictLineIds.has(s.id) ? 'bench-conflict-pulse' : undefined}
                   />
                 )}
                 <line
@@ -4659,16 +4749,35 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   stroke="transparent"
                   strokeWidth={isTouchDevice ? '30' : '22'}
                 />
-                {(assignedFlashing || isInspected || isMultiEdge) && (
+                {(conflictLineIds.has(e.id) || assignedFlashing || isInspected || isMultiEdge) && (
                   <line
                     x1={x1}
                     y1={y1}
                     x2={x2}
                     y2={y2}
-                    stroke={isMultiEdge ? '#38bdf8' : isInspected ? '#ffffff' : '#10b981'}
-                    strokeOpacity={isMultiEdge ? '0.68' : isInspected ? '0.65' : '0.45'}
-                    strokeWidth={isMultiEdge ? '10' : '9'}
+                    stroke={
+                      conflictLineIds.has(e.id)
+                        ? eaveHeightConflicts.some((c) => c.edgeIds?.includes(e.id))
+                          ? '#fb7185'
+                          : '#f59e0b'
+                        : isMultiEdge
+                        ? '#38bdf8'
+                        : isInspected
+                        ? '#ffffff'
+                        : '#10b981'
+                    }
+                    strokeOpacity={
+                      conflictLineIds.has(e.id)
+                        ? '0.82'
+                        : isMultiEdge
+                        ? '0.68'
+                        : isInspected
+                        ? '0.65'
+                        : '0.45'
+                    }
+                    strokeWidth={conflictLineIds.has(e.id) ? '11' : isMultiEdge ? '10' : '9'}
                     strokeLinecap="round"
+                    className={conflictLineIds.has(e.id) ? 'bench-conflict-pulse' : undefined}
                   />
                 )}
                 {wallLine && wallLine.eaveSetbackM > 0.02 && (
@@ -5674,6 +5783,25 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               ))}
             </g>
           )}
+
+          {/* Direct Geometry Junction Conflict Markers (Eave pins & pitch loops) */}
+          {conflictJunctionPoints.map((pt, idx) => (
+            <g
+              key={`eave-conflict-pt-${idx}`}
+              transform={`translate(${toSvgX(pt.x)}, ${toSvgY(pt.y)})`}
+              pointerEvents="none"
+            >
+              <circle
+                r="11"
+                fill="#fb7185"
+                fillOpacity="0.22"
+                stroke="#fb7185"
+                strokeWidth="1.8"
+                className="bench-conflict-pulse"
+              />
+              <circle r="4.2" fill="#e11d48" stroke="#ffffff" strokeWidth="1.2" />
+            </g>
+          ))}
         </svg>
 
         {/* Live Graphic Scale Bar, Zoom & Coordinate Watermark (Desktop Only so Mobile Canvas stays Open) */}
@@ -5757,17 +5885,28 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           </div>
         )}
 
-        {eaveHeightConflicts.length > 0 && (
-          <div className="absolute top-14 left-3 z-25 max-w-sm flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-950/94 border border-rose-500/65 text-[11px] text-rose-100 shadow-xl">
-            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0 mt-1" />
-            <div className="min-w-0">
-              <div className="font-extrabold text-rose-200">
-                Eave height pin conflict ({eaveHeightConflicts.length})
-              </div>
-              <div className="text-[10px] text-rose-100/90 leading-snug">
-                {eaveHeightConflicts[0].message} Clear a pin or adjust pitch.
-              </div>
-            </div>
+        {/* Geometry Conflicts Summary Pill (details live directly on conflicting edges/planes) */}
+        {(eaveHeightConflicts.length > 0 ||
+          flashingConflicts.length > 0 ||
+          pitchConflicts.length > 0) && (
+          <div className="absolute top-14 left-3 z-25 max-w-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#090e1a]/95 border border-rose-500/55 text-[11px] text-rose-100 shadow-lg pointer-events-auto">
+            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0 bench-conflict-pulse" />
+            <span className="font-semibold truncate">
+              {eaveHeightConflicts.length > 0
+                ? `${eaveHeightConflicts.length} eave conflict${eaveHeightConflicts.length > 1 ? 's' : ''}`
+                : flashingConflicts.length > 0
+                ? `${flashingConflicts.length} flashing conflict${flashingConflicts.length > 1 ? 's' : ''}`
+                : `${pitchConflicts.length} pitch warning${pitchConflicts.length > 1 ? 's' : ''}`}
+            </span>
+            {onOpenInspector && (
+              <button
+                type="button"
+                onClick={onOpenInspector}
+                className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 font-semibold text-[10px] cursor-pointer shrink-0"
+              >
+                Inspect
+              </button>
+            )}
           </div>
         )}
 
@@ -5818,8 +5957,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             const assignment = assignmentByLineId.get(lineId);
             const matchedPlane = edgeObj ? planes.find((p) => p.eaveEdgeId === edgeObj.id) : undefined;
             const currentEdgeZ =
-              edgeObj?.eaveHeightM ??
+              (edgeObj && isEdgeEaveHeightPinned(edgeObj) ? getPinnedEdgeHeightM(edgeObj) : null) ??
               matchedPlane?.eaveHeightM ??
+              edgeObj?.eaveHeightM ??
               levels?.find((l) => l.id === (edgeObj?.levelId || outline.levelId))?.eaveHeightM ??
               2.7;
 

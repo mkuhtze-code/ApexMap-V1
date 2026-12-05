@@ -455,7 +455,7 @@ export function solveLevelEaveHeightConstraints(
     });
   }
 
-  // 4. Resolve final live eave Z per edge (pinned wins, else connected solved plane, else level default)
+  // 4. Resolve final live eave Z per edge (pinned wins, else connected solved plane, else adjacent polygon plane, else level default)
   allEdges.forEach((e) => {
     const pinH = pinnedEdgeHeights.get(e.id);
     if (pinH !== undefined) {
@@ -467,6 +467,20 @@ export function solveLevelEaveHeightConstraints(
     );
     if (matchingPlane && planeHeightsById.has(matchingPlane.id)) {
       edgeHeightsById.set(e.id, planeHeightsById.get(matchingPlane.id)!);
+      return;
+    }
+    const eMid: Point2D = { x: (e.from.x + e.to.x) / 2, y: (e.from.y + e.to.y) / 2 };
+    const adjacentHeights = structuralPlanes
+      .filter((p) =>
+        p.planPolygon.some((v, idx) =>
+          pDistToSeg(eMid, v, p.planPolygon[(idx + 1) % p.planPolygon.length]) <= 0.25
+        )
+      )
+      .map((p) => planeHeightsById.get(p.id))
+      .filter((h): h is number => typeof h === 'number' && Number.isFinite(h));
+    if (adjacentHeights.length > 0) {
+      const avgAdjH = adjacentHeights.reduce((s, h) => s + h, 0) / adjacentHeights.length;
+      edgeHeightsById.set(e.id, +avgAdjH.toFixed(3));
       return;
     }
     edgeHeightsById.set(e.id, +(e.eaveHeightM ?? levelDefaultH).toFixed(3));

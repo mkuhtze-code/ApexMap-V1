@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { getPressableProps } from '../ui/motion';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -72,6 +74,7 @@ export const SiteContextStage: React.FC<Props> = ({
   onUpdateProject,
   onLaunchMeasure
 }) => {
+  const reduced = useReducedMotion();
   const modelMetrics = useMemo(() => extractModelMetrics(project), [project]);
   const [newPlanName, setNewPlanName] = useState('');
   const [showComplianceDetails, setShowComplianceDetails] = useState(false);
@@ -167,30 +170,33 @@ export const SiteContextStage: React.FC<Props> = ({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
+              <motion.button
                 type="button"
+                {...getPressableProps(reduced)}
                 onClick={() => onLaunchMeasure('aerial')}
                 className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Compass className="w-3.5 h-3.5" />
                 <span>LINZ Aerial</span>
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
+                {...getPressableProps(reduced)}
                 onClick={() => onLaunchMeasure('plan_triage')}
                 className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <FileUp className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Upload Plans</span>
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
+                {...getPressableProps(reduced)}
                 onClick={() => onLaunchMeasure(null)}
                 className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>3D Studio</span>
-              </button>
+                <span>Measure Studio</span>
+              </motion.button>
             </div>
           </div>
 

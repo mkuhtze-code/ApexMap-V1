@@ -493,6 +493,9 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
             eaveHeightM: p.eaveHeightM ?? null
           })),
           conflicts: recomputed.conflicts,
+          flashingConflicts: recomputed.flashingConflicts,
+          pitchConflicts: recomputed.pitchConflicts,
+          staleFlashingUpdatesCount: recomputed.staleFlashingReport.staleItems.length,
           completenessSummary: summarizeCompleteness(recomputed.completenessReport)
         }
       };
@@ -571,10 +574,10 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         pitchDeg: nextPitch
       });
       const warnings = [...recomputed.warnings];
-      if (compliance.pitchConflict) {
+      if (compliance.pitchConflict && !warnings.includes(compliance.pitchMessage)) {
         warnings.push(compliance.pitchMessage);
       }
-      if (batchRes.areaSanity && !batchRes.areaSanity.ok && batchRes.areaSanity.warning) {
+      if (batchRes.areaSanity && !batchRes.areaSanity.ok && batchRes.areaSanity.warning && !warnings.includes(batchRes.areaSanity.warning)) {
         warnings.push(batchRes.areaSanity.warning);
       }
 
@@ -616,6 +619,8 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
           dependentHeightChanges,
           roofAreaM2: recomputed.project.roofAreaM2,
           conflicts: recomputed.conflicts,
+          flashingConflicts: recomputed.flashingConflicts,
+          pitchConflicts: recomputed.pitchConflicts,
           completenessSummary: summarizeCompleteness(recomputed.completenessReport)
         }
       };
@@ -720,6 +725,8 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
             eaveHeightM: p.eaveHeightM ?? null
           })),
           conflicts: recomputed.conflicts,
+          flashingConflicts: recomputed.flashingConflicts,
+          pitchConflicts: recomputed.pitchConflicts,
           completenessSummary: summarizeCompleteness(recomputed.completenessReport)
         }
       };
@@ -786,6 +793,8 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
           staleFlashingUpdatesCount: recomputed.staleFlashingReport.staleItems.length,
           orphanFlashingsRemovedCount: recomputed.staleFlashingReport.orphanAssignments.length,
           conflicts: recomputed.conflicts,
+          flashingConflicts: recomputed.flashingConflicts,
+          pitchConflicts: recomputed.pitchConflicts,
           takeoffSummary: {
             totalSheetsCount: recomputed.bom.totalSheetsCount,
             totalOrderedLm: recomputed.bom.totalOrderedLm,
@@ -930,6 +939,10 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
 
       const existingAssignments = snap.flashingAssignments || [];
       const existing = existingAssignments.find((a) => a.lineId === line.lineId);
+      const avgPitchDeg =
+        line.pitchesDeg.length > 0
+          ? +(line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length).toFixed(1)
+          : undefined;
 
       const assignment: RoofFlashingAssignment = {
         id: existing?.id || `assign-mcp-${line.lineId}`,
@@ -952,6 +965,10 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         pieceLengthMm,
         quantity: stickPlan.quantity,
         totalLinearMetres: stickPlan.totalLinearMetres,
+        ...(typeof avgPitchDeg === 'number' ? { pitchDeg: avgPitchDeg } : {}),
+        ...(typeof line.eaveHeightM === 'number'
+          ? { eaveHeightM: +line.eaveHeightM.toFixed(2) }
+          : {}),
         notes:
           typeof args.notes === 'string' && args.notes.trim()
             ? args.notes.trim()
@@ -968,7 +985,10 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         project: rec.project,
         snapshot: {
           ...snap,
-          flashingAssignments: nextAssignments
+          flashingAssignments: nextAssignments,
+          flashingConflicts: (snap.flashingConflicts || []).filter(
+            (fc) => fc.lineId !== line.lineId
+          )
         },
         actorName: ctx.actor.actorName
       });
@@ -991,6 +1011,7 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
           jobId: saved.project.id,
           updatedAt: saved.updatedAt,
           assignment: finalAssignment,
+          flashingConflicts: recomputed.flashingConflicts,
           flashingTotals: {
             totalFlashingSticks: recomputed.bom.totalFlashingSticks,
             totalFlashingLm: recomputed.bom.totalFlashingLm,

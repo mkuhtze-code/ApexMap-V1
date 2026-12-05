@@ -482,10 +482,40 @@ export interface RoofFlashingAssignment {
   endAllowanceMm?: number;
   shopNotes?: string;
   pitchDeg?: number;
+  eaveHeightM?: number;
   recommendationReason?: string;
   recommendationConfidence?: 'high' | 'medium' | 'low';
   leftEndTreatment?: string;
   rightEndTreatment?: string;
+}
+
+export type FlashingRebuildConflictReason =
+  | 'orphaned_user_assignment'
+  | 'role_changed_manual_override'
+  | 'no_rule_for_new_role';
+
+export interface FlashingRebuildConflict {
+  id: string;
+  lineId: string;
+  lineLabel: string;
+  reason: FlashingRebuildConflictReason;
+  previousKind: RoofLineFlashingKind;
+  currentKind?: RoofLineFlashingKind;
+  profileId: string;
+  profileName: string;
+  productCode?: string;
+  message: string;
+  assignment: RoofFlashingAssignment;
+}
+
+export interface PitchRuleConflict {
+  id: string;
+  planeId: string;
+  planeCode: string;
+  pitchDeg: number;
+  minAllowedDeg: number;
+  profileName: string;
+  message: string;
 }
 
 export type CanvasToolMode =
@@ -972,6 +1002,9 @@ export interface ExactRoofModelSnapshot {
   assets: RoofAsset[];
   pitchBreaks: PitchBreakLine[];
   flashingAssignments: RoofFlashingAssignment[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
+  pitchConflicts?: PitchRuleConflict[];
   ventedRidge?: VentedRidgeOption;
   windZoneCode?: WindZoneCode;
   roofProfileFamily?: RoofProfileFamily;
@@ -1000,8 +1033,10 @@ export type TakeoffCompletenessCategory =
   | 'undetailed_secondary'
   | 'opening_overlap'
   | 'missing_flashing'
+  | 'flashing_conflict'
   | 'incomplete_plane'
   | 'mixed_pitch'
+  | 'pitch_rule_conflict'
   | 'incomplete_penetration'
   | 'area_sanity'
   | 'eave_height_conflict';

@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { MotionConfig } from 'motion/react';
+import { Search } from 'lucide-react';
 import { 
   Lead, 
   Project, 
@@ -34,6 +36,8 @@ import { INITIAL_PRICING_CATALOGUE } from './data/pricingCatalogue';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { JobShell } from './components/JobShell';
+import { ArchtechLogo } from './components/ArchtechLogo';
+import { JobPickerPopover } from './components/JobPickerPopover';
 import {
   ActiveToolId,
   JobStageId,
@@ -160,9 +164,8 @@ export default function App() {
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
-  const [railFocusTrigger, setRailFocusTrigger] = useState<number>(0);
+  const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
   const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
   const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
     const initialProj = projects[0];
@@ -351,17 +354,9 @@ export default function App() {
       }
 
       const key = e.key.toLowerCase();
-      if (e.key === '/') {
+      if (e.key === '/' || key === 'j') {
         e.preventDefault();
-        if (isMobile) setIsMobileNavOpen(true);
-        setRailFocusTrigger((c) => c + 1);
-      } else if (key === 'j') {
-        e.preventDefault();
-        if (isMobile) {
-          setIsMobileNavOpen((v) => !v);
-        } else {
-          setRailFocusTrigger((c) => c + 1);
-        }
+        setJobPickerOpenSignal((c) => c + 1);
       } else if (key === 'm') {
         e.preventDefault();
         handleSelectTool('measure_model');
@@ -890,179 +885,189 @@ export default function App() {
     );
   }
 
+  const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
+    status_board: 'All Jobs Board',
+    leads: 'Leads & Enquiries',
+    schedule: 'Crew Schedule',
+    site_visit: 'Field Sheet',
+    approvals: 'Site Approvals',
+    catalogue: 'Price Book',
+    inventory: 'Coil & Stock',
+    flashing_library: 'Flashing Library',
+    flashing_orders: 'Flashing Orders',
+    flashing_designer: 'Flashing Designer',
+    automations: 'Email Automations',
+    admin_learning: 'Aerial Learning',
+    admin: 'Users & Roles',
+    admin_mcp_keys: 'MCP API Keys',
+    account: 'Account & Role',
+    quotes: 'Quotes',
+    exact_roofing: 'Measure'
+  };
+
   const isFullscreenCanvas =
     inJobShell ||
     activeTab === 'exact_roofing' ||
     activeTab === 'flashing_designer';
 
   return (
-    <div
-      className={
-        isFullscreenCanvas
-          ? 'h-[100dvh] w-full bg-[#070b14] text-slate-100 flex font-sans antialiased overflow-hidden'
-          : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
-      }
-    >
-      {/* Desktop Two-Axis Rail */}
-      {!isMobile && (
-        <JobRail
-          projects={projects}
-          quotes={quotes}
-          selectedProjectId={activeProject?.id || ''}
-          activeTab={activeTab}
-          activeStage={activeJobStage}
-          inJobShell={inJobShell}
-          isCollapsed={isSidebarCollapsed}
-          setIsCollapsed={setIsSidebarCollapsed}
-          focusSearchTrigger={railFocusTrigger}
-          onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-          onSelectTool={(toolId) => handleSelectTool(toolId)}
-          onNavigateCompanyTab={(tab) => {
-            setIsClientPortalMode(false);
-            setActiveTab(tab);
-          }}
-          onOpenClientPortal={(projId) =>
-            handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
-          }
-          onQuickNewJob={() => setIsNewJobModalOpen(true)}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-        />
-      )}
-
-      {/* Mobile Slide-Over Two-Axis Drawer */}
-      {isMobile && isMobileNavOpen && (
-        <div
-          className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex"
-          onClick={() => setIsMobileNavOpen(false)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="h-full flex">
-            <JobRail
-              projects={projects}
-              quotes={quotes}
-              selectedProjectId={activeProject?.id || ''}
-              activeTab={activeTab}
-              activeStage={activeJobStage}
-              inJobShell={inJobShell}
-              isCollapsed={false}
-              setIsCollapsed={() => setIsMobileNavOpen(false)}
-              focusSearchTrigger={railFocusTrigger}
-              onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-              onSelectTool={(toolId) => handleSelectTool(toolId)}
-              onNavigateCompanyTab={(tab) => {
-                setIsClientPortalMode(false);
-                setActiveTab(tab);
-              }}
-              onOpenClientPortal={(projId) =>
-                handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
-              }
-              onQuickNewJob={() => setIsNewJobModalOpen(true)}
-              onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-              onCloseMobile={() => setIsMobileNavOpen(false)}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Main Workspace Frame */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {gmpQuotaBanner}
-
-        {/* Active Job Shell (Primary Workspace) */}
-        {inJobShell && activeProject ? (
-          <JobShell
-            project={activeProject}
+    <MotionConfig reducedMotion="user">
+      <div
+        className={
+          isFullscreenCanvas
+            ? 'h-[100dvh] w-full bg-[#070b14] text-slate-100 flex font-sans antialiased overflow-hidden'
+            : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
+        }
+      >
+        {/* Desktop Slim First-Class Tool Rail */}
+        {!isMobile && (
+          <JobRail
+            variant="rail"
             projects={projects}
-            quotes={quotes}
-            leads={leads}
-            catalogue={catalogue}
-            teamMembers={teamMembers}
-            inspections={inspections}
+            selectedProjectId={activeProject?.id || ''}
+            activeTab={activeTab}
             activeStage={activeJobStage}
-            activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
-            selectedQuoteId={selectedQuoteId}
-            initialIntakeMode={exactRoofingInitialIntake}
-            onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
-            onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
-            onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-            onUpdateProject={handleUpdateProject}
-            onUpdateQuote={handleUpdateQuote}
-            onAddQuote={handleAddQuote}
-            onAddInspection={handleAddInspection}
-            onSaveFlashingToLibrary={handleSaveFlashingToLibrary}
-            onPushBomToQuote={(opts) => {
-              handlePushBomToQuoteFromStudio(opts);
-              setActiveTab('projects');
-              handleSelectJobStage(activeProject.id, 'quote_proposal');
+            inJobShell={inJobShell}
+            onSelectTool={(toolId) => handleSelectTool(toolId)}
+            onNavigateCompanyTab={(tab) => {
+              setIsClientPortalMode(false);
+              setActiveTab(tab);
             }}
-            onSaveRoofToProject={(planes, layout, flashingAssignments, snapshot) => {
-              const updatedP = {
-                ...activeProject,
-                roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
-                roofPlanModel: {
-                  ...(activeProject.roofPlanModel || {}),
-                  ...(snapshot || {}),
-                  planes,
-                  layout,
-                  flashingAssignments,
-                  savedAt: new Date().toISOString()
-                }
-              };
-              handleUpdateProject(updatedP as any);
-            }}
-            onOpenMobileRail={() => setIsMobileNavOpen(true)}
-            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-            onOpenClientPortal={(projId, quoteId) =>
-              handleOpenClientPortal(projId, quoteId)
+            onOpenClientPortal={(projId) =>
+              handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
             }
-            onOpenAllJobs={() => setActiveTab('status_board')}
-            onOpenCatalogue={() => setActiveTab('catalogue')}
-            onOpenApprovals={() => setActiveTab('approvals')}
-            onOpenLogTime={() => setIsLogTimeModalOpen(true)}
-            onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
-            onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
-            onSwitchPersona={() => handleSwitchPersona('client_pre')}
+            onQuickNewJob={() => setIsNewJobModalOpen(true)}
           />
-        ) : (
-          /* Company / Global Utility Views */
-          <>
-            <header className="h-11 px-3 sm:px-5 bg-[#090e1a] border-b border-slate-800 text-slate-100 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                {isMobile && (
+        )}
+
+        {/* Main Workspace Frame (Mobile adds bottom space for sticky 56px tool bar) */}
+        <div
+          className={`flex-1 flex flex-col min-w-0 min-h-0 ${
+            isMobile ? 'pb-[calc(56px+env(safe-area-inset-bottom))]' : ''
+          }`}
+        >
+          {gmpQuotaBanner}
+
+          {/* Persistent Active Job Shell (stays mounted across Company visits to keep 2D/3D canvas continuous) */}
+          {activeProject && (
+            <div className={inJobShell ? 'flex-1 flex flex-col min-w-0 min-h-0' : 'hidden'}>
+              <JobShell
+                project={activeProject}
+                projects={projects}
+                quotes={quotes}
+                leads={leads}
+                catalogue={catalogue}
+                teamMembers={teamMembers}
+                inspections={inspections}
+                activeStage={activeJobStage}
+                activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
+                selectedQuoteId={selectedQuoteId}
+                initialIntakeMode={exactRoofingInitialIntake}
+                recentProjectIds={recentNav.recentProjectIds}
+                jobPickerOpenSignal={inJobShell ? jobPickerOpenSignal : 0}
+                isShellActive={inJobShell}
+                onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
+                onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
+                onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                onOpenAccount={() => {
+                  setIsClientPortalMode(false);
+                  setActiveTab('account');
+                }}
+                onUpdateProject={handleUpdateProject}
+                onUpdateQuote={handleUpdateQuote}
+                onAddQuote={handleAddQuote}
+                onAddInspection={handleAddInspection}
+                onSaveFlashingToLibrary={handleSaveFlashingToLibrary}
+                onPushBomToQuote={(opts) => {
+                  handlePushBomToQuoteFromStudio(opts);
+                  setActiveTab('projects');
+                  handleSelectJobStage(activeProject.id, 'quote_proposal');
+                }}
+                onSaveRoofToProject={(planes, layout, flashingAssignments, snapshot) => {
+                  const updatedP = {
+                    ...activeProject,
+                    roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                    roofPlanModel: {
+                      ...(activeProject.roofPlanModel || {}),
+                      ...(snapshot || {}),
+                      planes,
+                      layout,
+                      flashingAssignments,
+                      savedAt: new Date().toISOString()
+                    }
+                  };
+                  handleUpdateProject(updatedP as any);
+                }}
+                onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                onOpenClientPortal={(projId, quoteId) =>
+                  handleOpenClientPortal(projId, quoteId)
+                }
+                onOpenAllJobs={() => setActiveTab('status_board')}
+                onOpenCatalogue={() => setActiveTab('catalogue')}
+                onOpenApprovals={() => setActiveTab('approvals')}
+                onOpenLogTime={() => setIsLogTimeModalOpen(true)}
+                onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
+                onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
+                onSwitchPersona={() => handleSwitchPersona('client_pre')}
+              />
+            </div>
+          )}
+
+          {!inJobShell && (
+            /* Company / Global Utility Views */
+            <>
+              <header className="h-11 px-2 sm:px-3.5 bg-[#080d18] border-b border-slate-800/90 text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
+                <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
-                    onClick={() => setIsMobileNavOpen(true)}
-                    className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-200 cursor-pointer shrink-0"
-                    aria-label="Open Navigation"
+                    onClick={() => setActiveTab('status_board')}
+                    className="w-7 h-7 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    title="All Jobs Board"
                   >
-                    ☰
+                    <ArchtechLogo variant="icon" className="h-4 w-4" />
                   </button>
-                )}
-                <span className="text-xs font-semibold text-slate-300 truncate">
-                  Company Workspace
-                </span>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsCommandPaletteOpen(true)}
-                  className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-medium cursor-pointer whitespace-nowrap"
-                >
-                  Search / Tools (⌘K)
-                </button>
-                {activeProject && (
+                  {activeProject && (
+                    <JobPickerPopover
+                      activeProject={activeProject}
+                      projects={projects}
+                      quotes={quotes}
+                      recentProjectIds={recentNav.recentProjectIds}
+                      externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
+                      onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                      onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                    />
+                  )}
+
+                  <span className="text-xs font-semibold text-slate-300 truncate">
+                    / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('projects')}
-                    className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    onClick={() => setIsCommandPaletteOpen(true)}
+                    className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    title="Search jobs & tools (Cmd/Ctrl+K)"
                   >
-                    {activeProject.siteAddress.split(',')[0]} →
+                    <Search className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[10px] font-mono text-slate-500">⌘K</span>
                   </button>
-                )}
-              </div>
-            </header>
+                  {activeProject && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('projects')}
+                      className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Back to {activeProject.siteAddress.split(',')[0]}
+                    </button>
+                  )}
+                </div>
+              </header>
 
-            <main
+              <main
               className={
                 activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
                   ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
@@ -1244,11 +1249,32 @@ export default function App() {
                 />
               )}
             </main>
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
 
-      <OfflineIndicator />
+        {/* Mobile Sticky Bottom Tool Bar */}
+        {isMobile && (
+          <JobRail
+            variant="bottom"
+            projects={projects}
+            selectedProjectId={activeProject?.id || ''}
+            activeTab={activeTab}
+            activeStage={activeJobStage}
+            inJobShell={inJobShell}
+            onSelectTool={(toolId) => handleSelectTool(toolId)}
+            onNavigateCompanyTab={(tab) => {
+              setIsClientPortalMode(false);
+              setActiveTab(tab);
+            }}
+            onOpenClientPortal={(projId) =>
+              handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
+            }
+            onQuickNewJob={() => setIsNewJobModalOpen(true)}
+          />
+        )}
+
+        <OfflineIndicator />
 
       {/* Labour Time Logging Modal */}
       <LogTimeModal
@@ -1325,6 +1351,7 @@ export default function App() {
           setActiveTab('leads');
         }}
       />
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

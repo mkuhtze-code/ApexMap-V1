@@ -610,6 +610,74 @@ async function runTests() {
   if (!assignFlashRes.body.ok) throw new Error('Assign flashing failed');
   updatedAt = (assignFlashRes.body.data as { updatedAt: string }).updatedAt;
 
+  // Pin eave height after flashing assigned -> verifies flashings & BOM update synchronously
+  const pinAfterAssignRes = await executeMcpTool({
+    tool: 'apex_pin_eave_height',
+    arguments: { jobId, edgeId: edge0Id, heightM: 3.3, expectedUpdatedAt: updatedAt },
+    requestId: crypto.randomUUID(),
+    confirmed: true,
+    actor: STAFF_ACTOR,
+    store
+  });
+  assert.equal(pinAfterAssignRes.httpStatus, 200);
+  if (!pinAfterAssignRes.body.ok) throw new Error('Pin after assign failed');
+  const pinAfterAssignData = pinAfterAssignRes.body.data as {
+    updatedAt: string;
+    flashingConflicts: unknown[];
+    staleFlashingUpdatesCount: number;
+  };
+  updatedAt = pinAfterAssignData.updatedAt;
+  assert.equal(pinAfterAssignData.flashingConflicts.length, 0);
+
+  // Drop plane0 pitch after flashing assigned -> verifies pitchConflicts & completenessReport update synchronously
+  const lowPitchCascadeRes = await executeMcpTool({
+    tool: 'apex_set_plane_pitch',
+    arguments: { jobId, planeId: plane0Id, pitchDeg: 4, expectedUpdatedAt: updatedAt },
+    requestId: crypto.randomUUID(),
+    confirmed: true,
+    actor: STAFF_ACTOR,
+    store
+  });
+  assert.equal(lowPitchCascadeRes.httpStatus, 200);
+  if (!lowPitchCascadeRes.body.ok) throw new Error('Low pitch cascade failed');
+  const lowPitchCascadeData = lowPitchCascadeRes.body.data as {
+    updatedAt: string;
+    pitchConflicts: Array<{ planeId: string; pitchDeg: number }>;
+    completenessSummary: { issues: Array<{ category: string }> };
+  };
+  updatedAt = lowPitchCascadeData.updatedAt;
+  assert.ok(
+    lowPitchCascadeData.pitchConflicts.some((c) => c.planeId === plane0Id && c.pitchDeg === 4),
+    'apex_set_plane_pitch must return pitchConflicts synchronously'
+  );
+  assert.ok(
+    lowPitchCascadeData.completenessSummary.issues.some((i) => i.category === 'pitch_rule_conflict'),
+    'Completeness report after pitch drop must surface pitch_rule_conflict'
+  );
+
+  // Restore pitch back to 22.5° & clear edge0 pin so clean state continues
+  const restorePitch2Res = await executeMcpTool({
+    tool: 'apex_set_plane_pitch',
+    arguments: { jobId, planeId: plane0Id, pitchDeg: 22.5, expectedUpdatedAt: updatedAt },
+    requestId: crypto.randomUUID(),
+    confirmed: true,
+    actor: STAFF_ACTOR,
+    store
+  });
+  if (!restorePitch2Res.body.ok) throw new Error('Restore pitch 2 failed');
+  updatedAt = (restorePitch2Res.body.data as { updatedAt: string }).updatedAt;
+
+  const clearPinAfterRes = await executeMcpTool({
+    tool: 'apex_clear_eave_pin',
+    arguments: { jobId, edgeId: edge0Id, resetUnpinnedToDefault: true, expectedUpdatedAt: updatedAt },
+    requestId: crypto.randomUUID(),
+    confirmed: true,
+    actor: STAFF_ACTOR,
+    store
+  });
+  if (!clearPinAfterRes.body.ok) throw new Error('Clear pin after failed');
+  updatedAt = (clearPinAfterRes.body.data as { updatedAt: string }).updatedAt;
+
   // Full recompute refresh
   const recomputeRes = await executeMcpTool({
     tool: 'apex_recompute_geometry',

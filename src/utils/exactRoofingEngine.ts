@@ -7116,8 +7116,12 @@ function getPlaneElevationAtPoint(
           bestEdge = fe;
         }
       }
-      if (bestEdge && typeof bestEdge.eaveHeightM === 'number') {
-        baseH = bestEdge.eaveHeightM;
+      if (bestEdge) {
+        if (bestEdge.eaveHeightPinned && typeof bestEdge.eaveHeightM === 'number') {
+          baseH = bestEdge.eaveHeightM;
+        } else if (plane.eaveHeightM === undefined && typeof bestEdge.eaveHeightM === 'number') {
+          baseH = bestEdge.eaveHeightM;
+        }
       }
     }
   }
@@ -7615,6 +7619,10 @@ export function getAssignableRoofLines(
         ? 'Ridge & Hip'
         : 'Barge & Edge';
 
+    const associatedPlaneH = slopeInfo.associatedPlaneIds
+      .map((pid) => planes.find((p) => p.id === pid)?.eaveHeightM)
+      .find((h): h is number => typeof h === 'number' && Number.isFinite(h));
+
     lines.push({
       lineId: edge.id,
       sourceType: 'outline_edge',
@@ -7640,7 +7648,12 @@ export function getAssignableRoofLines(
         matchedPlane && slopeInfo.pitchesDeg.length === 0
           ? [matchedPlane.pitchDeg]
           : slopeInfo.pitchesDeg,
-      eaveHeightM: edge.eaveHeightM ?? matchedPlane?.eaveHeightM,
+      eaveHeightM:
+        getPinnedEdgeHeightM(edge) ??
+        matchedPlane?.eaveHeightM ??
+        associatedPlaneH ??
+        edge.eaveHeightM ??
+        undefined,
       levelId: edge.levelId ?? matchedPlane?.levelId ?? outline.levelId,
       suggestedCategory
     });
@@ -7671,6 +7684,9 @@ export function getAssignableRoofLines(
         : flashingKind === 'barge' || flashingKind === 'eave'
         ? 'Barge & Edge'
         : 'Ridge & Hip';
+    const skelAssociatedPlaneH = slopeInfo.associatedPlaneIds
+      .map((pid) => planes.find((p) => p.id === pid)?.eaveHeightM)
+      .find((h): h is number => typeof h === 'number' && Number.isFinite(h));
 
     lines.push({
       lineId: skel.id,
@@ -7691,6 +7707,8 @@ export function getAssignableRoofLines(
       recommendedQuantity: pieceInfo.recommendedQuantity,
       associatedPlaneIds: slopeInfo.associatedPlaneIds,
       pitchesDeg: slopeInfo.pitchesDeg,
+      eaveHeightM: skelAssociatedPlaneH,
+      levelId: skel.levelId ?? outline.levelId,
       suggestedCategory
     });
   });

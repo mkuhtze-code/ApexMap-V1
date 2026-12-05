@@ -1,5 +1,7 @@
 import {
   AssignableRoofLine,
+  FlashingRebuildConflict,
+  PitchRuleConflict,
   RoofAsset,
   RoofFlashingAssignment,
   RoofLevel,
@@ -33,6 +35,9 @@ export interface EvaluateTakeoffCompletenessParams {
   };
   outOfScopeLineIds?: string[];
   outOfScopeKinds?: RoofLineFlashingKind[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  isFacesDirty?: boolean;
 }
 
 export function evaluateTakeoffCompleteness(
@@ -47,9 +52,23 @@ export function evaluateTakeoffCompleteness(
     assets,
     areaSanity,
     outOfScopeLineIds = [],
-    outOfScopeKinds = []
+    outOfScopeKinds = [],
+    flashingConflicts = [],
+    pitchConflicts = [],
+    isFacesDirty = false
   } = params;
   const issues: TakeoffCompletenessIssue[] = [];
+
+  if (isFacesDirty) {
+    issues.push({
+      id: 'issue-faces-dirty-blocker',
+      category: 'incomplete_plane',
+      severity: 'blocker',
+      title: 'Roof edges modified — rebuild roof faces before lock',
+      detail:
+        'Edge classifications changed after roof faces were built. Click Build Faces so planes, 3D mesh, flashings, and sheet cuts match.'
+    });
+  }
 
   if (areaSanity && !areaSanity.ok) {
     issues.push({
@@ -138,15 +157,30 @@ export function evaluateTakeoffCompleteness(
     });
   }
 
-  // 2. Roof flashings: structural lines block lock; optional eave drips warn only
+  // 2. Roof flashings: structural lines block lock; optional eave drips warn only;
+  // conflicting manual overrides or unresolved role changes block lock cleanly
   const assignedLineIds = new Set(flashingAssignments.map((a) => a.lineId));
+  const conflictLineIds = new Set(flashingConflicts.map((c) => c.lineId));
   const excludedLineIds = new Set(outOfScopeLineIds);
   const excludedKinds = new Set(outOfScopeKinds);
   let unassignedFlashingsCount = 0;
   let optionalUnassignedEavesCount = 0;
 
+  flashingConflicts.forEach((fc) => {
+    issues.push({
+      id: `issue-flashing-conflict-${fc.lineId}`,
+      category: 'flashing_conflict',
+      severity: 'blocker',
+      title: `${fc.lineLabel}: Flashing rebuild conflict`,
+      detail: fc.message,
+      targetId: fc.lineId,
+      targetCode: fc.currentKind ?? fc.previousKind
+    });
+  });
+
   assignableLines.forEach((line) => {
     if (assignedLineIds.has(line.lineId)) return;
+    if (conflictLineIds.has(line.lineId)) return;
     if (excludedLineIds.has(line.lineId) || excludedKinds.has(line.flashingKind)) return;
     if (line.flashingKind === 'eave') {
       optionalUnassignedEavesCount += 1;
@@ -255,6 +289,18 @@ export function evaluateTakeoffCompleteness(
         targetCode: plane.code
       });
     }
+  });
+
+  pitchConflicts.forEach((pc) => {
+    issues.push({
+      id: `issue-pitch-rule-${pc.planeId}`,
+      category: 'pitch_rule_conflict',
+      severity: 'warning',
+      title: `Roof Face ${pc.planeCode}: ${pc.pitchDeg.toFixed(1)}° below NZMRM min (${pc.minAllowedDeg}°)` ,
+      detail: pc.message,
+      targetId: pc.planeId,
+      targetCode: pc.planeCode
+    });
   });
 
   // 4. Penetrations missing valid host plane or size

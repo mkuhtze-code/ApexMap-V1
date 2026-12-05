@@ -1,8 +1,11 @@
 import React from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   EdgeType,
   EaveHeightConstraintConflict,
+  FlashingRebuildConflict,
   FlashingRuleSet,
+  PitchRuleConflict,
   RoofPlane,
   RoofOutline,
   RoofLevel,
@@ -46,6 +49,12 @@ import {
   Undo2
 } from 'lucide-react';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
+import {
+  entitySelectVariants,
+  inspectorDrawerVariants,
+  inspectorMobileSheetVariants,
+  jobBackdropVariants
+} from '../../ui/motion';
 import {
   computeAssetPlacementMetrics,
   computeGableDormerGeometry,
@@ -179,11 +188,15 @@ interface Props {
   ventedRidge?: VentedRidgeOption;
   flashingRuleSet?: FlashingRuleSet;
   staleFlashingReport?: StaleFlashingReport;
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  onDismissFlashingConflict?: (lineId: string) => void;
   onSyncStaleFlashings?: () => void;
   onChangeWindZoneCode?: (wz: WindZoneCode) => void;
   onChangeRoofProfileFamily?: (pf: Exclude<RoofProfileFamily, '*'>) => void;
   onChangeVentedRidge?: (vr: VentedRidgeOption) => void;
   onOpenFlashingRules?: () => void;
+  recomputeSeq?: number;
 }
 
 export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
@@ -273,13 +286,18 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
   ventedRidge = 'none',
   flashingRuleSet,
   staleFlashingReport,
+  flashingConflicts = [],
+  pitchConflicts = [],
+  onDismissFlashingConflict,
   onSyncStaleFlashings,
   onChangeWindZoneCode,
   onChangeRoofProfileFamily,
   onChangeVentedRidge,
-  onOpenFlashingRules
+  onOpenFlashingRules,
+  recomputeSeq = 0
 }) => {
   const { isMobile } = useDeviceDetection();
+  const reduced = useReducedMotion();
   const isInstalling = lifecycleStage === 'installing';
   const isLockedView = readOnlyGeometry || isInstalling;
 
@@ -473,7 +491,21 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
       selectedSkeletonList.length >= 2 ||
       selectedWallFacetsList.length >= 2);
 
-  if (!isOpen) return null;
+  const selectionEntityKey = selectedAsset
+    ? `asset:${selectedAsset.id}`
+    : selectedPitchBreak
+    ? `pb:${selectedPitchBreak.id}`
+    : hasMultiRoofOrWallSelection
+    ? `multi:${selectedPlaneIds.length}-${selectedEdgeIds.length}-${selectedSkeletonLineIds.length}-${selectedWallFacetIds.length}`
+    : selectedPlane
+    ? `plane:${selectedPlane.id}`
+    : selectedWallFacetId
+    ? `wall:${selectedWallFacetId}`
+    : selectedEdgeIds.length === 1
+    ? `edge:${selectedEdgeIds[0]}`
+    : selectedSkeletonLineIds.length === 1
+    ? `skel:${selectedSkeletonLineIds[0]}`
+    : 'overview';
 
   const rxZones = selectedPlane
     ? (layout?.receivingZones || selectedPlane.receivingZones || []).filter(
@@ -513,6 +545,22 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
 
   const inspectorBody = (
     <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5 text-xs font-sans">
+      {recomputeSeq > 0 && (
+        <div
+          key={`recompute-${recomputeSeq}`}
+          className="bench-settle-flash px-2.5 py-1 rounded-lg bg-emerald-950/40 border border-emerald-500/35 text-[11px] font-medium text-emerald-300 flex items-center justify-between gap-2 tabular-nums"
+        >
+          <span>Model settled · Edges &amp; cuts synced</span>
+          <span className="font-mono text-[10px] text-emerald-400">#{recomputeSeq}</span>
+        </div>
+      )}
+      <motion.div
+        key={selectionEntityKey}
+        variants={entitySelectVariants}
+        initial={reduced ? false : 'initial'}
+        animate="animate"
+        className="space-y-3.5"
+      >
       {eaveHeightConflicts.length > 0 && (
         <div className="bg-rose-950/65 border border-rose-500/50 rounded-2xl p-3 space-y-1.5">
           <div className="flex items-center gap-1.5 text-rose-200 font-extrabold text-[11px]">
@@ -529,6 +577,61 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               +{eaveHeightConflicts.length - 1} more constraint mismatch{eaveHeightConflicts.length > 2 ? 'es' : ''}. Clear a pin or adjust pitch.
             </div>
           )}
+        </div>
+      )}
+      {flashingConflicts.length > 0 && (
+        <div className="bg-amber-950/65 border border-amber-500/50 rounded-2xl p-3 space-y-2">
+          <div className="flex items-center gap-1.5 text-amber-200 font-extrabold text-[11px]">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              Flashing Rebuild Conflict{flashingConflicts.length > 1 ? `s (${flashingConflicts.length})` : ''}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {flashingConflicts.slice(0, 3).map((fc) => (
+              <div
+                key={fc.id}
+                className="p-2 rounded-xl bg-slate-950/60 border border-amber-500/30 space-y-1"
+              >
+                <div className="text-[11px] text-amber-100 leading-snug">{fc.message}</div>
+                {!isLockedView && (
+                  <div className="flex items-center gap-1.5">
+                    {fc.reason !== 'orphaned_user_assignment' && onSelectLineForFlashing && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectLineForFlashing(fc.lineId)}
+                        className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] cursor-pointer"
+                      >
+                        Reassign
+                      </button>
+                    )}
+                    {onDismissFlashingConflict && (
+                      <button
+                        type="button"
+                        onClick={() => onDismissFlashingConflict(fc.lineId)}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[10px] cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {pitchConflicts.length > 0 && (
+        <div className="bg-amber-950/50 border border-amber-500/45 rounded-2xl p-3 space-y-1">
+          <div className="flex items-center gap-1.5 text-amber-200 font-extrabold text-[11px]">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>
+              NZMRM Pitch Warning{pitchConflicts.length > 1 ? `s (${pitchConflicts.length})` : ''}
+            </span>
+          </div>
+          <p className="text-[11px] text-amber-100/90 leading-snug">
+            {pitchConflicts[0].message}
+          </p>
         </div>
       )}
       {hasMultiRoofOrWallSelection ? (() => {
@@ -3619,53 +3722,67 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
           </div>
         </div>
       )}
+      </motion.div>
     </div>
   );
 
-  // Mobile: Render as native slide-up Bottom Sheet
+  // Mobile: Render as native slide-up Bottom Sheet with compositor motion
   if (isMobile) {
     return (
-      <div
-        className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex flex-col justify-end animate-in fade-in"
-        onClick={onClose}
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="w-full bg-[#0c121e] border-t border-slate-700/80 text-white rounded-t-3xl shadow-2xl flex flex-col max-h-[82dvh] pb-[env(safe-area-inset-bottom)] animate-in slide-in-from-bottom-4 duration-200"
-        >
-          {/* Drag Handle + Header */}
-          <div className="pt-2.5 pb-3 px-4 border-b border-slate-800 bg-slate-950/60 rounded-t-3xl space-y-2">
-            <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-blue-400" />
-                <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-200">
-                  {hasMultiRoofOrWallSelection
-                    ? 'Batch Edit Inspector'
-                    : selectedPlane
-                    ? 'Area Inspector'
-                    : selectedWallFacet
-                    ? `Wall ${selectedWallFacet.code} Inspector`
-                    : 'Roof & Wall Overview'}
-                </h3>
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            variants={jobBackdropVariants}
+            initial={reduced ? false : 'closed'}
+            animate="open"
+            exit={reduced ? undefined : 'closed'}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex flex-col justify-end"
+            onClick={onClose}
+          >
+            <motion.div
+              variants={inspectorMobileSheetVariants}
+              initial={reduced ? false : 'closed'}
+              animate="open"
+              exit={reduced ? undefined : 'closed'}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-[#0c121e] border-t border-slate-700/80 text-white rounded-t-3xl shadow-2xl flex flex-col max-h-[82dvh] pb-[env(safe-area-inset-bottom)]"
+            >
+              {/* Drag Handle + Header */}
+              <div className="pt-2.5 pb-3 px-4 border-b border-slate-800 bg-slate-950/60 rounded-t-3xl space-y-2">
+                <div className="w-10 h-1 bg-slate-600 rounded-full mx-auto" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sliders className="w-4 h-4 text-blue-400" />
+                    <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-200">
+                      {hasMultiRoofOrWallSelection
+                        ? 'Batch Edit Inspector'
+                        : selectedPlane
+                        ? 'Area Inspector'
+                        : selectedWallFacet
+                        ? `Wall ${selectedWallFacet.code} Inspector`
+                        : 'Roof & Wall Overview'}
+                    </h3>
+                  </div>
+                  <button
+                    onClick={onClose}
+                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 cursor-pointer"
+                    aria-label="Close Inspector"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={onClose}
-                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 cursor-pointer"
-                aria-label="Close Inspector"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
 
-          {inspectorBody}
-        </div>
-      </div>
+              {inspectorBody}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     );
   }
 
   if (embeddedInRightPanel) {
+    if (!isOpen) return null;
     return (
       <div className="w-full flex-1 min-h-0 bg-[#0c121e] text-white flex flex-col">
         {inspectorBody}
@@ -3673,33 +3790,43 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
     );
   }
 
-  // Desktop / Large Tablet: Side-by-side right CAD panel
+  // Desktop / Large Tablet: Side-by-side right CAD panel with continuous slide
   return (
-    <div className="w-80 xl:w-88 shrink-0 bg-[#0c121e] border-l border-slate-800 text-white flex flex-col h-full min-h-0 shadow-2xl z-20">
-      <div className="p-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 shrink-0">
-        <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-blue-400" />
-          <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-300">
-            {hasMultiRoofOrWallSelection
-              ? 'Batch Edit Inspector'
-              : selectedPlane
-              ? 'Roof Area Inspector'
-              : selectedWallFacet
-              ? `Wall ${selectedWallFacet.code} Inspector`
-              : 'Roof & Wall Overview'}
-          </h3>
-        </div>
-
-        <button
-          onClick={onClose}
-          className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer"
-          title="Close Inspector"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          variants={inspectorDrawerVariants}
+          initial={reduced ? false : 'closed'}
+          animate="open"
+          exit={reduced ? undefined : 'closed'}
+          className="w-80 xl:w-88 shrink-0 bg-[#0c121e] border-l border-slate-800 text-white flex flex-col h-full min-h-0 shadow-2xl z-20"
         >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+          <div className="p-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 shrink-0">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-blue-400" />
+              <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-300">
+                {hasMultiRoofOrWallSelection
+                  ? 'Batch Edit Inspector'
+                  : selectedPlane
+                  ? 'Roof Area Inspector'
+                  : selectedWallFacet
+                  ? `Wall ${selectedWallFacet.code} Inspector`
+                  : 'Roof & Wall Overview'}
+              </h3>
+            </div>
 
-      {inspectorBody}
-    </div>
+            <button
+              onClick={onClose}
+              className="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer"
+              title="Close Inspector"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {inspectorBody}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

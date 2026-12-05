@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   CheckCircle2,
   ClipboardList,
@@ -15,7 +16,8 @@ import {
   SiteVisitInspection,
   TeamMember,
   CoilMaterial,
-  RoofingProfile
+  RoofingProfile,
+  FlashingProfile
 } from '../types/crm';
 import {
   EnvelopeRevisionKind,
@@ -39,10 +41,10 @@ import { TakeoffOrderStage } from './TakeoffOrderStage';
 import { QuoteBuilder } from './QuoteBuilder';
 import { ProjectProgress } from './ProjectProgress';
 import { OnsiteJobHub } from './OnsiteJobHub';
-import { FlashingProfile } from '../types/crm';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { buildRoofBillOfMaterials } from '../utils/exactRoofingBomBridge';
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
+import { getPressableProps, toolSwitchVariants } from '../ui/motion';
 
 interface Props {
   project: Project;
@@ -56,9 +58,14 @@ interface Props {
   activeMemberName: string;
   selectedQuoteId?: string;
   initialIntakeMode?: 'aerial' | 'plan_triage' | null;
+  recentProjectIds?: string[];
+  jobPickerOpenSignal?: number;
+  isShellActive?: boolean;
   onClearInitialIntakeMode?: () => void;
   onSelectStage: (stage: JobStageId) => void;
   onSelectJob: (projectId: string) => void;
+  onQuickNewJob: () => void;
+  onOpenAccount: () => void;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote: (updated: Quote) => void;
   onAddQuote: (newQuote: Quote) => void;
@@ -89,7 +96,6 @@ interface Props {
     flashingAssignments?: RoofFlashingAssignment[],
     snapshot?: ExactRoofModelSnapshot
   ) => void;
-  onOpenMobileRail: () => void;
   onOpenCommandPalette: () => void;
   onOpenClientPortal: (projectId: string, quoteId?: string) => void;
   onOpenAllJobs: () => void;
@@ -113,9 +119,14 @@ export const JobShell: React.FC<Props> = ({
   activeMemberName,
   selectedQuoteId,
   initialIntakeMode,
+  recentProjectIds = [],
+  jobPickerOpenSignal = 0,
+  isShellActive = true,
   onClearInitialIntakeMode,
   onSelectStage,
   onSelectJob,
+  onQuickNewJob,
+  onOpenAccount,
   onUpdateProject,
   onUpdateQuote,
   onAddQuote,
@@ -123,7 +134,6 @@ export const JobShell: React.FC<Props> = ({
   onSaveFlashingToLibrary,
   onPushBomToQuote,
   onSaveRoofToProject,
-  onOpenMobileRail,
   onOpenCommandPalette,
   onOpenClientPortal,
   onOpenAllJobs,
@@ -134,6 +144,7 @@ export const JobShell: React.FC<Props> = ({
   onOpenSiteApprovals,
   onSwitchPersona
 }) => {
+  const reduced = useReducedMotion();
   const [measureIntakeOverride, setMeasureIntakeOverride] = useState<
     'aerial' | 'plan_triage' | null
   >(null);
@@ -267,22 +278,28 @@ export const JobShell: React.FC<Props> = ({
     return Array.isArray(model.flashingAssignments) ? model.flashingAssignments : [];
   }, [project.roofPlanModel]);
 
+  const isMeasureCanvasActive = isShellActive && activeStage === 'measure_model';
+
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[#070b14] overflow-hidden">
       <StageRail
         project={project}
         projects={projects}
+        quotes={quotes}
         activeStage={activeStage}
         stats={stats}
+        recentProjectIds={recentProjectIds}
+        jobPickerOpenSignal={jobPickerOpenSignal}
         onSelectStage={onSelectStage}
         onSelectJob={onSelectJob}
+        onQuickNewJob={onQuickNewJob}
         onPrimaryCta={handlePrimaryCta}
-        onOpenMobileRail={onOpenMobileRail}
         onOpenCommandPalette={onOpenCommandPalette}
         onOpenClientPortal={() =>
           onOpenClientPortal(project.id, stats.activeQuote?.id)
         }
         onOpenAllJobs={onOpenAllJobs}
+        onOpenAccount={onOpenAccount}
         onOpenLogTime={onOpenLogTime}
         onOpenOneDrive={onOpenOneDrive}
         onOpenSiteApprovals={onOpenSiteApprovals}
@@ -290,57 +307,77 @@ export const JobShell: React.FC<Props> = ({
         pendingApprovalsCount={pendingApprovalsCount}
       />
 
-      {/* Embedded Stage Workspace */}
-      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-        {activeStage === 'site_context' && (
-          <SiteContextStage
+      {/* Embedded Workspace: Measure canvas stays persistently mounted via CSS visibility */}
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
+        <div
+          aria-hidden={!isMeasureCanvasActive}
+          className={
+            activeStage === 'measure_model'
+              ? 'flex-1 min-h-0 p-1 sm:p-1.5 bg-[#070b14] flex flex-col overflow-hidden'
+              : 'hidden'
+          }
+        >
+          <ExactRoofingHub
+            embedded
+            isHostActive={isMeasureCanvasActive}
             project={project}
+            projects={projects}
+            quotes={quotes}
+            activeQuote={stats.activeQuote}
+            activeMemberName={activeMemberName}
             onUpdateProject={onUpdateProject}
-            onLaunchMeasure={(intake) => {
-              setMeasureIntakeOverride(intake ?? null);
-              onSelectStage('measure_model');
+            onPushBomToQuote={(opts) => {
+              onPushBomToQuote(opts);
+              onSelectStage('quote_proposal');
             }}
+            onOpenFlashingOrders={() => {
+              setFlashingMode('workshop');
+              onSelectStage('flashings');
+            }}
+            initialIntakeMode={effectiveIntake}
+            onClearInitialIntakeMode={() => {
+              setMeasureIntakeOverride(null);
+              onClearInitialIntakeMode?.();
+            }}
+            onSaveToProject={onSaveRoofToProject}
           />
-        )}
+        </div>
 
-        {activeStage === 'measure_model' && (
-          <div className="flex-1 min-h-0 p-1.5 sm:p-2 bg-[#070b14] flex flex-col overflow-hidden">
-            <ExactRoofingHub
-              embedded
+        {activeStage === 'site_context' && (
+          <motion.div
+            key="stage-site-context"
+            variants={toolSwitchVariants}
+            initial={reduced ? false : 'initial'}
+            animate="animate"
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <SiteContextStage
               project={project}
-              projects={projects}
-              quotes={quotes}
-              activeQuote={stats.activeQuote}
-              activeMemberName={activeMemberName}
-              onOpenMobileMenu={onOpenMobileRail}
               onUpdateProject={onUpdateProject}
-              onPushBomToQuote={(opts) => {
-                onPushBomToQuote(opts);
-                onSelectStage('quote_proposal');
+              onLaunchMeasure={(intake) => {
+                setMeasureIntakeOverride(intake ?? null);
+                onSelectStage('measure_model');
               }}
-              onOpenFlashingOrders={() => {
-                setFlashingMode('workshop');
-                onSelectStage('flashings');
-              }}
-              initialIntakeMode={effectiveIntake}
-              onClearInitialIntakeMode={() => {
-                setMeasureIntakeOverride(null);
-                onClearInitialIntakeMode?.();
-              }}
-              onSaveToProject={onSaveRoofToProject}
             />
-          </div>
+          </motion.div>
         )}
 
         {activeStage === 'flashings' && (
-          <div className="flex-1 min-h-0 flex flex-col bg-[#070b14] overflow-hidden">
+          <motion.div
+            key="stage-flashings"
+            variants={toolSwitchVariants}
+            initial={reduced ? false : 'initial'}
+            animate="animate"
+            className="flex-1 min-h-0 flex flex-col bg-[#070b14] overflow-hidden"
+          >
             {/* Compact Mode Switcher */}
             <div className="px-3 py-1.5 bg-[#090e1a] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-1">
-                <button
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={() => setFlashingMode('designer')}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                     flashingMode === 'designer'
                       ? 'bg-sky-600 text-white'
                       : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -348,11 +385,12 @@ export const JobShell: React.FC<Props> = ({
                 >
                   <PenTool className="w-3.5 h-3.5" />
                   <span>Profile Designer</span>
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
+                  {...getPressableProps(reduced)}
                   onClick={() => setFlashingMode('workshop')}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                     flashingMode === 'workshop'
                       ? 'bg-sky-600 text-white'
                       : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -360,16 +398,16 @@ export const JobShell: React.FC<Props> = ({
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
                   <span>Library &amp; Cut List</span>
-                </button>
+                </motion.button>
               </div>
               <span className="text-[11px] font-mono text-slate-400 hidden sm:inline tabular-nums">
-                {(project.flashingProfiles || []).length} custom · {roofAssignments.length} roof edge rules
+                {(project.flashingProfiles || []).length} custom · {roofAssignments.length} edge rules
               </span>
             </div>
 
             <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
               {flashingMode === 'designer' ? (
-                <div className="flex-1 min-h-0 p-1.5 sm:p-2 overflow-hidden flex flex-col">
+                <div className="flex-1 min-h-0 p-1 sm:p-1.5 overflow-hidden flex flex-col">
                   <FlashingDesigner
                     embedded
                     project={project}
@@ -394,24 +432,38 @@ export const JobShell: React.FC<Props> = ({
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {activeStage === 'takeoff_order' && (
-          <TakeoffOrderStage
-            project={project}
-            activeQuote={stats.activeQuote}
-            activeMemberName={activeMemberName}
-            onUpdateProject={onUpdateProject}
-            onOpenMeasureModel={() => onSelectStage('measure_model')}
-            onOpenFlashings={() => onSelectStage('flashings')}
-            onPushToQuote={handleQuickPushBomToQuote}
-            onOpenQuoteStage={() => onSelectStage('quote_proposal')}
-          />
+          <motion.div
+            key="stage-takeoff-order"
+            variants={toolSwitchVariants}
+            initial={reduced ? false : 'initial'}
+            animate="animate"
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <TakeoffOrderStage
+              project={project}
+              activeQuote={stats.activeQuote}
+              activeMemberName={activeMemberName}
+              onUpdateProject={onUpdateProject}
+              onOpenMeasureModel={() => onSelectStage('measure_model')}
+              onOpenFlashings={() => onSelectStage('flashings')}
+              onPushToQuote={handleQuickPushBomToQuote}
+              onOpenQuoteStage={() => onSelectStage('quote_proposal')}
+            />
+          </motion.div>
         )}
 
         {activeStage === 'quote_proposal' && (
-          <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 text-slate-900 p-3 sm:p-5">
+          <motion.div
+            key="stage-quote-proposal"
+            variants={toolSwitchVariants}
+            initial={reduced ? false : 'initial'}
+            animate="animate"
+            className="flex-1 min-h-0 overflow-y-auto bg-slate-50 text-slate-900 p-3 sm:p-5"
+          >
             <QuoteBuilder
               quotes={quotes}
               leads={leads}
@@ -427,19 +479,26 @@ export const JobShell: React.FC<Props> = ({
               initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
               initialProjectId={project.id}
             />
-          </div>
+          </motion.div>
         )}
 
         {activeStage === 'site_install' && (
-          <div className="flex-1 min-h-0 overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4 space-y-3">
+          <motion.div
+            key="stage-site-install"
+            variants={toolSwitchVariants}
+            initial={reduced ? false : 'initial'}
+            animate="animate"
+            className="flex-1 min-h-0 overflow-y-auto bg-[#070b14] text-slate-100 p-3 sm:p-4 space-y-3"
+          >
             {/* Compact Today's Plan + Switcher Bar */}
             <div className="max-w-7xl mx-auto bg-[#0c1220] border border-slate-800 rounded-xl p-3 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <button
+                  <motion.button
                     type="button"
+                    {...getPressableProps(reduced)}
                     onClick={() => setInstallMode('progress')}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'progress'
                         ? 'bg-sky-600 text-white'
                         : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -447,11 +506,12 @@ export const JobShell: React.FC<Props> = ({
                   >
                     <ClipboardList className="w-3.5 h-3.5" />
                     <span>Progress, QA &amp; Handover</span>
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    {...getPressableProps(reduced)}
                     onClick={() => setInstallMode('field')}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'field'
                         ? 'bg-sky-600 text-white'
                         : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -459,7 +519,7 @@ export const JobShell: React.FC<Props> = ({
                   >
                     <Smartphone className="w-3.5 h-3.5" />
                     <span>Field Sheet &amp; Crew Log</span>
-                  </button>
+                  </motion.button>
                 </div>
 
                 {planSavedToast && (
@@ -491,13 +551,14 @@ export const JobShell: React.FC<Props> = ({
                   />
                   <span>Show on Client Portal</span>
                 </label>
-                <button
+                <motion.button
                   type="submit"
-                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  {...getPressableProps(reduced)}
+                  className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Post Update</span>
-                </button>
+                </motion.button>
               </form>
             </div>
 
@@ -531,7 +592,7 @@ export const JobShell: React.FC<Props> = ({
                 />
               )}
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
     </div>

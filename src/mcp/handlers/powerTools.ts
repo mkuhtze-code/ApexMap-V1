@@ -401,7 +401,9 @@ export const PHASE3_POWER_TOOLS: McpToolDefinition<any, any>[] = [
         pitchDeg
       });
       const warnings = [...recomputed.warnings, ...(intent.warnings || [])];
-      if (compliance.pitchConflict) warnings.push(compliance.pitchMessage);
+      if (compliance.pitchConflict && !warnings.includes(compliance.pitchMessage)) {
+        warnings.push(compliance.pitchMessage);
+      }
 
       return {
         targetJobId: saved.project.id,
@@ -435,7 +437,9 @@ export const PHASE3_POWER_TOOLS: McpToolDefinition<any, any>[] = [
             totalFlashingLm: recomputed.bom.totalFlashingLm
           },
           completenessSummary: recomputed.completenessReport,
-          conflicts: recomputed.conflicts
+          conflicts: recomputed.conflicts,
+          flashingConflicts: recomputed.flashingConflicts,
+          pitchConflicts: recomputed.pitchConflicts
         }
       };
     }

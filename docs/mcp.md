@@ -153,3 +153,20 @@ All `mode: "write"` tools require:
 ## 6. Quote Persistence Boundary
 
 The Supabase Postgres schema (`001_operational_foundation.sql`) defines `quotes_meta` (summary columns only: `id`, `project_id`, `quote_number`, `status`, `version`, `total`) and `projects.metadata` (JSONB) without a dedicated SQL `quotes` line-items table. Accordingly, the server MCP store persists full `Quote` objects (line items, audit trail, superseded lineage) inside `projects.metadata.quotes` while synchronizing summary rows into `quotes_meta`.
+
+---
+
+## 7. Authoritative Geometry Recompute & Invalidation Order
+
+Both interactive UI edits (`ExactRoofingHub`) and MCP write tools (`apex_pin_eave_height`, `apex_set_plane_pitch`, `apex_clear_eave_pin`, `apex_recompute_geometry`, `apex_assign_flashing`, `apex_seed_roof_from_outline`) share a single browser-safe recompute engine (`src/utils/recomputeGeometry.ts`, re-exported via `src/mcp/recompute.ts`).
+
+Every mutation executes the same deterministic cascade in one pass:
+1. **Mutation** (`pin / clear eave height`, `set plane pitch`, `seed / import`, `rebuild faces / levels / edges`).
+2. **Eave Constraint Solve** (`eaveHeightSolver`) → updates connected plane heights & shared vertex heights and records `EaveHeightConstraintConflict[]`.
+3. **Current Edge Extraction** (`getAssignableRoofLinesMultiLevel`) → computes 3D sloped runs and pitches from current solved geometry.
+4. **Flashing Rebuild & Conflict Detection** (`detectStaleFlashingAssignments`) → updates lengths, pitches, eave heights, and stick quantities on active edges; re-resolves rule-owned assignments (`source === 'rule'`) when edge `flashingKind` changes; surfaces `FlashingRebuildConflict[]` (`flashing_conflict` completeness blocker) instead of silently dropping manual overrides (`source === 'user'`) or ordering mismatched profiles.
+5. **Wall Plan Sync** (`syncWallPlanWithRoof`) when present.
+6. **NZMRM Pitch Compliance & Area Sanity** (`evaluatePlanesPitchCompliance` + `checkRoofAreaSanity`).
+7. **Layout, BOM & OrderPack Rebuild** (`ensureLayout` → `ensureBom` → `buildOrderPack`).
+8. **Completeness Evaluation** (`evaluateTakeoffCompleteness`) surfacing eave, flashing, pitch, and dirty-face issues.
+

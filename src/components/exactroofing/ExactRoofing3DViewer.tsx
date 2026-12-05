@@ -1009,11 +1009,13 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
     // ResizeObserver keeps viewport razor-sharp at any desktop/mobile split size
+    // Skip hidden (display:none -> 0x0) updates so persistent canvas keeps crisp size on return
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry || isDisposed) return;
-      const w = Math.max(200, Math.floor(entry.contentRect.width));
-      const h = Math.max(200, Math.floor(entry.contentRect.height));
+      if (entry.contentRect.width < 20 || entry.contentRect.height < 20) return;
+      const w = Math.floor(entry.contentRect.width);
+      const h = Math.floor(entry.contentRect.height);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(getTargetDpr());

@@ -30,20 +30,20 @@ export const JOB_STAGES: JobStageMeta[] = [
   {
     id: 'site_context',
     order: 1,
-    label: 'Site & Context',
-    shortLabel: 'Spec',
-    toolLabel: 'Job Spec',
+    label: 'Job Brief',
+    shortLabel: 'Brief',
+    toolLabel: 'Brief',
     description: 'Address, wind zone & profile spec',
-    primaryCtaLabel: 'Measure Roof'
+    primaryCtaLabel: 'Measure'
   },
   {
     id: 'measure_model',
     order: 2,
-    label: 'Measure & Model',
-    shortLabel: 'Exact Roofing',
-    toolLabel: 'Exact Roofing',
+    label: 'Measure',
+    shortLabel: 'Measure',
+    toolLabel: 'Measure',
     shortcut: 'M',
-    description: 'LINZ aerial, plans & 3D roof model'
+    description: 'Aerial, plan trace & 3D roof model'
   },
   {
     id: 'flashings',
@@ -57,32 +57,32 @@ export const JOB_STAGES: JobStageMeta[] = [
   {
     id: 'takeoff_order',
     order: 4,
-    label: 'Take-off & Order',
-    shortLabel: 'Take-off',
-    toolLabel: 'Take-off & Order',
+    label: 'Order',
+    shortLabel: 'Order',
+    toolLabel: 'Order',
     shortcut: 'O',
     description: 'Sheet lengths, coils & order pack',
-    primaryCtaLabel: 'Build Quote'
+    primaryCtaLabel: 'Quote'
   },
   {
     id: 'quote_proposal',
     order: 5,
-    label: 'Quote & Proposal',
-    shortLabel: 'Quotes',
-    toolLabel: 'Quotes',
+    label: 'Quote',
+    shortLabel: 'Quote',
+    toolLabel: 'Quote',
     shortcut: 'Q',
     description: 'Pricing matrix & client proposal',
-    primaryCtaLabel: 'Client Portal'
+    primaryCtaLabel: 'Portal'
   },
   {
     id: 'site_install',
     order: 6,
-    label: 'Site / Install',
+    label: 'Site',
     shortLabel: 'Site',
-    toolLabel: 'Site & Install',
+    toolLabel: 'Site',
     shortcut: 'S',
-    description: 'Today’s plan, QA, photos & PS3',
-    primaryCtaLabel: 'Client Portal'
+    description: 'Crew plan, QA, photos & PS3',
+    primaryCtaLabel: 'Portal'
   }
 ];
 
@@ -209,6 +209,8 @@ export function extractModelMetrics(project: Project): {
   hasPlanes: boolean;
   hasBom: boolean;
   eaveConflictsCount: number;
+  flashingConflictsCount: number;
+  pitchConflictsCount: number;
 } {
   const model = project.roofPlanModel as Record<string, any> | undefined;
   const planes = Array.isArray(model?.planes) ? model.planes : [];
@@ -241,6 +243,12 @@ export function extractModelMetrics(project: Project): {
   const eaveConflicts = Array.isArray(model?.eaveHeightConflicts)
     ? model.eaveHeightConflicts.length
     : 0;
+  const flashingConflicts = Array.isArray(model?.flashingConflicts)
+    ? model.flashingConflicts.length
+    : 0;
+  const pitchConflicts = Array.isArray(model?.pitchConflicts)
+    ? model.pitchConflicts.length
+    : 0;
 
   return {
     areaM2: Math.round(areaM2 * 10) / 10,
@@ -250,7 +258,9 @@ export function extractModelMetrics(project: Project): {
     flashingCount: assignments.length + (project.flashingProfiles?.length || 0),
     hasPlanes: planes.length > 0,
     hasBom: Boolean(bom && Number(bom?.totalSheetCount || bom?.totalSheetsCount || 0) > 0),
-    eaveConflictsCount: eaveConflicts
+    eaveConflictsCount: eaveConflicts,
+    flashingConflictsCount: flashingConflicts,
+    pitchConflictsCount: pitchConflicts
   };
 }
 
@@ -273,13 +283,16 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
   });
 
   const conflicts: string[] = [];
-  if (compliance.pitchConflict) {
+  if (compliance.pitchConflict || metrics.pitchConflictsCount > 0) {
     conflicts.push(
       `Pitch ${metrics.pitchDeg}° < ${compliance.spec.minPitchDeg}° min (${compliance.spec.displayName})`
     );
   }
   if (metrics.eaveConflictsCount > 0) {
-    conflicts.push(`${metrics.eaveConflictsCount} eave height conflict${metrics.eaveConflictsCount > 1 ? 's' : ''}`);
+    conflicts.push(`${metrics.eaveConflictsCount} eave conflict${metrics.eaveConflictsCount > 1 ? 's' : ''}`);
+  }
+  if (metrics.flashingConflictsCount > 0) {
+    conflicts.push(`${metrics.flashingConflictsCount} flashing conflict${metrics.flashingConflictsCount > 1 ? 's' : ''}`);
   }
 
   const hasSiteContext = Boolean(project.siteAddress && project.profile && project.windZone);

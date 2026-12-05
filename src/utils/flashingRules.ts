@@ -1,6 +1,7 @@
 import { FlashingProfile } from '../types/crm';
 import {
   AssignableRoofLine,
+  FlashingRebuildConflict,
   FlashingRule,
   FlashingRuleContext,
   FlashingRuleSet,
@@ -856,6 +857,7 @@ export function assignStandardFlashings(
       endAllowanceMm: matchedRule.endAllowanceMm,
       shopNotes: matchedRule.shopNotes,
       ...(typeof avgPitchDeg === 'number' ? { pitchDeg: avgPitchDeg } : {}),
+      ...(typeof line.eaveHeightM === 'number' ? { eaveHeightM: +line.eaveHeightM.toFixed(2) } : {}),
       recommendationReason: recommendation.reason,
       recommendationConfidence: recommendation.confidence,
       leftEndTreatment: recommendation.leftEndTreatment,
@@ -885,61 +887,302 @@ export interface StaleFlashingItem {
   deltaLengthM: number;
 }
 
+export interface DetectStaleFlashingOptions {
+  flashingContext?: FlashingRuleContext;
+  libraryProfiles?: FlashingProfile[];
+  ruleSet?: FlashingRuleSet;
+  previousConflicts?: FlashingRebuildConflict[];
+  nowIso?: string;
+}
+
 export interface StaleFlashingReport {
   staleItems: StaleFlashingItem[];
   orphanAssignments: RoofFlashingAssignment[];
   syncedAssignments: RoofFlashingAssignment[];
+  flashingConflicts: FlashingRebuildConflict[];
+  warnings: string[];
   hasChanges: boolean;
 }
 
 /**
- * Detects flashing assignments whose underlying ExactRoofing edge length, kind, or pitch drifted
- * after assignment, and builds a safe 1-click synced assignment list preserving manual profile choices.
+ * Synchronizes existing flashing assignments against CURRENT assignable roof lines:
+ * - Never leaves stale lengths/pitches/eave-heights on active edges (tight thresholds: >0.02m length, >0.5deg pitch, >0.02m eave Z)
+ * - Re-resolves rule-owned assignments (`source === 'rule'`) when edge `flashingKind` changes
+ * - Surfaces structured `FlashingRebuildConflict` records (without silently dropping or ordering the wrong profile)
+ *   when a `source === 'user'` override is orphaned or its edge `flashingKind` changes incompatibly
+ * - Drops orphaned `source === 'rule'` assignments cleanly with a warning
+ * - Idempotent when invoked repeatedly on unchanged geometry
  */
 export function detectStaleFlashingAssignments(
   assignableLines: AssignableRoofLine[],
-  assignments: RoofFlashingAssignment[]
+  assignments: RoofFlashingAssignment[],
+  options?: DetectStaleFlashingOptions
 ): StaleFlashingReport {
   const lineById = new Map(assignableLines.map((l) => [l.lineId, l]));
   const staleItems: StaleFlashingItem[] = [];
   const orphanAssignments: RoofFlashingAssignment[] = [];
   const syncedAssignments: RoofFlashingAssignment[] = [];
+  const flashingConflicts: FlashingRebuildConflict[] = [];
+  const warnings: string[] = [];
+  const processedLineIds = new Set<string>();
+  let hasChanges = false;
+  const nowIso = options?.nowIso || new Date().toISOString();
 
-  assignments.forEach((assign) => {
+  // Merge active assignments + any prior unresolved user conflicts so temporary edge disappearances
+  // or repeated double-recompute passes remain strictly idempotent.
+  const candidates: Array<{ assign: RoofFlashingAssignment; fromPriorConflict?: FlashingRebuildConflict }> =
+    assignments.map((a) => ({ assign: a }));
+
+  (options?.previousConflicts || []).forEach((prevConflict) => {
+    if (!assignments.some((a) => a.lineId === prevConflict.lineId)) {
+      candidates.push({ assign: prevConflict.assignment, fromPriorConflict: prevConflict });
+    }
+  });
+
+  candidates.forEach(({ assign, fromPriorConflict }) => {
+    if (processedLineIds.has(assign.lineId)) return;
+    processedLineIds.add(assign.lineId);
+
+    const isRuleOwned = assign.source === 'rule';
     const line = lineById.get(assign.lineId);
-    if (!line) {
-      orphanAssignments.push(assign);
-      return;
-    }
 
-    const reasons: string[] = [];
-    const deltaLengthM = +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3);
-    if (Math.abs(deltaLengthM) > 0.04) {
-      reasons.push(
-        `Slope run changed ${assign.trueSlopeLengthM.toFixed(2)}m -> ${line.trueSlopeLengthM.toFixed(2)}m`
-      );
-    }
-    if (line.flashingKind !== assign.flashingKind) {
-      reasons.push(`Edge role changed ${assign.flashingKind} -> ${line.flashingKind}`);
+    if (!line) {
+      if (!fromPriorConflict) {
+        orphanAssignments.push(assign);
+        hasChanges = true;
+      }
+      if (isRuleOwned) {
+        warnings.push(
+          `Removed rule flashing on "${assign.lineLabel}" (${assign.flashingKind}) because the edge no longer exists.`
+        );
+      } else {
+        const conflict: FlashingRebuildConflict = fromPriorConflict
+          ? {
+              ...fromPriorConflict,
+              currentKind: undefined,
+              reason: 'orphaned_user_assignment',
+              message: `Manual flashing "${assign.profileName}" on "${assign.lineLabel}" lost its roof edge after geometry rebuild.`
+            }
+          : {
+              id: `flash-conflict-orphan-${assign.lineId}`,
+              lineId: assign.lineId,
+              lineLabel: assign.lineLabel,
+              reason: 'orphaned_user_assignment',
+              previousKind: assign.flashingKind,
+              profileId: assign.profileId,
+              profileName: assign.profileName,
+              productCode: assign.productCode,
+              message: `Manual flashing "${assign.profileName}" on "${assign.lineLabel}" lost its roof edge after geometry rebuild.`,
+              assignment: assign
+            };
+        flashingConflicts.push(conflict);
+        warnings.push(conflict.message);
+      }
+      return;
     }
 
     const avgPitch =
       line.pitchesDeg.length > 0
         ? +(line.pitchesDeg.reduce((s, p) => s + p, 0) / line.pitchesDeg.length).toFixed(1)
         : undefined;
+    const currentEaveH =
+      typeof line.eaveHeightM === 'number' ? +line.eaveHeightM.toFixed(2) : undefined;
+
+    const kindChanged = line.flashingKind !== assign.flashingKind;
+    const outOfScope =
+      Boolean(options?.flashingContext?.outOfScopeLineIds?.includes(line.lineId)) ||
+      Boolean(options?.flashingContext?.outOfScopeKinds?.includes(line.flashingKind));
+
+    // Role change handling (e.g. eave <-> barge, ridge <-> hip)
+    if (kindChanged) {
+      if (isRuleOwned) {
+        if (line.flashingKind === 'eave' || outOfScope) {
+          hasChanges = true;
+          staleItems.push({
+            assignment: assign,
+            line,
+            reasons: [`Edge role changed ${assign.flashingKind} -> ${line.flashingKind} (rule dropped)`],
+            deltaLengthM: +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3)
+          });
+          warnings.push(
+            `Removed rule flashing on "${line.label}" after role changed from ${assign.flashingKind} to ${line.flashingKind}.`
+          );
+          return;
+        }
+
+        if (options?.ruleSet && options?.flashingContext && options?.libraryProfiles) {
+          const matchedRule = resolveMatchingFlashingRule(options.ruleSet.rules, line.flashingKind, {
+            ...options.flashingContext,
+            pitchDeg: avgPitch ?? options.flashingContext.pitchDeg
+          });
+          if (!matchedRule) {
+            hasChanges = true;
+            const conflict: FlashingRebuildConflict = {
+              id: `flash-conflict-norule-${line.lineId}`,
+              lineId: line.lineId,
+              lineLabel: line.label,
+              reason: 'no_rule_for_new_role',
+              previousKind: assign.flashingKind,
+              currentKind: line.flashingKind,
+              profileId: assign.profileId,
+              profileName: assign.profileName,
+              productCode: assign.productCode,
+              message: `"${line.label}" changed from ${assign.flashingKind} to ${line.flashingKind}, and no active flashing rule matches the new role.`,
+              assignment: assign
+            };
+            flashingConflicts.push(conflict);
+            warnings.push(conflict.message);
+            return;
+          }
+
+          const recommendation = recommendFlashingForRoofLine(
+            line,
+            options.flashingContext,
+            options.ruleSet.rules,
+            options.libraryProfiles
+          );
+          const profile = resolveLibraryProfileForRule(matchedRule, line, options.libraryProfiles);
+          const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, matchedRule);
+          const extracted = profile
+            ? extractAssignmentFlashingSpecs(profile, line.flashingKind)
+            : {
+                productCode: matchedRule.productCode,
+                developedBlankWidthMm: Math.max(matchedRule.coverMm + 120, 250),
+                girthTier: '301-450mm',
+                bendCount: 2,
+                keyAnglesDeg: [],
+                hasHemCrush: false
+              };
+          const blankWidthMm = Math.max(
+            extracted.developedBlankWidthMm,
+            Math.round(matchedRule.coverMm || 0)
+          );
+          const productCode = (matchedRule.productCode || extracted.productCode)
+            .trim()
+            .toUpperCase();
+          const notesText = matchedRule.shopNotes?.trim() || getDefaultMitreNotes(line.flashingKind);
+
+          hasChanges = true;
+          staleItems.push({
+            assignment: assign,
+            line,
+            reasons: [`Edge role changed ${assign.flashingKind} -> ${line.flashingKind} (rule updated)`],
+            deltaLengthM: +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3)
+          });
+          syncedAssignments.push({
+            ...assign,
+            lineLabel: line.label,
+            flashingKind: line.flashingKind,
+            profileId: profile?.id || matchedRule.libraryProfileId,
+            profileName: profile?.name || matchedRule.label || productCode,
+            productCode,
+            developedBlankWidthMm: blankWidthMm,
+            girthTier: extracted.girthTier,
+            bendCount: extracted.bendCount,
+            keyAnglesDeg: extracted.keyAnglesDeg,
+            hasHemCrush: extracted.hasHemCrush,
+            planLengthM: line.planLengthM,
+            trueSlopeLengthM: line.trueSlopeLengthM,
+            pieceLengthLm: stickPlan.pieceLengthLm,
+            pieceLengthMm: stickPlan.pieceLengthMm,
+            quantity: stickPlan.quantity,
+            totalLinearMetres: stickPlan.totalLinearMetres,
+            notes: notesText,
+            ruleId: matchedRule.id,
+            coverMm: matchedRule.coverMm,
+            preferredStickMm: matchedRule.preferredStickMm,
+            maxStickMm: matchedRule.maxStickMm,
+            joinAllowanceMm: matchedRule.joinAllowanceMm,
+            endAllowanceMm: matchedRule.endAllowanceMm,
+            shopNotes: matchedRule.shopNotes,
+            ...(typeof avgPitch === 'number' ? { pitchDeg: avgPitch } : {}),
+            ...(typeof currentEaveH === 'number' ? { eaveHeightM: currentEaveH } : {}),
+            recommendationReason: recommendation.reason,
+            recommendationConfidence: recommendation.confidence,
+            leftEndTreatment: recommendation.leftEndTreatment,
+            rightEndTreatment: recommendation.rightEndTreatment,
+            assignedAt: nowIso
+          });
+          warnings.push(
+            `Re-resolved rule flashing on "${line.label}" from ${assign.flashingKind} (${assign.productCode || assign.profileName}) to ${line.flashingKind} (${productCode}).`
+          );
+          return;
+        }
+      } else {
+        // User manual override on an edge whose flashingKind changed:
+        // do NOT silently order the wrong profile type, and do NOT lose user override data.
+        if (!fromPriorConflict) {
+          hasChanges = true;
+        }
+        const conflict: FlashingRebuildConflict = {
+          id: `flash-conflict-role-${line.lineId}`,
+          lineId: line.lineId,
+          lineLabel: line.label,
+          reason: 'role_changed_manual_override',
+          previousKind: assign.flashingKind,
+          currentKind: line.flashingKind,
+          profileId: assign.profileId,
+          profileName: assign.profileName,
+          productCode: assign.productCode,
+          message: `Manual ${assign.flashingKind} flashing "${assign.profileName}" on "${line.label}" conflicts with updated edge role (${line.flashingKind}). Reassign or clear conflict.`,
+          assignment: assign
+        };
+        flashingConflicts.push(conflict);
+        warnings.push(conflict.message);
+        return;
+      }
+    }
+
+    const reasons: string[] = [];
+    const deltaLengthM = +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3);
+    const deltaPlanM = +(line.planLengthM - assign.planLengthM).toFixed(3);
+    if (Math.abs(deltaLengthM) > 0.02 || Math.abs(deltaPlanM) > 0.02) {
+      reasons.push(
+        `Slope run changed ${assign.trueSlopeLengthM.toFixed(2)}m -> ${line.trueSlopeLengthM.toFixed(2)}m`
+      );
+    }
+    if (kindChanged) {
+      reasons.push(`Edge role changed ${assign.flashingKind} -> ${line.flashingKind}`);
+    }
     if (
       typeof avgPitch === 'number' &&
       typeof assign.pitchDeg === 'number' &&
-      Math.abs(avgPitch - assign.pitchDeg) > 1.5
+      Math.abs(avgPitch - assign.pitchDeg) > 0.5
     ) {
       reasons.push(`Pitch changed ${assign.pitchDeg.toFixed(1)}° -> ${avgPitch.toFixed(1)}°`);
     }
+    if (
+      typeof currentEaveH === 'number' &&
+      typeof assign.eaveHeightM === 'number' &&
+      Math.abs(currentEaveH - assign.eaveHeightM) > 0.02
+    ) {
+      reasons.push(`Eave Z changed ${assign.eaveHeightM.toFixed(2)}m -> ${currentEaveH.toFixed(2)}m`);
+    }
 
     if (reasons.length === 0) {
-      syncedAssignments.push(assign);
+      // Recover prior conflict cleanly if the edge returned with matching role/geometry
+      if (fromPriorConflict) {
+        hasChanges = true;
+      }
+      // Backfill missing pitchDeg / eaveHeightM deterministically without bumping assignedAt
+      const needsMetaBackfill =
+        (typeof avgPitch === 'number' && assign.pitchDeg === undefined) ||
+        (typeof currentEaveH === 'number' && assign.eaveHeightM === undefined);
+      if (needsMetaBackfill) {
+        syncedAssignments.push({
+          ...assign,
+          ...(typeof avgPitch === 'number' && assign.pitchDeg === undefined ? { pitchDeg: avgPitch } : {}),
+          ...(typeof currentEaveH === 'number' && assign.eaveHeightM === undefined
+            ? { eaveHeightM: currentEaveH }
+            : {})
+        });
+      } else {
+        syncedAssignments.push(assign);
+      }
       return;
     }
 
+    hasChanges = true;
     staleItems.push({ assignment: assign, line, reasons, deltaLengthM });
 
     const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, {
@@ -960,14 +1203,23 @@ export function detectStaleFlashingAssignments(
       quantity: stickPlan.quantity,
       totalLinearMetres: stickPlan.totalLinearMetres,
       ...(typeof avgPitch === 'number' ? { pitchDeg: avgPitch } : {}),
-      assignedAt: new Date().toISOString()
+      ...(typeof currentEaveH === 'number' ? { eaveHeightM: currentEaveH } : {}),
+      assignedAt: nowIso
     });
   });
+
+  if (staleItems.length > 0) {
+    warnings.unshift(
+      `Synchronized ${staleItems.length} flashing assignment(s) after geometry changes.`
+    );
+  }
 
   return {
     staleItems,
     orphanAssignments,
     syncedAssignments,
-    hasChanges: staleItems.length > 0 || orphanAssignments.length > 0
+    flashingConflicts,
+    warnings,
+    hasChanges
   };
 }

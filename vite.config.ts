@@ -27,7 +27,7 @@ export default defineConfig(() => {
         ],
         manifest: false, // Supplied dynamically via public/manifest*.webmanifest
         workbox: {
-          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
           navigateFallback: '/index.html',
         }

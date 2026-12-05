@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  AlertTriangle,
   Building2,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
   ClipboardCheck,
   Compass,
   Database,
@@ -16,47 +14,40 @@ import {
   Layers,
   Mail,
   Map as MapIcon,
+  MoreHorizontal,
   Package,
   PenTool,
   Plus,
-  Search,
   Settings,
-  ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   UserCircle,
   Users,
   X
 } from 'lucide-react';
-import { Project, Quote } from '../types/crm';
+import { Project } from '../types/crm';
 import { NavTab } from './Sidebar';
-import {
-  ActiveToolId,
-  computeJobSummaryStats,
-  getJobAddressHeadline,
-  JOB_TOOLS
-} from '../utils/jobStages';
+import { ActiveToolId, JOB_TOOLS } from '../utils/jobStages';
 import { useAuth } from '../contexts/AuthContext';
 import { canManageUsers, ROLE_LABELS } from '../lib/authority';
-import { ArchtechLogo } from './ArchtechLogo';
+import {
+  TOOL_INDICATOR_TRANSITION,
+  getPressableProps,
+  jobBackdropVariants,
+  jobPickerVariants
+} from '../ui/motion';
 
 interface Props {
+  variant?: 'rail' | 'bottom';
   projects: Project[];
-  quotes: Quote[];
   selectedProjectId: string;
   activeTab: NavTab;
   activeStage: ActiveToolId;
   inJobShell: boolean;
-  isCollapsed: boolean;
-  setIsCollapsed: (val: boolean) => void;
-  focusSearchTrigger?: number;
-  onSelectJob: (projectId: string) => void;
   onSelectTool: (tool: ActiveToolId) => void;
   onNavigateCompanyTab: (tab: NavTab) => void;
   onOpenClientPortal: (projectId?: string) => void;
   onQuickNewJob: () => void;
-  onOpenCommandPalette: () => void;
-  onCloseMobile?: () => void;
 }
 
 const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
@@ -68,39 +59,34 @@ const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
   site_install: HardHat
 };
 
+// Mobile sticky bottom bar prioritizes the 5 primary bench tools + Brief in sheet
+const MOBILE_PRIMARY_TOOL_IDS: ActiveToolId[] = [
+  'measure_model',
+  'flashings',
+  'takeoff_order',
+  'quote_proposal',
+  'site_install'
+];
+
 export const JobRail: React.FC<Props> = ({
+  variant = 'rail',
   projects,
-  quotes,
   selectedProjectId,
   activeTab,
   activeStage,
   inJobShell,
-  isCollapsed,
-  setIsCollapsed,
-  focusSearchTrigger = 0,
-  onSelectJob,
   onSelectTool,
   onNavigateCompanyTab,
   onOpenClientPortal,
-  onQuickNewJob,
-  onOpenCommandPalette,
-  onCloseMobile
+  onQuickNewJob
 }) => {
   const { activeRole, profile } = useAuth();
-  const [filter, setFilter] = useState('');
+  const reduced = useReducedMotion();
   const [isCompanyOpen, setIsCompanyOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const companyMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (focusSearchTrigger > 0) {
-      if (isCollapsed) setIsCollapsed(false);
-      setTimeout(() => searchInputRef.current?.focus(), 40);
-    }
-  }, [focusSearchTrigger, isCollapsed, setIsCollapsed]);
-
-  useEffect(() => {
-    if (!isCompanyOpen) return;
+    if (!isCompanyOpen || variant === 'bottom') return;
     const handleOutside = (e: MouseEvent) => {
       if (companyMenuRef.current && !companyMenuRef.current.contains(e.target as Node)) {
         setIsCompanyOpen(false);
@@ -108,6 +94,15 @@ export const JobRail: React.FC<Props> = ({
     };
     window.addEventListener('mousedown', handleOutside);
     return () => window.removeEventListener('mousedown', handleOutside);
+  }, [isCompanyOpen, variant]);
+
+  useEffect(() => {
+    if (!isCompanyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCompanyOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [isCompanyOpen]);
 
   const pendingApprovalsCount = useMemo(
@@ -118,23 +113,6 @@ export const JobRail: React.FC<Props> = ({
         0
       ),
     [projects]
-  );
-
-  const filteredProjects = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter(
-      (p) =>
-        p.siteAddress.toLowerCase().includes(q) ||
-        p.clientName.toLowerCase().includes(q) ||
-        p.projectNumber.toLowerCase().includes(q) ||
-        p.title.toLowerCase().includes(q)
-    );
-  }, [projects, filter]);
-
-  const activeJob = useMemo(
-    () => projects.find((p) => p.id === selectedProjectId) || projects[0],
-    [projects, selectedProjectId]
   );
 
   const companyItems: {
@@ -171,369 +149,323 @@ export const JobRail: React.FC<Props> = ({
   const handleSelectCompany = (tab: NavTab) => {
     setIsCompanyOpen(false);
     onNavigateCompanyTab(tab);
-    onCloseMobile?.();
   };
+
+  if (variant === 'bottom') {
+    const mobileTools = MOBILE_PRIMARY_TOOL_IDS.map((id) =>
+      JOB_TOOLS.find((t) => t.id === id)
+    ).filter((t): t is (typeof JOB_TOOLS)[number] => Boolean(t));
+
+    return (
+      <>
+        <nav
+          aria-label="Mobile Field Tools"
+          className="fixed bottom-0 inset-x-0 z-40 bg-[#080d18]/95 backdrop-blur-md border-t border-slate-800/90 px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5 select-none"
+        >
+          {mobileTools.map((tool) => {
+            const Icon = TOOL_ICONS[tool.id];
+            const isToolActive = inJobShell && activeStage === tool.id;
+            return (
+              <motion.button
+                key={tool.id}
+                type="button"
+                {...getPressableProps(reduced)}
+                onClick={() => {
+                  setIsCompanyOpen(false);
+                  onSelectTool(tool.id);
+                }}
+                aria-current={isToolActive ? 'page' : undefined}
+                className={`relative flex-1 min-w-0 min-h-[44px] py-1 px-1 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  isToolActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {isToolActive && (
+                  <motion.span
+                    layoutId="mobileToolActivePill"
+                    transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
+                    className="absolute inset-0 rounded-lg bg-sky-600/20 border border-sky-500/40 pointer-events-none"
+                  />
+                )}
+                <Icon
+                  className={`w-4 h-4 relative z-10 ${
+                    isToolActive ? 'text-sky-400' : 'text-slate-400'
+                  }`}
+                />
+                <span className="text-[10px] font-medium leading-none truncate relative z-10">
+                  {tool.toolLabel}
+                </span>
+              </motion.button>
+            );
+          })}
+
+          <motion.button
+            type="button"
+            {...getPressableProps(reduced)}
+            onClick={() => setIsCompanyOpen((v) => !v)}
+            aria-expanded={isCompanyOpen}
+            className={`relative min-w-[50px] min-h-[44px] py-1 px-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+              !inJobShell || isCompanyOpen || (inJobShell && activeStage === 'site_context')
+                ? 'text-white bg-slate-800/80 border border-slate-700'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+            <span className="text-[10px] font-medium leading-none">More</span>
+            {pendingApprovalsCount > 0 && (
+              <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-amber-400" />
+            )}
+          </motion.button>
+        </nav>
+
+        <AnimatePresence>
+          {isCompanyOpen && (
+            <motion.div
+              variants={jobBackdropVariants}
+              initial="closed"
+              animate="open"
+              exit="closed"
+              className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-2xs flex items-end justify-center"
+              onClick={() => setIsCompanyOpen(false)}
+            >
+              <motion.div
+                variants={jobPickerVariants}
+                initial="closed"
+                animate="open"
+                exit="closed"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-h-[82dvh] bg-[#0d1424] border-t border-slate-700/90 rounded-t-2xl p-3 pb-[max(16px,env(safe-area-inset-bottom))] overflow-y-auto text-xs text-slate-200 space-y-3"
+              >
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div>
+                    <div className="font-semibold text-white">Job Brief &amp; Company</div>
+                    <div className="text-[11px] text-slate-400">
+                      {profile?.full_name || ROLE_LABELS[activeRole]}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCompanyOpen(false)}
+                    className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Quick Actions */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanyOpen(false);
+                      onSelectTool('site_context');
+                    }}
+                    className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-left font-semibold flex items-center gap-1.5 cursor-pointer ${
+                      inJobShell && activeStage === 'site_context'
+                        ? 'bg-sky-600/20 border-sky-500/40 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-200'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span className="truncate">Job Brief</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanyOpen(false);
+                      onQuickNewJob();
+                    }}
+                    className="min-h-[44px] px-2.5 py-2 rounded-lg bg-sky-600 text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">New Job</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanyOpen(false);
+                      onOpenClientPortal(selectedProjectId);
+                    }}
+                    className="min-h-[44px] px-2.5 py-2 rounded-lg bg-emerald-950/60 border border-emerald-700/40 text-emerald-300 font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Portal</span>
+                  </button>
+                </div>
+
+                {/* Company Views Grid */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {visibleCompanyItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = !inJobShell && activeTab === item.tab;
+                    return (
+                      <button
+                        key={item.tab}
+                        type="button"
+                        onClick={() => handleSelectCompany(item.tab)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-left font-medium flex items-center justify-between gap-2 cursor-pointer ${
+                          isActive
+                            ? 'bg-sky-600/20 text-sky-300 border-sky-500/40'
+                            : 'bg-slate-900/80 text-slate-200 border-slate-800'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge && (
+                          <span className="font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
 
   return (
     <aside
-      className={`${
-        isCollapsed ? 'w-14' : 'w-64'
-      } h-full bg-[#070b14] border-r border-slate-800/90 text-slate-200 flex flex-col shrink-0 transition-all duration-150 select-none relative z-30`}
+      aria-label="Primary Tool Rail"
+      className="w-[68px] h-full bg-[#070b14] border-r border-slate-800/90 text-slate-200 flex flex-col items-center justify-between py-2 px-1.5 shrink-0 select-none relative z-30"
     >
-      {/* Top Bar */}
-      <div className="h-11 px-2.5 border-b border-slate-800/80 flex items-center justify-between gap-1.5 shrink-0">
-        {!isCollapsed ? (
-          <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setIsCollapsed(false)}
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-300 hover:bg-slate-800/80 cursor-pointer mx-auto"
-            title="Expand Navigation"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        )}
-
-        {!isCollapsed && (
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                onQuickNewJob();
-                onCloseMobile?.();
-              }}
-              className="h-7 px-2 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              title="New Roofing Job"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Job</span>
-            </button>
-            {onCloseMobile ? (
-              <button
-                type="button"
-                onClick={onCloseMobile}
-                className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                title="Close Drawer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsCollapsed(true)}
-                className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                title="Collapse Navigation"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Persistent Active Job Selector Chip (Axis 1 Anchor) */}
-      {!isCollapsed && activeJob && (
-        <div className="px-2 pt-2 pb-1.5 border-b border-slate-800/70 shrink-0">
-          <div className="text-[11px] font-medium text-slate-400 px-1 mb-1 flex items-center justify-between">
-            <span>Current Job</span>
-            <span className="font-mono text-slate-500">{activeJob.projectNumber}</span>
-          </div>
-          <select
-            aria-label="Current active job"
-            value={activeJob.id}
-            onChange={(e) => onSelectJob(e.target.value)}
-            className="w-full h-8 px-2 rounded-lg bg-slate-900 border border-slate-700/90 text-xs font-semibold text-white focus:outline-none focus:border-sky-500 cursor-pointer truncate"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {getJobAddressHeadline(p)} — {p.clientName}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* Axis 2: First-Class Tools (1-click direct entry from anywhere) */}
-      <nav aria-label="Primary Tools" className="px-1.5 py-2 border-b border-slate-800/70 space-y-0.5 shrink-0">
-        {!isCollapsed && (
-          <div className="px-2 pb-1 text-[11px] font-semibold text-slate-500 flex items-center justify-between">
-            <span>Tools</span>
-            <button
-              type="button"
-              onClick={onOpenCommandPalette}
-              className="text-[10px] font-mono text-slate-400 hover:text-white cursor-pointer"
-              title="Command Palette (Cmd/Ctrl+K)"
-            >
-              ⌘K
-            </button>
-          </div>
-        )}
-
+      {/* Top & Primary First-Class Tools */}
+      <nav aria-label="Primary Tools" className="w-full flex flex-col items-center gap-1">
         {JOB_TOOLS.map((tool) => {
           const Icon = TOOL_ICONS[tool.id];
           const isToolActive = inJobShell && activeStage === tool.id;
           return (
-            <button
+            <motion.button
               key={tool.id}
               type="button"
-              onClick={() => {
-                onSelectTool(tool.id);
-                onCloseMobile?.();
-              }}
+              {...getPressableProps(reduced)}
+              onClick={() => onSelectTool(tool.id)}
               title={tool.shortcut ? `${tool.toolLabel} (${tool.shortcut})` : tool.toolLabel}
-              className={`w-full rounded-lg transition-colors cursor-pointer flex items-center ${
-                isCollapsed
-                  ? 'h-9 w-10 mx-auto justify-center'
-                  : 'h-8 px-2.5 justify-between gap-2'
-              } ${
+              aria-current={isToolActive ? 'page' : undefined}
+              className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
                 isToolActive
-                  ? 'bg-sky-600/20 text-white border border-sky-500/40'
-                  : 'text-slate-300 hover:bg-slate-900 hover:text-white border border-transparent'
+                  ? 'text-white'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    isToolActive ? 'text-sky-400' : 'text-slate-400'
-                  }`}
+              {isToolActive && (
+                <motion.span
+                  layoutId="desktopToolActivePill"
+                  transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
+                  className="absolute inset-0 rounded-lg bg-sky-600/20 border border-sky-500/40 pointer-events-none"
                 />
-                {!isCollapsed && (
-                  <span className="text-xs font-medium truncate whitespace-nowrap">
-                    {tool.toolLabel}
-                  </span>
-                )}
-              </span>
-              {!isCollapsed && tool.shortcut && (
-                <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                  {tool.shortcut}
-                </span>
               )}
-            </button>
+              <Icon
+                className={`w-4 h-4 relative z-10 ${
+                  isToolActive ? 'text-sky-400' : 'text-slate-400'
+                }`}
+              />
+              <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap relative z-10">
+                {tool.toolLabel}
+              </span>
+            </motion.button>
           );
         })}
       </nav>
 
-      {/* Search & Fast Job Switcher List */}
-      {!isCollapsed ? (
-        <div className="px-2 pt-2 pb-1 shrink-0">
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Switch job ( / )"
-              className="w-full h-8 pl-8 pr-7 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500/70"
-            />
-            {filter && (
-              <button
-                type="button"
-                onClick={() => setFilter('')}
-                className="absolute right-2 text-slate-500 hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="p-1.5 border-b border-slate-800/70 flex flex-col items-center gap-1">
-          <button
-            type="button"
-            onClick={onQuickNewJob}
-            className="w-9 h-9 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center justify-center cursor-pointer"
-            title="New Job"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto py-1 px-1.5 space-y-0.5">
-        {!isCollapsed && (
-          <div className="px-2 py-1 flex items-center justify-between text-[11px] font-semibold text-slate-500">
-            <span>Jobs ({filteredProjects.length})</span>
-            {pendingApprovalsCount > 0 && (
-              <button
-                type="button"
-                onClick={() => handleSelectCompany('approvals')}
-                className="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <ShieldAlert className="w-3 h-3" />
-                <span>{pendingApprovalsCount}</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {filteredProjects.map((proj) => {
-          const isSelected = proj.id === selectedProjectId;
-          const stats = computeJobSummaryStats(proj, quotes);
-          const address = getJobAddressHeadline(proj);
-
-          if (isCollapsed) {
-            return (
-              <button
-                key={proj.id}
-                type="button"
-                onClick={() => {
-                  onSelectJob(proj.id);
-                  onCloseMobile?.();
-                }}
-                title={`${address} · ${proj.clientName}`}
-                className={`w-10 h-9 mx-auto rounded-lg flex items-center justify-center text-[11px] font-bold transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-slate-800 text-white border border-sky-500/60'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                }`}
-              >
-                {address.slice(0, 2).toUpperCase()}
-              </button>
-            );
-          }
-
-          return (
-            <button
-              key={proj.id}
-              type="button"
-              onClick={() => {
-                onSelectJob(proj.id);
-                onCloseMobile?.();
-              }}
-              className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex flex-col gap-0.5 border ${
-                isSelected
-                  ? 'bg-slate-800/90 text-white border-slate-700'
-                  : 'text-slate-400 hover:bg-slate-900/90 hover:text-slate-100 border-transparent'
-              }`}
+      {/* Bottom Quick Job + Company Popover */}
+      <div
+        className="w-full flex flex-col items-center gap-1.5 pt-2 border-t border-slate-800/80 relative"
+        ref={companyMenuRef}
+      >
+        <AnimatePresence>
+          {isCompanyOpen && (
+            <motion.div
+              variants={jobPickerVariants}
+              initial="closed"
+              animate="open"
+              exit="closed"
+              className="absolute left-[64px] bottom-0 w-56 bg-[#0d1424] border border-slate-700/90 rounded-xl shadow-2xl p-1.5 z-50 max-h-[78vh] overflow-y-auto origin-bottom-left"
             >
-              <div className="flex items-center justify-between gap-1.5 min-w-0">
-                <span
-                  className={`text-xs font-semibold truncate ${
-                    isSelected ? 'text-white' : 'text-slate-200'
-                  }`}
-                >
-                  {address}
-                </span>
-                {stats.conflicts.length > 0 && (
-                  <AlertTriangle
-                    className="w-3 h-3 text-amber-400 shrink-0"
-                    aria-label={stats.conflicts[0]}
-                  />
-                )}
+              <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-800/80 mb-1 flex items-center justify-between">
+                <span>Company</span>
+                <span className="font-mono text-slate-500">{ROLE_LABELS[activeRole]}</span>
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 truncate tabular-nums">
-                <span className="truncate">{proj.clientName}</span>
-                <span className="shrink-0 font-mono text-slate-400">
-                  {stats.totalAreaM2}m²
-                </span>
-              </div>
-            </button>
-          );
-        })}
-
-        {!isCollapsed && filteredProjects.length === 0 && (
-          <div className="px-3 py-4 text-center text-xs text-slate-500">
-            No matching jobs.
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Company Overflow & Role Strip */}
-      <div className="p-2 border-t border-slate-800/80 space-y-1.5 shrink-0" ref={companyMenuRef}>
-        {isCompanyOpen && (
-          <div
-            className={`absolute ${
-              isCollapsed ? 'left-14 bottom-2' : 'left-2 right-2 bottom-14'
-            } bg-[#0d1424] border border-slate-700/90 rounded-xl shadow-2xl p-1.5 z-50 max-h-[75vh] overflow-y-auto`}
-          >
-            <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-800/80 mb-1 flex items-center justify-between">
-              <span>Company Tools</span>
-              <span className="font-mono text-slate-500">{ROLE_LABELS[activeRole]}</span>
-            </div>
-            <div className="space-y-0.5">
-              {visibleCompanyItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = !inJobShell && activeTab === item.tab;
-                return (
-                  <button
-                    key={item.tab}
-                    type="button"
-                    onClick={() => handleSelectCompany(item.tab)}
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-sky-600/20 text-sky-300 border border-sky-500/30'
-                        : 'text-slate-300 hover:bg-slate-800/90 hover:text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.badge && (
-                      <span className="text-[10px] font-mono font-bold text-amber-300">
-                        {item.badge}
+              <div className="space-y-0.5">
+                {visibleCompanyItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = !inJobShell && activeTab === item.tab;
+                  return (
+                    <button
+                      key={item.tab}
+                      type="button"
+                      onClick={() => handleSelectCompany(item.tab)}
+                      className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-sky-600/20 text-sky-300 border border-sky-500/30'
+                          : 'text-slate-300 hover:bg-slate-800/90 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{item.label}</span>
                       </span>
-                    )}
+                      {item.badge && (
+                        <span className="text-[10px] font-mono font-bold text-amber-300 tabular-nums">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                <div className="border-t border-slate-800 my-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanyOpen(false);
+                      onOpenClientPortal(selectedProjectId);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 text-emerald-300 hover:bg-emerald-950/50 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Client Portal</span>
                   </button>
-                );
-              })}
-
-              <div className="border-t border-slate-800 my-1 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCompanyOpen(false);
-                    onOpenClientPortal(selectedProjectId);
-                    onCloseMobile?.();
-                  }}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 text-emerald-300 hover:bg-emerald-950/50 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>Client Portal</span>
-                </button>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <button
+        <motion.button
           type="button"
+          {...getPressableProps(reduced)}
+          onClick={onQuickNewJob}
+          title="New Roofing Job"
+          className="w-full py-1.5 px-1 rounded-lg bg-sky-600/15 hover:bg-sky-600/30 border border-sky-500/35 text-sky-300 hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span className="text-[10px] font-semibold leading-none">+ Job</span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          {...getPressableProps(reduced)}
           onClick={() => setIsCompanyOpen((v) => !v)}
-          className={`w-full h-9 rounded-lg px-2.5 flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer border ${
+          aria-expanded={isCompanyOpen}
+          title="Company tools: Jobs Board, Price Book, Coil Stock, Admin"
+          className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors border ${
             !inJobShell || isCompanyOpen
               ? 'bg-slate-800 text-white border-slate-700'
-              : 'bg-slate-900/80 text-slate-300 hover:text-white border-slate-800 hover:border-slate-700'
+              : 'bg-slate-900/70 text-slate-400 hover:text-white border-slate-800 hover:border-slate-700'
           }`}
-          title="Company tools: Jobs Board, Price Book, Coil Stock, Admin"
         >
-          <span className="flex items-center gap-2 min-w-0">
-            <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-            {!isCollapsed && (
-              <span className="truncate">
-                Company
-                {!inJobShell && activeTab !== 'projects'
-                  ? ` · ${
-                      visibleCompanyItems.find((i) => i.tab === activeTab)?.label || 'Tools'
-                    }`
-                  : ''}
-              </span>
-            )}
-          </span>
-          {!isCollapsed && (
-            <span className="text-[10px] font-mono text-slate-400 shrink-0">
-              {pendingApprovalsCount > 0 ? `${pendingApprovalsCount}!` : '···'}
-            </span>
+          <Building2 className="w-4 h-4" />
+          <span className="text-[10px] font-medium leading-none">Company</span>
+          {pendingApprovalsCount > 0 && (
+            <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-amber-400" />
           )}
-        </button>
-
-        {!isCollapsed && (
-          <div className="px-1.5 flex items-center justify-between text-[10px] text-slate-500">
-            <span className="truncate">{profile?.full_name || ROLE_LABELS[activeRole]}</span>
-            <span className="font-mono text-slate-600 shrink-0">M · F · O · Q · S</span>
-          </div>
-        )}
+        </motion.button>
       </div>
     </aside>
   );

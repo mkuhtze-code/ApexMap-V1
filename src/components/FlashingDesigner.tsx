@@ -83,6 +83,7 @@ interface Props {
   onUpdateProject: (project: Project) => void;
   onClose: () => void;
   initialProfileId?: string | null;
+  onSelectProfileId?: (profileId: string | null) => void;
   onSaveToLibrary?: (profile: FlashingProfile) => 'saved' | 'duplicate' | 'storage-error';
   onAddOrderLine?: (
     profile: FlashingProfile,
@@ -248,6 +249,7 @@ export const FlashingDesigner: React.FC<Props> = ({
   onUpdateProject,
   onClose,
   initialProfileId = null,
+  onSelectProfileId,
   onSaveToLibrary,
   onAddOrderLine,
   assignmentContext,
@@ -259,12 +261,23 @@ export const FlashingDesigner: React.FC<Props> = ({
   const profiles = anyProj.flashingProfiles || [];
 
   const starterPreset = useMemo(
-    () => matchStarterPreset(assignmentContext?.flashingKindLabel),
-    [assignmentContext?.flashingKindLabel]
+    () =>
+      (initialProfileId
+        ? ARCHITECTURAL_FLASHING_PRESETS.find((p) => p.id === initialProfileId)
+        : undefined) || matchStarterPreset(assignmentContext?.flashingKindLabel),
+    [assignmentContext?.flashingKindLabel, initialProfileId]
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(() => {
-    if (initialProfileId) return initialProfileId;
+    if (initialProfileId && profiles.some((p) => p.id === initialProfileId)) {
+      return initialProfileId;
+    }
+    if (
+      initialProfileId &&
+      ARCHITECTURAL_FLASHING_PRESETS.some((p) => p.id === initialProfileId)
+    ) {
+      return null;
+    }
     return profiles.length > 0 ? profiles[0].id : null;
   });
   const selected = profiles.find((p) => p.id === selectedId) || null;
@@ -527,6 +540,33 @@ export const FlashingDesigner: React.FC<Props> = ({
       }, 50);
     }
   }, [selectedId]);
+
+  // Sync incoming initialProfileId from parent stream host
+  const lastAppliedInitialProfileRef = useRef<string | null>(initialProfileId);
+  useEffect(() => {
+    if (!initialProfileId || initialProfileId === lastAppliedInitialProfileRef.current) return;
+    lastAppliedInitialProfileRef.current = initialProfileId;
+    if (profiles.some((p) => p.id === initialProfileId)) {
+      if (initialProfileId !== selectedId) {
+        setSelectedId(initialProfileId);
+      }
+      return;
+    }
+    const matchedPreset = ARCHITECTURAL_FLASHING_PRESETS.find((p) => p.id === initialProfileId);
+    if (matchedPreset && activeTemplateId !== matchedPreset.id) {
+      handleLoadPreset(matchedPreset);
+    }
+  }, [initialProfileId, profiles, selectedId, activeTemplateId]);
+
+  // Notify parent when selected profile ID changes inside Designer
+  const lastNotifiedProfileIdRef = useRef<string | null>(selected ? selected.id : null);
+  useEffect(() => {
+    if (selectedId === lastNotifiedProfileIdRef.current) return;
+    lastNotifiedProfileIdRef.current = selectedId;
+    if (selectedId) {
+      onSelectProfileId?.(selectedId);
+    }
+  }, [selectedId, onSelectProfileId]);
 
   // Fit starter points on initial mount
   useEffect(() => {

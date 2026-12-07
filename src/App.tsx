@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { MotionConfig } from 'motion/react';
-import { Activity, Search } from 'lucide-react';
+import { Activity, Calendar, FolderKanban, Search, Users } from 'lucide-react';
 import { 
   Lead, 
   Project, 
@@ -170,6 +170,7 @@ export default function App() {
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
+  const [initialFlashingMode, setInitialFlashingMode] = useState<'assign' | 'designer' | 'workshop' | null>(null);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
   const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
   const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
@@ -229,6 +230,7 @@ export default function App() {
     if (signal.nextAction.intakeMode) {
       setExactRoofingInitialIntake(signal.nextAction.intakeMode);
     }
+    setInitialFlashingMode(signal.nextAction.flashingModeHint ?? null);
     setActiveTab('projects');
   };
 
@@ -955,9 +957,9 @@ export default function App() {
 
   const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
     operation: 'Operation',
-    status_board: 'All Jobs Board',
-    leads: 'Leads & Enquiries',
-    schedule: 'Crew Schedule',
+    status_board: 'Jobs',
+    leads: 'Leads',
+    schedule: 'Schedule',
     site_visit: 'Field Sheet',
     approvals: 'Site Approvals',
     catalogue: 'Price Book',
@@ -975,9 +977,16 @@ export default function App() {
     exact_roofing: 'Measure'
   };
 
+  const isLensTab =
+    activeTab === 'operation' ||
+    activeTab === 'status_board' ||
+    activeTab === 'leads' ||
+    activeTab === 'schedule' ||
+    activeTab === 'site_visit';
+
   const isFullscreenCanvas =
     inJobShell ||
-    activeTab === 'operation' ||
+    isLensTab ||
     activeTab === 'exact_roofing' ||
     activeTab === 'flashing_designer';
 
@@ -1035,10 +1044,12 @@ export default function App() {
                 activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
                 selectedQuoteId={selectedQuoteId}
                 initialIntakeMode={exactRoofingInitialIntake}
+                initialFlashingMode={initialFlashingMode}
                 recentProjectIds={recentNav.recentProjectIds}
                 jobPickerOpenSignal={inJobShell ? jobPickerOpenSignal : 0}
                 isShellActive={inJobShell}
                 onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
+                onClearInitialFlashingMode={() => setInitialFlashingMode(null)}
                 onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
                 onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
                 onBackToOperation={() => {
@@ -1095,10 +1106,89 @@ export default function App() {
           )}
 
           {!inJobShell && (
-            /* Level 0 Operation & Company Lenses / Utility Views */
+            /* Level 0 Operation, Stage 2 Lenses & Company Utility Views */
             <>
-              {activeTab !== 'operation' && (
-                <header className="h-11 px-2 sm:px-3.5 bg-[#080d18] border-b border-slate-800/90 text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
+              <header className="h-11 px-2 sm:px-3.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
+                {isLensTab ? (
+                  <nav
+                    aria-label="Operations Lenses"
+                    className="flex items-center gap-1 overflow-x-auto min-w-0"
+                  >
+                    {(
+                      [
+                        {
+                          id: 'operation' as const,
+                          label: 'Operation',
+                          icon: Activity,
+                          active: activeTab === 'operation',
+                          metric:
+                            operationPulse.totals.blocked > 0
+                              ? operationPulse.totals.blocked
+                              : undefined,
+                          metricDanger: operationPulse.totals.blocked > 0
+                        },
+                        {
+                          id: 'status_board' as const,
+                          label: 'Jobs',
+                          icon: FolderKanban,
+                          active: activeTab === 'status_board',
+                          metric: projects.length
+                        },
+                        {
+                          id: 'leads' as const,
+                          label: 'Leads',
+                          icon: Users,
+                          active: activeTab === 'leads',
+                          metric: leads.length
+                        },
+                        {
+                          id: 'schedule' as const,
+                          label: 'Schedule',
+                          icon: Calendar,
+                          active: activeTab === 'schedule' || activeTab === 'site_visit'
+                        }
+                      ]
+                    ).map((lens) => {
+                      const Icon = lens.icon;
+                      return (
+                        <button
+                          key={lens.id}
+                          type="button"
+                          onClick={() => {
+                            setIsClientPortalMode(false);
+                            setActiveTab(lens.id);
+                          }}
+                          aria-current={lens.active ? 'page' : undefined}
+                          className={`min-h-[36px] sm:min-h-[30px] px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer border transition-colors shrink-0 ${
+                            lens.active
+                              ? 'bg-sky-600/20 border-sky-500/50 text-white'
+                              : 'bg-transparent border-transparent text-slate-300 hover:text-white hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <Icon
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              lens.active ? 'text-sky-300' : 'text-slate-400'
+                            }`}
+                          />
+                          <span>{lens.label}</span>
+                          {lens.metric !== undefined && (
+                            <span
+                              className={`text-[11px] font-mono tabular-nums ${
+                                lens.metricDanger
+                                  ? 'text-rose-300'
+                                  : lens.active
+                                  ? 'text-sky-300'
+                                  : 'text-slate-500'
+                              }`}
+                            >
+                              {lens.metric}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                ) : (
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
@@ -1126,33 +1216,51 @@ export default function App() {
                       / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
                     </span>
                   </div>
+                )}
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isLensTab && activeProject && (
+                    <div className="hidden md:block">
+                      <JobPickerPopover
+                        activeProject={activeProject}
+                        projects={projects}
+                        quotes={quotes}
+                        recentProjectIds={recentNav.recentProjectIds}
+                        externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
+                        onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                        onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsCommandPaletteOpen(true)}
+                    className="h-8 px-2 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    title="Search jobs & tools (Cmd/Ctrl+K)"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[10px] font-mono text-slate-400">⌘K</span>
+                  </button>
+                  {activeProject && (
                     <button
                       type="button"
-                      onClick={() => setIsCommandPaletteOpen(true)}
-                      className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      title="Search jobs & tools (Cmd/Ctrl+K)"
+                      onClick={() => setActiveTab('projects')}
+                      className="h-8 px-2.5 sm:px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap truncate max-w-[140px] sm:max-w-[200px]"
+                      title={`Resume ${activeProject.siteAddress}`}
                     >
-                      <Search className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline text-[10px] font-mono text-slate-500">⌘K</span>
-                    </button>
-                    {activeProject && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('projects')}
-                        className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
+                      <span className="sm:hidden">Resume</span>
+                      <span className="hidden sm:inline">
                         Back to {activeProject.siteAddress.split(',')[0]}
-                      </button>
-                    )}
-                  </div>
-                </header>
-              )}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </header>
 
               <main
                 className={
-                  activeTab === 'operation'
+                  isLensTab
                     ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-[var(--bench-canvas)]'
                     : activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
                     ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
@@ -1173,24 +1281,34 @@ export default function App() {
                 />
               )}
 
-              {(activeTab === 'status_board' || activeTab === 'leads') && (
+              {activeTab === 'status_board' && (
                 <JobStatusBoard
                   projects={projects}
+                  quotes={quotes}
                   selectedProjectId={activeProject?.id}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onQuickJobAction={handleQuickJobAction}
                   onAddNewProject={() => setIsNewJobModalOpen(true)}
-                  leadsCount={leads.length}
-                  initialView={activeTab === 'leads' ? 'enquiries' : 'list'}
-                  leadsContent={
-                    <LeadPipeline
-                      leads={leads}
-                      onUpdateLead={handleUpdateLead}
-                      onAddLead={handleAddLead}
-                      onCreateQuoteFromLead={handleCreateQuoteFromLead}
-                    />
-                  }
+                  initialView="list"
+                />
+              )}
+
+              {activeTab === 'leads' && (
+                <LeadPipeline
+                  leads={leads}
+                  projects={projects}
+                  quotes={quotes}
+                  onUpdateLead={handleUpdateLead}
+                  onAddLead={handleAddLead}
+                  onCreateQuoteFromLead={handleCreateQuoteFromLead}
+                  onFocusProject={(projectId, tool, intakeMode) => {
+                    if (tool) {
+                      handleQuickJobAction(projectId, tool, intakeMode);
+                    } else {
+                      handleOpenProjectDetails(projectId);
+                    }
+                  }}
                 />
               )}
 
@@ -1240,6 +1358,7 @@ export default function App() {
                 <ScheduleSiteHub
                   initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
                   projects={projects}
+                  quotes={quotes}
                   teamMembers={teamMembers}
                   selectedProjectId={activeProject?.id}
                   inspections={inspections}

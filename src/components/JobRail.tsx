@@ -135,9 +135,9 @@ export const JobRail: React.FC<Props> = ({
     adminOnly?: boolean;
   }[] = [
     { tab: 'operation', label: 'Operation', icon: Activity },
-    { tab: 'status_board', label: 'All Jobs Board', icon: FolderKanban },
-    { tab: 'leads', label: 'Leads & Enquiries', icon: Users },
-    { tab: 'schedule', label: 'Crew Schedule', icon: Calendar },
+    { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
+    { tab: 'leads', label: 'Leads', icon: Users },
+    { tab: 'schedule', label: 'Schedule', icon: Calendar },
     {
       tab: 'approvals',
       label: 'Site Approvals',

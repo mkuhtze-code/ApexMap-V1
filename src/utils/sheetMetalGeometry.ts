@@ -137,6 +137,63 @@ export function resolveMaterialKeyFromName(materialName?: string, thicknessMm?: 
   return 'vitor_055';
 }
 
+export const DEFAULT_FLASHING_BMT_MM = 0.55;
+
+export interface ResolveFlashingVisualThicknessOptions {
+  bmtMm?: number | null;
+  displayScale?: number;
+  minMm?: number;
+  maxMm?: number;
+}
+
+/**
+ * Resolves a physically calibrated visual sheet thickness in millimetres from
+ * material BMT (e.g. 0.40/0.55/0.75mm), strictly clamped to plausible thin
+ * sheet-metal gauge range. Never scales from leg length or blank width.
+ */
+export function resolveFlashingVisualThicknessMm(
+  options: ResolveFlashingVisualThicknessOptions = {}
+): number {
+  const rawBmt = options.bmtMm;
+  const safeBmt =
+    typeof rawBmt === 'number' && Number.isFinite(rawBmt) && rawBmt > 0
+      ? Math.min(3.0, Math.max(0.25, rawBmt))
+      : DEFAULT_FLASHING_BMT_MM;
+  const scale =
+    typeof options.displayScale === 'number' &&
+    Number.isFinite(options.displayScale) &&
+    options.displayScale > 0
+      ? options.displayScale
+      : 1.5;
+  const minMm =
+    typeof options.minMm === 'number' && Number.isFinite(options.minMm) && options.minMm > 0
+      ? options.minMm
+      : 0.65;
+  const maxMm =
+    typeof options.maxMm === 'number' && Number.isFinite(options.maxMm) && options.maxMm >= minMm
+      ? options.maxMm
+      : 2.2;
+  const scaled = safeBmt * scale;
+  return +Math.min(maxMm, Math.max(minMm, scaled)).toFixed(4);
+}
+
+/**
+ * Converts calibrated sheet visual thickness into target 3D scene units once
+ * (e.g. unitsPerMm = 1 in 1mm piece viewer; unitsPerMm = 0.001 in 1m roof 3D).
+ */
+export function resolveFlashingThicknessSceneUnits(
+  options: ResolveFlashingVisualThicknessOptions & { unitsPerMm: number }
+): number {
+  const unitsPerMm =
+    typeof options.unitsPerMm === 'number' &&
+    Number.isFinite(options.unitsPerMm) &&
+    options.unitsPerMm > 0
+      ? options.unitsPerMm
+      : 1;
+  const mm = resolveFlashingVisualThicknessMm(options);
+  return +(mm * unitsPerMm).toFixed(6);
+}
+
 export interface BendCalculationResult {
   interiorAngleDeg: number;
   bendAngleDeg: number; // Turn from straight = 180 - interiorAngle

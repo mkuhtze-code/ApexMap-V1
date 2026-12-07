@@ -757,6 +757,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   // Hydrate saved snapshot whenever the scoped Project or Quote switches
   const lastHydratedKeyRef = useRef<string>('');
+  const lastEmittedModelUpdatedAtRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
     if (lastHydratedKeyRef.current === entityKey) return;
@@ -889,6 +890,38 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }
     }
   }, [project?.id, activeQuote?.id, initialStage]);
+
+  // Sync external updates (e.g. FlashingsStreamShell / MCP recompute) while ExactRoofingHub stays mounted hidden
+  useEffect(() => {
+    const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
+    if (lastHydratedKeyRef.current !== entityKey) return;
+    const snap = activeQuote?.roofPlanModel || project?.roofPlanModel;
+    if (!snap?.lastUpdatedAt) return;
+    if (snap.lastUpdatedAt === lastEmittedModelUpdatedAtRef.current) return;
+    lastEmittedModelUpdatedAtRef.current = snap.lastUpdatedAt;
+
+    if (Array.isArray(snap.flashingAssignments)) {
+      setFlashingAssignments(snap.flashingAssignments);
+    }
+    if (Array.isArray(snap.flashingConflicts)) {
+      setFlashingConflicts(snap.flashingConflicts);
+    }
+    if (Array.isArray(snap.outOfScopeLineIds)) {
+      setOutOfScopeLineIds(snap.outOfScopeLineIds);
+    }
+    if (Array.isArray(snap.outOfScopeKinds)) {
+      setOutOfScopeKinds(snap.outOfScopeKinds);
+    }
+    if (snap.orderPack !== undefined) {
+      setFrozenOrderPack(snap.orderPack || null);
+    }
+    setRecomputeSeq((s) => s + 1);
+  }, [
+    project?.id,
+    activeQuote?.id,
+    project?.roofPlanModel,
+    activeQuote?.roofPlanModel
+  ]);
 
   // Persist offline working roof state cleanly to per-project localStorage
   useEffect(() => {
@@ -4748,6 +4781,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
   }, [project?.architecturalPlans, project?.plans]);
 
   const persistSnapshotToProject = (snap: ExactRoofModelSnapshot) => {
+    lastEmittedModelUpdatedAtRef.current = snap.lastUpdatedAt;
     const activePlanes = snap.planes || planes;
     const activeLayout = snap.layout ?? layoutResult;
     const activeAssignments = snap.flashingAssignments || flashingAssignments;

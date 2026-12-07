@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { FlashingEndTreatment, FlashingSegment, PaintSide } from '../../types/crm';
 import { Point2D, classifyTightBend } from '../../utils/flashingDrawingEngine';
 import { computePaintNormalsForSegment, normalizePaintSide } from '../../utils/flashingKinematics';
-import { resolveColorsteelHex } from '../../utils/sheetMetalGeometry';
+import { resolveColorsteelHex, resolveFlashingThicknessSceneUnits } from '../../utils/sheetMetalGeometry';
 
 interface Props {
   points: Point2D[];
@@ -92,9 +92,9 @@ function expand3DCrossSection(
     return { points: rawPts, edgeSegIndices: [0] };
   }
 
-  const crushGap = Math.max(visualThickness * 2.5, 5.2);
-  const tightGap = Math.max(visualThickness * 1.9, 3.8);
-  const mildBevelLen = Math.max(visualThickness * 1.25, 3.2);
+  const crushGap = Math.max(visualThickness * 2.2, 2.4);
+  const tightGap = Math.max(visualThickness * 1.7, 2.0);
+  const mildBevelLen = Math.max(visualThickness * 1.2, 2.0);
 
   const svgPts: Point2D[] = rawPts.map((p) => ({ x: p.x, y: -p.y }));
   const segStart: THREE.Vector2[] = [];
@@ -647,7 +647,13 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       const cx = (minXRaw + maxXRaw) / 2;
       const cy = (minYRaw + maxYRaw) / 2;
 
-      const visualThickness = Math.max(2.4, Math.min(4.2, thicknessMm * 4.5));
+      const visualThickness = resolveFlashingThicknessSceneUnits({
+        bmtMm: thicknessMm,
+        unitsPerMm: 1,
+        displayScale: 1.5,
+        minMm: 0.65,
+        maxMm: 2.2
+      });
       const rawStartPts = points.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
       const rawEndPts = activeEndPts.map((p) => new THREE.Vector2(p.x - cx, -p.y - cy));
 
@@ -797,7 +803,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
               return new THREE.Vector2(pt.x + nPrev.x * offsetDist, pt.y + nPrev.y * offsetDist);
             }
             avg.normalize();
-            const miterScale = Math.min(2.2, 1 / Math.max(0.45, nPrev.dot(avg)));
+            const miterScale = Math.min(1.55, 1 / Math.max(0.45, nPrev.dot(avg)));
             return new THREE.Vector2(
               pt.x + avg.x * offsetDist * miterScale,
               pt.y + avg.y * offsetDist * miterScale
@@ -811,7 +817,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       const offsetPts = buildOffsetPoints(centeredPts, visualThickness);
       const offsetEndPts = buildOffsetPoints(safeEndPts, visualThickness);
       const overlayOffsetDist =
-        normalizedPaintSide === 'outside' ? visualThickness + 0.75 : -0.75;
+        normalizedPaintSide === 'outside' ? visualThickness + 0.35 : -0.35;
       const overlayPtsStart = buildOffsetPoints(centeredPts, overlayOffsetDist);
       const overlayPtsEnd = buildOffsetPoints(safeEndPts, overlayOffsetDist);
 
@@ -1211,10 +1217,17 @@ export const FlashingThreeViewer: React.FC<Props> = ({
                 isTapered && endPoints && endPoints.length === points.length ? endPoints : points;
               const rawStart = points.map((p) => new THREE.Vector2(p.x, -p.y));
               const rawEnd = activeEndPts.map((p) => new THREE.Vector2(p.x, -p.y));
-              const expStart = expand3DCrossSection(rawStart, segments, 3.2);
+              const fallbackThickness = resolveFlashingThicknessSceneUnits({
+                bmtMm: thicknessMm,
+                unitsPerMm: 1,
+                displayScale: 1.5,
+                minMm: 0.65,
+                maxMm: 2.2
+              });
+              const expStart = expand3DCrossSection(rawStart, segments, fallbackThickness);
               const expEnd =
                 rawEnd.length === rawStart.length
-                  ? expand3DCrossSection(rawEnd, segments, 3.2)
+                  ? expand3DCrossSection(rawEnd, segments, fallbackThickness)
                   : expStart;
               const dispStart = expStart.points.map((p) => ({ x: p.x, y: -p.y }));
               const dispEnd = expEnd.points.map((p) => ({ x: p.x, y: -p.y }));

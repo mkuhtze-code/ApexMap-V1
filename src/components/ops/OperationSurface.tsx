@@ -1,16 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import {
-  Activity,
-  ArrowRight,
-  Calendar,
-  FolderKanban,
-  Plus,
-  Search,
-  Users,
-  X
-} from 'lucide-react';
-import { JobSignal, JobSignalSeverity, OperationPulse } from '../../ops/signals';
+import { Activity, Plus, Search, X } from 'lucide-react';
+import { JobSignal, OperationPulse } from '../../ops/signals';
 import { formatNZD } from '../../utils/formatters';
 import { NavTab } from '../Sidebar';
 import { getPressableProps } from '../../ui/motion';
@@ -20,6 +11,11 @@ import {
   BENCH_SURFACES,
   BENCH_TEXT
 } from '../../ui/tokens';
+import {
+  LensEmptyState,
+  SignalMetaItem,
+  SignalNodeRow
+} from './SignalNodeRow';
 
 interface Props {
   pulse: OperationPulse;
@@ -27,7 +23,7 @@ interface Props {
   canCreateJob?: boolean;
   onFocusJob: (signal: JobSignal) => void;
   onQuickNewJob: () => void;
-  onOpenLens: (tab: NavTab) => void;
+  onOpenLens?: (tab: NavTab) => void;
 }
 
 type BandFilter = 'all' | 'blocked' | 'attention' | 'in_motion';
@@ -39,24 +35,6 @@ interface BandConfig {
   accentLabelClass: string;
   items: JobSignal[];
 }
-
-const SEVERITY_STYLES: Record<
-  JobSignalSeverity,
-  { dotClass: string; textClass: string }
-> = {
-  blocked: {
-    dotClass: 'bg-rose-500',
-    textClass: 'text-rose-300'
-  },
-  attention: {
-    dotClass: 'bg-amber-400',
-    textClass: 'text-amber-300'
-  },
-  healthy: {
-    dotClass: 'bg-emerald-400',
-    textClass: 'text-emerald-300'
-  }
-};
 
 function formatQuoteStatusText(status?: JobSignal['quoteStatus']): string | null {
   if (!status || status === 'none') return null;
@@ -79,13 +57,62 @@ function formatQuoteStatusText(status?: JobSignal['quoteStatus']): string | null
   }
 }
 
+export function buildJobSignalMetaItems(signal: JobSignal): SignalMetaItem[] {
+  const totalConflicts =
+    signal.geometryConflictCount + signal.flashingConflictCount;
+  const quoteText = formatQuoteStatusText(signal.quoteStatus);
+  const items: SignalMetaItem[] = [];
+
+  if (totalConflicts > 0 || signal.completenessBlockerCount > 0) {
+    const parts: string[] = [];
+    if (totalConflicts > 0) {
+      parts.push(`${totalConflicts} conflict${totalConflicts === 1 ? '' : 's'}`);
+    }
+    if (signal.completenessBlockerCount > 0) {
+      parts.push(
+        `${signal.completenessBlockerCount} blocker${
+          signal.completenessBlockerCount === 1 ? '' : 's'
+        }`
+      );
+    }
+    items.push({
+      key: 'conflicts',
+      text: parts.join(' · '),
+      tone: 'danger',
+      mono: true
+    });
+  }
+
+  items.push({
+    key: 'geometry',
+    text: `${signal.areaM2}m² · ${signal.pitchDeg}°`,
+    mono: true
+  });
+
+  if (quoteText) {
+    items.push({
+      key: 'quote',
+      text: quoteText
+    });
+  }
+
+  if (signal.scheduleLabel) {
+    items.push({
+      key: 'schedule',
+      text: signal.scheduleLabel,
+      tone: 'positive'
+    });
+  }
+
+  return items;
+}
+
 export const OperationSurface: React.FC<Props> = ({
   pulse,
   activeProjectId,
   canCreateJob = true,
   onFocusJob,
-  onQuickNewJob,
-  onOpenLens
+  onQuickNewJob
 }) => {
   const reduced = useReducedMotion();
   const [filterMode, setFilterMode] = useState<BandFilter>('all');
@@ -173,7 +200,7 @@ export const OperationSurface: React.FC<Props> = ({
 
   return (
     <div className={`flex-1 min-h-0 flex flex-col ${BENCH_SURFACES.canvas} ${BENCH_TEXT.primary} overflow-hidden`}>
-      {/* Thin Top Telemetry Bar */}
+      {/* Thin Telemetry Filter Bar */}
       <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} px-3 sm:px-4 py-2 shrink-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -217,7 +244,7 @@ export const OperationSurface: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Stream Filter + Search + Secondary Lenses */}
+        {/* Stream Filter + Search + Create */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1 overflow-x-auto max-w-full">
             {filterButtons.map((btn) => {
@@ -242,7 +269,7 @@ export const OperationSurface: React.FC<Props> = ({
             })}
           </div>
 
-          <div className={`relative flex-1 sm:flex-none sm:w-52 min-w-[160px]`}>
+          <div className="relative flex-1 sm:flex-none sm:w-52 min-w-[160px]">
             <Search className={`w-3.5 h-3.5 ${BENCH_TEXT.muted} absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none`} />
             <input
               type="text"
@@ -264,36 +291,6 @@ export const OperationSurface: React.FC<Props> = ({
             )}
           </div>
 
-          <div className="hidden xl:flex items-center gap-1 pl-1 border-l border-[color:var(--bench-border-subtle)]">
-            <button
-              type="button"
-              onClick={() => onOpenLens('status_board')}
-              className={`h-8 px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs ${BENCH_TEXT.secondary} hover:text-white flex items-center gap-1.5 cursor-pointer ${BENCH_FOCUS_RING}`}
-              title="Jobs Board Lens"
-            >
-              <FolderKanban className="w-3.5 h-3.5" />
-              <span>Jobs</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLens('leads')}
-              className={`h-8 px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs ${BENCH_TEXT.secondary} hover:text-white flex items-center gap-1.5 cursor-pointer ${BENCH_FOCUS_RING}`}
-              title="Leads Lens"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Leads</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLens('schedule')}
-              className={`h-8 px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs ${BENCH_TEXT.secondary} hover:text-white flex items-center gap-1.5 cursor-pointer ${BENCH_FOCUS_RING}`}
-              title="Schedule Lens"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Schedule</span>
-            </button>
-          </div>
-
           {canCreateJob && (
             <motion.button
               type="button"
@@ -312,13 +309,24 @@ export const OperationSurface: React.FC<Props> = ({
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
         <div className="max-w-[1600px] mx-auto space-y-3">
           {bands.length === 0 ? (
-            <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl px-4 py-8 text-center text-xs ${BENCH_TEXT.secondary}`}>
-              {searchQuery
-                ? `No signals match "${searchQuery}".`
-                : filterMode === 'blocked'
-                ? 'No blocked jobs.'
-                : 'No active job signals in this stream.'}
-            </div>
+            <LensEmptyState
+              message={
+                searchQuery
+                  ? `No signals match "${searchQuery}".`
+                  : filterMode === 'blocked'
+                  ? 'No blocked jobs.'
+                  : 'No active job signals in this stream.'
+              }
+              actionLabel={searchQuery || filterMode !== 'all' ? 'Reset filter' : undefined}
+              onAction={
+                searchQuery || filterMode !== 'all'
+                  ? () => {
+                      setSearchQuery('');
+                      setFilterMode('all');
+                    }
+                  : undefined
+              }
+            />
           ) : (
             bands.map((band) => {
               const isHighPriority = band.id === 'blocked';
@@ -348,105 +356,26 @@ export const OperationSurface: React.FC<Props> = ({
 
                   {/* Signal Nodes */}
                   <div className="divide-y divide-[color:var(--bench-border-subtle)]">
-                    {band.items.map((signal) => {
-                      const sevStyle = SEVERITY_STYLES[signal.severity];
-                      const totalConflicts =
-                        signal.geometryConflictCount + signal.flashingConflictCount;
-                      const isFocused = activeProjectId === signal.jobId;
-                      const quoteText = formatQuoteStatusText(signal.quoteStatus);
-
-                      return (
-                        <button
-                          key={`${band.id}-${signal.jobId}`}
-                          type="button"
-                          onClick={() => onFocusJob(signal)}
-                          className={`w-full min-h-[56px] sm:min-h-[48px] px-3 sm:px-4 py-2.5 text-left flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4 transition-colors cursor-pointer ${BENCH_FOCUS_RING} ${
-                            isFocused
-                              ? 'bg-sky-950/35 hover:bg-sky-950/50'
-                              : 'hover:bg-slate-800/65'
-                          }`}
-                        >
-                          {/* Primary Node Identity + Unboxed Telemetry */}
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                              <span className="text-[13px] sm:text-sm font-semibold text-white truncate">
-                                {signal.address || signal.title}
-                              </span>
-                              <span className={`text-xs ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted} shrink-0`}>
-                                {signal.projectNumber}
-                              </span>
-                              {signal.clientName && (
-                                <span className={`hidden md:inline text-xs ${BENCH_TEXT.muted} truncate`}>
-                                  · {signal.clientName}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Unboxed Metadata Line (Zero-Pill Discipline) */}
-                            <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs ${BENCH_TEXT.secondary}`}>
-                              <span className="inline-flex items-center gap-1.5 font-semibold">
-                                <span
-                                  aria-hidden="true"
-                                  className={`w-1.5 h-1.5 rounded-[2px] ${sevStyle.dotClass}`}
-                                />
-                                <span className={sevStyle.textClass}>{signal.severityLabel}</span>
-                              </span>
-
-                              <span aria-hidden="true" className="text-slate-600">·</span>
-                              <span className="text-slate-200">{signal.stageLabel}</span>
-
-                              {(totalConflicts > 0 || signal.completenessBlockerCount > 0) && (
-                                <>
-                                  <span aria-hidden="true" className="text-slate-600">·</span>
-                                  <span className={`${BENCH_TEXT.numeric} text-rose-300 font-semibold`}>
-                                    {totalConflicts} conflict{totalConflicts === 1 ? '' : 's'}
-                                    {signal.completenessBlockerCount > 0
-                                      ? ` · ${signal.completenessBlockerCount} blocker${signal.completenessBlockerCount === 1 ? '' : 's'}`
-                                      : ''}
-                                  </span>
-                                </>
-                              )}
-
-                              <span aria-hidden="true" className="text-slate-600">·</span>
-                              <span className={BENCH_TEXT.numeric}>
-                                {signal.areaM2}m² · {signal.pitchDeg}°
-                              </span>
-
-                              {quoteText && (
-                                <>
-                                  <span aria-hidden="true" className="text-slate-600">·</span>
-                                  <span>{quoteText}</span>
-                                </>
-                              )}
-
-                              {signal.scheduleLabel && (
-                                <>
-                                  <span aria-hidden="true" className="text-slate-600">·</span>
-                                  <span className="text-emerald-300">{signal.scheduleLabel}</span>
-                                </>
-                              )}
-
-                              {signal.contractValueNZD > 0 && (
-                                <>
-                                  <span aria-hidden="true" className="hidden lg:inline text-slate-600">·</span>
-                                  <span className={`hidden lg:inline ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted}`}>
-                                    {formatNZD(signal.contractValueNZD)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Deterministic Next Action Cue */}
-                          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-0.5 sm:pt-0">
-                            <span className="text-xs font-semibold text-sky-300 flex items-center gap-1.5 whitespace-nowrap">
-                              <span>{signal.nextAction.label}</span>
-                              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
+                    {band.items.map((signal) => (
+                      <SignalNodeRow
+                        key={`${band.id}-${signal.jobId}`}
+                        title={signal.address || signal.title}
+                        code={signal.projectNumber}
+                        subtitle={signal.clientName}
+                        severity={signal.severity}
+                        severityLabel={signal.severityLabel}
+                        stageLabel={signal.stageLabel}
+                        metaItems={buildJobSignalMetaItems(signal)}
+                        valueText={
+                          signal.contractValueNZD > 0
+                            ? formatNZD(signal.contractValueNZD)
+                            : undefined
+                        }
+                        isFocused={activeProjectId === signal.jobId}
+                        onSelect={() => onFocusJob(signal)}
+                        actionLabel={signal.nextAction.label}
+                      />
+                    ))}
                   </div>
                 </section>
               );

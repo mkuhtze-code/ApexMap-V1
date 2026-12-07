@@ -11,6 +11,7 @@ import { NavTab } from './Sidebar';
 import {
   Activity,
   Building,
+  Calendar,
   Clock,
   Compass,
   Database,
@@ -171,12 +172,34 @@ export const SmartCommandPalette: React.FC<Props> = ({
             },
             {
               id: 'status_board',
-              label: 'All Jobs Board',
-              hint: 'Job list & status overview',
+              label: 'Jobs',
+              hint: 'Job signal board & stages',
               shortcut: undefined as string | undefined,
               icon: FolderKanban,
               onClick: () => {
                 onOpenCompanyTab('status_board');
+                onClose();
+              }
+            },
+            {
+              id: 'leads',
+              label: 'Leads',
+              hint: 'Enquiries & lead pipeline lens',
+              shortcut: undefined as string | undefined,
+              icon: Users,
+              onClick: () => {
+                onOpenCompanyTab('leads');
+                onClose();
+              }
+            },
+            {
+              id: 'schedule',
+              label: 'Schedule',
+              hint: 'Crew schedule & site timeline lens',
+              shortcut: undefined as string | undefined,
+              icon: Calendar,
+              onClick: () => {
+                onOpenCompanyTab('schedule');
                 onClose();
               }
             },

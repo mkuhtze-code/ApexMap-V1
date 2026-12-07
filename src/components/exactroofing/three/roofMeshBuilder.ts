@@ -34,6 +34,12 @@ import {
   WallCladdingTextureSet
 } from './roofMaterials';
 import { buildWallPlan3DGroup } from './wallMeshBuilder';
+import {
+  DEFAULT_FLASHING_BMT_MM,
+  STANDARD_SHEET_MATERIALS,
+  resolveFlashingThicknessSceneUnits,
+  resolveMaterialKeyFromName
+} from '../../../utils/sheetMetalGeometry';
 
 export interface Roof3DBounds {
   minX: number;
@@ -659,16 +665,96 @@ function buildExtrudedWallGeometry(
   return geom;
 }
 
+function buildThinSheetProfileGeometry(
+  spinePts: THREE.Vector2[],
+  thickness: number,
+  depth: number
+): THREE.BufferGeometry {
+  const geom = new THREE.BufferGeometry();
+  if (spinePts.length < 2) return geom;
+
+  const halfT = Math.max(0.0004, thickness * 0.5);
+  const segNormals: THREE.Vector2[] = [];
+  for (let i = 0; i < spinePts.length - 1; i++) {
+    const dx = spinePts[i + 1].x - spinePts[i].x;
+    const dy = spinePts[i + 1].y - spinePts[i].y;
+    const l = Math.max(1e-5, Math.hypot(dx, dy));
+    segNormals.push(new THREE.Vector2(-dy / l, dx / l));
+  }
+
+  const plusPts: THREE.Vector2[] = [];
+  const minusPts: THREE.Vector2[] = [];
+  for (let i = 0; i < spinePts.length; i++) {
+    const pt = spinePts[i];
+    let n: THREE.Vector2;
+    let miter = 1;
+    if (i === 0) {
+      n = segNormals[0];
+    } else if (i === spinePts.length - 1) {
+      n = segNormals[segNormals.length - 1];
+    } else {
+      const nA = segNormals[i - 1];
+      const nB = segNormals[i];
+      const sum = nA.clone().add(nB);
+      if (sum.lengthSq() < 1e-6) {
+        n = nA;
+      } else {
+        sum.normalize();
+        miter = Math.min(1.45, 1 / Math.max(0.5, nA.dot(sum)));
+        n = sum;
+      }
+    }
+    plusPts.push(new THREE.Vector2(pt.x + n.x * halfT * miter, pt.y + n.y * halfT * miter));
+    minusPts.push(new THREE.Vector2(pt.x - n.x * halfT * miter, pt.y - n.y * halfT * miter));
+  }
+
+  const positions: number[] = [];
+  const pushQuad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+    positions.push(
+      a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z,
+      a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z
+    );
+  };
+
+  for (let i = 0; i < spinePts.length - 1; i++) {
+    const p0F = new THREE.Vector3(plusPts[i].x, plusPts[i].y, depth);
+    const p1F = new THREE.Vector3(plusPts[i + 1].x, plusPts[i + 1].y, depth);
+    const p0B = new THREE.Vector3(plusPts[i].x, plusPts[i].y, 0);
+    const p1B = new THREE.Vector3(plusPts[i + 1].x, plusPts[i + 1].y, 0);
+
+    const m0F = new THREE.Vector3(minusPts[i].x, minusPts[i].y, depth);
+    const m1F = new THREE.Vector3(minusPts[i + 1].x, minusPts[i + 1].y, depth);
+    const m0B = new THREE.Vector3(minusPts[i].x, minusPts[i].y, 0);
+    const m1B = new THREE.Vector3(minusPts[i + 1].x, minusPts[i + 1].y, 0);
+
+    // Outer + inner sheet faces along extrusion length
+    pushQuad(p0B, p1B, p1F, p0F);
+    pushQuad(m0F, m1F, m1B, m0B);
+
+    // Front (z = depth) and Back (z = 0) gauge end-caps
+    pushQuad(m0B, m1B, p1B, p0B);
+    pushQuad(p0F, p1F, m1F, m0F);
+
+    if (i === 0) pushQuad(m0B, p0B, p0F, m0F);
+    if (i === spinePts.length - 2) pushQuad(p1B, m1B, m1F, p1F);
+  }
+
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.computeVertexNormals();
+  return geom;
+}
+
 /**
  * Create a folded 3D sheet-metal flashing bar (inverted-V ridge/hip, recessed-V valley, U-channel gutter, fascia, barge, or apron)
  * using a deterministic world-up orthonormal basis so West/South edges never twist or invert upside-down.
  */
-function buildFlashingStripMesh(
+export function buildFlashingStripMesh(
   start: THREE.Vector3,
   end: THREE.Vector3,
   kind: 'ridge' | 'hip' | 'valley' | 'barge' | 'gutter' | 'apron' | 'fascia',
   material: THREE.Material,
-  outwardHint?: THREE.Vector3
+  outwardHint?: THREE.Vector3,
+  bmtMm: number = DEFAULT_FLASHING_BMT_MM
 ): THREE.Mesh | null {
   let anchor = start.clone();
   const forward = new THREE.Vector3().subVectors(end, start);
@@ -684,7 +770,7 @@ function buildFlashingStripMesh(
     right.normalize();
   }
 
-  // Flip extrusion direction when outwardHint opposes local +X so asymmetric profiles (gutter/fascia) always face outward while keeping +Y up
+  // Flip extrusion direction when outwardHint opposes local +X so asymmetric profiles (gutter/fascia/barge/apron) always face outward while keeping +Y up
   if (outwardHint && right.dot(outwardHint) < 0) {
     anchor = end.clone();
     forward.negate();
@@ -700,44 +786,18 @@ function buildFlashingStripMesh(
   const basisMat = new THREE.Matrix4().makeBasis(right, up, forward);
   const quat = new THREE.Quaternion().setFromRotationMatrix(basisMat);
 
+  // Calibrated macro sheet-metal thickness in metres (0.55mm -> ~1.93mm = 0.001925m)
+  const sheetT = resolveFlashingThicknessSceneUnits({
+    bmtMm,
+    unitsPerMm: 0.001,
+    displayScale: 3.5,
+    minMm: 1.8,
+    maxMm: 3.5
+  });
+
   let geom: THREE.BufferGeometry;
-  if (kind === 'ridge' || kind === 'hip') {
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.125, -0.024);
-    shape.lineTo(0, 0.048);
-    shape.lineTo(0.125, -0.024);
-    shape.lineTo(0.114, -0.036);
-    shape.lineTo(0, 0.032);
-    shape.lineTo(-0.114, -0.036);
-    shape.closePath();
-    geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
-  } else if (kind === 'valley') {
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.14, 0.016);
-    shape.lineTo(0, -0.035);
-    shape.lineTo(0.14, 0.016);
-    shape.lineTo(0.13, 0.026);
-    shape.lineTo(0, -0.022);
-    shape.lineTo(-0.13, 0.026);
-    shape.closePath();
-    geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
-  } else if (kind === 'gutter') {
-    // Architectural U-channel box/quad gutter projecting outward (+X) with rolled front lip
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.014, 0.014);
-    shape.lineTo(-0.002, 0.014);
-    shape.lineTo(-0.002, -0.064);
-    shape.lineTo(0.09, -0.064);
-    shape.lineTo(0.094, 0.002);
-    shape.lineTo(0.08, 0.002);
-    shape.lineTo(0.08, 0.012);
-    shape.lineTo(0.108, 0.012);
-    shape.lineTo(0.102, -0.078);
-    shape.lineTo(-0.014, -0.078);
-    shape.closePath();
-    geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
-  } else if (kind === 'fascia') {
-    // Backing fascia board seated cleanly behind eave gutter and under roof slab edge
+  if (kind === 'fascia') {
+    // Backing fascia board seated cleanly behind eave gutter and under roof slab edge (non-flashing board)
     const shape = new THREE.Shape();
     shape.moveTo(-0.038, -0.105);
     shape.lineTo(-0.012, -0.105);
@@ -745,14 +805,66 @@ function buildFlashingStripMesh(
     shape.lineTo(-0.038, 0.008);
     shape.closePath();
     geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
+  } else if (kind === 'ridge' || kind === 'hip') {
+    geom = buildThinSheetProfileGeometry(
+      [
+        new THREE.Vector2(-0.125, -0.024),
+        new THREE.Vector2(0, 0.048),
+        new THREE.Vector2(0.125, -0.024)
+      ],
+      sheetT,
+      len
+    );
+  } else if (kind === 'valley') {
+    geom = buildThinSheetProfileGeometry(
+      [
+        new THREE.Vector2(-0.14, 0.016),
+        new THREE.Vector2(0, -0.035),
+        new THREE.Vector2(0.14, 0.016)
+      ],
+      sheetT,
+      len
+    );
+  } else if (kind === 'gutter') {
+    // Architectural U-channel box gutter projecting outward (+X) with rolled front lip
+    geom = buildThinSheetProfileGeometry(
+      [
+        new THREE.Vector2(-0.004, 0.012),
+        new THREE.Vector2(-0.004, -0.074),
+        new THREE.Vector2(0.10, -0.074),
+        new THREE.Vector2(0.104, 0.008),
+        new THREE.Vector2(0.09, 0.008)
+      ],
+      sheetT,
+      len
+    );
+  } else if (kind === 'barge') {
+    const spine = outwardHint
+      ? [
+          new THREE.Vector2(-0.088, 0.016),
+          new THREE.Vector2(0.004, 0.016),
+          new THREE.Vector2(0.004, -0.092),
+          new THREE.Vector2(0.016, -0.102)
+        ]
+      : [
+          new THREE.Vector2(-0.056, -0.044),
+          new THREE.Vector2(-0.056, 0.018),
+          new THREE.Vector2(0.056, 0.018),
+          new THREE.Vector2(0.056, -0.044)
+        ];
+    geom = buildThinSheetProfileGeometry(spine, sheetT, len);
   } else {
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.066, -0.056);
-    shape.lineTo(0.058, -0.056);
-    shape.lineTo(0.058, 0.036);
-    shape.lineTo(-0.066, 0.036);
-    shape.closePath();
-    geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false, steps: 1 });
+    // 'apron': thin folded NZBC E2/AS1 L-apron with wall upstand, roof cover flange, and anti-capillary kick
+    geom = buildThinSheetProfileGeometry(
+      [
+        new THREE.Vector2(0.004, 0.095),
+        new THREE.Vector2(0.004, -0.002),
+        new THREE.Vector2(-0.092, -0.02),
+        new THREE.Vector2(-0.102, -0.03)
+      ],
+      sheetT,
+      len
+    );
   }
 
   const mesh = new THREE.Mesh(geom, material);
@@ -1694,6 +1806,13 @@ export function buildRoofSceneGroup(params: {
         return new THREE.Vector3(px, 0, py);
       };
 
+      const resolveLineBmtMm = (lineId: string): number => {
+        const assigned = flashingAssignmentByLineId.get(lineId);
+        if (!assigned?.material) return DEFAULT_FLASHING_BMT_MM;
+        const key = resolveMaterialKeyFromName(assigned.material);
+        return STANDARD_SHEET_MATERIALS[key]?.thicknessMm ?? DEFAULT_FLASHING_BMT_MM;
+      };
+
       lvl.skeleton.forEach((sk) => {
         const offset = sk.suggestedType === 'valley' ? -0.008 : sk.suggestedType === 'eave' ? -0.012 : 0.028;
         const stripKind: 'ridge' | 'hip' | 'valley' | 'barge' | 'gutter' | 'apron' =
@@ -1711,20 +1830,24 @@ export function buildRoofSceneGroup(params: {
             ? gutterMaterial
             : flashingMaterial;
         const styled = createTaggedFlashingMaterial(baseMat, sk.id);
+        const lineBmtMm = resolveLineBmtMm(sk.id);
 
-        const outwardHint = stripKind === 'gutter' ? computeEdgeOutwardHint(sk.from, sk.to) : undefined;
+        const outwardHint =
+          stripKind === 'gutter' || stripKind === 'barge' || stripKind === 'apron'
+            ? computeEdgeOutwardHint(sk.from, sk.to)
+            : undefined;
         const wayPts = splitAtSharedJunctions(sk.from, sk.to);
         for (let wi = 0; wi < wayPts.length - 1; wi++) {
           const wA = wayPts[wi];
           const wB = wayPts[wi + 1];
           const pA = toThreeVec(wA.x, wA.y, getPtZ(wA) + offset, bounds);
           const pB = toThreeVec(wB.x, wB.y, getPtZ(wB) + offset, bounds);
-          const strip = buildFlashingStripMesh(pA, pB, stripKind, styled.mat, outwardHint);
+          const strip = buildFlashingStripMesh(pA, pB, stripKind, styled.mat, outwardHint, lineBmtMm);
           if (strip) {
             registerFlashingMesh(strip, sk.id, sk.suggestedType, sk.suggestedType, styled);
           }
           if (stripKind === 'gutter') {
-            const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
+            const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint, lineBmtMm);
             if (fascia) {
               trackGeo(fascia.geometry);
               rootGroup.add(fascia);
@@ -1743,6 +1866,7 @@ export function buildRoofSceneGroup(params: {
       getAllOutlineEdges(lvl.outline).forEach((edge) => {
         const zA = getPtZ(edge.from);
         const zB = getPtZ(edge.to);
+        const edgeBmtMm = resolveLineBmtMm(edge.id);
         if (edge.type === 'verge' || edge.type === 'rake') {
           const ex = edge.to.x - edge.from.x;
           const ey = edge.to.y - edge.from.y;
@@ -1765,22 +1889,24 @@ export function buildRoofSceneGroup(params: {
           splits.sort((a, b) => a.proj - b.proj);
           const wayPts: Point2D[] = [edge.from, ...splits.map((s) => s.pt), edge.to];
           const styled = createTaggedFlashingMaterial(flashingMaterial, edge.id);
+          const outwardHint = computeEdgeOutwardHint(edge.from, edge.to);
 
           for (let wi = 0; wi < wayPts.length - 1; wi++) {
             const wA = wayPts[wi];
             const wB = wayPts[wi + 1];
             const pA = toThreeVec(wA.x, wA.y, getPtZ(wA) + 0.01, bounds);
             const pB = toThreeVec(wB.x, wB.y, getPtZ(wB) + 0.01, bounds);
-            const barge = buildFlashingStripMesh(pA, pB, 'barge', styled.mat);
+            const barge = buildFlashingStripMesh(pA, pB, 'barge', styled.mat, outwardHint, edgeBmtMm);
             if (barge) {
               registerFlashingMesh(barge, edge.id, 'barge', 'Barge', styled);
             }
           }
         } else if (edge.type === 'wall' || edge.type === 'apron' || edge.type === 'change-of-pitch') {
           const styled = createTaggedFlashingMaterial(flashingMaterial, edge.id);
+          const outwardHint = computeEdgeOutwardHint(edge.from, edge.to);
           const pA = toThreeVec(edge.from.x, edge.from.y, zA + 0.025, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB + 0.025, bounds);
-          const apron = buildFlashingStripMesh(pA, pB, 'apron', styled.mat);
+          const apron = buildFlashingStripMesh(pA, pB, 'apron', styled.mat, outwardHint, edgeBmtMm);
           if (apron) {
             registerFlashingMesh(apron, edge.id, 'apron', 'Apron', styled);
           }
@@ -1790,7 +1916,7 @@ export function buildRoofSceneGroup(params: {
           const pB = toThreeVec(edge.to.x, edge.to.y, zB + offset, bounds);
           const baseMat = edge.type === 'valley' ? valleyMaterial : flashingMaterial;
           const styled = createTaggedFlashingMaterial(baseMat, edge.id);
-          const strip = buildFlashingStripMesh(pA, pB, edge.type, styled.mat);
+          const strip = buildFlashingStripMesh(pA, pB, edge.type, styled.mat, undefined, edgeBmtMm);
           if (strip) {
             registerFlashingMesh(strip, edge.id, edge.type, edge.type, styled);
           }
@@ -1799,11 +1925,11 @@ export function buildRoofSceneGroup(params: {
           const pA = toThreeVec(edge.from.x, edge.from.y, zA - 0.012, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB - 0.012, bounds);
           const styled = createTaggedFlashingMaterial(gutterMaterial, edge.id);
-          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', styled.mat, outwardHint);
+          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', styled.mat, outwardHint, edgeBmtMm);
           if (gutter) {
             registerFlashingMesh(gutter, edge.id, 'eave', 'Eave Gutter', styled);
           }
-          const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
+          const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint, edgeBmtMm);
           if (fascia) {
             trackGeo(fascia.geometry);
             rootGroup.add(fascia);

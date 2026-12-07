@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {
   buildJobSignal,
+  buildLeadSignal,
   buildOperationPulse,
-  buildOperationPulseFromProjects
+  buildOperationPulseFromProjects,
+  findLinkedProjectForLead
 } from '../signals';
-import { INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
-import { Project, Quote } from '../../types/crm';
+import { INITIAL_LEADS, INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
+import { Lead, Project, Quote } from '../../types/crm';
 
 function makeBaseProject(overrides: Partial<Project> = {}): Project {
   return {
@@ -175,6 +177,8 @@ function makePlane(pitchDeg = 8) {
   assert.equal(sig.severity, 'blocked');
   assert.equal(sig.nextAction.code, 'resolve_conflicts');
   assert.equal(sig.nextAction.label, 'Resolve flashing conflicts');
+  assert.equal(sig.nextAction.targetTool, 'flashings');
+  assert.equal(sig.nextAction.flashingModeHint, 'assign');
 }
 
 // 4. Deterministic nextAction progression chain: flashings -> order -> quote -> site
@@ -192,6 +196,8 @@ function makePlane(pitchDeg = 8) {
   assert.equal(sigFlash.flashingsReady, false);
   assert.equal(sigFlash.severity, 'attention');
   assert.equal(sigFlash.nextAction.code, 'open_flashings');
+  assert.equal(sigFlash.nextAction.targetTool, 'flashings');
+  assert.equal(sigFlash.nextAction.flashingModeHint, 'assign');
 
   const stepOrder = makeBaseProject({
     roofPlanModel: {
@@ -306,6 +312,80 @@ function makePlane(pitchDeg = 8) {
   assert.ok(completedSignal, 'Expected completed project fixture');
   assert.equal(completedSignal.severity, 'healthy');
   assert.equal(completedSignal.nextAction.code, 'open_site');
+}
+
+// 8. LeadSignal linking & deterministic severity
+{
+  const linkedProj = makeBaseProject({
+    id: 'proj-linked-1',
+    leadId: 'lead-custom-1',
+    projectNumber: 'ARCH-LINK-01',
+    siteAddress: '10 Ridgeline Way, Wanaka',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [],
+      flashingConflicts: [
+        {
+          lineId: 'l-eave',
+          lineLabel: 'West Eave',
+          previousKind: 'eave',
+          currentKind: 'barge',
+          message: 'Edge role changed'
+        }
+      ]
+    }
+  });
+
+  const leadCustom: Lead = {
+    id: 'lead-custom-1',
+    clientName: 'Taylor Family',
+    email: 'taylor@example.co.nz',
+    phone: '+64 21 111 222',
+    projectAddress: '10 Ridgeline Way, Wanaka',
+    region: 'Wanaka',
+    roofAreaM2: 240,
+    pitchDegrees: 8,
+    windZone: 'High',
+    exposureZone: 'Zone C (Medium)',
+    profilePreferred: 'Archtech Super Seam 38mm',
+    materialPreferred: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+    estimatedValueNZD: 75000,
+    stage: 'quote_sent',
+    createdAt: '2026-10-01',
+    nextFollowUpDate: '2026-11-10',
+    notes: []
+  };
+
+  const leadSig = buildLeadSignal(leadCustom, [linkedProj], {
+    quotes: [],
+    nowIso: '2026-10-15T10:00:00Z'
+  });
+  assert.equal(leadSig.linkedJobId, 'proj-linked-1');
+  assert.equal(leadSig.severity, 'blocked');
+  assert.equal(leadSig.nextAction.mode, 'open_job');
+  assert.equal(leadSig.nextAction.label, 'Resolve flashing conflicts');
+
+  // Overdue follow-up (> 7 days) without linked job -> blocked
+  const overdueLeadSig = buildLeadSignal(
+    {
+      ...leadCustom,
+      id: 'lead-overdue',
+      projectAddress: '99 Unlinked Lane, Albany',
+      email: 'unlinked@example.co.nz',
+      nextFollowUpDate: '2026-10-01'
+    },
+    [linkedProj],
+    { nowIso: '2026-10-20T10:00:00Z' }
+  );
+  assert.equal(overdueLeadSig.linkedJobId, undefined);
+  assert.equal(overdueLeadSig.isOverdue, true);
+  assert.equal(overdueLeadSig.severity, 'blocked');
+
+  // Seeded INITIAL_LEADS match INITIAL_PROJECTS by address/email (e.g. lead-1 -> proj-1)
+  const vanceLead = INITIAL_LEADS.find((l) => l.id === 'lead-1');
+  assert.ok(vanceLead);
+  const matchedVance = findLinkedProjectForLead(vanceLead, INITIAL_PROJECTS);
+  assert.equal(matchedVance?.id, 'proj-1');
 }
 
 console.log('✓ signals.test.ts passed');

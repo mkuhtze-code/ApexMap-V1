@@ -1,26 +1,37 @@
 import React, { useState, useMemo } from 'react';
-import { Project, SiteScheduleEvent, TeamMember } from '../types/crm';
-import { formatDate } from '../utils/formatters';
-import { 
-  Calendar as CalendarIcon, 
-  ChevronLeft, 
-  ChevronRight, 
-  Plus, 
-  MapPin, 
-  Users, 
-  Search, 
-  X, 
-  ArrowRight,
-  ExternalLink
+import { Project, Quote, SiteScheduleEvent, TeamMember } from '../types/crm';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Plus,
+  Search,
+  X,
+  ArrowRight
 } from 'lucide-react';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   getActiveScheduleEventTypes,
   WORKING_DAY_LABELS
 } from '../lib/companySettings';
+import { buildJobSignal, JobSignal, JobSignalSeverity } from '../ops/signals';
+import {
+  BENCH_BORDERS,
+  BENCH_FOCUS_RING,
+  BENCH_SURFACES,
+  BENCH_TEXT
+} from '../ui/tokens';
+import {
+  LensEmptyState,
+  SignalMetaItem,
+  SignalNodeRow,
+  SignalSeverityMark
+} from './ops/SignalNodeRow';
 
 interface Props {
   projects: Project[];
+  quotes?: Quote[];
   teamMembers: TeamMember[];
   onUpdateProject: (updated: Project) => void;
   onOpenProjectDetails: (projectId: string) => void;
@@ -28,19 +39,21 @@ interface Props {
 }
 
 type ScheduleViewMode = 'week_grid' | 'crew_lanes' | 'list';
+type ScheduleSeverityFilter = 'all' | JobSignalSeverity;
 
-const EVENT_TYPE_STYLES: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  'HIAB Crane Delivery': { bg: 'bg-indigo-50', text: 'text-indigo-900', border: 'border-indigo-200', dot: 'bg-indigo-600' },
-  'Scaffold Inspection': { bg: 'bg-amber-50', text: 'text-amber-900', border: 'border-amber-200', dot: 'bg-amber-600' },
-  'Rollforming Start': { bg: 'bg-sky-50', text: 'text-sky-900', border: 'border-sky-200', dot: 'bg-sky-600' },
-  'Underlay Dry-In': { bg: 'bg-cyan-50', text: 'text-cyan-900', border: 'border-cyan-200', dot: 'bg-cyan-600' },
-  'Council Inspection': { bg: 'bg-emerald-50', text: 'text-emerald-900', border: 'border-emerald-200', dot: 'bg-emerald-600' },
-  'PS3 Handover': { bg: 'bg-teal-50', text: 'text-teal-900', border: 'border-teal-200', dot: 'bg-teal-600' },
-  'Default': { bg: 'bg-slate-50', text: 'text-slate-900', border: 'border-slate-200', dot: 'bg-slate-600' }
+const EVENT_TYPE_DOT_CLASS: Record<string, string> = {
+  'HIAB Crane Delivery': 'bg-indigo-400',
+  'Scaffold Inspection': 'bg-amber-400',
+  'Rollforming Start': 'bg-sky-400',
+  'Underlay Dry-In': 'bg-cyan-400',
+  'Council Inspection': 'bg-emerald-400',
+  'PS3 Handover': 'bg-teal-400',
+  Default: 'bg-slate-400'
 };
 
 export const ScheduleCalendar: React.FC<Props> = ({
   projects,
+  quotes = [],
   teamMembers,
   onUpdateProject,
   onOpenProjectDetails,
@@ -55,9 +68,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<ScheduleViewMode>(
     companySettings.schedule.defaultView
   );
-  const [currentWeekOffset, setCurrentWeekOffset] = useState(0); // 0 = this week
+  const [currentWeekOffset, setCurrentWeekOffset] = useState(0);
   const [selectedCrewFilter, setSelectedCrewFilter] = useState<string>('all');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
+  const [severityFilter, setSeverityFilter] = useState<ScheduleSeverityFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   // New Event Modal State
@@ -74,16 +88,25 @@ export const ScheduleCalendar: React.FC<Props> = ({
   const [eventNotes, setEventNotes] = useState('');
 
   // Quick Reschedule Event Modal
-  const [editingEvent, setEditingEvent] = useState<{ event: SiteScheduleEvent; projectId: string } | null>(null);
+  const [editingEvent, setEditingEvent] = useState<{
+    event: SiteScheduleEvent;
+    projectId: string;
+  } | null>(null);
 
-  // Calculate week days
+  const signalByProjectId = useMemo(() => {
+    const map = new Map<string, JobSignal>();
+    projects.forEach((p) => {
+      map.set(p.id, buildJobSignal(p, { quotes, companySettings }));
+    });
+    return map;
+  }, [projects, quotes, companySettings]);
+
   const weekDays = useMemo(() => {
     const today = new Date();
-    // Start on Monday of current week
-    const currentDay = today.getDay(); // 0 is Sun, 1 is Mon
+    const currentDay = today.getDay();
     const distanceToMonday = (currentDay + 6) % 7;
     const monday = new Date(today);
-    monday.setDate(today.getDate() - distanceToMonday + (currentWeekOffset * 7));
+    monday.setDate(today.getDate() - distanceToMonday + currentWeekOffset * 7);
 
     const days = [];
     for (let i = 0; i < 7; i++) {
@@ -108,30 +131,37 @@ export const ScheduleCalendar: React.FC<Props> = ({
     return days;
   }, [currentWeekOffset, companySettings.schedule.workingDays]);
 
-  // Aggregate all events from all projects
   const allEventsWithProject = useMemo(() => {
-    const list: Array<{ event: SiteScheduleEvent; project: Project }> = [];
-    projects.forEach(p => {
-      // Direct fieldSchedule events
+    const list: Array<{
+      event: SiteScheduleEvent;
+      project?: Project;
+      signal?: JobSignal;
+      isSynthetic?: boolean;
+    }> = [];
+
+    projects.forEach((p) => {
+      const signal = signalByProjectId.get(p.id);
+
       if (p.fieldSchedule && p.fieldSchedule.length > 0) {
-        p.fieldSchedule.forEach(evt => {
-          list.push({ event: evt, project: p });
+        p.fieldSchedule.forEach((evt) => {
+          list.push({ event: evt, project: p, signal });
         });
       }
 
-      // Also synthesize key milestone dates if fieldSchedule is sparse
       if (p.startDate) {
         list.push({
           event: {
             id: `start-${p.id}`,
             projectId: p.id,
-            title: `Site Setup & Substrate Handover`,
+            title: 'Site Setup & Substrate Handover',
             date: p.startDate,
             type: 'Rollforming Start',
             crewAssigned: ['Marcus Kuhtze', 'Tane Williams'],
             notes: `Project start for ${p.title}`
           },
-          project: p
+          project: p,
+          signal,
+          isSynthetic: true
         });
       }
 
@@ -140,56 +170,86 @@ export const ScheduleCalendar: React.FC<Props> = ({
           event: {
             id: `handover-${p.id}`,
             projectId: p.id,
-            title: `Final PS3 Handover & Council Sign-off`,
+            title: 'Final PS3 Handover & Council Sign-off',
             date: p.targetCompletionDate,
             type: 'PS3 Handover',
             crewAssigned: ['Marcus Kuhtze (LBP)'],
-            notes: `Target completion date`
+            notes: 'Target completion date'
           },
-          project: p
+          project: p,
+          signal,
+          isSynthetic: true
         });
       }
     });
 
-    // Remove duplicates by event id
     const seen = new Set<string>();
-    return list.filter(item => {
+    return list.filter((item) => {
       if (seen.has(item.event.id)) return false;
       seen.add(item.event.id);
       return true;
     });
-  }, [projects]);
+  }, [projects, signalByProjectId]);
 
-  // Filter events
   const filteredEvents = useMemo(() => {
-    return allEventsWithProject.filter(({ event, project }) => {
-      const matchesSearch = 
-        event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        project.projectNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        project.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        project.siteAddress.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.trim().toLowerCase();
+    return allEventsWithProject.filter(({ event, project, signal }) => {
+      const matchesSearch =
+        !q ||
+        event.title.toLowerCase().includes(q) ||
+        (project?.projectNumber || '').toLowerCase().includes(q) ||
+        (project?.title || '').toLowerCase().includes(q) ||
+        (project?.siteAddress || '').toLowerCase().includes(q);
 
-      const matchesCrew = selectedCrewFilter === 'all' || event.crewAssigned.some(c => c.toLowerCase().includes(selectedCrewFilter.toLowerCase()));
-      const matchesType = selectedTypeFilter === 'all' || event.type === selectedTypeFilter;
+      const matchesCrew =
+        selectedCrewFilter === 'all' ||
+        event.crewAssigned.some((c) =>
+          c.toLowerCase().includes(selectedCrewFilter.toLowerCase())
+        );
 
-      return matchesSearch && matchesCrew && matchesType;
+      const matchesType =
+        selectedTypeFilter === 'all' || event.type === selectedTypeFilter;
+
+      const matchesSeverity =
+        severityFilter === 'all' || signal?.severity === severityFilter;
+
+      return matchesSearch && matchesCrew && matchesType && matchesSeverity;
     });
-  }, [allEventsWithProject, searchQuery, selectedCrewFilter, selectedTypeFilter]);
+  }, [
+    allEventsWithProject,
+    searchQuery,
+    selectedCrewFilter,
+    selectedTypeFilter,
+    severityFilter
+  ]);
 
-  // Events grouped by date
   const eventsByDate = useMemo(() => {
-    const map: Record<string, Array<{ event: SiteScheduleEvent; project: Project }>> = {};
-    filteredEvents.forEach(item => {
+    const map: Record<string, typeof filteredEvents> = {};
+    filteredEvents.forEach((item) => {
       if (!map[item.event.date]) map[item.event.date] = [];
       map[item.event.date].push(item);
     });
     return map;
   }, [filteredEvents]);
 
-  // Handle Create Event
+  const blockedEventsCount = useMemo(
+    () =>
+      allEventsWithProject.filter((item) => item.signal?.severity === 'blocked')
+        .length,
+    [allEventsWithProject]
+  );
+  const attentionEventsCount = useMemo(
+    () =>
+      allEventsWithProject.filter((item) => item.signal?.severity === 'attention')
+        .length,
+    [allEventsWithProject]
+  );
+
+  const crewNames = (list: string[]) => list.join(', ');
+
   const handleCreateEvent = () => {
     if (!eventTitle.trim()) return;
-    const targetProject = projects.find(p => p.id === targetProjectId) || projects[0];
+    const targetProject = projects.find((p) => p.id === targetProjectId) || projects[0];
     if (!targetProject) return;
 
     const newEvent: SiteScheduleEvent = {
@@ -226,18 +286,20 @@ export const ScheduleCalendar: React.FC<Props> = ({
     setIsAddEventOpen(false);
   };
 
-  // Handle Quick Reschedule Event
   const handleSaveRescheduledEvent = () => {
     if (!editingEvent) return;
-    const project = projects.find(p => p.id === editingEvent.projectId);
+    const project = projects.find((p) => p.id === editingEvent.projectId);
     if (!project) return;
 
-    const updatedSchedule = (project.fieldSchedule || []).map(evt => {
-      if (evt.id === editingEvent.event.id) {
-        return editingEvent.event;
-      }
-      return evt;
-    });
+    const existsInFieldSchedule = (project.fieldSchedule || []).some(
+      (evt) => evt.id === editingEvent.event.id
+    );
+
+    const updatedSchedule = existsInFieldSchedule
+      ? (project.fieldSchedule || []).map((evt) =>
+          evt.id === editingEvent.event.id ? editingEvent.event : evt
+        )
+      : [editingEvent.event, ...(project.fieldSchedule || [])];
 
     onUpdateProject({
       ...project,
@@ -246,71 +308,70 @@ export const ScheduleCalendar: React.FC<Props> = ({
     setEditingEvent(null);
   };
 
-  const crewNames = (list: string[]) => list.join(', ');
-
-  const getStyle = (type: string) => EVENT_TYPE_STYLES[type] || EVENT_TYPE_STYLES['Default'];
-
   return (
-    <div className="space-y-2.5">
-      {/* Compact Operational Schedule Toolbar */}
-      <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 space-y-2">
+    <div className={`flex-1 min-h-0 flex flex-col ${BENCH_SURFACES.canvas} ${BENCH_TEXT.primary} overflow-hidden`}>
+      {/* Thin Operational Schedule Toolbar */}
+      <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} px-3 sm:px-4 py-2 shrink-0 space-y-2`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             {headerSwitcher}
-            <div className="flex items-baseline gap-2 text-xs">
-              <span className="text-sm font-bold tracking-tight text-slate-900">Schedule</span>
-              <span className="text-slate-300">·</span>
-              <span className="font-mono font-semibold text-slate-600 tabular-nums">
-                {filteredEvents.length} events
+            <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs ${BENCH_TEXT.numeric}`}>
+              <span className="text-sm font-semibold tracking-tight text-white font-sans">
+                Schedule
               </span>
-              <span className="hidden sm:inline text-slate-300">·</span>
-              <span className="hidden sm:inline font-mono text-slate-500 tabular-nums">
-                {companySettings.schedule.dayStart}–{companySettings.schedule.dayEnd} ({companySettings.schedule.defaultDurationHours}h block)
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className={BENCH_TEXT.secondary}>{filteredEvents.length} events</span>
+              {blockedEventsCount > 0 && (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-rose-300 font-semibold">
+                    {blockedEventsCount} blocked
+                  </span>
+                </>
+              )}
+              {attentionEventsCount > 0 && (
+                <>
+                  <span className="text-slate-600" aria-hidden="true">·</span>
+                  <span className="text-amber-300 font-semibold">
+                    {attentionEventsCount} attention
+                  </span>
+                </>
+              )}
+              <span className="hidden lg:inline text-slate-600" aria-hidden="true">·</span>
+              <span className={`hidden lg:inline ${BENCH_TEXT.muted}`}>
+                {companySettings.schedule.dayStart}–{companySettings.schedule.dayEnd} ({companySettings.schedule.defaultDurationHours}h)
               </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setViewMode('week_grid')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === 'week_grid'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Week
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('crew_lanes')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === 'crew_lanes'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Crew
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                List
-              </button>
+            <div className={`flex items-center ${BENCH_SURFACES.surface} p-0.5 rounded-lg border ${BENCH_BORDERS.hairline}`}>
+              {(
+                [
+                  { id: 'week_grid', label: 'Week' },
+                  { id: 'crew_lanes', label: 'Crew' },
+                  { id: 'list', label: 'List' }
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewMode(tab.id)}
+                  className={`min-h-[38px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    viewMode === tab.id
+                      ? 'bg-sky-600/25 text-white border border-sky-500/45'
+                      : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             <button
               type="button"
               onClick={() => setIsAddEventOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 min-h-[34px] bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-[32px] bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Event</span>
@@ -318,14 +379,15 @@ export const ScheduleCalendar: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Week Navigation + Inline Filters */}
-        <div className="pt-2 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+        {/* Week Navigation + Filters */}
+        <div className={`pt-2 border-t ${BENCH_BORDERS.subtle} flex flex-col lg:flex-row lg:items-center justify-between gap-2`}>
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setCurrentWeekOffset(prev => prev - 1)}
-              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              onClick={() => setCurrentWeekOffset((prev) => prev - 1)}
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg ${BENCH_TEXT.secondary} hover:text-white transition-colors cursor-pointer`}
               title="Previous Week"
+              aria-label="Previous Week"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -333,52 +395,80 @@ export const ScheduleCalendar: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setCurrentWeekOffset(0)}
-              className="px-2.5 min-h-[34px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 cursor-pointer"
+              className={`px-2.5 min-h-[40px] sm:min-h-[32px] text-xs font-semibold ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg text-slate-200 cursor-pointer`}
             >
               This Week
             </button>
 
             <button
               type="button"
-              onClick={() => setCurrentWeekOffset(prev => prev + 1)}
-              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              onClick={() => setCurrentWeekOffset((prev) => prev + 1)}
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg ${BENCH_TEXT.secondary} hover:text-white transition-colors cursor-pointer`}
               title="Next Week"
+              aria-label="Next Week"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            <span className="text-xs font-semibold text-slate-800 ml-1 tabular-nums">
-              {weekDays[0].dayNumber} {weekDays[0].monthName} – {weekDays[6].dayNumber} {weekDays[6].monthName} {weekDays[6].date.getFullYear()}
+            <span className={`text-xs font-semibold text-slate-200 ml-1 ${BENCH_TEXT.numeric}`}>
+              {weekDays[0].dayNumber} {weekDays[0].monthName} – {weekDays[6].dayNumber}{' '}
+              {weekDays[6].monthName} {weekDays[6].date.getFullYear()}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="relative flex-1 sm:flex-initial">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'blocked', label: 'Blocked' },
+                { id: 'attention', label: 'Attention' }
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => setSeverityFilter(btn.id)}
+                className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg text-xs font-medium cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
+                  severityFilter === btn.id
+                    ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
+                    : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+
+            <div className="relative flex-1 sm:flex-initial min-w-[150px]">
+              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${BENCH_TEXT.muted} pointer-events-none`} />
               <input
                 type="text"
                 placeholder="Search job or site..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-sky-600 w-full sm:w-44"
+                aria-label="Search scheduled events"
+                className={`w-full sm:w-44 min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
               />
             </div>
 
             <select
               value={selectedCrewFilter}
               onChange={(e) => setSelectedCrewFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+              aria-label="Filter by crew"
+              className={`min-h-[40px] sm:min-h-0 sm:h-8 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
             >
               <option value="all">All Crew</option>
-              {teamMembers.map(m => (
-                <option key={m.id} value={m.name}>{m.name.split(' ')[0]} ({m.role.split(' ')[0]})</option>
+              {teamMembers.map((m) => (
+                <option key={m.id} value={m.name}>
+                  {m.name.split(' ')[0]} ({m.role.split(' ')[0]})
+                </option>
               ))}
             </select>
 
             <select
               value={selectedTypeFilter}
               onChange={(e) => setSelectedTypeFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+              aria-label="Filter by event type"
+              className={`min-h-[40px] sm:min-h-0 sm:h-8 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
             >
               <option value="all">All Types</option>
               {activeEventTypes.map((et) => (
@@ -391,277 +481,451 @@ export const ScheduleCalendar: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* 2. VIEW 1: WEEK GRID (CALENDAR COLUMNS)                       */}
-      {/* ------------------------------------------------------------- */}
-      {viewMode === 'week_grid' && (
-        <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
-          {weekDays.map(day => {
-            const dayEvents = eventsByDate[day.isoDate] || [];
-            return (
-              <div 
-                key={day.isoDate} 
-                className={`flex flex-col rounded-xl border transition-all ${
-                  day.isToday 
-                    ? 'bg-sky-50/40 border-sky-300 ring-1 ring-sky-200' 
-                    : !day.isWorkingDay
-                    ? 'bg-slate-50/90 border-slate-200/70 opacity-75'
-                    : 'bg-white border-slate-200/90'
-                }`}
-              >
-                {/* Day Header */}
-                <div className={`p-2.5 border-b flex items-center justify-between text-xs ${
-                  day.isToday ? 'bg-sky-100/70 border-sky-200' : 'bg-slate-50/80 border-slate-100'
-                }`}>
-                  <div>
-                    <span className="font-bold text-slate-900 uppercase tracking-wide text-[11px] block">
-                      {day.dayName}{!day.isWorkingDay ? ' · Off' : ''}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      {day.dayNumber} {day.monthName}
-                    </span>
-                  </div>
-                  {day.isToday && (
-                    <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white font-bold text-[9px] uppercase tracking-wider">
-                      Today
-                    </span>
-                  )}
-                </div>
-
-                {/* Day Events Column */}
-                <div className="p-2 space-y-2 flex-1 min-h-[140px] flex flex-col justify-between">
-                  <div className="space-y-2">
-                    {dayEvents.length > 0 ? (
-                      dayEvents.map(({ event, project }) => {
-                        const style = getStyle(event.type);
-                        return (
-                          <div
-                            key={event.id}
-                            onClick={() => setEditingEvent({ event, projectId: project.id })}
-                            className={`p-2 rounded-lg border text-xs space-y-1 transition-all cursor-pointer hover:shadow-xs group ${style.bg} ${style.border}`}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${style.dot}`} />
-                              <span className={`text-[10px] font-bold truncate ${style.text}`}>
-                                {event.type}
-                              </span>
-                            </div>
-
-                            <div className="font-bold text-slate-900 line-clamp-2 leading-tight">
-                              {event.title}
-                            </div>
-
-                            <div className="text-[10px] text-slate-500 font-mono flex items-center justify-between pt-0.5">
-                              <span className="font-semibold text-slate-700 truncate max-w-[100px]">
-                                {project.projectNumber}
-                              </span>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenProjectDetails(project.id);
-                                }}
-                                className="text-slate-400 hover:text-slate-900"
-                                title="Open Job Hub"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                            </div>
-
-                            {event.crewAssigned && event.crewAssigned.length > 0 && (
-                              <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-200/50">
-                                {event.crewAssigned.map((crew, idx) => (
-                                  <span key={idx} className="px-1 py-0.2 rounded bg-white/80 text-slate-700 text-[9px] font-medium border border-slate-200/60 truncate">
-                                    {crew.split(' ')[0]}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-center py-6 text-[11px] text-slate-400">
-                        No site events
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Quick Add For This Day */}
-                  <button
-                    onClick={() => {
-                      setEventDate(day.isoDate);
-                      setIsAddEventOpen(true);
-                    }}
-                    className="w-full py-1 text-[10px] font-bold text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded border border-dashed border-slate-200 transition-colors cursor-pointer"
+      {/* Lens Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
+        <div className="max-w-[1600px] mx-auto">
+          {/* 1. WEEK GRID */}
+          {viewMode === 'week_grid' && (
+            <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
+              {weekDays.map((day) => {
+                const dayEvents = eventsByDate[day.isoDate] || [];
+                return (
+                  <div
+                    key={day.isoDate}
+                    className={`flex flex-col rounded-xl border transition-colors ${
+                      day.isToday
+                        ? 'bg-sky-950/20 border-sky-500/50'
+                        : !day.isWorkingDay
+                        ? `${BENCH_SURFACES.chrome} ${BENCH_BORDERS.subtle} opacity-75`
+                        : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline}`
+                    }`}
                   >
-                    + Add Event
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* 3. VIEW 2: CREW LANES (WHO IS WHERE THIS WEEK)               */}
-      {/* ------------------------------------------------------------- */}
-      {viewMode === 'crew_lanes' && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse min-w-[850px]">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600">
-                  <th className="p-3 font-bold text-slate-900 w-48 shrink-0">Crew Member</th>
-                  {weekDays.map(d => (
-                    <th key={d.isoDate} className={`p-2.5 text-center font-bold ${d.isToday ? 'bg-sky-50 text-sky-900' : ''}`}>
-                      <div className="text-[11px] uppercase tracking-wide">{d.dayName}</div>
-                      <div className="text-[10px] text-slate-400 font-mono font-normal">{d.dayNumber} {d.monthName}</div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {teamMembers.map(member => (
-                  <tr key={member.id} className="hover:bg-slate-50/40 transition-colors">
-                    <td className="p-3 align-top border-r border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                          {member.name.slice(0, 1)}
-                        </div>
-                        <div>
-                          <div className="font-bold text-slate-900 text-xs">{member.name}</div>
-                          <div className="text-[10px] text-slate-500">{member.role}</div>
-                        </div>
+                    {/* Day Header */}
+                    <div
+                      className={`px-2.5 py-2 border-b flex items-center justify-between text-xs ${
+                        day.isToday
+                          ? 'bg-sky-950/40 border-sky-500/35'
+                          : `${BENCH_SURFACES.chrome} ${BENCH_BORDERS.subtle}`
+                      }`}
+                    >
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-semibold text-white uppercase tracking-wide text-[11px]">
+                          {day.dayName}
+                        </span>
+                        <span className={`text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric}`}>
+                          {day.dayNumber} {day.monthName}
+                        </span>
+                        {!day.isWorkingDay && (
+                          <span className={`text-[10px] ${BENCH_TEXT.muted}`}>· Off</span>
+                        )}
                       </div>
-                    </td>
-
-                    {weekDays.map(d => {
-                      // Find events on this day assigned to this member
-                      const dayEvents = (eventsByDate[d.isoDate] || []).filter(({ event }) =>
-                        event.crewAssigned.some(c => c.toLowerCase().includes(member.name.toLowerCase()))
-                      );
-
-                      return (
-                        <td key={d.isoDate} className={`p-2 align-top border-r border-slate-100 last:border-0 ${d.isToday ? 'bg-sky-50/20' : ''}`}>
-                          {dayEvents.length > 0 ? (
-                            <div className="space-y-1">
-                              {dayEvents.map(({ event, project }) => (
-                                <div
-                                  key={event.id}
-                                  onClick={() => onOpenProjectDetails(project.id)}
-                                  className="p-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded text-[10px] cursor-pointer"
-                                  title={`${event.title} (${project.title})`}
-                                >
-                                  <div className="font-bold text-slate-900 truncate">{event.title}</div>
-                                  <div className="text-slate-500 font-mono truncate">{project.projectNumber}</div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-slate-300 block text-center py-2">Available</span>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* 4. VIEW 3: COMPACT LIST VIEW                                  */}
-      {/* ------------------------------------------------------------- */}
-      {viewMode === 'list' && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs divide-y divide-slate-100 overflow-hidden">
-          {filteredEvents.length > 0 ? (
-            filteredEvents.map(({ event, project }) => {
-              const style = getStyle(event.type);
-              return (
-                <div 
-                  key={event.id}
-                  className="p-3.5 sm:p-4 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${style.bg} ${style.text} border ${style.border}`}>
-                        {event.type}
-                      </span>
-                      <span className="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                        {event.date}
-                      </span>
-                      <span className="font-bold text-slate-900">{event.title}</span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500 text-[11px]">
-                      <span>Job: <strong className="text-slate-800">{project.projectNumber} · {project.title}</strong></span>
-                      <span>·</span>
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-slate-400" />
-                        {project.siteAddress}
-                      </span>
-                      {event.notes && (
-                        <>
-                          <span>·</span>
-                          <span className="italic">{event.notes}</span>
-                        </>
+                      {day.isToday && (
+                        <span className="text-[10px] font-semibold text-sky-300 uppercase tracking-wider">
+                          Today
+                        </span>
                       )}
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-3 self-end sm:self-auto">
-                    <div className="flex items-center gap-1 text-[11px] text-slate-600">
-                      <Users className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{crewNames(event.crewAssigned)}</span>
+                    {/* Day Events */}
+                    <div className="p-2 space-y-2 flex-1 min-h-[120px] flex flex-col justify-between">
+                      <div className="space-y-2">
+                        {dayEvents.length > 0 ? (
+                          dayEvents.map(({ event, project, signal }) => {
+                            const typeDot =
+                              EVENT_TYPE_DOT_CLASS[event.type] || EVENT_TYPE_DOT_CLASS.Default;
+
+                            return (
+                              <div
+                                key={event.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => {
+                                  if (project) {
+                                    onOpenProjectDetails(project.id);
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.target !== e.currentTarget) return;
+                                  if ((e.key === 'Enter' || e.key === ' ') && project) {
+                                    e.preventDefault();
+                                    onOpenProjectDetails(project.id);
+                                  }
+                                }}
+                                className={`p-2 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800/80 border ${
+                                  signal?.severity === 'blocked'
+                                    ? 'border-rose-500/45'
+                                    : BENCH_BORDERS.hairline
+                                } text-xs space-y-1 transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                                    <span className={`w-1.5 h-1.5 rounded-[2px] shrink-0 ${typeDot}`} />
+                                    <span className={`text-[11px] font-medium ${BENCH_TEXT.secondary} truncate`}>
+                                      {event.type}
+                                    </span>
+                                  </span>
+
+                                  {project && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingEvent({ event, projectId: project.id });
+                                      }}
+                                      className={`min-h-[32px] min-w-[32px] sm:min-h-[22px] sm:min-w-[22px] inline-flex items-center justify-center rounded ${BENCH_TEXT.muted} hover:text-white hover:bg-slate-700/60 cursor-pointer`}
+                                      title="Reschedule event"
+                                      aria-label={`Reschedule ${event.title}`}
+                                    >
+                                      <Clock className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="font-semibold text-white line-clamp-2 leading-tight">
+                                  {event.title}
+                                </div>
+
+                                {project && (
+                                  <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11px]">
+                                    <span className={`${BENCH_TEXT.numeric} text-sky-300 truncate`}>
+                                      {project.projectNumber}
+                                    </span>
+                                    {signal && (
+                                      <SignalSeverityMark
+                                        severity={signal.severity}
+                                        label={signal.severityLabel}
+                                      />
+                                    )}
+                                  </div>
+                                )}
+
+                                {event.crewAssigned && event.crewAssigned.length > 0 && (
+                                  <div className={`text-[10px] ${BENCH_TEXT.muted} pt-1 border-t ${BENCH_BORDERS.subtle} truncate`}>
+                                    {event.crewAssigned.map((c) => c.split(' ')[0]).join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className={`h-full flex items-center justify-center text-center py-4 text-[11px] ${BENCH_TEXT.muted}`}>
+                            No site events
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEventDate(day.isoDate);
+                          setIsAddEventOpen(true);
+                        }}
+                        className={`w-full min-h-[38px] sm:min-h-[26px] text-[11px] font-medium ${BENCH_TEXT.muted} hover:text-white hover:bg-slate-800/70 rounded-md border border-dashed ${BENCH_BORDERS.hairline} transition-colors cursor-pointer`}
+                      >
+                        + Add Event
+                      </button>
                     </div>
-
-                    <button
-                      onClick={() => onOpenProjectDetails(project.id)}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded font-semibold text-xs transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>View Job</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
                   </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="p-8 text-center text-xs text-slate-400">
-              No events found matching your filter criteria.
+                );
+              })}
             </div>
           )}
-        </div>
-      )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 5. MODAL: ADD SITE SCHEDULE EVENT                             */}
-      {/* ------------------------------------------------------------- */}
-      {isAddEventOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <CalendarIcon className="w-4 h-4 text-sky-600" />
-                <h3 className="text-sm font-bold text-slate-900">Schedule Trade Event</h3>
+          {/* 2. CREW LANES */}
+          {viewMode === 'crew_lanes' && (
+            <>
+              {/* Mobile Crew Stack */}
+              <div className="md:hidden space-y-2.5">
+                {teamMembers.map((member) => {
+                  const memberWeekEvents = weekDays.flatMap((d) =>
+                    (eventsByDate[d.isoDate] || [])
+                      .filter(({ event }) =>
+                        event.crewAssigned.some((c) =>
+                          c.toLowerCase().includes(member.name.toLowerCase())
+                        )
+                      )
+                      .map((item) => ({ ...item, day: d }))
+                  );
+
+                  return (
+                    <div
+                      key={member.id}
+                      className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden`}
+                    >
+                      <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.subtle} px-3 py-2 flex items-center justify-between`}>
+                        <div>
+                          <div className="text-xs font-semibold text-white">{member.name}</div>
+                          <div className={`text-[11px] ${BENCH_TEXT.muted}`}>{member.role}</div>
+                        </div>
+                        <span className={`text-xs ${BENCH_TEXT.numeric} ${BENCH_TEXT.secondary}`}>
+                          {memberWeekEvents.length}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-[color:var(--bench-border-subtle)]">
+                        {memberWeekEvents.length > 0 ? (
+                          memberWeekEvents.map(({ event, project, signal, day }) => (
+                            <div
+                              key={`${member.id}-${event.id}-${day.isoDate}`}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => project && onOpenProjectDetails(project.id)}
+                              onKeyDown={(e) => {
+                                if ((e.key === 'Enter' || e.key === ' ') && project) {
+                                  e.preventDefault();
+                                  onOpenProjectDetails(project.id);
+                                }
+                              }}
+                              className="min-h-[52px] px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-800/60"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-white truncate">
+                                  {event.title}
+                                </div>
+                                <div className={`text-[11px] ${BENCH_TEXT.secondary} flex flex-wrap items-center gap-x-1.5`}>
+                                  <span className={BENCH_TEXT.numeric}>
+                                    {day.dayName} {day.dayNumber} {day.monthName}
+                                  </span>
+                                  {project && (
+                                    <>
+                                      <span className="text-slate-600">·</span>
+                                      <span className={`${BENCH_TEXT.numeric} text-sky-300`}>
+                                        {project.projectNumber}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              {signal && (
+                                <SignalSeverityMark
+                                  severity={signal.severity}
+                                  label={signal.severityLabel}
+                                />
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <div className={`px-3 py-3 text-[11px] ${BENCH_TEXT.muted}`}>
+                            Available this week
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <button onClick={() => setIsAddEventOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-5 h-5" />
+
+              {/* Desktop Crew Table */}
+              <div className={`hidden md:block ${BENCH_SURFACES.surface} rounded-xl border ${BENCH_BORDERS.hairline} overflow-hidden`}>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse min-w-[850px]">
+                    <thead>
+                      <tr className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary}`}>
+                        <th className="p-3 font-semibold text-white w-48 shrink-0">Crew Member</th>
+                        {weekDays.map((d) => (
+                          <th
+                            key={d.isoDate}
+                            className={`p-2.5 text-center font-semibold ${
+                              d.isToday ? 'bg-sky-950/35 text-sky-200' : ''
+                            }`}
+                          >
+                            <div className="text-[11px] uppercase tracking-wide">{d.dayName}</div>
+                            <div className={`text-[10px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} font-normal`}>
+                              {d.dayNumber} {d.monthName}
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[color:var(--bench-border-subtle)]">
+                      {teamMembers.map((member) => (
+                        <tr key={member.id} className="hover:bg-slate-800/35 transition-colors">
+                          <td className={`p-3 align-top border-r ${BENCH_BORDERS.subtle}`}>
+                            <div className="font-semibold text-white text-xs">{member.name}</div>
+                            <div className={`text-[11px] ${BENCH_TEXT.muted}`}>{member.role}</div>
+                          </td>
+
+                          {weekDays.map((d) => {
+                            const dayEvents = (eventsByDate[d.isoDate] || []).filter(({ event }) =>
+                              event.crewAssigned.some((c) =>
+                                c.toLowerCase().includes(member.name.toLowerCase())
+                              )
+                            );
+
+                            return (
+                              <td
+                                key={d.isoDate}
+                                className={`p-2 align-top border-r ${BENCH_BORDERS.subtle} last:border-0 ${
+                                  d.isToday ? 'bg-sky-950/15' : ''
+                                }`}
+                              >
+                                {dayEvents.length > 0 ? (
+                                  <div className="space-y-1.5">
+                                    {dayEvents.map(({ event, project, signal }) => (
+                                      <div
+                                        key={event.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() =>
+                                          project && onOpenProjectDetails(project.id)
+                                        }
+                                        onKeyDown={(e) => {
+                                          if ((e.key === 'Enter' || e.key === ' ') && project) {
+                                            e.preventDefault();
+                                            onOpenProjectDetails(project.id);
+                                          }
+                                        }}
+                                        className={`p-1.5 ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${
+                                          signal?.severity === 'blocked'
+                                            ? 'border-rose-500/45'
+                                            : BENCH_BORDERS.hairline
+                                        } rounded-lg text-[11px] cursor-pointer space-y-0.5 ${BENCH_FOCUS_RING}`}
+                                        title={project ? `${event.title} (${project.title})` : event.title}
+                                      >
+                                        <div className="font-semibold text-white truncate">
+                                          {event.title}
+                                        </div>
+                                        <div className="flex items-center justify-between gap-1">
+                                          <span className={`${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} truncate`}>
+                                            {project?.projectNumber || event.type}
+                                          </span>
+                                          {signal && (
+                                            <SignalSeverityMark
+                                              severity={signal.severity}
+                                              label={signal.severityLabel}
+                                            />
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className={`text-[10px] ${BENCH_TEXT.muted} block text-center py-2`}>
+                                    —
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 3. COMPACT SIGNAL LIST */}
+          {viewMode === 'list' && (
+            <>
+              {filteredEvents.length > 0 ? (
+                <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden divide-y divide-[color:var(--bench-border-subtle)]`}>
+                  {filteredEvents.map(({ event, project, signal }) => {
+                    const metaItems: SignalMetaItem[] = [
+                      { key: 'date', text: event.date, mono: true, tone: 'accent' },
+                      { key: 'type', text: event.type },
+                      ...(project
+                        ? [{ key: 'addr', text: project.siteAddress }]
+                        : []),
+                      {
+                        key: 'crew',
+                        text: crewNames(event.crewAssigned),
+                        hiddenOnMobile: true
+                      }
+                    ];
+
+                    return (
+                      <SignalNodeRow
+                        key={event.id}
+                        title={event.title}
+                        code={project?.projectNumber}
+                        subtitle={project?.title}
+                        severity={signal?.severity || 'healthy'}
+                        severityLabel={signal ? signal.severityLabel : 'Scheduled'}
+                        metaItems={metaItems}
+                        onSelect={() => {
+                          if (project) {
+                            onOpenProjectDetails(project.id);
+                          } else {
+                            setEditingEvent({ event, projectId: '' });
+                          }
+                        }}
+                        trailingControls={
+                          project ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingEvent({ event, projectId: project.id });
+                              }}
+                              className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs font-medium ${BENCH_TEXT.secondary} hover:text-white inline-flex items-center gap-1 cursor-pointer ${BENCH_FOCUS_RING}`}
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Reschedule</span>
+                            </button>
+                          ) : undefined
+                        }
+                        actionLabel={project ? 'Open Job' : undefined}
+                        onAction={
+                          project ? () => onOpenProjectDetails(project.id) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <LensEmptyState
+                  message="No site events match the current filter."
+                  actionLabel="Clear filters"
+                  onAction={() => {
+                    setSearchQuery('');
+                    setSelectedCrewFilter('all');
+                    setSelectedTypeFilter('all');
+                    setSeverityFilter('all');
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* MODAL: ADD SITE SCHEDULE EVENT */}
+      {isAddEventOpen && (
+        <div
+          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setIsAddEventOpen(false)}
+        >
+          <div
+            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
+              <div className="flex items-center gap-2">
+                <CalendarIcon className="w-4 h-4 text-sky-400" />
+                <h3 className="text-sm font-semibold text-white">Schedule Trade Event</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddEventOpen(false)}
+                aria-label="Close modal"
+                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Target Job</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Target Job
+                </label>
                 <select
                   value={targetProjectId}
                   onChange={(e) => setTargetProjectId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-medium text-slate-900"
+                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-medium text-white focus:outline-none focus:border-sky-500`}
                 >
-                  {projects.map(p => (
+                  {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.projectNumber} · {p.title}
                     </option>
@@ -670,19 +934,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Event Title</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Event Title
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. HIAB Crane Tray Lift onto South Roof Pitch"
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-semibold text-slate-900"
+                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Event Type</label>
+                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    Event Type
+                  </label>
                   <select
                     value={eventType}
                     onChange={(e) => {
@@ -696,7 +964,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                         setEventNotes(companySettings.delivery.defaultSiteAccessNote);
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2"
+                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
                   >
                     {activeEventTypes.map((et) => (
                       <option key={et.id} value={et.id}>
@@ -707,21 +975,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Date</label>
+                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    Date
+                  </label>
                   <input
                     type="date"
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-mono font-semibold"
+                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
                   Assign Crew ({companySettings.schedule.defaultDurationHours}h default block)
                 </label>
-                <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                <div className={`grid grid-cols-2 gap-2 ${BENCH_SURFACES.surface} p-2.5 rounded-lg border ${BENCH_BORDERS.hairline}`}>
                   {Array.from(
                     new Set([
                       ...companySettings.schedule.crewLabels,
@@ -733,7 +1003,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
                       ? `${matchedMember.name.split(' ')[0]} (${matchedMember.role.split(' ')[0]})`
                       : label;
                     return (
-                      <label key={label} className="flex items-center gap-2 cursor-pointer text-slate-800">
+                      <label
+                        key={label}
+                        className="flex items-center gap-2 cursor-pointer text-slate-200 min-h-[32px]"
+                      >
                         <input
                           type="checkbox"
                           checked={assignedCrew.includes(label)}
@@ -744,7 +1017,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                               setAssignedCrew((prev) => prev.filter((n) => n !== label));
                             }
                           }}
-                          className="rounded text-sky-600 focus:ring-sky-600"
+                          className="rounded text-sky-500 focus:ring-sky-500"
                         />
                         <span className="truncate">{display}</span>
                       </label>
@@ -754,27 +1027,31 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Site Notes / Instructions</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Site Notes / Instructions
+                </label>
                 <textarea
                   rows={2}
                   placeholder="e.g. Traffic management approved for 07:30 AM arrival"
                   value={eventNotes}
                   onChange={(e) => setEventNotes(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2"
+                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className={`flex justify-end gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
               <button
+                type="button"
                 onClick={() => setIsAddEventOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+                className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleCreateEvent}
-                className="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
               >
                 Save Schedule Event
               </button>
@@ -783,82 +1060,108 @@ export const ScheduleCalendar: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 6. MODAL: EDIT / RESCHEDULE EVENT                             */}
-      {/* ------------------------------------------------------------- */}
+      {/* MODAL: EDIT / RESCHEDULE EVENT */}
       {editingEvent && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">Edit Scheduled Event</h3>
-              <button onClick={() => setEditingEvent(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-5 h-5" />
+        <div
+          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setEditingEvent(null)}
+        >
+          <div
+            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
+              <h3 className="text-sm font-semibold text-white">Edit Scheduled Event</h3>
+              <button
+                type="button"
+                onClick={() => setEditingEvent(null)}
+                aria-label="Close modal"
+                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Event Title</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Event Title
+                </label>
                 <input
                   type="text"
                   value={editingEvent.event.title}
-                  onChange={(e) => setEditingEvent({
-                    ...editingEvent,
-                    event: { ...editingEvent.event, title: e.target.value }
-                  })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-bold text-slate-900"
+                  onChange={(e) =>
+                    setEditingEvent({
+                      ...editingEvent,
+                      event: { ...editingEvent.event, title: e.target.value }
+                    })
+                  }
+                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-semibold text-white focus:outline-none focus:border-sky-500`}
                 />
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Date</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Date
+                </label>
                 <input
                   type="date"
                   value={editingEvent.event.date}
-                  onChange={(e) => setEditingEvent({
-                    ...editingEvent,
-                    event: { ...editingEvent.event, date: e.target.value }
-                  })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-mono font-semibold"
+                  onChange={(e) =>
+                    setEditingEvent({
+                      ...editingEvent,
+                      event: { ...editingEvent.event, date: e.target.value }
+                    })
+                  }
+                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
                 />
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Notes</label>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Notes
+                </label>
                 <textarea
                   rows={2}
                   value={editingEvent.event.notes || ''}
-                  onChange={(e) => setEditingEvent({
-                    ...editingEvent,
-                    event: { ...editingEvent.event, notes: e.target.value }
-                  })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2"
+                  onChange={(e) =>
+                    setEditingEvent({
+                      ...editingEvent,
+                      event: { ...editingEvent.event, notes: e.target.value }
+                    })
+                  }
+                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white focus:outline-none focus:border-sky-500`}
                 />
               </div>
             </div>
 
-            <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-              <button
-                onClick={() => {
-                  onOpenProjectDetails(editingEvent.projectId);
-                  setEditingEvent(null);
-                }}
-                className="text-xs font-semibold text-sky-700 hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <span>Go to Job Card</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-
-              <div className="flex gap-2">
+            <div className={`flex flex-wrap justify-between items-center gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
+              {editingEvent.projectId && (
                 <button
+                  type="button"
+                  onClick={() => {
+                    onOpenProjectDetails(editingEvent.projectId);
+                    setEditingEvent(null);
+                  }}
+                  className="text-xs font-semibold text-sky-300 hover:text-white flex items-center gap-1 cursor-pointer min-h-[36px]"
+                >
+                  <span>Open Job</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              <div className="flex gap-2 ml-auto">
+                <button
+                  type="button"
                   onClick={() => setEditingEvent(null)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleSaveRescheduledEvent}
-                  className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                  className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
                 >
                   Save Changes
                 </button>

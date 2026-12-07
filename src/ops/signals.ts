@@ -1,4 +1,4 @@
-import { Project, Quote, QuoteStatus, JobWorkflowStage } from '../types/crm';
+import { Lead, LeadStage, Project, Quote, QuoteStatus, JobWorkflowStage } from '../types/crm';
 import {
   EaveHeightConstraintConflict,
   ExactRoofModelSnapshot,
@@ -34,6 +34,7 @@ export interface JobNextAction {
   label: string;
   targetTool: JobStageId;
   intakeMode?: 'aerial' | 'plan_triage';
+  flashingModeHint?: 'assign' | 'designer' | 'workshop';
 }
 
 export interface JobSignal {
@@ -368,19 +369,25 @@ export function buildJobSignal(
   if (hasHardConflicts) {
     let label = 'Resolve takeoff blockers';
     let targetTool: JobStageId = 'measure_model';
+    let flashingModeHint: JobNextAction['flashingModeHint'];
     if (eaveConflicts.length > 0) {
       label = 'Resolve eave conflicts';
     } else if (flashingConflictCount > 0) {
       label = 'Resolve flashing conflicts';
+      targetTool = 'flashings';
+      flashingModeHint = 'assign';
     } else if (pitchConflicts.length > 0 || compliancePitchConflict) {
       label = 'Resolve pitch compliance';
     } else if (unassignedStructuralFlashings > 0) {
       label = 'Assign structural flashings';
+      targetTool = 'flashings';
+      flashingModeHint = 'assign';
     }
     nextAction = {
       code: 'resolve_conflicts',
       label,
-      targetTool
+      targetTool,
+      ...(flashingModeHint ? { flashingModeHint } : {})
     };
   } else if (isCompleted) {
     nextAction = {
@@ -398,7 +405,8 @@ export function buildJobSignal(
     nextAction = {
       code: 'open_flashings',
       label: 'Assign & fold flashings',
-      targetTool: 'flashings'
+      targetTool: 'flashings',
+      flashingModeHint: 'assign'
     };
   } else if (!orderReady) {
     nextAction = {
@@ -552,4 +560,178 @@ export function buildOperationPulseFromProjects(
     buildJobSignal(project, { quotes, companySettings })
   );
   return buildOperationPulse(signals, nowIso);
+}
+
+export type LeadNextActionMode = 'open_job' | 'create_quote' | 'advance_stage';
+
+export interface LeadSignal {
+  leadId: string;
+  clientName: string;
+  address: string;
+  stage: LeadStage;
+  stageLabel: string;
+  severity: JobSignalSeverity;
+  severityLabel: string;
+  isOverdue: boolean;
+  daysOverdue: number;
+  followUpLabel: string;
+  linkedJobId?: string;
+  linkedJobNumber?: string;
+  linkedJobSignal?: JobSignal;
+  nextAction: {
+    label: string;
+    mode: LeadNextActionMode;
+    targetJobId?: string;
+    targetTool?: JobStageId;
+    intakeMode?: 'aerial' | 'plan_triage';
+  };
+}
+
+const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
+  new_inquiry: 'New Enquiry',
+  site_measure: 'Site Measure',
+  quoting: 'Quoting',
+  quote_sent: 'Quote Sent',
+  contract_signed: 'Signed',
+  in_production: 'In Production',
+  won: 'Won',
+  lost: 'Lost'
+};
+
+function normalizeAddressKey(address?: string): string {
+  if (!address) return '';
+  return address.split(',')[0].trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function findLinkedProjectForLead(
+  lead: Lead,
+  projects: Project[]
+): Project | undefined {
+  const byLeadId = projects.find((p) => p.leadId && p.leadId === lead.id);
+  if (byLeadId) return byLeadId;
+
+  const leadAddrKey = normalizeAddressKey(lead.projectAddress);
+  const leadEmailKey = lead.email?.trim().toLowerCase() || '';
+
+  if (leadAddrKey) {
+    const byAddr = projects.find(
+      (p) => normalizeAddressKey(p.siteAddress) === leadAddrKey
+    );
+    if (byAddr) return byAddr;
+  }
+
+  if (leadEmailKey) {
+    const byEmail = projects.find(
+      (p) => p.clientEmail?.trim().toLowerCase() === leadEmailKey
+    );
+    if (byEmail) return byEmail;
+  }
+
+  return undefined;
+}
+
+export function buildLeadSignal(
+  lead: Lead,
+  projects: Project[] = [],
+  options: {
+    quotes?: Quote[];
+    linkedSignalsByJobId?: Map<string, JobSignal>;
+    companySettings?: CompanySettings;
+    nowIso?: string;
+  } = {}
+): LeadSignal {
+  const nowDate = (options.nowIso || new Date().toISOString()).slice(0, 10);
+  const linkedProject = findLinkedProjectForLead(lead, projects);
+  const linkedJobSignal = linkedProject
+    ? options.linkedSignalsByJobId?.get(linkedProject.id) ||
+      buildJobSignal(linkedProject, {
+        quotes: options.quotes || [],
+        companySettings: options.companySettings
+      })
+    : undefined;
+
+  const isTerminalStage = lead.stage === 'won' || lead.stage === 'lost';
+  const followUpIso = (lead.nextFollowUpDate || '').slice(0, 10);
+  let daysOverdue = 0;
+  if (!isTerminalStage && followUpIso) {
+    const nowMs = Date.parse(`${nowDate}T00:00:00Z`);
+    const dueMs = Date.parse(`${followUpIso}T00:00:00Z`);
+    if (Number.isFinite(nowMs) && Number.isFinite(dueMs) && nowMs > dueMs) {
+      daysOverdue = Math.floor((nowMs - dueMs) / 86400000);
+    }
+  }
+  const isOverdue = daysOverdue > 0;
+  const followUpLabel = followUpIso
+    ? formatCompactScheduleDate(followUpIso) || followUpIso
+    : 'No follow-up';
+
+  const missingCoreScope =
+    !lead.projectAddress.trim() ||
+    lead.roofAreaM2 <= 0 ||
+    (!lead.email.trim() && !lead.phone.trim());
+
+  let severity: JobSignalSeverity;
+  if (linkedJobSignal?.severity === 'blocked' || (isOverdue && daysOverdue > 7 && !linkedJobSignal)) {
+    severity = 'blocked';
+  } else if (
+    linkedJobSignal?.severity === 'attention' ||
+    isOverdue ||
+    missingCoreScope ||
+    lead.stage === 'new_inquiry' ||
+    lead.stage === 'site_measure' ||
+    lead.stage === 'quoting'
+  ) {
+    severity = 'attention';
+  } else {
+    severity = 'healthy';
+  }
+
+  const severityLabel =
+    severity === 'blocked' ? 'Blocked' : severity === 'attention' ? 'Attention' : 'Healthy';
+
+  let nextAction: LeadSignal['nextAction'];
+  if (linkedProject && linkedJobSignal) {
+    nextAction = {
+      label:
+        linkedJobSignal.severity === 'blocked'
+          ? linkedJobSignal.nextAction.label
+          : `Open ${linkedProject.projectNumber}`,
+      mode: 'open_job',
+      targetJobId: linkedProject.id,
+      targetTool: linkedJobSignal.nextAction.targetTool,
+      intakeMode: linkedJobSignal.nextAction.intakeMode
+    };
+  } else if (lead.stage === 'quoting' || lead.stage === 'site_measure') {
+    nextAction = {
+      label: 'Create quote',
+      mode: 'create_quote'
+    };
+  } else if (lead.stage === 'new_inquiry') {
+    nextAction = {
+      label: 'Advance / quote',
+      mode: 'create_quote'
+    };
+  } else {
+    nextAction = {
+      label: 'Review enquiry',
+      mode: 'advance_stage'
+    };
+  }
+
+  return {
+    leadId: lead.id,
+    clientName: lead.clientName,
+    address: lead.projectAddress,
+    stage: lead.stage,
+    stageLabel: LEAD_STAGE_LABELS[lead.stage] || lead.stage,
+    severity,
+    severityLabel,
+    isOverdue,
+    daysOverdue,
+    followUpLabel,
+    linkedJobId: linkedProject?.id,
+    linkedJobNumber: linkedProject?.projectNumber,
+    linkedJobSignal,
+    nextAction
+  };
 }

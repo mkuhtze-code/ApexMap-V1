@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -6,7 +6,6 @@ import {
   ClipboardList,
   Compass,
   FileUp,
-  PenTool,
   Send,
   Smartphone
 } from 'lucide-react';
@@ -38,8 +37,7 @@ import {
 import { StageRail } from './StageRail';
 import { SiteContextStage } from './SiteContextStage';
 import { ExactRoofingHub } from './exactroofing/ExactRoofingHub';
-import { FlashingDesigner } from './FlashingDesigner';
-import { FlashingWorkshop } from './FlashingWorkshop';
+import { FlashingsStreamShell, FlashingStreamMode } from './flashing/FlashingsStreamShell';
 import { TakeoffOrderStage } from './TakeoffOrderStage';
 import { QuoteBuilder } from './QuoteBuilder';
 import { ProjectProgress } from './ProjectProgress';
@@ -63,10 +61,12 @@ interface Props {
   activeMemberName: string;
   selectedQuoteId?: string;
   initialIntakeMode?: 'aerial' | 'plan_triage' | null;
+  initialFlashingMode?: FlashingStreamMode | null;
   recentProjectIds?: string[];
   jobPickerOpenSignal?: number;
   isShellActive?: boolean;
   onClearInitialIntakeMode?: () => void;
+  onClearInitialFlashingMode?: () => void;
   onSelectStage: (stage: JobStageId) => void;
   onSelectJob: (projectId: string) => void;
   onBackToOperation?: () => void;
@@ -126,10 +126,12 @@ export const JobShell: React.FC<Props> = ({
   activeMemberName,
   selectedQuoteId,
   initialIntakeMode,
+  initialFlashingMode,
   recentProjectIds = [],
   jobPickerOpenSignal = 0,
   isShellActive = true,
   onClearInitialIntakeMode,
+  onClearInitialFlashingMode,
   onSelectStage,
   onSelectJob,
   onBackToOperation,
@@ -157,11 +159,43 @@ export const JobShell: React.FC<Props> = ({
   const [measureIntakeOverride, setMeasureIntakeOverride] = useState<
     'aerial' | 'plan_triage' | null
   >(null);
-  const [flashingMode, setFlashingMode] = useState<'designer' | 'workshop'>('designer');
+  const [flashingMode, setFlashingMode] = useState<FlashingStreamMode>(() => {
+    if (initialFlashingMode) return initialFlashingMode;
+    const model = (project.roofPlanModel || {}) as Record<string, any>;
+    const hasAssignments = Array.isArray(model.flashingAssignments) && model.flashingAssignments.length > 0;
+    const hasConflicts = Array.isArray(model.flashingConflicts) && model.flashingConflicts.length > 0;
+    return hasAssignments || hasConflicts ? 'assign' : 'designer';
+  });
+  const [selectedFlashingId, setSelectedFlashingId] = useState<string | null>(() => {
+    const firstCustom = project.flashingProfiles?.[0]?.id;
+    if (firstCustom) return firstCustom;
+    const model = (project.roofPlanModel || {}) as Record<string, any>;
+    const firstAssigned = Array.isArray(model.flashingAssignments)
+      ? model.flashingAssignments[0]?.profileId
+      : undefined;
+    return firstAssigned || null;
+  });
+  const [selectedFlashingLineId, setSelectedFlashingLineId] = useState<string | null>(null);
   const [installMode, setInstallMode] = useState<'progress' | 'field'>('progress');
   const [todayPlanText, setTodayPlanText] = useState('');
   const [sharePlanWithClient, setSharePlanWithClient] = useState(true);
   const [planSavedToast, setPlanSavedToast] = useState(false);
+
+  useEffect(() => {
+    if (!initialFlashingMode) return;
+    setFlashingMode(initialFlashingMode);
+    onClearInitialFlashingMode?.();
+  }, [initialFlashingMode, onClearInitialFlashingMode]);
+
+  useEffect(() => {
+    setSelectedFlashingLineId(null);
+    const firstCustom = project.flashingProfiles?.[0]?.id;
+    const model = (project.roofPlanModel || {}) as Record<string, any>;
+    const firstAssigned = Array.isArray(model.flashingAssignments)
+      ? model.flashingAssignments[0]?.profileId
+      : undefined;
+    setSelectedFlashingId(firstCustom || firstAssigned || null);
+  }, [project.id]);
 
   const stats = useMemo(
     () => computeJobSummaryStats(project, quotes),
@@ -286,11 +320,6 @@ export const JobShell: React.FC<Props> = ({
     });
     onSelectStage('quote_proposal');
   };
-
-  const roofAssignments: RoofFlashingAssignment[] = useMemo(() => {
-    const model = (project.roofPlanModel || {}) as Record<string, any>;
-    return Array.isArray(model.flashingAssignments) ? model.flashingAssignments : [];
-  }, [project.roofPlanModel]);
 
   const isMeasureCanvasActive = isShellActive && activeStage === 'measure_model';
   const totalConflicts =
@@ -419,7 +448,17 @@ export const JobShell: React.FC<Props> = ({
 
           <button
             type="button"
-            onClick={() => onSelectStage(jobSignal.nextAction.targetTool)}
+            onClick={() => {
+              if (jobSignal.nextAction.intakeMode) {
+                setMeasureIntakeOverride(jobSignal.nextAction.intakeMode);
+              } else {
+                setMeasureIntakeOverride(null);
+              }
+              if (jobSignal.nextAction.flashingModeHint) {
+                setFlashingMode(jobSignal.nextAction.flashingModeHint);
+              }
+              onSelectStage(jobSignal.nextAction.targetTool);
+            }}
             className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2.5 rounded-md border ${
               jobSignal.severity === 'blocked'
                 ? 'bg-rose-600/20 border-rose-500/50 text-rose-200 hover:bg-rose-600/30'
@@ -581,68 +620,20 @@ export const JobShell: React.FC<Props> = ({
             animate="animate"
             className="flex-1 min-h-0 flex flex-col bg-[var(--bench-canvas)] overflow-hidden"
           >
-            {/* Compact Mode Switcher */}
-            <div className="px-2 sm:px-3 py-1.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={() => setFlashingMode('designer')}
-                  className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    flashingMode === 'designer'
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-[var(--bench-surface)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
-                  }`}
-                >
-                  <PenTool className="w-3.5 h-3.5" />
-                  <span>Profile Designer</span>
-                </motion.button>
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={() => setFlashingMode('workshop')}
-                  className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                    flashingMode === 'workshop'
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-[var(--bench-surface)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
-                  }`}
-                >
-                  <ClipboardList className="w-3.5 h-3.5" />
-                  <span>Library &amp; Cut List</span>
-                </motion.button>
-              </div>
-              <span className="text-[11px] font-mono text-slate-300 hidden sm:inline tabular-nums">
-                {(project.flashingProfiles || []).length} custom · {roofAssignments.length} edge rules
-              </span>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-              {flashingMode === 'designer' ? (
-                <div className="flex-1 min-h-0 p-0 sm:p-1.5 overflow-hidden flex flex-col">
-                  <FlashingDesigner
-                    embedded
-                    project={project}
-                    activeMemberName={activeMemberName}
-                    onUpdateProject={onUpdateProject}
-                    onSaveToLibrary={onSaveFlashingToLibrary}
-                    onClose={() => setFlashingMode('workshop')}
-                  />
-                </div>
-              ) : (
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4">
-                  <FlashingWorkshop
-                    view="orders"
-                    onChangeView={() => undefined}
-                    projects={projects}
-                    activeMemberName={activeMemberName}
-                    project={project}
-                    theme="dark"
-                    roofAssignments={roofAssignments}
-                    onUpdateProject={onUpdateProject}
-                  />
-                </div>
-              )}
-            </div>
+            <FlashingsStreamShell
+              project={project}
+              projects={projects}
+              activeMemberName={activeMemberName}
+              mode={flashingMode}
+              onChangeMode={setFlashingMode}
+              selectedFlashingId={selectedFlashingId}
+              onSelectFlashingId={setSelectedFlashingId}
+              selectedLineId={selectedFlashingLineId}
+              onSelectLineId={setSelectedFlashingLineId}
+              onUpdateProject={onUpdateProject}
+              onSaveToLibrary={onSaveFlashingToLibrary}
+              onOpenMeasure={() => onSelectStage('measure_model')}
+            />
           </motion.div>
         )}
 

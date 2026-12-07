@@ -14,9 +14,13 @@ import {
   Sunset
 } from 'lucide-react';
 import {
+  AssignableRoofLine,
   EaveHeightConstraintConflict,
+  FlashingRebuildConflict,
   PitchBreakLine,
+  PitchRuleConflict,
   RoofAsset,
+  RoofFlashingAssignment,
   RoofLevel,
   RoofOutline,
   RoofPlane,
@@ -69,6 +73,12 @@ interface Props {
   roofProfileName?: string;
   coilColorName?: string;
   eaveHeightConflicts?: EaveHeightConstraintConflict[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  flashingAssignments?: RoofFlashingAssignment[];
+  assignableLines?: AssignableRoofLine[];
+  selectedFlashingLineId?: string | null;
+  onSelectFlashingLine?: (lineId: string | null) => void;
   portalMode?: boolean;
   portalTitle?: string;
 }
@@ -226,6 +236,12 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   roofProfileName,
   coilColorName,
   eaveHeightConflicts = [],
+  flashingConflicts = [],
+  pitchConflicts = [],
+  flashingAssignments = [],
+  assignableLines = [],
+  selectedFlashingLineId,
+  onSelectFlashingLine,
   portalMode = false,
   portalTitle
 }) => {
@@ -259,6 +275,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   const [compassDeg, setCompassDeg] = useState<number>(-42);
   const [hoveredPlaneId, setHoveredPlaneId] = useState<string | null>(null);
   const [hoveredWallFacetId, setHoveredWallFacetId] = useState<string | null>(null);
+  const [hoveredFlashingLineId, setHoveredFlashingLineId] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   // Sync defaults if parent project changes
@@ -345,6 +362,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   onSelectPlaneRef.current = onSelectPlane;
   const onSelectWallFacetRef = useRef(onSelectWallFacet);
   onSelectWallFacetRef.current = onSelectWallFacet;
+  const onSelectFlashingLineRef = useRef(onSelectFlashingLine);
+  onSelectFlashingLineRef.current = onSelectFlashingLine;
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
   const allLevelsRef = useRef(allLevels);
@@ -963,21 +982,26 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     const getHitTarget = (
       clientX: number,
       clientY: number
-    ): { planeId: string | null; wallFacetId: string | null } => {
+    ): {
+      planeId: string | null;
+      wallFacetId: string | null;
+      flashingLineId: string | null;
+    } => {
       const ctx = sceneCtxRef.current;
       if (!ctx || ctx.selectableMeshes.length === 0) {
-        return { planeId: null, wallFacetId: null };
+        return { planeId: null, wallFacetId: null, flashingLineId: null };
       }
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(ctx.selectableMeshes, false);
-      if (hits.length === 0) return { planeId: null, wallFacetId: null };
+      if (hits.length === 0) return { planeId: null, wallFacetId: null, flashingLineId: null };
       const ud = hits[0].object.userData || {};
       return {
         planeId: (ud.planeId as string) || null,
-        wallFacetId: (ud.wallFacetId as string) || null
+        wallFacetId: (ud.wallFacetId as string) || null,
+        flashingLineId: (ud.flashingLineId as string) || null
       };
     };
 
@@ -988,7 +1012,11 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     const handlePointerMove = (ev: PointerEvent) => {
       if (ev.buttons > 0) return;
       const hit = getHitTarget(ev.clientX, ev.clientY);
-      renderer.domElement.style.cursor = hit.planeId || hit.wallFacetId ? 'pointer' : 'grab';
+      renderer.domElement.style.cursor =
+        hit.flashingLineId || hit.planeId || hit.wallFacetId ? 'pointer' : 'grab';
+      setHoveredFlashingLineId((prev) =>
+        prev === hit.flashingLineId ? prev : hit.flashingLineId
+      );
       setHoveredPlaneId((prev) => (prev === hit.planeId ? prev : hit.planeId));
       setHoveredWallFacetId((prev) => (prev === hit.wallFacetId ? prev : hit.wallFacetId));
     };
@@ -997,7 +1025,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       const moved = Math.hypot(ev.clientX - downPt.x, ev.clientY - downPt.y);
       if (moved > 7) return;
       const hit = getHitTarget(ev.clientX, ev.clientY);
-      if (hit.wallFacetId) {
+      if (hit.flashingLineId) {
+        onSelectFlashingLineRef.current?.(hit.flashingLineId);
+      } else if (hit.wallFacetId) {
         onSelectWallFacetRef.current?.(hit.wallFacetId);
       } else if (hit.planeId) {
         onSelectPlaneRef.current?.(hit.planeId);
@@ -1136,6 +1166,11 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       wallPlan,
       selectedPlaneId,
       selectedWallFacetId,
+      selectedFlashingLineId,
+      flashingAssignments,
+      flashingConflicts,
+      pitchConflicts,
+      eaveHeightConflicts,
       wallFilterMode: activeWallFilter,
       shadingMode,
       swatch: activeSwatch,
@@ -1180,6 +1215,11 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     wallPlan,
     selectedPlaneId,
     selectedWallFacetId,
+    selectedFlashingLineId,
+    flashingAssignments,
+    flashingConflicts,
+    pitchConflicts,
+    eaveHeightConflicts,
     activeWallFilter,
     shadingMode,
     activeSwatch,
@@ -1230,20 +1270,21 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (!mat) return;
       const isHovered =
+        (hoveredFlashingLineId && mesh.userData?.flashingLineId === hoveredFlashingLineId) ||
         (hoveredPlaneId && mesh.userData?.planeId === hoveredPlaneId) ||
         (hoveredWallFacetId && mesh.userData?.wallFacetId === hoveredWallFacetId);
       const baseHex = mesh.userData?.baseEmissiveHex || '#000000';
       const baseInt = mesh.userData?.baseEmissiveIntensity || 0;
       if (isHovered && baseInt === 0) {
-        mat.emissive.set('#1d4ed8');
-        mat.emissiveIntensity = 0.22;
+        mat.emissive.set(mesh.userData?.flashingLineId ? '#38bdf8' : '#1d4ed8');
+        mat.emissiveIntensity = mesh.userData?.flashingLineId ? 0.42 : 0.22;
       } else {
         mat.emissive.set(baseHex);
         mat.emissiveIntensity = baseInt;
       }
     });
     ctx.requestRender();
-  }, [hoveredPlaneId, hoveredWallFacetId]);
+  }, [hoveredPlaneId, hoveredWallFacetId, hoveredFlashingLineId]);
 
   const hoveredPlane = useMemo(
     () => planes.find((p) => p.id === hoveredPlaneId) || null,
@@ -1253,9 +1294,23 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     () => wallPlan?.facets.find((f) => f.id === hoveredWallFacetId) || null,
     [wallPlan, hoveredWallFacetId]
   );
-  const badgePlane = hoveredPlane || (!hoveredWallFacet ? selectedPlane : null);
-  const badgeWallFacet =
-    hoveredWallFacet || (!hoveredPlane && !selectedPlane ? selectedWallFacet : null);
+  const badgeFlashingId = hoveredFlashingLineId || selectedFlashingLineId || null;
+  const badgeFlashingLine = useMemo(
+    () => (badgeFlashingId ? assignableLines.find((l) => l.lineId === badgeFlashingId) || null : null),
+    [assignableLines, badgeFlashingId]
+  );
+  const badgeFlashingAssign = useMemo(
+    () => (badgeFlashingId ? flashingAssignments.find((a) => a.lineId === badgeFlashingId) || null : null),
+    [flashingAssignments, badgeFlashingId]
+  );
+  const badgeFlashingConflict = useMemo(
+    () => (badgeFlashingId ? flashingConflicts.find((c) => c.lineId === badgeFlashingId) || null : null),
+    [flashingConflicts, badgeFlashingId]
+  );
+  const badgePlane = !hoveredFlashingLineId ? hoveredPlane || (!hoveredWallFacet ? selectedPlane : null) : null;
+  const badgeWallFacet = !hoveredFlashingLineId
+    ? hoveredWallFacet || (!hoveredPlane && !selectedPlane ? selectedWallFacet : null)
+    : null;
 
   return (
     <div className="relative w-full h-full flex-1 min-w-0 min-h-[300px] rounded-xl overflow-hidden bg-[#cad9e8] border border-slate-800 shadow-2xl select-none">
@@ -1322,6 +1377,46 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
             </div>
           );
         })()}
+
+        {!portalMode && (badgeFlashingLine || badgeFlashingAssign || badgeFlashingConflict) && (
+          <div
+            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border text-[11px] font-bold shadow-md w-fit max-w-md ${
+              badgeFlashingConflict
+                ? 'border-amber-500/65 text-amber-100'
+                : 'border-emerald-500/45 text-slate-100'
+            }`}
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-xs shrink-0 ${
+                badgeFlashingConflict
+                  ? 'bg-amber-400'
+                  : badgeFlashingAssign
+                  ? 'bg-emerald-400'
+                  : 'bg-sky-400'
+              }`}
+            />
+            <span className="truncate tabular-nums">
+              {badgeFlashingLine?.label || badgeFlashingAssign?.lineLabel || badgeFlashingConflict?.lineLabel}
+              {' · '}
+              {badgeFlashingConflict
+                ? 'Override conflict'
+                : badgeFlashingAssign
+                ? `${badgeFlashingAssign.profileName} · ${badgeFlashingAssign.quantity}×${badgeFlashingAssign.pieceLengthLm}m`
+                : badgeFlashingLine
+                ? `${badgeFlashingLine.trueSlopeLengthM.toFixed(2)}m · Unassigned (click to assign)`
+                : ''}
+            </span>
+          </div>
+        )}
+
+        {!portalMode && flashingConflicts.length > 0 && (
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-950/92 border border-amber-500/60 text-[11px] font-bold text-amber-100 shadow-md max-w-md">
+            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+            <span className="truncate">
+              {flashingConflicts.length} flashing override conflict{flashingConflicts.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        )}
 
         {!portalMode && eaveHeightConflicts.length > 0 && (
           <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/92 border border-rose-500/60 text-[11px] font-bold text-rose-100 shadow-md max-w-md">

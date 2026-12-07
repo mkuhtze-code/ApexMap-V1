@@ -9,6 +9,7 @@ import {
 } from '../utils/jobStages';
 import { NavTab } from './Sidebar';
 import {
+  Activity,
   Building,
   Clock,
   Compass,
@@ -157,6 +158,17 @@ export const SmartCommandPalette: React.FC<Props> = ({
     const companyToolItems = [
       ...(onOpenCompanyTab
         ? [
+            {
+              id: 'operation',
+              label: 'Operation',
+              hint: 'Level 0 live job signal pulse',
+              shortcut: undefined as string | undefined,
+              icon: Activity,
+              onClick: () => {
+                onOpenCompanyTab('operation');
+                onClose();
+              }
+            },
             {
               id: 'status_board',
               label: 'All Jobs Board',

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  Activity,
   Building2,
   Calendar,
   ClipboardCheck,
@@ -133,6 +134,7 @@ export const JobRail: React.FC<Props> = ({
     badge?: number;
     adminOnly?: boolean;
   }[] = [
+    { tab: 'operation', label: 'Operation', icon: Activity },
     { tab: 'status_board', label: 'All Jobs Board', icon: FolderKanban },
     { tab: 'leads', label: 'Leads & Enquiries', icon: Users },
     { tab: 'schedule', label: 'Crew Schedule', icon: Calendar },
@@ -222,7 +224,7 @@ export const JobRail: React.FC<Props> = ({
             onClick={() => setIsCompanyOpen((v) => !v)}
             aria-expanded={isCompanyOpen}
             className={`relative min-w-[50px] min-h-[48px] py-1 px-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
-              !inJobShell || isCompanyOpen || (inJobShell && activeStage === 'site_context')
+              (!inJobShell && activeTab !== 'operation') || isCompanyOpen || (inJobShell && activeStage === 'site_context')
                 ? `text-white ${BENCH_SURFACES.elevated} ${BENCH_BORDERS.active}`
                 : `${BENCH_TEXT.secondary} hover:text-white border-transparent`
             }`}
@@ -381,8 +383,43 @@ export const JobRail: React.FC<Props> = ({
       aria-label="Primary Tool Rail"
       className={`w-[72px] h-full ${BENCH_SURFACES.chrome} border-r ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} flex flex-col items-center justify-between py-2 px-1.5 shrink-0 select-none relative z-30`}
     >
-      {/* Top & Primary First-Class Tools */}
+      {/* Top Level 0 Operation + Primary Job Modes */}
       <nav aria-label="Primary Tools" className="w-full flex flex-col items-center gap-1">
+        <motion.button
+          type="button"
+          {...getPressableProps(reduced)}
+          onClick={() => onNavigateCompanyTab('operation')}
+          title="Operation (Level 0)"
+          aria-current={!inJobShell && activeTab === 'operation' ? 'page' : undefined}
+          className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors mb-1 border-b border-[color:var(--bench-border-subtle)] ${BENCH_FOCUS_RING} ${
+            !inJobShell && activeTab === 'operation'
+              ? 'text-white'
+              : `${BENCH_TEXT.secondary} hover:text-white hover:bg-slate-900/90`
+          }`}
+        >
+          {!inJobShell && activeTab === 'operation' && (
+            <motion.span
+              layoutId="desktopToolActivePill"
+              transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
+              className={`absolute inset-0 rounded-lg bg-sky-600/20 border ${BENCH_BORDERS.active} pointer-events-none`}
+            >
+              <span className="absolute left-0 inset-y-2 w-[2.5px] rounded-r bg-sky-400" />
+            </motion.span>
+          )}
+          <Activity
+            className={`w-4 h-4 relative z-10 ${
+              !inJobShell && activeTab === 'operation' ? 'text-sky-300' : BENCH_TEXT.muted
+            }`}
+          />
+          <span
+            className={`text-[11px] leading-none tracking-tight whitespace-nowrap relative z-10 ${
+              !inJobShell && activeTab === 'operation' ? 'font-semibold text-white' : 'font-medium'
+            }`}
+          >
+            Ops
+          </span>
+        </motion.button>
+
         {JOB_TOOLS.map((tool) => {
           const Icon = TOOL_ICONS[tool.id];
           const isToolActive = inJobShell && activeStage === tool.id;
@@ -508,7 +545,7 @@ export const JobRail: React.FC<Props> = ({
           aria-expanded={isCompanyOpen}
           title="Company tools: Jobs Board, Price Book, Coil Stock, Admin"
           className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
-            !inJobShell || isCompanyOpen
+            (!inJobShell && activeTab !== 'operation') || isCompanyOpen
               ? `${BENCH_SURFACES.elevated} text-white ${BENCH_BORDERS.active}`
               : `${BENCH_SURFACES.surface} ${BENCH_TEXT.secondary} hover:text-white ${BENCH_BORDERS.hairline}`
           }`}

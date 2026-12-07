@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import {
+  buildJobSignal,
+  buildOperationPulse,
+  buildOperationPulseFromProjects
+} from '../signals';
+import { INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
+import { Project, Quote } from '../../types/crm';
+
+function makeBaseProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 'test-proj-1',
+    projectNumber: 'ARCH-TEST-01',
+    title: 'Test Standing Seam Roof',
+    clientName: 'Test Client',
+    clientEmail: 'test@example.co.nz',
+    architect: 'Studio Test',
+    headContractor: 'Test Builders',
+    siteAddress: '45 Harbour View Road, Auckland',
+    region: 'Auckland',
+    roofAreaM2: 240,
+    roofPitchDegrees: 8,
+    profile: 'Archtech Super Seam 38mm',
+    material: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+    colorName: 'FlaxPod',
+    windZone: 'High',
+    exposureZone: 'Zone C (Medium)',
+    contractValueNZD: 72000,
+    startDate: '2026-10-01',
+    targetCompletionDate: '2026-12-01',
+    progressPercent: 0,
+    status: 'pre_construction',
+    jobStage: 'enquiry_measure',
+    milestones: [],
+    variations: [],
+    photos: [],
+    ps3Status: 'pending',
+    ...overrides
+  };
+}
+
+function makeQuote(overrides: Partial<Quote> = {}): Quote {
+  return {
+    id: 'test-q-1',
+    projectId: 'test-proj-1',
+    quoteNumber: 'ARCH-Q-TEST-1',
+    status: 'accepted',
+    clientName: 'Test Client',
+    clientEmail: 'test@example.co.nz',
+    clientPhone: '+64 21 000 000',
+    architect: 'Studio Test',
+    siteAddress: '45 Harbour View Road, Auckland',
+    region: 'Auckland',
+    windZone: 'High',
+    exposureZone: 'Zone C (Medium)',
+    accessDifficulty: 'Single Storey Easy',
+    scopeZones: [],
+    flashings: [],
+    hardwareItems: [],
+    freightItems: [],
+    labourItems: [],
+    upgrades: [],
+    roofAreaM2: 240,
+    profile: 'Archtech Super Seam 38mm',
+    material: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+    colorName: 'FlaxPod',
+    materialTotalNZD: 25000,
+    flashingsTotalNZD: 5000,
+    hardwareTotalNZD: 3000,
+    freightTotalNZD: 800,
+    labourTotalNZD: 24000,
+    markupPercent: 20,
+    marginPercent: 16.7,
+    subtotalNZD: 62608.7,
+    gstNZD: 9391.3,
+    totalNZD: 72000,
+    createdAt: '2026-10-01',
+    expiresAt: '2026-10-31',
+    ...overrides
+  };
+}
+
+function makePlane(pitchDeg = 8) {
+  return {
+    id: 'plane-a',
+    code: 'A',
+    label: 'A',
+    name: 'North Roof',
+    color: '#3b82f6',
+    planPolygon: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 6 },
+      { x: 0, y: 6 }
+    ],
+    eaveEdgeId: 'e1',
+    pitchDeg,
+    underlapSide: 'left',
+    slopeLength: 6.1,
+    area: 61,
+    edges: []
+  };
+}
+
+// 1. Missing geometry -> severity 'attention', nextAction 'open_measure'
+{
+  const proj = makeBaseProject();
+  const sig = buildJobSignal(proj, { quotes: [] });
+  assert.equal(sig.hasGeometry, false);
+  assert.equal(sig.severity, 'attention');
+  assert.equal(sig.nextAction.code, 'open_measure');
+  assert.equal(sig.nextAction.targetTool, 'measure_model');
+}
+
+// 2. Hard geometry/flashing/completeness conflicts override everything -> 'blocked' & 'resolve_conflicts'
+{
+  const proj = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 16 },
+      eaveHeightConflicts: [
+        {
+          id: 'ec-1',
+          levelId: 'level-1',
+          reason: 'corner_pin_mismatch',
+          message: 'Corner pin mismatch 120mm',
+          edgeIds: ['e1'],
+          planeIds: ['plane-a'],
+          discrepancyM: 0.12
+        }
+      ],
+      flashingConflicts: []
+    }
+  });
+  const sig = buildJobSignal(proj, { quotes: [makeQuote({ status: 'accepted' })] });
+  assert.equal(sig.geometryConflictCount, 1);
+  assert.equal(sig.severity, 'blocked');
+  assert.equal(sig.nextAction.code, 'resolve_conflicts');
+  assert.equal(sig.nextAction.label, 'Resolve eave conflicts');
+
+  // Recomputing clears conflict -> immediately rebuilds to healthy
+  const recomputedProj = {
+    ...proj,
+    roofPlanModel: {
+      ...proj.roofPlanModel,
+      eaveHeightConflicts: []
+    }
+  };
+  const clearedSig = buildJobSignal(recomputedProj, { quotes: [makeQuote({ status: 'accepted' })] });
+  assert.equal(clearedSig.geometryConflictCount, 0);
+  assert.equal(clearedSig.severity, 'healthy');
+  assert.equal(clearedSig.nextAction.code, 'open_site');
+}
+
+// 3. Flashing conflict priority when no eave conflict -> blocked + Resolve flashing conflicts
+{
+  const proj = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [],
+      flashingConflicts: [
+        {
+          lineId: 'l-ridge',
+          lineLabel: 'Main Ridge',
+          previousKind: 'ridge',
+          currentKind: 'apron',
+          message: 'Line role changed from ridge to apron'
+        }
+      ]
+    }
+  });
+  const sig = buildJobSignal(proj, { quotes: [] });
+  assert.equal(sig.flashingConflictCount, 1);
+  assert.equal(sig.severity, 'blocked');
+  assert.equal(sig.nextAction.code, 'resolve_conflicts');
+  assert.equal(sig.nextAction.label, 'Resolve flashing conflicts');
+}
+
+// 4. Deterministic nextAction progression chain: flashings -> order -> quote -> site
+{
+  const quoteDraft = makeQuote({ status: 'draft' });
+  const quoteSent = makeQuote({ status: 'sent' });
+
+  const stepFlashings = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: []
+    }
+  });
+  const sigFlash = buildJobSignal(stepFlashings, { quotes: [quoteDraft] });
+  assert.equal(sigFlash.flashingsReady, false);
+  assert.equal(sigFlash.severity, 'attention');
+  assert.equal(sigFlash.nextAction.code, 'open_flashings');
+
+  const stepOrder = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }]
+    }
+  });
+  const sigOrder = buildJobSignal(stepOrder, { quotes: [quoteDraft] });
+  assert.equal(sigOrder.flashingsReady, true);
+  assert.equal(sigOrder.orderReady, false);
+  assert.equal(sigOrder.severity, 'attention');
+  assert.equal(sigOrder.nextAction.code, 'open_order');
+
+  const stepQuote = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 20 }
+    }
+  });
+  const sigQuote = buildJobSignal(stepQuote, { quotes: [quoteDraft] });
+  assert.equal(sigQuote.orderReady, true);
+  assert.equal(sigQuote.severity, 'attention');
+  assert.equal(sigQuote.nextAction.code, 'open_quote');
+
+  const sigHealthy = buildJobSignal(stepQuote, { quotes: [quoteSent] });
+  assert.equal(sigHealthy.severity, 'healthy');
+  assert.equal(sigHealthy.nextAction.code, 'open_site');
+}
+
+// 5. Completeness report blockers force 'blocked' even with 0 raw conflicts
+{
+  const proj = makeBaseProject({
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 12 }
+    }
+  });
+  const sig = buildJobSignal(proj, {
+    quotes: [makeQuote({ status: 'accepted' })],
+    completenessReport: {
+      isComplete: false,
+      canLockMeasure: false,
+      blockersCount: 1,
+      warningsCount: 0,
+      totalIssuesCount: 1,
+      undetailedWallsCount: 1,
+      undetailedReturnsCount: 1,
+      unassignedFlashingsCount: 0,
+      incompletePlanesCount: 0,
+      incompletePenetrationsCount: 0,
+      issues: [
+        {
+          id: 'ret-1',
+          category: 'undetailed_return',
+          severity: 'blocker',
+          title: 'Return Wall R1 needs cladding',
+          detail: 'Assign wall cladding'
+        }
+      ]
+    }
+  });
+  assert.equal(sig.completenessBlockerCount, 1);
+  assert.equal(sig.severity, 'blocked');
+  assert.equal(sig.nextAction.code, 'resolve_conflicts');
+}
+
+// 6. OperationPulse buckets + empty siteUpcoming when no dates exist
+{
+  const noDatesProject = makeBaseProject({
+    id: 'p-nodates',
+    deliveryDate: undefined,
+    installStartDate: undefined,
+    fieldSchedule: undefined
+  });
+  const pulseEmptySchedule = buildOperationPulseFromProjects([noDatesProject], []);
+  assert.equal(pulseEmptySchedule.totals.jobs, 1);
+  assert.equal(pulseEmptySchedule.buckets.siteUpcoming.length, 0);
+
+  const scheduledProject = makeBaseProject({
+    id: 'p-sched',
+    status: 'in_progress',
+    jobStage: 'active_onsite',
+    progressPercent: 45,
+    installStartDate: '2026-11-04',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 18 }
+    }
+  });
+  const pulse = buildOperationPulse([
+    buildJobSignal(noDatesProject),
+    buildJobSignal(scheduledProject, { quotes: [makeQuote({ projectId: 'p-sched', status: 'accepted' })] })
+  ]);
+  assert.equal(pulse.totals.jobs, 2);
+  assert.equal(pulse.totals.attention, 1);
+  assert.equal(pulse.totals.healthy, 1);
+  assert.equal(pulse.totals.inMotion, 1);
+  assert.equal(pulse.buckets.siteUpcoming.length, 1);
+  assert.equal(pulse.buckets.fabOrOrder.length, 1);
+}
+
+// 7. Fixture smoke check on INITIAL_PROJECTS + INITIAL_QUOTES
+{
+  const pulse = buildOperationPulseFromProjects(INITIAL_PROJECTS, INITIAL_QUOTES);
+  assert.equal(pulse.totals.jobs, INITIAL_PROJECTS.length);
+  assert.ok(pulse.totals.inMotion >= 2, 'Expected seeded in-progress projects to be inMotion');
+  assert.ok(pulse.buckets.commercial.length >= 1, 'Expected commercial quotes/quoting bucket');
+  const completedSignal = pulse.signals.find((s) => s.status === 'completed');
+  assert.ok(completedSignal, 'Expected completed project fixture');
+  assert.equal(completedSignal.severity, 'healthy');
+  assert.equal(completedSignal.nextAction.code, 'open_site');
+}
+
+console.log('✓ signals.test.ts passed');

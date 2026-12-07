@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  Activity,
   AlertTriangle,
+  ChevronLeft,
   Clock,
   Cloud,
   ExternalLink,
@@ -20,10 +22,10 @@ import {
   JobStageId,
   JobSummaryStats
 } from '../utils/jobStages';
+import { JobSignal } from '../ops/signals';
 import { formatNZD } from '../utils/formatters';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_LABELS } from '../lib/authority';
-import { ArchtechLogo } from './ArchtechLogo';
 import { JobPickerPopover } from './JobPickerPopover';
 import { getPressableProps, jobPickerVariants } from '../ui/motion';
 import {
@@ -40,10 +42,12 @@ interface Props {
   quotes: Quote[];
   activeStage: ActiveToolId;
   stats: JobSummaryStats;
+  jobSignal?: JobSignal;
   recentProjectIds?: string[];
   jobPickerOpenSignal?: number;
   onSelectStage: (stageId: JobStageId) => void;
   onSelectJob: (projectId: string) => void;
+  onBackToOperation?: () => void;
   onQuickNewJob: () => void;
   onPrimaryCta: () => void;
   onOpenCommandPalette: () => void;
@@ -64,10 +68,12 @@ export const StageRail: React.FC<Props> = ({
   quotes,
   activeStage,
   stats,
+  jobSignal,
   recentProjectIds = [],
   jobPickerOpenSignal = 0,
   onSelectStage,
   onSelectJob,
+  onBackToOperation,
   onQuickNewJob,
   onPrimaryCta,
   onOpenCommandPalette,
@@ -110,16 +116,20 @@ export const StageRail: React.FC<Props> = ({
   return (
     <header className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} ${BENCH_TEXT.primary} ${BENCH_SAFE_AREA.top} shrink-0 z-30 select-none`}>
       <div className="px-2 sm:px-3.5 min-h-[52px] sm:min-h-0 sm:h-11 py-1 sm:py-0 flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left: Brand Mark (sm+) | Address-First Job Chip | Live Model Telemetry */}
+        {/* Left: Back to Operation | Address-First Job Chip | Stage + Live Telemetry */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
-            onClick={onOpenAllJobs}
-            className={`hidden sm:flex w-8 h-8 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} items-center justify-center shrink-0 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
-            title="All Jobs Board"
-            aria-label="All Jobs Board"
+            onClick={onBackToOperation || onOpenAllJobs}
+            className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 px-1.5 sm:px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} flex items-center justify-center gap-1 shrink-0 cursor-pointer transition-colors text-slate-200 hover:text-white ${BENCH_FOCUS_RING}`}
+            title="Back to Operation"
+            aria-label="Back to Operation"
           >
-            <ArchtechLogo variant="icon" className="h-4 w-4" />
+            <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />
+            <Activity className="w-3.5 h-3.5 text-sky-400 hidden sm:inline shrink-0" />
+            <span className="hidden md:inline text-xs font-medium whitespace-nowrap">
+              Operation
+            </span>
           </button>
 
           <JobPickerPopover
@@ -127,7 +137,13 @@ export const StageRail: React.FC<Props> = ({
             projects={projects}
             quotes={quotes}
             recentProjectIds={recentProjectIds}
-            conflictCount={stats.conflicts.length}
+            conflictCount={
+              jobSignal
+                ? jobSignal.geometryConflictCount +
+                  jobSignal.flashingConflictCount +
+                  jobSignal.completenessBlockerCount
+                : stats.conflicts.length
+            }
             externalOpenSignal={jobPickerOpenSignal}
             onSelectJob={onSelectJob}
             onQuickNewJob={onQuickNewJob}

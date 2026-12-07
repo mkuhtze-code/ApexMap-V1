@@ -10,11 +10,16 @@ import {
   calculateProfileBounds,
   fitProfileToView,
   fitSegmentToView,
+  computeFixedScaleView,
+  computeScaleBarSpec,
+  getFixedScaleModelUnitsPerPx,
+  CSS_PX_PER_MM,
   segmentsToGeometryPoints,
   Point2D,
   dist
 } from '../flashingDrawingEngine';
 import { FlashingSegment } from '../../types/crm';
+import { detectStaleFlashingAssignments } from '../flashingRules';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {
@@ -280,4 +285,142 @@ assertApprox(screenGapMid, 9.0, 0.2, 'Screen gap stays ~9px at 1:1 zoom');
 assertApprox(screenGapOut, 9.0, 0.2, 'Screen gap stays ~9px when zoomed out');
 console.log(' ✓ Case 12 passed: Crush fold gap and glyph geometry scale proportionally with zoom for constant screen legibility');
 
-console.log('\nALL 12 VARIOS-GRADE VISUAL & GEOMETRIC TEST CASES PASSED DETERMINISTICALLY! ✓');
+// CASE 13: True Workshop Fixed Scale Modes (1:2, 1:5, 1:10) & Calibrated 100 mm Scale Bar
+console.log('\nCase 13: Calibrated Fixed Workshop Scales & 100 mm Scale Bar');
+const mpp12 = getFixedScaleModelUnitsPerPx('1:2');
+const mpp15 = getFixedScaleModelUnitsPerPx('1:5');
+const mpp110 = getFixedScaleModelUnitsPerPx('1:10');
+assertApprox(mpp12 * CSS_PX_PER_MM, 2, 0.001, '1:2 mmPerPx matches CSS 96dpi/2 ratio');
+assertApprox(mpp15 * CSS_PX_PER_MM, 5, 0.001, '1:5 mmPerPx matches CSS 96dpi/5 ratio');
+assertApprox(mpp110 * CSS_PX_PER_MM, 10, 0.001, '1:10 mmPerPx matches CSS 96dpi/10 ratio');
+
+const bar15 = computeScaleBarSpec('1:5', mpp15);
+assert(bar15.isCalibratedFixed && bar15.lengthMm === 100 && bar15.label === '100 mm', '1:5 produces calibrated 100 mm bar');
+assertApprox(bar15.widthPx, (100 / 5) * CSS_PX_PER_MM, 0.05, '100 mm at 1:5 equals 20mm CSS px');
+const barFit = computeScaleBarSpec('fit', 1.0);
+assert(!barFit.isCalibratedFixed && barFit.ratioLabel.startsWith('~1:'), 'fit produces approx engineering ratio step');
+console.log(' ✓ Case 13 passed: Fixed workshop scales & calibrated 100 mm scale bar verified');
+
+// CASE 14: Editing Leg Lengths Under Fixed Scale Never Auto-Reframes or Jumps Center
+console.log('\nCase 14: Fixed Scale Editing Preserves Zoom & Viewport Center');
+const baseView15 = computeFixedScaleView({
+  scaleMode: '1:5',
+  points: pCase2,
+  viewportWidth: 800,
+  viewportHeight: 500
+});
+const lockedCenter = {
+  x: baseView15.x + baseView15.w / 2,
+  y: baseView15.y + baseView15.h / 2
+};
+const editedSegs: FlashingSegment[] = [
+  ...sCase2.slice(0, 3),
+  { ...sCase2[3], lengthMm: 480 }
+];
+const pEdited = segmentsToGeometryPoints(editedSegs);
+const afterEditView15 = computeFixedScaleView({
+  scaleMode: '1:5',
+  points: pEdited,
+  viewportWidth: 800,
+  viewportHeight: 500,
+  preserveCenter: lockedCenter
+});
+assertApprox(afterEditView15.w, baseView15.w, 0.001, 'Fixed scale width stays locked after leg edit');
+assertApprox(afterEditView15.h, baseView15.h, 0.001, 'Fixed scale height stays locked after leg edit');
+assertApprox(afterEditView15.x + afterEditView15.w / 2, lockedCenter.x, 0.001, 'Center X does not jump on edit');
+assertApprox(afterEditView15.y + afterEditView15.h / 2, lockedCenter.y, 0.001, 'Center Y does not jump on edit');
+console.log(' ✓ Case 14 passed: Leg edit in fixed scale maintains exact ratio & center without auto-reframe');
+
+// CASE 15: Dense 6-Leg Profile at 390px Mobile Compact Width — Zero Overlapping Visible Badges
+console.log('\nCase 15: Mobile 390px Compact Dim Collision Resolution');
+const denseSegs: FlashingSegment[] = [
+  { id: 'd1', lengthMm: 15, angleDeg: 90, turnDirection: 1, kind: 'crush_fold' },
+  { id: 'd2', lengthMm: 45, angleDeg: 90, turnDirection: 1, kind: 'leg' },
+  { id: 'd3', lengthMm: 140, angleDeg: 90, turnDirection: 1, kind: 'leg' },
+  { id: 'd4', lengthMm: 45, angleDeg: 90, turnDirection: 1, kind: 'leg' },
+  { id: 'd5', lengthMm: 22, angleDeg: 135, turnDirection: -1, kind: 'leg' },
+  { id: 'd6', lengthMm: 14, angleDeg: 0, turnDirection: 1, kind: 'drip' }
+];
+const pDense = segmentsToGeometryPoints(denseSegs);
+const denseView = fitProfileToView(pDense, 390, 290, 0.24);
+const denseU = denseView.w / 390;
+const denseDims = computeLegDimensions(pDense, denseSegs, denseU, 2, undefined, {
+  compact: true,
+  viewportWidthPx: 390
+});
+const visibleDense = denseDims.filter((d) => d.visible);
+assert(visibleDense.length >= 1, 'At least primary leg dimension stays visible on 390px mobile');
+for (let i = 0; i < visibleDense.length; i++) {
+  for (let j = i + 1; j < visibleDense.length; j++) {
+    const a = visibleDense[i];
+    const b = visibleDense[j];
+    const dxPx = Math.abs(a.textAnchor.x - b.textAnchor.x) / denseU;
+    const dyPx = Math.abs(a.textAnchor.y - b.textAnchor.y) / denseU;
+    const minW = (a.badgeWidthPx + b.badgeWidthPx) / 2;
+    const minH = (a.badgeHeightPx + b.badgeHeightPx) / 2;
+    assert(dxPx >= minW || dyPx >= minH, `Mobile badges ${a.segIndex} and ${b.segIndex} must not overlap`);
+  }
+}
+console.log(' ✓ Case 15 passed: Visible compact 390px dim badges have zero bounding-box collisions');
+
+// CASE 16: Conflicted Manual Override Preservation (keptOverride) Remains Excluded From BOM
+console.log('\nCase 16: Kept Manual Override Conflict Stays Excluded Across Idempotent Recomputes');
+const staleRes = detectStaleFlashingAssignments(
+  [
+    {
+      lineId: 'edge-1',
+      sourceType: 'outline_edge',
+      flashingKind: 'eave',
+      label: 'South Eave',
+      suggestedCategory: 'Valley & Gutter',
+      from: { x: 0, y: 0 },
+      to: { x: 6, y: 0 },
+      midPoint: { x: 3, y: 0 },
+      planLengthM: 6,
+      trueSlopeLengthM: 6,
+      lapAllowanceM: 0.15,
+      totalOrderLengthM: 6.15,
+      recommendedPieceLengthM: 3,
+      recommendedQuantity: 2,
+      associatedPlaneIds: ['p1'],
+      pitchesDeg: [22]
+    }
+  ],
+  [],
+  {
+    previousConflicts: [
+      {
+        id: 'flash-conflict-role-edge-1',
+        lineId: 'edge-1',
+        lineLabel: 'South Eave',
+        reason: 'role_changed_manual_override',
+        previousKind: 'barge',
+        currentKind: 'eave',
+        profileId: 'prof-barge',
+        profileName: 'Custom Barge 150',
+        message: 'Manual barge conflicts with eave',
+        keptOverride: true,
+        assignment: {
+          id: 'assign-edge-1',
+          lineId: 'edge-1',
+          lineLabel: 'South Eave',
+          flashingKind: 'barge',
+          profileId: 'prof-barge',
+          profileName: 'Custom Barge 150',
+          planLengthM: 6,
+          trueSlopeLengthM: 6,
+          pieceLengthLm: 3,
+          quantity: 2,
+          totalLinearMetres: 6,
+          assignedAt: '2026-01-01T00:00:00.000Z',
+          source: 'user'
+        }
+      }
+    ]
+  }
+);
+assert(staleRes.syncedAssignments.length === 0, 'Kept conflicted override must stay excluded from synced BOM assignments');
+assert(staleRes.flashingConflicts.length === 1 && staleRes.flashingConflicts[0].keptOverride === true, 'keptOverride flag survives idempotent recompute');
+console.log(' ✓ Case 16 passed: Kept manual override preserved in conflicts and excluded from BOM');
+
+console.log('\nALL 16 VARIOBEND TECHNICAL DRAWING & FLASHING SUITE TESTS PASSED! ✓');

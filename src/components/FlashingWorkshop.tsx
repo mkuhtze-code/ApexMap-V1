@@ -73,6 +73,11 @@ interface Props {
   project?: Project;
   theme?: 'light' | 'dark';
   roofAssignments?: RoofFlashingAssignment[];
+  initialProfileId?: string | null;
+  suiteNav?: {
+    onGoAssign?: () => void;
+    onGoDesign?: (profileId?: string | null) => void;
+  };
   onClose?: () => void;
   onPushToQuote?: (order: FlashingOrderLine) => void;
   onUpdateProject?: (project: Project) => void;
@@ -175,6 +180,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
   project, 
   theme = 'light',
   roofAssignments = [],
+  initialProfileId: propInitialProfileId = null,
+  suiteNav,
   onClose,
   onPushToQuote,
   onUpdateProject
@@ -282,6 +289,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
     () => summarizeWorkshopOrderRollup(visibleOrders, mergedLibrary),
     [visibleOrders, mergedLibrary]
   );
+
+  useEffect(() => {
+    if (
+      propInitialProfileId &&
+      mergedLibrary.some((profile) => profile.id === propInitialProfileId)
+    ) {
+      setOrderProfileId(propInitialProfileId);
+      setInitialProfileId(propInitialProfileId);
+    }
+  }, [propInitialProfileId, mergedLibrary]);
 
   useEffect(() => {
     if (!orderProfileId && mergedLibrary.length > 0) setOrderProfileId(mergedLibrary[0].id);
@@ -832,16 +849,55 @@ export const FlashingWorkshop: React.FC<Props> = ({
         }`}
       >
         <div className="min-w-0">
-          <div className={`flex items-center gap-2 text-xs font-bold tracking-wide ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-            <Ruler className="h-4 w-4 shrink-0" />
-            <span>Flashing Workshop</span>
-            {project && (
-              <>
-                <span className={isDark ? 'text-slate-600' : 'text-slate-300'} aria-hidden="true">·</span>
-                <span className={`truncate font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {project.projectNumber} · {project.title}
+          <div className={`flex flex-wrap items-center justify-between gap-2 text-xs font-bold tracking-wide ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+            <div className="flex items-center gap-2 min-w-0">
+              <Ruler className="h-4 w-4 shrink-0" />
+              <span>Flashing Workshop</span>
+              {project && (
+                <>
+                  <span className={isDark ? 'text-slate-600' : 'text-slate-300'} aria-hidden="true">·</span>
+                  <span className={`truncate font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {project.projectNumber} · {project.title}
+                  </span>
+                </>
+              )}
+            </div>
+            {suiteNav && (suiteNav.onGoAssign || suiteNav.onGoDesign) && (
+              <div
+                className={`inline-flex items-center p-0.5 rounded-lg border text-[11px] font-bold ${
+                  isDark
+                    ? 'bg-slate-900 border-slate-800 text-slate-300'
+                    : 'bg-slate-100 border-slate-200 text-slate-600'
+                }`}
+                role="navigation"
+                aria-label="Flashing Suite Flow"
+              >
+                {suiteNav.onGoAssign && (
+                  <button
+                    type="button"
+                    onClick={suiteNav.onGoAssign}
+                    className={`min-h-[34px] px-2.5 rounded-md cursor-pointer ${
+                      isDark ? 'hover:text-white' : 'hover:text-slate-900'
+                    }`}
+                  >
+                    Assign
+                  </button>
+                )}
+                {suiteNav.onGoDesign && (
+                  <button
+                    type="button"
+                    onClick={() => suiteNav.onGoDesign?.(orderProfileId || propInitialProfileId || null)}
+                    className={`min-h-[34px] px-2.5 rounded-md cursor-pointer ${
+                      isDark ? 'hover:text-white' : 'hover:text-slate-900'
+                    }`}
+                  >
+                    Design
+                  </button>
+                )}
+                <span className="min-h-[34px] px-2.5 rounded-md bg-sky-600 text-white inline-flex items-center">
+                  Workshop
                 </span>
-              </>
+              </div>
             )}
           </div>
           <h2 className={`mt-1 text-lg sm:text-xl font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>

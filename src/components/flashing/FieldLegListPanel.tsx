@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -195,9 +195,21 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   const normalizedPaint = normalizePaintSide(paintSide);
   const paintHex = resolveColorsteelHex(colorName, '#2c2f2c');
 
-  const [templatesExpanded, setTemplatesExpanded] = useState<boolean>(true);
+  const [templatesExpanded, setTemplatesExpanded] = useState<boolean>(() => !isMobile);
   const [taperDrafts, setTaperDrafts] = useState<Record<string, TaperInputDraft>>({});
   const [taperOpenMap, setTaperOpenMap] = useState<Record<string, boolean>>({});
+  const legRowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (selectedSegIndex === null) return;
+    const el = legRowRefs.current[selectedSegIndex];
+    if (!el) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  }, [selectedSegIndex]);
 
   useEffect(() => {
     setTaperDrafts((prev) => {
@@ -572,10 +584,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             return (
               <div
                 key={seg.id}
+                ref={(el) => {
+                  legRowRefs.current[idx] = el;
+                }}
                 onClick={() => onSelectSegment(idx)}
                 className={`rounded-xl border p-2 sm:p-2.5 space-y-2 transition-colors ${
                   isSelected
-                    ? 'bg-slate-900 border-sky-500/80'
+                    ? 'bg-slate-900 border-sky-500/80 ring-1 ring-sky-500/40'
                     : 'bg-slate-900/65 border-slate-800 hover:border-slate-700'
                 }`}
               >

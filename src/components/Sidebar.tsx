@@ -26,6 +26,7 @@ import {
 } from '../lib/authority';
 
 export type NavTab =
+  | 'operation'
   | 'status_board'
   | 'leads'
   | 'projects'

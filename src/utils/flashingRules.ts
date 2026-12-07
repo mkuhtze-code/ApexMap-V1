@@ -1125,7 +1125,8 @@ export function detectStaleFlashingAssignments(
           profileName: assign.profileName,
           productCode: assign.productCode,
           message: `Manual ${assign.flashingKind} flashing "${assign.profileName}" on "${line.label}" conflicts with updated edge role (${line.flashingKind}). Reassign or clear conflict.`,
-          assignment: assign
+          assignment: assign,
+          ...(fromPriorConflict?.keptOverride ? { keptOverride: true } : {})
         };
         flashingConflicts.push(conflict);
         warnings.push(conflict.message);

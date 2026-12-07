@@ -719,6 +719,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     comparison: AerialVsPlanComparison;
   } | null>(null);
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
+  const [workshopInitialProfileId, setWorkshopInitialProfileId] = useState<string | null>(null);
+  const [lastAssignedLineId, setLastAssignedLineId] = useState<string | null>(null);
   const [drawingSuiteSession, setDrawingSuiteSession] = useState<{
     line: AssignableRoofLine;
     seedProfileId: string | null;
@@ -5335,22 +5337,92 @@ export const ExactRoofingHub: React.FC<Props> = ({
         ? { eaveHeightM: matchedLine.eaveHeightM }
         : {})
     };
-    setFlashingAssignments((prev) => [
-      ...prev.filter((a) => a.lineId !== enrichedAssignment.lineId),
+    const nextAssignments = [
+      ...flashingAssignments.filter((a) => a.lineId !== enrichedAssignment.lineId),
       enrichedAssignment
-    ]);
-    setFlashingConflicts((prev) => prev.filter((c) => c.lineId !== enrichedAssignment.lineId));
+    ];
+    const nextConflicts = flashingConflicts.filter((c) => c.lineId !== enrichedAssignment.lineId);
+    setLastAssignedLineId(enrichedAssignment.lineId);
+    commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments: nextAssignments,
+      previousFlashingConflicts: nextConflicts,
+      isFacesDirty
+    });
     triggerNotice(`✓ Assigned ${enrichedAssignment.profileName} to ${enrichedAssignment.lineLabel}`);
   };
 
   const handleDismissFlashingConflict = (lineId: string) => {
-    setFlashingConflicts((prev) => prev.filter((c) => c.lineId !== lineId));
-    triggerNotice('Dismissed stale flashing conflict');
+    const nextAssignments = flashingAssignments.filter((a) => a.lineId !== lineId);
+    const nextConflicts = flashingConflicts.filter((c) => c.lineId !== lineId);
+    commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments: nextAssignments,
+      previousFlashingConflicts: nextConflicts,
+      isFacesDirty
+    });
+    triggerNotice('Removed conflicting manual flashing override from takeoff');
+  };
+
+  const handleKeepFlashingConflictOverride = (lineId: string) => {
+    const nextConflicts = flashingConflicts.map((c) =>
+      c.lineId === lineId ? { ...c, keptOverride: true } : c
+    );
+    commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments,
+      previousFlashingConflicts: nextConflicts,
+      isFacesDirty
+    });
+    triggerNotice('Kept manual override (excluded from BOM until reassigned or rebuilt)');
+  };
+
+  const handleRebuildFlashingFromRule = (lineId: string) => {
+    const line = assignableLines.find((l) => l.lineId === lineId);
+    if (!line) {
+      triggerNotice('Cannot rebuild from rule: roof edge no longer exists.');
+      return;
+    }
+    const rebuilt = assignStandardFlashings(
+      [line],
+      flashingRuleContext,
+      libraryProfiles,
+      effectiveRuleSet,
+      []
+    );
+    const rebuiltAssign = rebuilt.assignments[0];
+    if (!rebuiltAssign) {
+      triggerNotice(`No active flashing rule found for ${line.flashingKind} on "${line.label}".`);
+      return;
+    }
+    const nextAssignments = [
+      ...flashingAssignments.filter((a) => a.lineId !== lineId),
+      rebuiltAssign
+    ];
+    const nextConflicts = flashingConflicts.filter((c) => c.lineId !== lineId);
+    commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments: nextAssignments,
+      previousFlashingConflicts: nextConflicts,
+      isFacesDirty
+    });
+    triggerNotice(`✓ Rebuilt "${line.label}" from ${rebuiltAssign.profileName} rule`);
   };
 
   const handleRemoveFlashingAssignment = (lineId: string) => {
-    setFlashingAssignments((prev) => prev.filter((a) => a.lineId !== lineId));
-    setFlashingConflicts((prev) => prev.filter((c) => c.lineId !== lineId));
+    const nextAssignments = flashingAssignments.filter((a) => a.lineId !== lineId);
+    const nextConflicts = flashingConflicts.filter((c) => c.lineId !== lineId);
+    commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments: nextAssignments,
+      previousFlashingConflicts: nextConflicts,
+      isFacesDirty
+    });
     triggerNotice('Removed flashing assignment');
   };
 
@@ -6386,6 +6458,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
               roofProfileName={project?.profile}
               coilColorName={project?.colorName}
               eaveHeightConflicts={eaveHeightSolution.conflicts}
+              flashingConflicts={flashingConflicts}
+              pitchConflicts={pitchConflicts}
+              flashingAssignments={flashingAssignments}
+              assignableLines={assignableLines}
+              selectedFlashingLineId={activeFlashingLineId}
+              onSelectFlashingLine={(lineId) => {
+                if (!isReadOnlyGeometry && lineId) setActiveFlashingLineId(lineId);
+              }}
             />
           )}
 
@@ -6538,6 +6618,30 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   activeMemberName={activeMemberName || 'Archtech team'}
                   theme="dark"
                   roofAssignments={flashingAssignments}
+                  initialProfileId={workshopInitialProfileId}
+                  suiteNav={{
+                    onGoAssign: () => {
+                      const targetLineId =
+                        lastAssignedLineId || assignableLines[0]?.lineId || null;
+                      setActiveTab('canvas_plan');
+                      if (targetLineId) setActiveFlashingLineId(targetLineId);
+                    },
+                    onGoDesign: (profId) => {
+                      const targetLine =
+                        assignableLines.find(
+                          (l) => l.lineId === (lastAssignedLineId || activeFlashingLineId)
+                        ) ||
+                        assignableLines[0] ||
+                        null;
+                      if (targetLine) {
+                        setDrawingSuiteSession({
+                          line: targetLine,
+                          seedProfileId: profId || null,
+                          key: Date.now()
+                        });
+                      }
+                    }
+                  }}
                   onUpdateProject={onUpdateProject}
                 />
               )}
@@ -7104,6 +7208,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           pitchConflicts={pitchConflicts}
           recomputeSeq={recomputeSeq}
           onDismissFlashingConflict={handleDismissFlashingConflict}
+          onKeepFlashingConflictOverride={handleKeepFlashingConflictOverride}
+          onRebuildFlashingFromRule={handleRebuildFlashingFromRule}
           onUpdateEdgeLength={handleUpdateEdgeLength}
           onUpdateEdgeWall={handleUpdateEdgeWall}
           onApplyRoofStylePreset={handleApplyRoofStylePreset}
@@ -7294,6 +7400,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
           }}
           onSaveAssignment={handleSaveFlashingAssignment}
           onRemoveAssignment={handleRemoveFlashingAssignment}
+          suiteNav={{
+            onGoWorkshop: (profId) => {
+              if (activeFlashingLine) setLastAssignedLineId(activeFlashingLine.lineId);
+              setWorkshopInitialProfileId(profId || null);
+              setFlashingWorkshopView('orders');
+              setActiveTab('flashing_workshop');
+            }
+          }}
         />
 
         <ExactRoofingOrderModal
@@ -7388,6 +7502,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
               defaultName: `${drawingSuiteSession.line.label} Flashing`
             }}
             onAssignProfile={handleAssignFromDrawingSuite}
+            suiteNav={{
+              onGoAssign: () => {
+                const backLineId = drawingSuiteSession.line.lineId;
+                setDrawingSuiteSession(null);
+                setActiveFlashingLineId(backLineId);
+              },
+              onGoWorkshop: (profId) => {
+                setLastAssignedLineId(drawingSuiteSession.line.lineId);
+                setWorkshopInitialProfileId(profId || null);
+                setDrawingSuiteSession(null);
+                setFlashingWorkshopView('orders');
+                setActiveTab('flashing_workshop');
+              }
+            }}
             onClose={() => setDrawingSuiteSession(null)}
           />
         )}
@@ -7487,6 +7615,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     pitchConflicts,
     recomputeSeq,
     onDismissFlashingConflict: handleDismissFlashingConflict,
+    onKeepFlashingConflictOverride: handleKeepFlashingConflictOverride,
+    onRebuildFlashingFromRule: handleRebuildFlashingFromRule,
     onUpdateEdgeLength: handleUpdateEdgeLength,
     onUpdateEdgeWall: handleUpdateEdgeWall,
     onApplyRoofStylePreset: handleApplyRoofStylePreset,
@@ -8640,6 +8770,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 roofProfileName={project?.profile}
                 coilColorName={project?.colorName}
                 eaveHeightConflicts={eaveHeightSolution.conflicts}
+                flashingConflicts={flashingConflicts}
+                pitchConflicts={pitchConflicts}
+                flashingAssignments={flashingAssignments}
+                assignableLines={assignableLines}
+                selectedFlashingLineId={activeFlashingLineId}
+                onSelectFlashingLine={(lineId) => {
+                  if (!isReadOnlyGeometry && lineId) setActiveFlashingLineId(lineId);
+                }}
               />
             )}
 
@@ -8762,6 +8900,30 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     activeMemberName={activeMemberName || 'Archtech team'}
                     theme="dark"
                     roofAssignments={flashingAssignments}
+                    initialProfileId={workshopInitialProfileId}
+                    suiteNav={{
+                      onGoAssign: () => {
+                        const targetLineId =
+                          lastAssignedLineId || assignableLines[0]?.lineId || null;
+                        setActiveTab('canvas_plan');
+                        if (targetLineId) setActiveFlashingLineId(targetLineId);
+                      },
+                      onGoDesign: (profId) => {
+                        const targetLine =
+                          assignableLines.find(
+                            (l) => l.lineId === (lastAssignedLineId || activeFlashingLineId)
+                          ) ||
+                          assignableLines[0] ||
+                          null;
+                        if (targetLine) {
+                          setDrawingSuiteSession({
+                            line: targetLine,
+                            seedProfileId: profId || null,
+                            key: Date.now()
+                          });
+                        }
+                      }
+                    }}
                     onUpdateProject={onUpdateProject}
                   />
                 )}
@@ -9271,6 +9433,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
         }}
         onSaveAssignment={handleSaveFlashingAssignment}
         onRemoveAssignment={handleRemoveFlashingAssignment}
+        suiteNav={{
+          onGoWorkshop: (profId) => {
+            if (activeFlashingLine) setLastAssignedLineId(activeFlashingLine.lineId);
+            setWorkshopInitialProfileId(profId || null);
+            setFlashingWorkshopView('orders');
+            setActiveTab('flashing_workshop');
+          }
+        }}
       />
 
       {/* Combined BOM Hub: Orders, Order Pack, CNC Queue & Quote Pricing */}
@@ -9367,6 +9537,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
             defaultName: `${drawingSuiteSession.line.label} Flashing`
           }}
           onAssignProfile={handleAssignFromDrawingSuite}
+          suiteNav={{
+            onGoAssign: () => {
+              const backLineId = drawingSuiteSession.line.lineId;
+              setDrawingSuiteSession(null);
+              setActiveFlashingLineId(backLineId);
+            },
+            onGoWorkshop: (profId) => {
+              setLastAssignedLineId(drawingSuiteSession.line.lineId);
+              setWorkshopInitialProfileId(profId || null);
+              setDrawingSuiteSession(null);
+              setFlashingWorkshopView('orders');
+              setActiveTab('flashing_workshop');
+            }
+          }}
           onClose={() => setDrawingSuiteSession(null)}
         />
       )}

@@ -506,6 +506,7 @@ export interface FlashingRebuildConflict {
   productCode?: string;
   message: string;
   assignment: RoofFlashingAssignment;
+  keptOverride?: boolean;
 }
 
 export interface PitchRuleConflict {

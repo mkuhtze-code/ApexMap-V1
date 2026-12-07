@@ -191,6 +191,8 @@ interface Props {
   flashingConflicts?: FlashingRebuildConflict[];
   pitchConflicts?: PitchRuleConflict[];
   onDismissFlashingConflict?: (lineId: string) => void;
+  onKeepFlashingConflictOverride?: (lineId: string) => void;
+  onRebuildFlashingFromRule?: (lineId: string) => void;
   onSyncStaleFlashings?: () => void;
   onChangeWindZoneCode?: (wz: WindZoneCode) => void;
   onChangeRoofProfileFamily?: (pf: Exclude<RoofProfileFamily, '*'>) => void;
@@ -289,6 +291,8 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
   flashingConflicts = [],
   pitchConflicts = [],
   onDismissFlashingConflict,
+  onKeepFlashingConflictOverride,
+  onRebuildFlashingFromRule,
   onSyncStaleFlashings,
   onChangeWindZoneCode,
   onChangeRoofProfileFamily,
@@ -634,30 +638,53 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             </span>
           </div>
           <div className="space-y-1.5">
-            {flashingConflicts.slice(0, 3).map((fc) => (
+            {flashingConflicts.slice(0, 4).map((fc) => (
               <div
                 key={fc.id}
-                className="p-2 rounded-xl bg-slate-950/60 border border-amber-500/30 space-y-1"
+                className="p-2.5 rounded-xl bg-slate-950/75 border border-amber-500/30 space-y-1.5"
               >
                 <div className="text-[11px] text-amber-100 leading-snug">{fc.message}</div>
+                {fc.keptOverride && (
+                  <div className="text-[10px] font-bold text-amber-300/95">
+                    Kept override (excluded from BOM until reassigned or rebuilt)
+                  </div>
+                )}
                 {!isLockedView && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {fc.reason === 'role_changed_manual_override' && onRebuildFlashingFromRule && (
+                      <button
+                        type="button"
+                        onClick={() => onRebuildFlashingFromRule(fc.lineId)}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer"
+                      >
+                        Rebuild from rule
+                      </button>
+                    )}
                     {fc.reason !== 'orphaned_user_assignment' && onSelectLineForFlashing && (
                       <button
                         type="button"
                         onClick={() => onSelectLineForFlashing(fc.lineId)}
-                        className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] cursor-pointer"
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] cursor-pointer"
                       >
                         Reassign
+                      </button>
+                    )}
+                    {!fc.keptOverride && onKeepFlashingConflictOverride && (
+                      <button
+                        type="button"
+                        onClick={() => onKeepFlashingConflictOverride(fc.lineId)}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 font-semibold text-[10px] cursor-pointer"
+                      >
+                        Keep override (excl. BOM)
                       </button>
                     )}
                     {onDismissFlashingConflict && (
                       <button
                         type="button"
                         onClick={() => onDismissFlashingConflict(fc.lineId)}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[10px] cursor-pointer"
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-900/80 text-slate-200 hover:text-rose-100 font-semibold text-[10px] cursor-pointer"
                       >
-                        Dismiss
+                        Remove
                       </button>
                     )}
                   </div>

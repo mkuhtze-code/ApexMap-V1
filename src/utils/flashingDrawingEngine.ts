@@ -119,6 +119,26 @@ export interface ViewTransform {
   zoomPercent: number;
 }
 
+export type FlashingScaleMode = 'fit' | '1:2' | '1:5' | '1:10';
+
+/** CSS reference display density: 96 CSS px per inch = 3.779527559 px/mm at true 1:1 */
+export const CSS_PX_PER_MM = 96 / 25.4;
+
+export interface ScaleBarSpec {
+  scaleMode: FlashingScaleMode;
+  lengthMm: number;
+  widthPx: number;
+  label: string;
+  ratioLabel: string;
+  mmPerPx: number;
+  isCalibratedFixed: boolean;
+}
+
+export interface ComputeLegDimensionsOptions {
+  compact?: boolean;
+  viewportWidthPx?: number;
+}
+
 // -------------------------------------------------------------
 // VECTOR MATH HELPERS
 // -------------------------------------------------------------
@@ -650,6 +670,116 @@ export function fitSegmentToView(
   };
 }
 
+/**
+ * Returns numeric denominator N for fixed workshop scale 1:N, or null for 'fit'.
+ */
+export function parseFixedScaleDenominator(scaleMode: FlashingScaleMode): number | null {
+  if (scaleMode === '1:2') return 2;
+  if (scaleMode === '1:5') return 5;
+  if (scaleMode === '1:10') return 10;
+  return null;
+}
+
+/**
+ * Computes model units (mm) per CSS screen pixel for a given fixed workshop scale mode.
+ * At 1:N, 1 mm on the flashing renders as (1 / N) real mm on screen = (CSS_PX_PER_MM / N) px.
+ */
+export function getFixedScaleModelUnitsPerPx(scaleMode: Exclude<FlashingScaleMode, 'fit'>): number {
+  const denom = parseFixedScaleDenominator(scaleMode) || 5;
+  return denom / CSS_PX_PER_MM;
+}
+
+/**
+ * Computes an SVG ViewTransform locked to a workshop scale ('1:2', '1:5', '1:10').
+ * When `preserveCenter` is passed (for example while editing leg lengths/angles),
+ * the scale ratio stays strictly locked and the viewport center does not jump/reframe.
+ */
+export function computeFixedScaleView(params: {
+  scaleMode: Exclude<FlashingScaleMode, 'fit'>;
+  points: Point2D[];
+  viewportWidth: number;
+  viewportHeight: number;
+  preserveCenter?: Point2D | null;
+}): ViewTransform {
+  const safeVpW = Math.max(200, params.viewportWidth);
+  const safeVpH = Math.max(180, params.viewportHeight);
+  const mmPerPx = getFixedScaleModelUnitsPerPx(params.scaleMode);
+  const w = safeVpW * mmPerPx;
+  const h = safeVpH * mmPerPx;
+
+  let cx = 0;
+  let cy = 0;
+  if (params.preserveCenter && Number.isFinite(params.preserveCenter.x) && Number.isFinite(params.preserveCenter.y)) {
+    cx = params.preserveCenter.x;
+    cy = params.preserveCenter.y;
+  } else {
+    const bounds = calculateProfileBounds(params.points, 0.15);
+    cx = bounds.centerX;
+    cy = bounds.centerY;
+  }
+
+  return {
+    x: cx - w / 2,
+    y: cy - h / 2,
+    w,
+    h,
+    zoomPercent: Math.round((1 / mmPerPx) * 100)
+  };
+}
+
+/**
+ * Computes a workshop scale bar readout.
+ * Fixed scales (1:2, 1:5, 1:10) anchor a calibrated 100 mm reference bar.
+ * Fit mode selects a clean engineering step (10/20/50/100/200/500 mm) near 80 px.
+ */
+export function computeScaleBarSpec(
+  scaleMode: FlashingScaleMode,
+  modelUnitsPerScreenPixel: number
+): ScaleBarSpec {
+  const mmPerPx = Math.max(0.02, modelUnitsPerScreenPixel);
+  const approxRatio = Math.max(0.1, mmPerPx * CSS_PX_PER_MM);
+  const ratioLabel =
+    scaleMode !== 'fit'
+      ? scaleMode
+      : approxRatio >= 10
+      ? `~1:${Math.round(approxRatio)}`
+      : `~1:${approxRatio.toFixed(1)}`;
+
+  if (scaleMode !== 'fit') {
+    const lengthMm = 100;
+    return {
+      scaleMode,
+      lengthMm,
+      widthPx: lengthMm / mmPerPx,
+      label: `${lengthMm} mm`,
+      ratioLabel,
+      mmPerPx,
+      isCalibratedFixed: true
+    };
+  }
+
+  const targetMm = mmPerPx * 84;
+  const steps = [10, 20, 25, 50, 100, 150, 200, 250, 500, 1000];
+  let best = 100;
+  let bestDiff = Infinity;
+  for (const s of steps) {
+    const d = Math.abs(s - targetMm);
+    if (d < bestDiff) {
+      bestDiff = d;
+      best = s;
+    }
+  }
+  return {
+    scaleMode,
+    lengthMm: best,
+    widthPx: best / mmPerPx,
+    label: `${best} mm`,
+    ratioLabel,
+    mmPerPx,
+    isCalibratedFixed: false
+  };
+}
+
 // -------------------------------------------------------------
 // TECHNICAL DIMENSIONING ENGINE (VARIOBEND PARALLEL WITNESS LINES)
 // -------------------------------------------------------------
@@ -664,19 +794,21 @@ export function computeLegDimensions(
   segments: FlashingSegment[],
   modelUnitsPerScreenPixel: number = 1.0,
   selectedSegIndex: number | null = null,
-  displayGeometry?: DisplayProfileGeometry
+  displayGeometry?: DisplayProfileGeometry,
+  options?: ComputeLegDimensionsOptions
 ): LegDimensionAnnotation[] {
   if (points.length < 2) return [];
 
   const annotations: LegDimensionAnnotation[] = [];
   const u = Math.max(0.001, modelUnitsPerScreenPixel);
+  const isCompact = Boolean(options?.compact || (options?.viewportWidthPx && options.viewportWidthPx <= 480));
 
   // Desired screen-space dimensions in pixels converted to model units:
-  const baseOffsetModel = 22 * u; // 22px offset from profile leg
+  const baseOffsetModel = (isCompact ? 18 : 22) * u; // slightly tighter on compact mobile viewports
   const witnessOverhangModel = 3.5 * u; // 3.5px witness tick overhang
   const witnessGapModel = 3.0 * u; // 3px gap from profile outline
   const tickHalfLenModel = 4.5 * u; // 45-degree architectural slash length
-  const shortSegmentThresholdModel = 42 * u; // Below 42px on screen, treat as short
+  const shortSegmentThresholdModel = (isCompact ? 38 : 42) * u; // Below threshold on screen, treat as short
 
   const dispSegs = displayGeometry?.displaySegments;
   const segCount = dispSegs && dispSegs.length === points.length - 1 ? dispSegs.length : points.length - 1;
@@ -824,6 +956,68 @@ export function computeLegDimensions(
       badgeWidthPx,
       badgeHeightPx
     });
+  }
+
+  // Screen-space collision tightening pass: keep visible badges from overlapping on dense or compact viewports
+  const padPx = isCompact ? 5 : 7;
+  const placedBoxes: { cx: number; cy: number; hw: number; hh: number; segIndex: number }[] = [];
+
+  // Process selected leg first, then longer legs, so critical dims claim prime spots
+  const priorityOrder = [...annotations].sort((a, b) => {
+    const aSel = selectedSegIndex === a.segIndex ? 1 : 0;
+    const bSel = selectedSegIndex === b.segIndex ? 1 : 0;
+    if (aSel !== bSel) return bSel - aSel;
+    return b.lengthMm - a.lengthMm;
+  });
+
+  const boxesOverlap = (
+    a: { cx: number; cy: number; hw: number; hh: number },
+    b: { cx: number; cy: number; hw: number; hh: number }
+  ) =>
+    Math.abs(a.cx - b.cx) < a.hw + b.hw + padPx && Math.abs(a.cy - b.cy) < a.hh + b.hh + padPx;
+
+  for (const dim of priorityOrder) {
+    if (!dim.visible) continue;
+    const hw = dim.badgeWidthPx / 2;
+    const hh = dim.badgeHeightPx / 2;
+    let cx = dim.textAnchor.x / u;
+    let cy = dim.textAnchor.y / u;
+
+    const collides = (x: number, y: number) =>
+      placedBoxes.some((other) => boxesOverlap({ cx: x, cy: y, hw, hh }, other));
+
+    if (collides(cx, cy)) {
+      const nudgeCandidates = [
+        { dx: dim.normalVec.x * 20, dy: dim.normalVec.y * 20 },
+        { dx: -dim.normalVec.x * 22, dy: -dim.normalVec.y * 22 },
+        { dx: dim.normalVec.x * 36, dy: dim.normalVec.y * 36 },
+        { dx: dim.unitVec.x * 24, dy: dim.unitVec.y * 24 },
+        { dx: -dim.unitVec.x * 24, dy: -dim.unitVec.y * 24 }
+      ];
+      let resolved = false;
+      for (const cand of nudgeCandidates) {
+        const nx = cx + cand.dx;
+        const ny = cy + cand.dy;
+        if (!collides(nx, ny)) {
+          cx = nx;
+          cy = ny;
+          dim.textAnchor = { x: cx * u, y: cy * u };
+          const dimMid = {
+            x: (dim.dimP1.x + dim.dimP2.x) / 2,
+            y: (dim.dimP1.y + dim.dimP2.y) / 2
+          };
+          dim.arrowLeaderPath = `M ${dimMid.x} ${dimMid.y} L ${dim.textAnchor.x} ${dim.textAnchor.y}`;
+          resolved = true;
+          break;
+        }
+      }
+      if (!resolved && selectedSegIndex !== dim.segIndex && dim.screenLengthPx < 52) {
+        dim.visible = false;
+        continue;
+      }
+    }
+
+    placedBoxes.push({ cx, cy, hw, hh, segIndex: dim.segIndex });
   }
 
   return annotations;
@@ -979,6 +1173,41 @@ export function computeBendAngleAnnotations(
       labelPos,
       isAcute: storedInterior < 90,
       visible
+    });
+  }
+
+  // Resolve screen-space collisions between bend angle badges on dense/small profiles
+  const placedBendBoxes: { cx: number; cy: number; hw: number; hh: number }[] = [];
+  for (const bend of annotations) {
+    if (!bend.visible) continue;
+    const isCrush = bend.interiorAngleDeg <= 2;
+    const hw = (isCrush ? 56 : 34) / 2;
+    const hh = 8;
+    const cx = bend.labelPos.x / u;
+    const cy = bend.labelPos.y / u;
+    const collides = (x: number, y: number) =>
+      placedBendBoxes.some(
+        (b) => Math.abs(b.cx - x) < b.hw + hw + 4 && Math.abs(b.cy - y) < b.hh + hh + 4
+      );
+    if (collides(cx, cy)) {
+      const dir = normalize({
+        x: bend.labelPos.x - bend.vertex.x,
+        y: bend.labelPos.y - bend.vertex.y
+      });
+      const shiftedX = (cx + dir.x * 16) * u;
+      const shiftedY = (cy + dir.y * 16) * u;
+      if (!collides(shiftedX / u, shiftedY / u)) {
+        bend.labelPos = { x: shiftedX, y: shiftedY };
+      } else if (selectedBendIndex !== bend.bendIndex && !isCrush) {
+        bend.visible = false;
+        continue;
+      }
+    }
+    placedBendBoxes.push({
+      cx: bend.labelPos.x / u,
+      cy: bend.labelPos.y / u,
+      hw,
+      hh
     });
   }
 

@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MotionConfig } from 'motion/react';
-import { Search } from 'lucide-react';
+import { Activity, Search } from 'lucide-react';
 import { 
   Lead, 
   Project, 
@@ -84,8 +84,10 @@ import {
 import { RoofingProfile, CoilMaterial } from './types/crm';
 import { useAuth } from './contexts/AuthContext';
 import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
-import { canManageUsers } from './lib/authority';
+import { canCreateProject, canManageUsers } from './lib/authority';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
+import { buildOperationPulseFromProjects, JobSignal } from './ops/signals';
+import { OperationSurface } from './components/ops/OperationSurface';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -96,7 +98,7 @@ import {
 export default function App() {
   const { isMobile } = useDeviceDetection();
   const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady } = useAuth();
-  useCompanySettings();
+  const companySettings = useCompanySettings();
   const userPrefs = useUserPreferences();
   // State with LocalStorage persistence (non-project modules retained in Phase 1)
   const [leads, setLeads] = useState<Lead[]>(() => {
@@ -158,8 +160,8 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_TEAM_MEMBERS;
   });
 
-  // App Layout & Navigation state (Two-axis: Tools + Persistent Job Context)
-  const [activeTab, setActiveTab] = useState<NavTab>('projects');
+  // App Layout & Navigation state (Level 0 Operation -> Level 1 Job Organism)
+  const [activeTab, setActiveTab] = useState<NavTab>('operation');
   const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
@@ -204,6 +206,31 @@ export default function App() {
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
+
+  const operationPulse = useMemo(
+    () => buildOperationPulseFromProjects(projects, quotes, companySettings),
+    [projects, quotes, companySettings]
+  );
+
+  const handleFocusJobFromSignal = (signal: JobSignal) => {
+    setSelectedProjectId(signal.jobId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
+    setIsClientPortalMode(false);
+    setRecentNav(recordRecentJob(signal.jobId));
+    const targetProject = projects.find((p) => p.id === signal.jobId);
+    const nextStage =
+      signal.severity === 'blocked'
+        ? signal.nextAction.targetTool
+        : targetProject
+        ? resolveDefaultStageForJob(targetProject, quotes)
+        : signal.nextAction.targetTool;
+    setActiveTool(nextStage);
+    if (signal.nextAction.intakeMode) {
+      setExactRoofingInitialIntake(signal.nextAction.intakeMode);
+    }
+    setActiveTab('projects');
+  };
 
   const activeJobStage: JobStageId = activeTool;
 
@@ -329,6 +356,8 @@ export default function App() {
         setExactRoofingInitialIntake('aerial');
         setActiveTab('exact_roofing');
       } else if (
+        tabParam === 'operation' ||
+        tabParam === 'projects' ||
         tabParam === 'flashing_designer' ||
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
@@ -925,6 +954,7 @@ export default function App() {
   }
 
   const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
+    operation: 'Operation',
     status_board: 'All Jobs Board',
     leads: 'Leads & Enquiries',
     schedule: 'Crew Schedule',
@@ -947,6 +977,7 @@ export default function App() {
 
   const isFullscreenCanvas =
     inJobShell ||
+    activeTab === 'operation' ||
     activeTab === 'exact_roofing' ||
     activeTab === 'flashing_designer';
 
@@ -1010,6 +1041,10 @@ export default function App() {
                 onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
                 onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
                 onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                onBackToOperation={() => {
+                  setIsClientPortalMode(false);
+                  setActiveTab('operation');
+                }}
                 onQuickNewJob={() => setIsNewJobModalOpen(true)}
                 onOpenSettings={() => {
                   setIsClientPortalMode(false);
@@ -1060,65 +1095,84 @@ export default function App() {
           )}
 
           {!inJobShell && (
-            /* Company / Global Utility Views */
+            /* Level 0 Operation & Company Lenses / Utility Views */
             <>
-              <header className="h-11 px-2 sm:px-3.5 bg-[#080d18] border-b border-slate-800/90 text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('status_board')}
-                    className="w-7 h-7 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                    title="All Jobs Board"
-                  >
-                    <ArchtechLogo variant="icon" className="h-4 w-4" />
-                  </button>
-
-                  {activeProject && (
-                    <JobPickerPopover
-                      activeProject={activeProject}
-                      projects={projects}
-                      quotes={quotes}
-                      recentProjectIds={recentNav.recentProjectIds}
-                      externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
-                      onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                      onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                    />
-                  )}
-
-                  <span className="text-xs font-semibold text-slate-300 truncate">
-                    / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsCommandPaletteOpen(true)}
-                    className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    title="Search jobs & tools (Cmd/Ctrl+K)"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline text-[10px] font-mono text-slate-500">⌘K</span>
-                  </button>
-                  {activeProject && (
+              {activeTab !== 'operation' && (
+                <header className="h-11 px-2 sm:px-3.5 bg-[#080d18] border-b border-slate-800/90 text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
+                  <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('projects')}
-                      className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      onClick={() => setActiveTab('operation')}
+                      className="h-8 px-2 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800 flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors text-xs text-slate-200 hover:text-white"
+                      title="Back to Operation"
                     >
-                      Back to {activeProject.siteAddress.split(',')[0]}
+                      <Activity className="w-3.5 h-3.5 text-sky-400" />
+                      <span className="hidden sm:inline">Operation</span>
                     </button>
-                  )}
-                </div>
-              </header>
+
+                    {activeProject && (
+                      <JobPickerPopover
+                        activeProject={activeProject}
+                        projects={projects}
+                        quotes={quotes}
+                        recentProjectIds={recentNav.recentProjectIds}
+                        externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
+                        onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                        onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                      />
+                    )}
+
+                    <span className="text-xs font-semibold text-slate-300 truncate">
+                      / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsCommandPaletteOpen(true)}
+                      className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      title="Search jobs & tools (Cmd/Ctrl+K)"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline text-[10px] font-mono text-slate-500">⌘K</span>
+                    </button>
+                    {activeProject && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('projects')}
+                        className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        Back to {activeProject.siteAddress.split(',')[0]}
+                      </button>
+                    )}
+                  </div>
+                </header>
+              )}
 
               <main
-              className={
-                activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
-                  ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
-                  : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto'
-              }
-            >
+                className={
+                  activeTab === 'operation'
+                    ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-[var(--bench-canvas)]'
+                    : activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
+                    ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
+                    : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto'
+                }
+              >
+              {activeTab === 'operation' && (
+                <OperationSurface
+                  pulse={operationPulse}
+                  activeProjectId={activeProject?.id}
+                  canCreateJob={canCreateProject(activeRole)}
+                  onFocusJob={handleFocusJobFromSignal}
+                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onOpenLens={(tab) => {
+                    setIsClientPortalMode(false);
+                    setActiveTab(tab);
+                  }}
+                />
+              )}
+
               {(activeTab === 'status_board' || activeTab === 'leads') && (
                 <JobStatusBoard
                   projects={projects}

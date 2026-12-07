@@ -10,17 +10,16 @@ import {
   SegmentTaper
 } from '../types/crm';
 import {
+  Maximize2,
   X,
   Plus,
   Trash2,
   Undo2,
   Check,
   ChevronLeft,
+  ChevronUp,
+  ChevronDown,
   BookOpen,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  RotateCcw,
   Sliders,
   FlipHorizontal,
   ArrowLeftRight,
@@ -45,9 +44,12 @@ import {
 } from '../utils/sheetMetalGeometry';
 import {
   Point2D,
+  FlashingScaleMode,
   buildDisplayProfileGeometry,
   computeLegDimensions,
   computeBendAngleAnnotations,
+  computeFixedScaleView,
+  computeScaleBarSpec,
   fitProfileToView,
   fitSegmentToView,
   orthoSnapPoint,
@@ -73,6 +75,7 @@ import {
 import { useDeviceDetection } from '../hooks/useDeviceDetection';
 import { FlashingThreeViewer } from './flashing/FlashingThreeViewer';
 import { FieldLegListPanel } from './flashing/FieldLegListPanel';
+import { ProfileCanvas2D, SnapAngleMode } from './flashing/ProfileCanvas2D';
 
 interface Props {
   project: Project;
@@ -95,12 +98,15 @@ interface Props {
     defaultName?: string;
   };
   onAssignProfile?: (profile: FlashingProfile) => void;
+  suiteNav?: {
+    onGoAssign?: () => void;
+    onGoWorkshop?: (profileId?: string | null) => void;
+  };
   embedded?: boolean;
 }
 
 type Mode = 'field' | 'draw';
 type ViewMode = 'profile' | 'blank' | '3d';
-type SnapAngleMode = 'free' | 'angle45' | 'ortho90';
 type InspectorTab = 'geometry' | 'spec' | 'bends';
 
 const FLASHING_ORDER_STORAGE_KEY = 'archtech_flashing_orders';
@@ -246,6 +252,7 @@ export const FlashingDesigner: React.FC<Props> = ({
   onAddOrderLine,
   assignmentContext,
   onAssignProfile,
+  suiteNav,
   embedded = false
 }) => {
   const anyProj = project as Project & { flashingProfiles?: FlashingProfile[] };
@@ -363,6 +370,8 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   // Shop / Advanced drawer collapsed by default so field chrome stays minimal
   const [showInspector, setShowInspector] = useState<boolean>(false);
+  // Mobile bottom sheet state for FieldLegListPanel: 'peek' maximises canvas, 'half' is split, 'full' is full editing
+  const [mobileSheetState, setMobileSheetState] = useState<'peek' | 'half' | 'full'>('half');
 
   const [showPresetsModal, setShowPresetsModal] = useState(false);
   const [presetCategoryFilter, setPresetCategoryFilter] = useState<string>('all');
@@ -373,7 +382,8 @@ export const FlashingDesigner: React.FC<Props> = ({
   const [snapAngleMode, setSnapAngleMode] = useState<SnapAngleMode>('angle45');
   const [snapToGrid, setSnapToGrid] = useState(true);
 
-  // Viewport & Zoom
+  // Viewport, True Workshop Scale Mode ('fit' | '1:2' | '1:5' | '1:10') & Zoom
+  const [scaleMode, setScaleMode] = useState<FlashingScaleMode>('fit');
   const [viewBox, setViewBox] = useState({ x: -50, y: -50, w: 500, h: 400 });
   const [zoomPercent, setZoomPercent] = useState(100);
 
@@ -527,24 +537,56 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
   }, []);
 
-  // Keep 2D profile well-framed automatically when viewport height/width or view mode changes
+  // Keep 2D profile well-framed automatically on resize without overriding locked fixed scale
   useEffect(() => {
     if (
       viewMode === 'profile' &&
       points.length >= 2 &&
-      !hasManualViewportTransformRef.current &&
       svgViewportSize.w > 120 &&
       svgViewportSize.h > 120
     ) {
-      handleFitToProfile(points);
+      if (scaleMode !== 'fit') {
+        const fixed = computeFixedScaleView({
+          scaleMode,
+          points,
+          viewportWidth: svgViewportSize.w,
+          viewportHeight: svgViewportSize.h,
+          preserveCenter: { x: viewBox.x + viewBox.w / 2, y: viewBox.y + viewBox.h / 2 }
+        });
+        setViewBox({ x: fixed.x, y: fixed.y, w: fixed.w, h: fixed.h });
+        setZoomPercent(fixed.zoomPercent);
+      } else if (!hasManualViewportTransformRef.current) {
+        handleFitToProfile(points);
+      }
     }
   }, [svgViewportSize.w, svgViewportSize.h, viewMode]);
 
   const activeMaterialSpec = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
   const paintedHex = useMemo(() => resolveColorsteelHex(colorName, '#2c2f2c'), [colorName]);
 
+  const handleSelectScaleMode = (nextScale: FlashingScaleMode) => {
+    setScaleMode(nextScale);
+    if (nextScale === 'fit') {
+      hasManualViewportTransformRef.current = false;
+      handleFitToProfile(points);
+      return;
+    }
+    hasManualViewportTransformRef.current = true;
+    const clientW = svgRef.current?.clientWidth || svgViewportSize.w || window.innerWidth;
+    const clientH = svgRef.current?.clientHeight || svgViewportSize.h || window.innerHeight;
+    const fixed = computeFixedScaleView({
+      scaleMode: nextScale,
+      points,
+      viewportWidth: clientW,
+      viewportHeight: clientH
+    });
+    setViewBox({ x: fixed.x, y: fixed.y, w: fixed.w, h: fixed.h });
+    setZoomPercent(fixed.zoomPercent);
+  };
+
   const handleFitToProfile = (pts: Point2D[] = points) => {
     if (pts.length < 2 || !svgRef.current) return;
+    setScaleMode('fit');
     hasManualViewportTransformRef.current = false;
     const clientW = svgRef.current.clientWidth || svgViewportSize.w || window.innerWidth;
     const clientH = svgRef.current.clientHeight || svgViewportSize.h || window.innerHeight;
@@ -562,6 +604,7 @@ export const FlashingDesigner: React.FC<Props> = ({
       handleFitToProfile();
       return;
     }
+    setScaleMode('fit');
     hasManualViewportTransformRef.current = true;
     const dispSeg = displayGeometry.displaySegments[selectedSegIndex];
     const p1 = dispSeg ? dispSeg.p1 : points[selectedSegIndex];
@@ -576,6 +619,7 @@ export const FlashingDesigner: React.FC<Props> = ({
   };
 
   const handleResetView = () => {
+    setScaleMode('fit');
     hasManualViewportTransformRef.current = false;
     if (points.length >= 2) {
       handleFitToProfile();
@@ -590,6 +634,7 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   const applyZoomAtSvgPoint = useCallback(
     (factor: number, anchor?: Point2D) => {
+      setScaleMode('fit');
       hasManualViewportTransformRef.current = true;
       const minW = Math.max(18, svgViewportSize.w * 0.04);
       const maxW = Math.max(6000, svgViewportSize.w * 16);
@@ -899,7 +944,10 @@ export const FlashingDesigner: React.FC<Props> = ({
     const res = addLegToChain(workingSegments, points, { lengthMm: 50, prevBendAngleDeg: 90 });
     applyWorkingMutation(res.segments, res.points);
     setSelectedSegIndex(res.segments.length - 1);
-    setTimeout(() => handleFitToProfile(res.points), 40);
+    // Keep locked fixed shop scale (1:2 / 1:5 / 1:10) unbroken when adding legs
+    if (scaleMode === 'fit') {
+      setTimeout(() => handleFitToProfile(res.points), 40);
+    }
   };
 
   const updateSegmentAt = (index: number, patch: Partial<FlashingSegment>) => {
@@ -1298,6 +1346,7 @@ export const FlashingDesigner: React.FC<Props> = ({
       const anchorY = gesture.viewBox.y + ny * gesture.viewBox.h;
       const dx = ((midpoint.x - gesture.midpoint.x) * gesture.viewBox.w) / Math.max(1, rect.width);
       const dy = ((midpoint.y - gesture.midpoint.y) * gesture.viewBox.h) / Math.max(1, rect.height);
+      setScaleMode('fit');
       hasManualViewportTransformRef.current = true;
       setViewBox({ x: anchorX - nx * w - dx, y: anchorY - ny * h - dy, w, h });
       setZoomPercent(Math.round((svgViewportSize.w / w) * 100));
@@ -1548,15 +1597,24 @@ export const FlashingDesigner: React.FC<Props> = ({
   const developedBlankWidth = engineeringSummary?.developedBlankWidthMm ?? 0;
   const girthTier = engineeringSummary?.girthTier ?? '0-150mm';
 
+  const scaleBarSpec = useMemo(
+    () => computeScaleBarSpec(scaleMode, modelUnitsPerScreenPixel),
+    [scaleMode, modelUnitsPerScreenPixel]
+  );
+
   const legDimensions = useMemo(() => {
     return computeLegDimensions(
       points,
       segments,
       modelUnitsPerScreenPixel,
       selectedSegIndex,
-      displayGeometry
+      displayGeometry,
+      {
+        compact: isMobile || svgViewportSize.w <= 480,
+        viewportWidthPx: svgViewportSize.w
+      }
     );
-  }, [points, segments, modelUnitsPerScreenPixel, selectedSegIndex, displayGeometry]);
+  }, [points, segments, modelUnitsPerScreenPixel, selectedSegIndex, displayGeometry, isMobile, svgViewportSize.w]);
 
   const bendAngles = useMemo(() => {
     return computeBendAngleAnnotations(
@@ -1567,8 +1625,6 @@ export const FlashingDesigner: React.FC<Props> = ({
       displayGeometry
     );
   }, [points, segments, modelUnitsPerScreenPixel, selectedBendIndex, displayGeometry]);
-
-  const profilePath = displayGeometry.displayPath;
 
   const liveDrawSegment = useMemo(() => {
     if (mode !== 'draw' || viewMode !== 'profile' || points.length === 0 || !cursor) return null;
@@ -1600,7 +1656,6 @@ export const FlashingDesigner: React.FC<Props> = ({
     }),
     [displayGeometry]
   );
-  const paintedFacePath = paintedFaceData.path;
 
   const activeSegment = selectedSegIndex !== null ? segments[selectedSegIndex] : null;
   const activeBend =
@@ -1629,6 +1684,11 @@ export const FlashingDesigner: React.FC<Props> = ({
             leftEnd={leftEnd}
             rightEnd={rightEnd}
             developedBlankWidthMm={developedBlankWidth}
+            selectedSegIndex={selectedSegIndex}
+            onSelectSegment={(idx) => {
+              setSelectedSegIndex(idx);
+              setSelectedBendIndex(null);
+            }}
           />
         </div>
       );
@@ -1898,811 +1958,123 @@ export const FlashingDesigner: React.FC<Props> = ({
       );
     }
 
-    // 2D PROFILE CAD CANVAS (Field Interactive Preview + Advanced Draw)
+    // 2D PROFILE CAD CANVAS (Delegated to ProfileCanvas2D with True Scale + Calibrated Scale Bar)
     return (
-      <div
-        ref={containerRef}
-        className={`w-full h-full relative overflow-hidden bg-[#070b12] touch-none ${
-          mode === 'draw' ? 'cursor-crosshair' : 'cursor-default'
-        }`}
-      >
-        {/* ADVANCED DRAW TOP TOOLBAR */}
-        {mode === 'draw' && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 bg-[#0b101d]/95 border border-sky-500/50 rounded-xl px-3 py-2 shadow-xl"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono font-bold text-sky-300 tabular-nums">
-                ADVANCED DRAW · {Math.max(0, points.length - 1)} {points.length === 2 ? 'leg' : 'legs'}
-              </span>
-
-              <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={snapToGrid}
-                  onChange={(e) => setSnapToGrid(e.target.checked)}
-                  className="accent-sky-500 w-3.5 h-3.5"
-                />
-                <span>Grid ({Math.round(gridStep)}mm)</span>
-              </label>
-
-              <div className="flex items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-md p-0.5">
-                {(
-                  [
-                    { id: 'free', label: 'Free' },
-                    { id: 'angle45', label: '45°' },
-                    { id: 'ortho90', label: 'Ortho 90°' }
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSnapAngleMode(opt.id)}
-                    className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
-                      snapAngleMode === opt.id
-                        ? 'bg-sky-600 text-white'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {points.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    pushUndoSnapshot(points);
-                    setPoints((prev) => prev.slice(0, -1));
-                  }}
-                  className="min-h-8 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span>Undo Pt</span>
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={points.length < 2}
-                onClick={() => {
-                  if (points.length < 2) return;
-                  const drawnSegs = normalizeFlashingSegments(pointsToSegments(points, 1.0));
-                  setWorkingSegments(drawnSegs);
-                  drawBackupRef.current = null;
-                  setMode('field');
-                  setSelectedSegIndex(0);
-                  setSelectedBendIndex(null);
-                  toast('Polyline committed to Field Leg List');
-                }}
-                className={`min-h-8 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                  points.length >= 2
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Done to Field</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (drawBackupRef.current && drawBackupRef.current.points.length >= 2) {
-                    setPoints(drawBackupRef.current.points);
-                    setWorkingSegments(drawBackupRef.current.segments);
-                    drawBackupRef.current = null;
-                    setMode('field');
-                    setSelectedSegIndex(0);
-                    toast('Cancelled sketch · Restored previous legs');
-                  } else {
-                    setPoints([]);
-                    setUndoPointsStack([]);
-                    toast('Cleared canvas');
-                  }
-                }}
-                className="min-h-8 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                {drawBackupRef.current && drawBackupRef.current.points.length >= 2 ? 'Cancel' : 'Clear'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* TAPER DUAL-END LEGEND BADGE */}
-        {engineeringSummary?.isTapered && mode !== 'draw' && (
-          <div className="absolute top-3 left-3 z-20 pointer-events-none bg-slate-950/90 border border-amber-500/60 px-2.5 py-1 rounded-lg text-[11px] font-mono text-amber-300">
-            Tapered: Solid = Start · Dashed = Far End
-          </div>
-        )}
-
-        <svg
-          ref={svgRef}
-          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
-          className="w-full h-full touch-none select-none"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-        >
-          <defs>
-            <pattern
-              id="tech-grid-minor"
-              width={gridStep}
-              height={gridStep}
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d={`M ${gridStep} 0 L 0 0 0 ${gridStep}`}
-                fill="none"
-                stroke="#172033"
-                strokeWidth={0.5 * modelUnitsPerScreenPixel}
-              />
-            </pattern>
-            <pattern
-              id="tech-grid-major"
-              width={gridStep * 5}
-              height={gridStep * 5}
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d={`M ${gridStep * 5} 0 L 0 0 0 ${gridStep * 5}`}
-                fill="none"
-                stroke="#23324d"
-                strokeWidth={1.0 * modelUnitsPerScreenPixel}
-              />
-            </pattern>
-          </defs>
-
-          <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="#070b12" />
-          <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-minor)" />
-          <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-major)" />
-
-          {liveDrawPathFallback(liveDrawSegment)}
-
-          {/* TAPER FAR-END CROSS-SECTION + DASHED CONNECTORS */}
-          {engineeringSummary?.isTapered && endDisplayGeometry && (
-            <g pointerEvents="none">
-              {displayGeometry.displayVertices.map((sv, idx) => {
-                const ev = endDisplayGeometry.displayVertices[idx];
-                if (!ev || dist(sv, ev) < 1e-3) return null;
-                return (
-                  <line
-                    key={`taper-conn-${idx}`}
-                    x1={sv.x}
-                    y1={sv.y}
-                    x2={ev.x}
-                    y2={ev.y}
-                    stroke="#f59e0b"
-                    strokeWidth={1.1 * modelUnitsPerScreenPixel}
-                    strokeDasharray={`${3 * modelUnitsPerScreenPixel} ${3 * modelUnitsPerScreenPixel}`}
-                    opacity={0.55}
-                  />
-                );
-              })}
-              <path
-                d={endDisplayGeometry.displayPath}
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth={2.4 * modelUnitsPerScreenPixel}
-                strokeDasharray={`${6 * modelUnitsPerScreenPixel} ${4 * modelUnitsPerScreenPixel}`}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={0.9}
-              />
-            </g>
-          )}
-
-          {/* UNMISTAKABLE RED PAINT / WEATHER FACE TRACE */}
-          {paintedFacePath && (
-            <g pointerEvents="none">
-              <path
-                d={paintedFacePath}
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth={5.5 * modelUnitsPerScreenPixel}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={0.22}
-              />
-              <path
-                d={paintedFacePath}
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth={2.5 * modelUnitsPerScreenPixel}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity={0.96}
-              />
-              {paintedFaceData.labelPt && paintedFaceData.targetPt && (
-                <g>
-                  <line
-                    x1={paintedFaceData.labelPt.x}
-                    y1={paintedFaceData.labelPt.y}
-                    x2={paintedFaceData.targetPt.x}
-                    y2={paintedFaceData.targetPt.y}
-                    stroke="#ef4444"
-                    strokeWidth={1.3 * modelUnitsPerScreenPixel}
-                  />
-                  <circle
-                    cx={paintedFaceData.targetPt.x}
-                    cy={paintedFaceData.targetPt.y}
-                    r={2.8 * modelUnitsPerScreenPixel}
-                    fill="#ef4444"
-                  />
-                  <g
-                    transform={`translate(${paintedFaceData.labelPt.x} ${paintedFaceData.labelPt.y}) scale(${modelUnitsPerScreenPixel})`}
-                  >
-                    <rect
-                      x="-24"
-                      y="-8.5"
-                      width="48"
-                      height="17"
-                      rx="4"
-                      fill="#991b1b"
-                      stroke="#ef4444"
-                      strokeWidth="1.2"
-                    />
-                    <text
-                      x="0"
-                      y="3"
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="8.5"
-                      fontWeight="bold"
-                      fontFamily="ui-monospace, monospace"
-                    >
-                      PAINT
-                    </text>
-                  </g>
-                </g>
-              )}
-            </g>
-          )}
-
-          {/* MAIN SHEET STEEL PROFILE PATH (WITH CRUSH PAPER-CLIP & 1-8° SEPARATION) */}
-          {profilePath && (
-            <path
-              d={profilePath}
-              fill="none"
-              stroke="#e2e8f0"
-              strokeWidth={3.4 * modelUnitsPerScreenPixel}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-
-          {/* VARIOBEND CRUSH FOLD PAPER-CLIP ACCENT ARCS */}
-          {displayGeometry.crushGlyphs.map((glyph) => (
-            <path
-              key={`crush-${glyph.bendIndex}`}
-              d={glyph.loopPath}
-              fill="none"
-              stroke={glyph.isClosedCrush ? '#fbbf24' : '#38bdf8'}
-              strokeWidth={3.8 * modelUnitsPerScreenPixel}
-              strokeLinecap="round"
-              pointerEvents="none"
-            />
-          ))}
-
-          {/* SELECTED EDGE HIGHLIGHT */}
-          {selectedSegIndex !== null && displayGeometry.displaySegments[selectedSegIndex] && (
-            <g pointerEvents="none">
-              <line
-                x1={displayGeometry.displaySegments[selectedSegIndex].p1.x}
-                y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
-                x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
-                y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
-                stroke="#38bdf8"
-                strokeWidth={9 * modelUnitsPerScreenPixel}
-                strokeLinecap="round"
-                opacity={0.28}
-              />
-              <line
-                x1={displayGeometry.displaySegments[selectedSegIndex].p1.x}
-                y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
-                x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
-                y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
-                stroke="#38bdf8"
-                strokeWidth={4.5 * modelUnitsPerScreenPixel}
-                strokeLinecap="round"
-              />
-            </g>
-          )}
-
-          {liveDrawSegment && (
-            <g
-              transform={`translate(${liveDrawSegment.midpoint.x} ${liveDrawSegment.midpoint.y}) scale(${modelUnitsPerScreenPixel})`}
-              pointerEvents="none"
-            >
-              <rect
-                x={-(Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20) / 2)}
-                y="-9.5"
-                width={Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20)}
-                height="19"
-                rx="5"
-                fill="#0c4a6e"
-                stroke="#38bdf8"
-                strokeWidth="1.2"
-              />
-              <text
-                x="0"
-                y="3.5"
-                textAnchor="middle"
-                fill="#ffffff"
-                fontSize="10.5"
-                fontFamily="ui-monospace, monospace"
-                fontWeight="bold"
-              >
-                {liveDrawSegment.lengthMm}mm
-              </text>
-            </g>
-          )}
-
-          {legDimensions.map((dim) => {
-            const isSelected = selectedSegIndex === dim.segIndex;
-            const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
-            const u = modelUnitsPerScreenPixel;
-            const seg = segments[dim.segIndex];
-            const startWidth = seg ? getSegmentStartWidthMm(seg) : dim.lengthMm;
-            const endWidth = seg ? getSegmentEndWidthMm(seg) : dim.lengthMm;
-            const isSegTapered = seg ? isSegmentTapered(seg) : false;
-            const baseLenText = isSegTapered
-              ? `${Math.round(startWidth)}→${Math.round(endWidth)}mm`
-              : `${Math.round(startWidth)}mm`;
-            const isSafetyFold = seg?.kind === 'safety_fold';
-            const showKindTag = seg?.kind && seg.kind !== 'leg' && (isSelected || isEditingThis || isSafetyFold);
-            const labelText = showKindTag
-              ? isSafetyFold
-                ? `${baseLenText} Safety`
-                : `${baseLenText} · ${formatSegmentKindShort(seg?.kind)}`
-              : baseLenText;
-            const badgeW = Math.max(44, labelText.length * 6.8 + 14);
-            const badgeH = 19;
-            const anchorPt =
-              !dim.visible || dim.isShortSegment
-                ? dim.textAnchor
-                : dim.dimP1
-                ? { x: (dim.dimP1.x + dim.dimP2.x) / 2, y: (dim.dimP1.y + dim.dimP2.y) / 2 }
-                : dim.midpoint;
-
-            return (
-              <g key={`dim-${dim.segIndex}`}>
-                {(isSelected || !dim.isShortSegment) && (
-                  <g pointerEvents="none" opacity={isSelected ? 0.85 : 0.45}>
-                    <line
-                      x1={dim.witness1Start.x}
-                      y1={dim.witness1Start.y}
-                      x2={dim.witness1End.x}
-                      y2={dim.witness1End.y}
-                      stroke={isSelected ? '#38bdf8' : '#475569'}
-                      strokeWidth={0.9 * u}
-                    />
-                    <line
-                      x1={dim.witness2Start.x}
-                      y1={dim.witness2Start.y}
-                      x2={dim.witness2End.x}
-                      y2={dim.witness2End.y}
-                      stroke={isSelected ? '#38bdf8' : '#475569'}
-                      strokeWidth={0.9 * u}
-                    />
-                    <line
-                      x1={dim.dimP1.x}
-                      y1={dim.dimP1.y}
-                      x2={dim.dimP2.x}
-                      y2={dim.dimP2.y}
-                      stroke={isSelected ? '#38bdf8' : '#475569'}
-                      strokeWidth={0.9 * u}
-                    />
-                  </g>
-                )}
-                {dim.isShortSegment && dim.arrowLeaderPath && (
-                  <path
-                    d={dim.arrowLeaderPath}
-                    stroke={isSelected || isEditingThis ? '#38bdf8' : '#475569'}
-                    strokeWidth={1 * u}
-                    strokeDasharray={`${2 * u} ${2 * u}`}
-                    pointerEvents="none"
-                  />
-                )}
-                <g
-                  transform={`translate(${anchorPt.x} ${anchorPt.y}) scale(${u})`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openInlineLengthOverlay(dim.segIndex, startWidth, anchorPt);
-                  }}
-                  className="cursor-pointer group"
-                >
-                  <rect
-                    x={-badgeW / 2}
-                    y={-badgeH / 2}
-                    width={badgeW}
-                    height={badgeH}
-                    rx="5"
-                    fill={
-                      isEditingThis
-                        ? '#0369a1'
-                        : isSelected
-                        ? '#0284c7'
-                        : isSegTapered
-                        ? '#78350f'
-                        : '#0b0f19'
-                    }
-                    stroke={
-                      isEditingThis
-                        ? '#ffffff'
-                        : isSelected
-                        ? '#7dd3fc'
-                        : isSegTapered
-                        ? '#f59e0b'
-                        : '#475569'
-                    }
-                    strokeWidth={isEditingThis ? '1.6' : '1.2'}
-                    className="transition-colors group-hover:stroke-sky-400"
-                  />
-                  <text
-                    x="0"
-                    y="3.5"
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="10.5"
-                    fontFamily="ui-monospace, monospace"
-                    fontWeight="bold"
-                    pointerEvents="none"
-                  >
-                    {labelText}
-                  </text>
-                </g>
-              </g>
+      <ProfileCanvas2D
+        containerRef={containerRef}
+        svgRef={svgRef}
+        mode={mode}
+        isMobile={isMobile}
+        viewBox={viewBox}
+        scaleMode={scaleMode}
+        onChangeScaleMode={handleSelectScaleMode}
+        scaleBar={scaleBarSpec}
+        zoomPercent={zoomPercent}
+        modelUnitsPerScreenPixel={modelUnitsPerScreenPixel}
+        gridStep={gridStep}
+        snapToGrid={snapToGrid}
+        onChangeSnapToGrid={setSnapToGrid}
+        snapAngleMode={snapAngleMode}
+        onChangeSnapAngleMode={setSnapAngleMode}
+        points={points}
+        segments={segments}
+        displayGeometry={displayGeometry}
+        endDisplayGeometry={endDisplayGeometry}
+        isTapered={Boolean(engineeringSummary?.isTapered)}
+        paintedFacePath={paintedFaceData.path}
+        paintedFaceData={paintedFaceData}
+        legDimensions={legDimensions}
+        bendAngles={bendAngles}
+        liveDrawSegment={liveDrawSegment}
+        selectedSegIndex={selectedSegIndex}
+        selectedBendIndex={selectedBendIndex}
+        inlineLengthOverlay={inlineLengthOverlay}
+        inlineBendOverlay={inlineBendOverlay}
+        onCloseInlineLengthOverlay={() => setInlineLengthOverlay(null)}
+        onChangeInlineLengthValue={(raw) => {
+          setInlineLengthOverlay((prev) => (prev ? { ...prev, value: raw } : null));
+          const parsed = parseFloat(raw);
+          if (inlineLengthOverlay && Number.isFinite(parsed) && parsed >= 1 && parsed <= 3000) {
+            applySegmentLengthFromBaseline(
+              inlineLengthOverlay.segIndex,
+              Math.round(parsed),
+              inlineLengthOverlay.basePoints,
+              inlineLengthOverlay.baseSegments
             );
-          })}
-
-          {bendAngles.map((bend) => {
-            const isSelected = selectedBendIndex === bend.bendIndex;
-            if (!bend.visible && !isSelected) return null;
-
-            const isCrush = bend.interiorAngleDeg <= 2;
-            const arcColor = isSelected ? '#38bdf8' : isCrush ? '#fbbf24' : '#64748b';
-            const textColor = isSelected ? '#ffffff' : isCrush ? '#fde68a' : '#cbd5e1';
-            const u = modelUnitsPerScreenPixel;
-            const bendLabel = isCrush ? 'CRUSH 0°' : `${bend.interiorAngleDeg}°`;
-            const bw = isCrush ? 56 : 34;
-
-            return (
-              <g
-                key={`bend-${bend.bendIndex}`}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openInlineBendOverlay(bend.bendIndex, bend.interiorAngleDeg, bend.labelPos);
-                }}
-                className="cursor-pointer"
-              >
-                <path
-                  d={bend.arcPath}
-                  fill="none"
-                  stroke={arcColor}
-                  strokeWidth={(isCrush ? 1.8 : 1.4) * u}
-                  strokeDasharray={isSelected || isCrush ? undefined : `${2.5 * u} ${1.5 * u}`}
-                />
-                <g transform={`translate(${bend.labelPos.x} ${bend.labelPos.y}) scale(${u})`}>
-                  <rect
-                    x={-bw / 2}
-                    y="-8"
-                    width={bw}
-                    height="16"
-                    rx="3.5"
-                    fill={isSelected ? '#b45309' : isCrush ? '#451a03' : '#0b0f19'}
-                    stroke={isSelected ? '#fbbf24' : isCrush ? '#f59e0b' : '#334155'}
-                    strokeWidth="1.1"
-                  />
-                  <text
-                    x="0"
-                    y="3.2"
-                    textAnchor="middle"
-                    fill={textColor}
-                    fontSize="9.5"
-                    fontFamily="ui-monospace, monospace"
-                    fontWeight="bold"
-                  >
-                    {bendLabel}
-                  </text>
-                </g>
-              </g>
-            );
-          })}
-
-          {mode === 'field' &&
-            (displayGeometry.displayVertices.length === points.length
-              ? displayGeometry.displayVertices
-              : points
-            ).map((pt, i) => {
-              const isSelected =
-                selectedSegIndex === i || (i > 0 && selectedSegIndex === i - 1);
-              const u = modelUnitsPerScreenPixel;
-              return (
-                <circle
-                  key={`vtx-${i}`}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isSelected ? 5 * u : 3.5 * u}
-                  fill={isSelected ? '#38bdf8' : '#0f172a'}
-                  stroke={isSelected ? '#ffffff' : '#64748b'}
-                  strokeWidth={1.5 * u}
-                  className="hover:scale-125 transition-transform cursor-grab active:cursor-grabbing"
-                />
-              );
-            })}
-
-          {points.length === 0 && mode === 'draw' && (
-            <text
-              x={viewBox.x + viewBox.w / 2}
-              y={viewBox.y + viewBox.h / 2}
-              textAnchor="middle"
-              fill="#94a3b8"
-              fontSize={13 * modelUnitsPerScreenPixel}
-              fontFamily="system-ui, sans-serif"
-            >
-              Tap points to sketch custom legs · Tap Done to return to Field view
-            </text>
-          )}
-        </svg>
-
-        {/* INLINE LEG LENGTH POPOVER */}
-        {inlineLengthOverlay && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              left: `${inlineLengthOverlay.leftPx}px`,
-              top: `${inlineLengthOverlay.topPx}px`,
-              transform: 'translate(-50%, -100%) translateY(-14px)'
-            }}
-            className="absolute z-40 w-56 rounded-xl bg-[#0b101d] border border-sky-500/70 shadow-2xl p-2.5 space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
-                Leg {inlineLengthOverlay.segIndex + 1} Width
-              </span>
-              <button
-                type="button"
-                onClick={() => setInlineLengthOverlay(null)}
-                className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="1"
-                  max="3000"
-                  autoFocus
-                  onFocus={(e) => e.currentTarget.select()}
-                  value={inlineLengthOverlay.value}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setInlineLengthOverlay((prev) => (prev ? { ...prev, value: raw } : null));
-                    const parsed = parseFloat(raw);
-                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 3000) {
-                      applySegmentLengthFromBaseline(
-                        inlineLengthOverlay.segIndex,
-                        Math.round(parsed),
-                        inlineLengthOverlay.basePoints,
-                        inlineLengthOverlay.baseSegments
-                      );
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setInlineLengthOverlay(null);
-                    else if (e.key === 'Escape') {
-                      e.stopPropagation();
-                      setInlineLengthOverlay(null);
-                    }
-                  }}
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
-                />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
-                  mm
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInlineLengthOverlay(null)}
-                className="p-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0"
-              >
-                <Check className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-4 gap-1">
-              {[-10, -1, 1, 10].map((step) => (
-                <button
-                  key={step}
-                  type="button"
-                  onClick={() => {
-                    const cur =
-                      parseFloat(inlineLengthOverlay.value) ||
-                      inlineLengthOverlay.baseSegments[inlineLengthOverlay.segIndex]?.lengthMm ||
-                      50;
-                    const next = Math.max(1, Math.min(3000, Math.round(cur + step)));
-                    setInlineLengthOverlay((prev) =>
-                      prev ? { ...prev, value: String(next) } : null
-                    );
-                    applySegmentLengthFromBaseline(
-                      inlineLengthOverlay.segIndex,
-                      next,
-                      inlineLengthOverlay.basePoints,
-                      inlineLengthOverlay.baseSegments
-                    );
-                  }}
-                  className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold tabular-nums cursor-pointer"
-                >
-                  {step > 0 ? `+${step}` : step}
-                </button>
-              ))}
-            </div>
-
-            <div className="pt-1 border-t border-slate-800/80 grid grid-cols-4 gap-1">
-              {(
-                [
-                  { value: 'leg', label: 'Leg' },
-                  { value: 'crush_fold', label: 'Crush' },
-                  { value: 'open_hem', label: 'Hem' },
-                  { value: 'drip', label: 'Drip' }
-                ] as const
-              ).map((k) => {
-                const isCur = (segments[inlineLengthOverlay.segIndex]?.kind || 'leg') === k.value;
-                return (
-                  <button
-                    key={k.value}
-                    type="button"
-                    onClick={() => changeSegmentKind(inlineLengthOverlay.segIndex, k.value)}
-                    className={`py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                      isCur
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {k.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* INLINE BEND ANGLE POPOVER */}
-        {inlineBendOverlay && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              left: `${inlineBendOverlay.leftPx}px`,
-              top: `${inlineBendOverlay.topPx}px`,
-              transform: 'translate(-50%, -100%) translateY(-14px)'
-            }}
-            className="absolute z-40 w-52 rounded-xl bg-[#0b101d] border border-amber-500/70 shadow-2xl p-2.5 space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
-                Bend {inlineBendOverlay.bendIndex + 1} Angle
-              </span>
-              <button
-                type="button"
-                onClick={() => setInlineBendOverlay(null)}
-                className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <input
-                  type="number"
-                  min="0"
-                  max="179"
-                  autoFocus
-                  onFocus={(e) => e.currentTarget.select()}
-                  value={inlineBendOverlay.value}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setInlineBendOverlay((prev) => (prev ? { ...prev, value: raw } : null));
-                    const parsed = parseFloat(raw);
-                    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 179) {
-                      handleChangeBendAngle(inlineBendOverlay.bendIndex, Math.round(parsed));
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === 'Escape') {
-                      setInlineBendOverlay(null);
-                    }
-                  }}
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
-                />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
-                  deg
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInlineBendOverlay(null)}
-                className="p-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white cursor-pointer shrink-0"
-              >
-                <Check className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-5 gap-1">
-              {[0, 45, 90, 135, 150].map((ang) => (
-                <button
-                  key={ang}
-                  type="button"
-                  onClick={() => {
-                    setInlineBendOverlay((prev) => (prev ? { ...prev, value: String(ang) } : null));
-                    handleChangeBendAngle(
-                      inlineBendOverlay.bendIndex,
-                      ang,
-                      ang === 0 ? 'crush_fold' : undefined
-                    );
-                  }}
-                  className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold cursor-pointer"
-                >
-                  {ang === 0 ? 'Hem' : `${ang}°`}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* FLOATING VIEWPORT ZOOM / FIT HUD */}
-        <div className="absolute bottom-3 right-3 z-20 flex items-center gap-0.5 bg-slate-900/95 border border-slate-800 p-1 rounded-xl shadow-xl">
-          <button
-            onClick={() => handleZoom(1.25)}
-            className="p-1.5 sm:p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Zoom Out (−)"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-
-          <span className="font-mono text-[11px] font-bold text-slate-200 px-1 min-w-9 text-center tabular-nums">
-            {zoomPercent}%
-          </span>
-
-          <button
-            onClick={() => handleZoom(0.8)}
-            className="p-1.5 sm:p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Zoom In (+)"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-
-          <div className="h-4 w-px bg-slate-800 mx-0.5" />
-
-          <button
-            onClick={() => handleFitToProfile()}
-            className="p-1.5 sm:p-2 text-sky-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Fit Entire Profile (F key)"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={handleResetView}
-            className="p-1.5 sm:p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Reset View"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+          }
+        }}
+        onStepInlineLength={(step) => {
+          if (!inlineLengthOverlay) return;
+          const cur =
+            parseFloat(inlineLengthOverlay.value) ||
+            inlineLengthOverlay.baseSegments[inlineLengthOverlay.segIndex]?.lengthMm ||
+            50;
+          const next = Math.max(1, Math.min(3000, Math.round(cur + step)));
+          setInlineLengthOverlay((prev) => (prev ? { ...prev, value: String(next) } : null));
+          applySegmentLengthFromBaseline(
+            inlineLengthOverlay.segIndex,
+            next,
+            inlineLengthOverlay.basePoints,
+            inlineLengthOverlay.baseSegments
+          );
+        }}
+        onChangeSegmentKind={changeSegmentKind}
+        onOpenInlineLengthOverlay={openInlineLengthOverlay}
+        onCloseInlineBendOverlay={() => setInlineBendOverlay(null)}
+        onChangeInlineBendValue={(raw) => {
+          setInlineBendOverlay((prev) => (prev ? { ...prev, value: raw } : null));
+          const parsed = parseFloat(raw);
+          if (inlineBendOverlay && Number.isFinite(parsed) && parsed >= 0 && parsed <= 179) {
+            handleChangeBendAngle(inlineBendOverlay.bendIndex, Math.round(parsed));
+          }
+        }}
+        onSelectInlineBendPreset={(ang) => {
+          if (!inlineBendOverlay) return;
+          setInlineBendOverlay((prev) => (prev ? { ...prev, value: String(ang) } : null));
+          handleChangeBendAngle(
+            inlineBendOverlay.bendIndex,
+            ang,
+            ang === 0 ? 'crush_fold' : undefined
+          );
+        }}
+        onOpenInlineBendOverlay={openInlineBendOverlay}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onZoom={handleZoom}
+        onFitToProfile={() => handleFitToProfile()}
+        onResetView={handleResetView}
+        onUndoDrawPoint={() => {
+          pushUndoSnapshot(points);
+          setPoints((prev) => prev.slice(0, -1));
+        }}
+        onCommitDrawToField={() => {
+          if (points.length < 2) return;
+          const drawnSegs = normalizeFlashingSegments(pointsToSegments(points, 1.0));
+          setWorkingSegments(drawnSegs);
+          drawBackupRef.current = null;
+          setMode('field');
+          setSelectedSegIndex(0);
+          setSelectedBendIndex(null);
+          toast('Polyline committed to Field Leg List');
+        }}
+        onCancelOrClearDraw={() => {
+          if (drawBackupRef.current && drawBackupRef.current.points.length >= 2) {
+            setPoints(drawBackupRef.current.points);
+            setWorkingSegments(drawBackupRef.current.segments);
+            drawBackupRef.current = null;
+            setMode('field');
+            setSelectedSegIndex(0);
+            toast('Cancelled sketch · Restored previous legs');
+          } else {
+            setPoints([]);
+            setUndoPointsStack([]);
+            toast('Cleared canvas');
+          }
+        }}
+        canCancelDrawRestore={Boolean(drawBackupRef.current && drawBackupRef.current.points.length >= 2)}
+        formatSegmentKindShort={formatSegmentKindShort}
+      />
     );
   };
 
@@ -2814,8 +2186,34 @@ export const FlashingDesigner: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Right Tools */}
+        {/* Right Tools + Assign -> Design -> Workshop Mode Switch */}
         <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
+          {suiteNav && (
+            <div className="hidden lg:flex items-center bg-slate-900 border border-slate-800 p-0.5 rounded-lg text-[11px] font-semibold mr-1">
+              {suiteNav.onGoAssign && (
+                <button
+                  type="button"
+                  onClick={suiteNav.onGoAssign}
+                  className="px-2 py-1 rounded text-slate-400 hover:text-white cursor-pointer transition-colors"
+                >
+                  Assign
+                </button>
+              )}
+              <span className="px-2 py-1 rounded bg-slate-800 text-sky-300 font-bold">
+                Design
+              </span>
+              {suiteNav.onGoWorkshop && (
+                <button
+                  type="button"
+                  onClick={() => suiteNav.onGoWorkshop?.(selected?.id || selectedId)}
+                  className="px-2 py-1 rounded text-slate-400 hover:text-white cursor-pointer transition-colors"
+                >
+                  Workshop
+                </button>
+              )}
+            </div>
+          )}
+
           {assignmentContext && onAssignProfile && (
             <button
               onClick={handleCommitAndAssign}
@@ -2882,79 +2280,157 @@ export const FlashingDesigner: React.FC<Props> = ({
           </div>
         ) : isMobile ? (
           <>
-            {/* Mobile: Generous Interactive Preview Stacked On Top */}
-            <div className="h-[48dvh] min-h-[260px] sm:h-[52dvh] shrink-0 border-b border-slate-800 relative overflow-hidden">
+            {/* Mobile Canvas Hero: expands to dominate screen height above bottom sheet */}
+            <div className="flex-1 min-h-[220px] relative overflow-hidden border-b border-slate-800">
               {renderViewport()}
             </div>
-            {/* Mobile: Thumb-friendly Leg List Below */}
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <FieldLegListPanel
-                activeTemplateId={activeTemplateId}
-                segments={workingSegments}
-                selectedSegIndex={selectedSegIndex}
-                onSelectSegment={(idx) => {
-                  setSelectedSegIndex(idx);
-                  setSelectedBendIndex(null);
-                }}
-                onSelectTemplate={handleLoadPreset}
-                onOpenAllTemplates={() => setShowPresetsModal(true)}
-                onSwitchToDraw={() => {
-                  drawBackupRef.current = {
-                    points: points.map((pt) => ({ ...pt })),
-                    segments: workingSegments.map((s) => ({ ...s }))
-                  };
-                  setViewMode('profile');
-                  setMode('draw');
-                }}
-                onOpenShopAdvanced={() => setShowInspector(true)}
-                paintSide={paintSide}
-                onChangePaintSide={(side) => {
-                  setPaintSide(side);
-                  updateSelectedSpecMetadata({ paintSide: side });
-                }}
-                materialKey={materialKey}
-                onChangeMaterialKey={(key) => {
-                  setMaterialKey(key);
-                  updateSelectedSpecMetadata({ materialKey: key });
-                }}
-                colorName={colorName}
-                onChangeColorName={(col) => {
-                  setColorName(col);
-                  updateSelectedSpecMetadata({ colorName: col });
-                }}
-                pieceLengthLm={pieceLengthLm}
-                onChangePieceLengthLm={(val) => setPieceLengthLm(val)}
-                pieceCount={pieceCount}
-                onChangePieceCount={(val) => setPieceCount(val)}
-                onChangeLegLength={handleChangeLegLength}
-                onChangeLegKind={changeSegmentKind}
-                onToggleLegLock={handleToggleLegLock}
-                onChangeLegTaper={handleChangeLegTaper}
-                onChangeBendAngle={handleChangeBendAngle}
-                onFlipBendDirection={handleFlipBendDirection}
-                onAddLeg={handleAddLeg}
-                onDeleteLeg={(idx) => deleteEdgeAt(idx)}
-                engineeringSummary={engineeringSummary}
-                validationReport={validationReport}
-                assignmentContext={
-                  assignmentContext
-                    ? {
-                        lineLabel: assignmentContext.lineLabel,
-                        flashingKindLabel: assignmentContext.flashingKindLabel
-                      }
-                    : undefined
+
+            {/* Mobile Draggable/Collapsible Leg Bottom Sheet */}
+            <div
+              className={`shrink-0 bg-slate-950 border-t border-slate-800 flex flex-col overflow-hidden transition-[height] duration-200 pb-[env(safe-area-inset-bottom)] ${
+                mobileSheetState === 'peek'
+                  ? 'h-[112px]'
+                  : mobileSheetState === 'half'
+                  ? 'h-[42dvh] min-h-[240px]'
+                  : 'h-[76dvh]'
+              }`}
+            >
+              {/* Drag / Toggle Sheet Handle */}
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileSheetState((prev) =>
+                    prev === 'peek' ? 'half' : prev === 'half' ? 'full' : 'peek'
+                  )
                 }
-                onPrimarySubmit={handleSaveAndAddOrder}
-                onSaveProfileOnly={handleSaveProfileOnly}
-                canSubmit={workingSegments.length > 0 && points.length >= 2}
-                isMobile
-              />
+                className="min-h-[44px] px-3 py-1.5 border-b border-slate-800/80 bg-[#0b101d] flex items-center justify-between gap-2 cursor-pointer shrink-0"
+                aria-label="Toggle leg sheet height"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono text-xs font-bold text-white tabular-nums">
+                    {workingSegments.length} legs
+                  </span>
+                  {selectedSegIndex !== null && workingSegments[selectedSegIndex] && (
+                    <span className="font-mono text-xs font-bold text-sky-400 truncate tabular-nums">
+                      · L{selectedSegIndex + 1}:{' '}
+                      {Math.round(getSegmentStartWidthMm(workingSegments[selectedSegIndex]))}mm
+                    </span>
+                  )}
+                  <span className="font-mono text-[11px] text-emerald-400 font-bold tabular-nums">
+                    · {developedBlankWidth}mm blank
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="w-8 h-1 rounded-full bg-slate-600" />
+                  {mobileSheetState === 'full' ? (
+                    <ChevronDown className="w-4 h-4 text-slate-300" />
+                  ) : (
+                    <ChevronUp className="w-4 h-4 text-slate-300" />
+                  )}
+                </div>
+              </button>
+
+              {mobileSheetState === 'peek' ? (
+                <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 overflow-x-auto">
+                    {workingSegments.map((s, idx) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSegIndex(idx);
+                          setSelectedBendIndex(null);
+                        }}
+                        className={`min-h-10 px-2.5 rounded-lg font-mono text-xs font-bold tabular-nums shrink-0 cursor-pointer border ${
+                          selectedSegIndex === idx
+                            ? 'bg-sky-600 border-sky-400 text-white'
+                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        L{idx + 1} {Math.round(getSegmentStartWidthMm(s))}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveAndAddOrder}
+                    disabled={workingSegments.length === 0 || points.length < 2}
+                    className="min-h-10 px-3 rounded-lg bg-emerald-600 text-white font-bold text-xs shrink-0 cursor-pointer"
+                  >
+                    {assignmentContext ? 'Assign' : 'Save'}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  <FieldLegListPanel
+                    activeTemplateId={activeTemplateId}
+                    segments={workingSegments}
+                    selectedSegIndex={selectedSegIndex}
+                    onSelectSegment={(idx) => {
+                      setSelectedSegIndex(idx);
+                      setSelectedBendIndex(null);
+                    }}
+                    onSelectTemplate={handleLoadPreset}
+                    onOpenAllTemplates={() => setShowPresetsModal(true)}
+                    onSwitchToDraw={() => {
+                      drawBackupRef.current = {
+                        points: points.map((pt) => ({ ...pt })),
+                        segments: workingSegments.map((s) => ({ ...s }))
+                      };
+                      setViewMode('profile');
+                      setMode('draw');
+                    }}
+                    onOpenShopAdvanced={() => setShowInspector(true)}
+                    paintSide={paintSide}
+                    onChangePaintSide={(side) => {
+                      setPaintSide(side);
+                      updateSelectedSpecMetadata({ paintSide: side });
+                    }}
+                    materialKey={materialKey}
+                    onChangeMaterialKey={(key) => {
+                      setMaterialKey(key);
+                      updateSelectedSpecMetadata({ materialKey: key });
+                    }}
+                    colorName={colorName}
+                    onChangeColorName={(col) => {
+                      setColorName(col);
+                      updateSelectedSpecMetadata({ colorName: col });
+                    }}
+                    pieceLengthLm={pieceLengthLm}
+                    onChangePieceLengthLm={(val) => setPieceLengthLm(val)}
+                    pieceCount={pieceCount}
+                    onChangePieceCount={(val) => setPieceCount(val)}
+                    onChangeLegLength={handleChangeLegLength}
+                    onChangeLegKind={changeSegmentKind}
+                    onToggleLegLock={handleToggleLegLock}
+                    onChangeLegTaper={handleChangeLegTaper}
+                    onChangeBendAngle={handleChangeBendAngle}
+                    onFlipBendDirection={handleFlipBendDirection}
+                    onAddLeg={handleAddLeg}
+                    onDeleteLeg={(idx) => deleteEdgeAt(idx)}
+                    engineeringSummary={engineeringSummary}
+                    validationReport={validationReport}
+                    assignmentContext={
+                      assignmentContext
+                        ? {
+                            lineLabel: assignmentContext.lineLabel,
+                            flashingKindLabel: assignmentContext.flashingKindLabel
+                          }
+                        : undefined
+                    }
+                    onPrimarySubmit={handleSaveAndAddOrder}
+                    onSaveProfileOnly={handleSaveProfileOnly}
+                    canSubmit={workingSegments.length > 0 && points.length >= 2}
+                    isMobile
+                  />
+                </div>
+              )}
             </div>
           </>
         ) : (
           <>
-            {/* Desktop: Compact Field Leg List Sidebar Side-by-Side with Generous Live Viewport */}
-            <div className="w-[345px] xl:w-[380px] border-r border-slate-800 shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
+            {/* Desktop: Compact Field Leg List Sidebar Side-by-Side with Maximised Live Viewport */}
+            <div className="w-[320px] xl:w-[350px] border-r border-slate-800 shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
               <FieldLegListPanel
                 activeTemplateId={activeTemplateId}
                 segments={workingSegments}

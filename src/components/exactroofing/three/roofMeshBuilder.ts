@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import {
+  EaveHeightConstraintConflict,
+  FlashingRebuildConflict,
   PitchBreakLine,
+  PitchRuleConflict,
   Point2D,
   RoofAsset,
+  RoofFlashingAssignment,
   RoofLevel,
   RoofOutline,
   RoofPlane,
@@ -798,6 +802,11 @@ export function buildRoofSceneGroup(params: {
   wallPlan?: WallPlan | null;
   selectedPlaneId?: string | null;
   selectedWallFacetId?: string | null;
+  selectedFlashingLineId?: string | null;
+  flashingAssignments?: RoofFlashingAssignment[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
   wallFilterMode?: WallFilterMode;
   shadingMode: Roof3DShadingMode;
   swatch: ColorsteelSwatch;
@@ -820,6 +829,11 @@ export function buildRoofSceneGroup(params: {
     wallPlan,
     selectedPlaneId,
     selectedWallFacetId,
+    selectedFlashingLineId,
+    flashingAssignments = [],
+    flashingConflicts = [],
+    pitchConflicts = [],
+    eaveHeightConflicts = [],
     wallFilterMode = 'all',
     shadingMode,
     swatch,
@@ -1517,7 +1531,108 @@ export function buildRoofSceneGroup(params: {
   });
 
   // 2. Build 3D Folded Flashings (Ridges, Hips, Valleys, Barges, Aprons, Eave Gutters)
+  // Tagged with flashingLineId into selectableMeshes so operators can click & inspect flashings in 3D.
   if (showFlashings) {
+    const flashingAssignmentByLineId = new Map(
+      flashingAssignments.map((a) => [a.lineId, a])
+    );
+    const flashingConflictByLineId = new Map(
+      flashingConflicts.map((c) => [c.lineId, c])
+    );
+    const eaveConflictEdgeIds = new Set(
+      eaveHeightConflicts.flatMap((c) => c.edgeIds || [])
+    );
+    const pitchConflictPlaneIds = new Set(pitchConflicts.map((p) => p.planeId));
+    const pitchConflictEdgeIds = new Set(
+      solvedCommittedPlanes
+        .filter((p) => pitchConflictPlaneIds.has(p.id) && p.eaveEdgeId)
+        .map((p) => p.eaveEdgeId!)
+    );
+
+    const createTaggedFlashingMaterial = (
+      baseMat: THREE.MeshPhysicalMaterial,
+      lineId: string
+    ): {
+      mat: THREE.MeshPhysicalMaterial;
+      baseEmissiveHex: string;
+      baseEmissiveIntensity: number;
+      conflictSeverity: 'error' | 'warning' | null;
+      conflictMessage: string | null;
+    } => {
+      const mat = trackMat(baseMat.clone());
+      const fConflict = flashingConflictByLineId.get(lineId);
+      const hasEaveConflict = eaveConflictEdgeIds.has(lineId);
+      const hasPitchConflict = pitchConflictEdgeIds.has(lineId);
+      const isSelected = Boolean(selectedFlashingLineId && selectedFlashingLineId === lineId);
+
+      let conflictSeverity: 'error' | 'warning' | null = null;
+      let conflictMessage: string | null = null;
+      if (hasEaveConflict) {
+        conflictSeverity = 'error';
+        conflictMessage = 'Eave height pin conflict';
+      } else if (fConflict) {
+        conflictSeverity = fConflict.keptOverride ? 'warning' : 'error';
+        conflictMessage = fConflict.message;
+      } else if (hasPitchConflict) {
+        conflictSeverity = 'warning';
+        conflictMessage = 'Pitch below minimum threshold';
+      }
+
+      let baseEmissiveHex = '#000000';
+      let baseEmissiveIntensity = 0;
+
+      if (isSelected) {
+        baseEmissiveHex = '#0284c7';
+        baseEmissiveIntensity = 0.62;
+        mat.emissive.set(baseEmissiveHex);
+        mat.emissiveIntensity = baseEmissiveIntensity;
+      } else if (conflictSeverity === 'error') {
+        mat.color.lerp(new THREE.Color('#f43f5e'), 0.45);
+        baseEmissiveHex = '#e11d48';
+        baseEmissiveIntensity = 0.46;
+        mat.emissive.set(baseEmissiveHex);
+        mat.emissiveIntensity = baseEmissiveIntensity;
+      } else if (conflictSeverity === 'warning') {
+        mat.color.lerp(new THREE.Color('#f59e0b'), 0.42);
+        baseEmissiveHex = '#d97706';
+        baseEmissiveIntensity = 0.4;
+        mat.emissive.set(baseEmissiveHex);
+        mat.emissiveIntensity = baseEmissiveIntensity;
+      }
+
+      return {
+        mat,
+        baseEmissiveHex,
+        baseEmissiveIntensity,
+        conflictSeverity,
+        conflictMessage
+      };
+    };
+
+    const registerFlashingMesh = (
+      mesh: THREE.Mesh,
+      lineId: string,
+      flashingKind: string,
+      label: string,
+      styled: ReturnType<typeof createTaggedFlashingMaterial>
+    ) => {
+      const assigned = flashingAssignmentByLineId.get(lineId);
+      mesh.userData = {
+        ...mesh.userData,
+        flashingLineId: lineId,
+        flashingKind,
+        flashingLabel: label,
+        assignmentProfileName: assigned?.profileName || null,
+        conflictSeverity: styled.conflictSeverity,
+        conflictMessage: styled.conflictMessage,
+        baseEmissiveHex: styled.baseEmissiveHex,
+        baseEmissiveIntensity: styled.baseEmissiveIntensity
+      };
+      trackGeo(mesh.geometry);
+      selectableMeshes.push(mesh);
+      rootGroup.add(mesh);
+    };
+
     allLevels.forEach((lvl) => {
       const levelPlanes = structuralPlanes.filter((p) => (p.levelId || 'level-1') === lvl.id);
       const sharedRes = sharedVerticesByLevel.get(lvl.id);
@@ -1589,12 +1704,13 @@ export function buildRoofSceneGroup(params: {
             : sk.suggestedType === 'eave' || sk.suggestedType === 'unclassified'
             ? 'gutter'
             : 'apron';
-        const mat =
+        const baseMat =
           stripKind === 'valley'
             ? valleyMaterial
             : stripKind === 'gutter'
             ? gutterMaterial
             : flashingMaterial;
+        const styled = createTaggedFlashingMaterial(baseMat, sk.id);
 
         const outwardHint = stripKind === 'gutter' ? computeEdgeOutwardHint(sk.from, sk.to) : undefined;
         const wayPts = splitAtSharedJunctions(sk.from, sk.to);
@@ -1603,10 +1719,9 @@ export function buildRoofSceneGroup(params: {
           const wB = wayPts[wi + 1];
           const pA = toThreeVec(wA.x, wA.y, getPtZ(wA) + offset, bounds);
           const pB = toThreeVec(wB.x, wB.y, getPtZ(wB) + offset, bounds);
-          const strip = buildFlashingStripMesh(pA, pB, stripKind, mat, outwardHint);
+          const strip = buildFlashingStripMesh(pA, pB, stripKind, styled.mat, outwardHint);
           if (strip) {
-            trackGeo(strip.geometry);
-            rootGroup.add(strip);
+            registerFlashingMesh(strip, sk.id, sk.suggestedType, sk.suggestedType, styled);
           }
           if (stripKind === 'gutter') {
             const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
@@ -1649,44 +1764,44 @@ export function buildRoofSceneGroup(params: {
           });
           splits.sort((a, b) => a.proj - b.proj);
           const wayPts: Point2D[] = [edge.from, ...splits.map((s) => s.pt), edge.to];
+          const styled = createTaggedFlashingMaterial(flashingMaterial, edge.id);
 
           for (let wi = 0; wi < wayPts.length - 1; wi++) {
             const wA = wayPts[wi];
             const wB = wayPts[wi + 1];
             const pA = toThreeVec(wA.x, wA.y, getPtZ(wA) + 0.01, bounds);
             const pB = toThreeVec(wB.x, wB.y, getPtZ(wB) + 0.01, bounds);
-            const barge = buildFlashingStripMesh(pA, pB, 'barge', flashingMaterial);
+            const barge = buildFlashingStripMesh(pA, pB, 'barge', styled.mat);
             if (barge) {
-              trackGeo(barge.geometry);
-              rootGroup.add(barge);
+              registerFlashingMesh(barge, edge.id, 'barge', 'Barge', styled);
             }
           }
         } else if (edge.type === 'wall' || edge.type === 'apron' || edge.type === 'change-of-pitch') {
+          const styled = createTaggedFlashingMaterial(flashingMaterial, edge.id);
           const pA = toThreeVec(edge.from.x, edge.from.y, zA + 0.025, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB + 0.025, bounds);
-          const apron = buildFlashingStripMesh(pA, pB, 'apron', flashingMaterial);
+          const apron = buildFlashingStripMesh(pA, pB, 'apron', styled.mat);
           if (apron) {
-            trackGeo(apron.geometry);
-            rootGroup.add(apron);
+            registerFlashingMesh(apron, edge.id, 'apron', 'Apron', styled);
           }
         } else if (edge.type === 'ridge' || edge.type === 'hip' || edge.type === 'valley') {
           const offset = edge.type === 'valley' ? -0.008 : 0.028;
           const pA = toThreeVec(edge.from.x, edge.from.y, zA + offset, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB + offset, bounds);
-          const mat = edge.type === 'valley' ? valleyMaterial : flashingMaterial;
-          const strip = buildFlashingStripMesh(pA, pB, edge.type, mat);
+          const baseMat = edge.type === 'valley' ? valleyMaterial : flashingMaterial;
+          const styled = createTaggedFlashingMaterial(baseMat, edge.id);
+          const strip = buildFlashingStripMesh(pA, pB, edge.type, styled.mat);
           if (strip) {
-            trackGeo(strip.geometry);
-            rootGroup.add(strip);
+            registerFlashingMesh(strip, edge.id, edge.type, edge.type, styled);
           }
         } else if (edge.type === 'outline') {
           const outwardHint = computeEdgeOutwardHint(edge.from, edge.to);
           const pA = toThreeVec(edge.from.x, edge.from.y, zA - 0.012, bounds);
           const pB = toThreeVec(edge.to.x, edge.to.y, zB - 0.012, bounds);
-          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', gutterMaterial, outwardHint);
+          const styled = createTaggedFlashingMaterial(gutterMaterial, edge.id);
+          const gutter = buildFlashingStripMesh(pA, pB, 'gutter', styled.mat, outwardHint);
           if (gutter) {
-            trackGeo(gutter.geometry);
-            rootGroup.add(gutter);
+            registerFlashingMesh(gutter, edge.id, 'eave', 'Eave Gutter', styled);
           }
           const fascia = buildFlashingStripMesh(pA, pB, 'fascia', fasciaMaterial, outwardHint);
           if (fascia) {

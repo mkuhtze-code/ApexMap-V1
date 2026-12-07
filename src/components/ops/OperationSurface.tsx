@@ -26,7 +26,7 @@ interface Props {
   onOpenLens?: (tab: NavTab) => void;
 }
 
-type BandFilter = 'all' | 'blocked' | 'attention' | 'in_motion';
+type BandFilter = 'all' | 'blocked' | 'attention' | 'logistics' | 'in_motion';
 
 interface BandConfig {
   id: keyof OperationPulse['buckets'];
@@ -96,11 +96,46 @@ export function buildJobSignalMetaItems(signal: JobSignal): SignalMetaItem[] {
     });
   }
 
+  if (signal.deliveryLabel) {
+    items.push({
+      key: 'delivery',
+      text: signal.logisticsFlags.missingSiteAccessNote
+        ? `${signal.deliveryLabel} (no access note)`
+        : signal.deliveryLabel,
+      tone: signal.logisticsFlags.missingSiteAccessNote
+        ? 'danger'
+        : signal.logisticsFlags.requiresCrane
+        ? 'accent'
+        : 'default'
+    });
+  } else if (signal.logisticsFlags.missingDeliveryMethod) {
+    items.push({
+      key: 'delivery_missing',
+      text: 'Delivery unset',
+      tone: 'danger'
+    });
+  }
+
+  if (signal.timeSummaryLabel) {
+    items.push({
+      key: 'time_summary',
+      text: signal.timeSummaryLabel,
+      tone:
+        signal.timeSeverity === 'overdue'
+          ? 'danger'
+          : signal.timeSeverity === 'due_soon'
+          ? 'accent'
+          : 'positive',
+      mono: true
+    });
+  }
+
   if (signal.scheduleLabel) {
     items.push({
       key: 'schedule',
       text: signal.scheduleLabel,
-      tone: 'positive'
+      tone: 'positive',
+      hiddenOnMobile: Boolean(signal.timeSummaryLabel)
     });
   }
 
@@ -139,6 +174,34 @@ export const OperationSurface: React.FC<Props> = ({
         accentDotClass: 'bg-rose-500',
         accentLabelClass: 'text-rose-300',
         items: pulse.buckets.blocked
+      },
+      {
+        id: 'overdueSchedule',
+        label: 'Overdue schedule',
+        accentDotClass: 'bg-rose-500',
+        accentLabelClass: 'text-rose-300',
+        items: pulse.buckets.overdueSchedule
+      },
+      {
+        id: 'rollFormDue',
+        label: 'Roll-form / fab due',
+        accentDotClass: 'bg-cyan-400',
+        accentLabelClass: 'text-cyan-300',
+        items: pulse.buckets.rollFormDue
+      },
+      {
+        id: 'logisticsAttention',
+        label: 'Logistics (crane & delivery)',
+        accentDotClass: 'bg-amber-400',
+        accentLabelClass: 'text-amber-300',
+        items: pulse.buckets.logisticsAttention
+      },
+      {
+        id: 'siteThisWeek',
+        label: 'Site this week',
+        accentDotClass: 'bg-emerald-400',
+        accentLabelClass: 'text-emerald-300',
+        items: pulse.buckets.siteThisWeek
       },
       {
         id: 'attention',
@@ -181,6 +244,14 @@ export const OperationSurface: React.FC<Props> = ({
       .filter((band) => {
         if (filterMode === 'blocked') return band.id === 'blocked';
         if (filterMode === 'attention') return band.id === 'attention';
+        if (filterMode === 'logistics') {
+          return (
+            band.id === 'overdueSchedule' ||
+            band.id === 'rollFormDue' ||
+            band.id === 'logisticsAttention' ||
+            band.id === 'siteThisWeek'
+          );
+        }
         if (filterMode === 'in_motion') return band.id === 'inMotion';
         return true;
       })
@@ -191,10 +262,20 @@ export const OperationSurface: React.FC<Props> = ({
       .filter((band) => band.items.length > 0);
   }, [pulse.buckets, filterMode, q]);
 
+  const timeLogisticsCount = useMemo(() => {
+    const ids = new Set<string>();
+    pulse.buckets.overdueSchedule.forEach((s) => ids.add(s.jobId));
+    pulse.buckets.rollFormDue.forEach((s) => ids.add(s.jobId));
+    pulse.buckets.logisticsAttention.forEach((s) => ids.add(s.jobId));
+    pulse.buckets.siteThisWeek.forEach((s) => ids.add(s.jobId));
+    return ids.size;
+  }, [pulse.buckets]);
+
   const filterButtons: { id: BandFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All streams', count: pulse.totals.jobs },
     { id: 'blocked', label: 'Blocked', count: pulse.totals.blocked },
     { id: 'attention', label: 'Attention', count: pulse.totals.attention },
+    { id: 'logistics', label: 'Time & Logistics', count: timeLogisticsCount },
     { id: 'in_motion', label: 'In motion', count: pulse.totals.inMotion }
   ];
 
@@ -224,6 +305,30 @@ export const OperationSurface: React.FC<Props> = ({
                   <span className="text-sky-300 font-semibold">
                     {pulse.totals.inMotion} in motion
                   </span>
+                  {pulse.totals.overdueSchedule > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span className="text-rose-300 font-semibold">
+                        {pulse.totals.overdueSchedule} overdue
+                      </span>
+                    </>
+                  )}
+                  {pulse.totals.rollFormDue > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span className="text-cyan-300 font-semibold">
+                        {pulse.totals.rollFormDue} roll-form due
+                      </span>
+                    </>
+                  )}
+                  {pulse.totals.siteThisWeek > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span className="text-emerald-300">
+                        {pulse.totals.siteThisWeek} site wk
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true" className="text-slate-600">·</span>
                   <span className={BENCH_TEXT.muted}>{pulse.totals.jobs} jobs</span>
                 </div>
@@ -329,7 +434,8 @@ export const OperationSurface: React.FC<Props> = ({
             />
           ) : (
             bands.map((band) => {
-              const isHighPriority = band.id === 'blocked';
+              const isHighPriority =
+                band.id === 'blocked' || band.id === 'overdueSchedule';
               return (
                 <section
                   key={band.id}

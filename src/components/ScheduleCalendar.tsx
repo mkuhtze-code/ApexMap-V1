@@ -12,7 +12,10 @@ import {
 } from 'lucide-react';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
+  addBusinessDaysIso,
   getActiveScheduleEventTypes,
+  getEnabledDeliveryMethods,
+  resolveDeliveryMethodById,
   WORKING_DAY_LABELS
 } from '../lib/companySettings';
 import { buildJobSignal, JobSignal, JobSignalSeverity } from '../ops/signals';
@@ -39,7 +42,7 @@ interface Props {
 }
 
 type ScheduleViewMode = 'week_grid' | 'crew_lanes' | 'list';
-type ScheduleSeverityFilter = 'all' | JobSignalSeverity;
+type ScheduleSeverityFilter = 'all' | JobSignalSeverity | 'crane_logistics';
 
 const EVENT_TYPE_DOT_CLASS: Record<string, string> = {
   'HIAB Crane Delivery': 'bg-indigo-400',
@@ -62,6 +65,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
   const companySettings = useCompanySettings();
   const activeEventTypes = useMemo(
     () => getActiveScheduleEventTypes(companySettings),
+    [companySettings]
+  );
+  const enabledDeliveryMethods = useMemo(
+    () => getEnabledDeliveryMethods(companySettings),
     [companySettings]
   );
 
@@ -87,11 +94,31 @@ export const ScheduleCalendar: React.FC<Props> = ({
   ]);
   const [eventNotes, setEventNotes] = useState('');
 
-  // Quick Reschedule Event Modal
+  // Quick Reschedule & Logistics Edit Modal
   const [editingEvent, setEditingEvent] = useState<{
     event: SiteScheduleEvent;
     projectId: string;
+    deliveryMethodId: string;
+    rollFormDueDate: string;
+    deliveryDate: string;
+    installStartDate: string;
+    siteAccessNote: string;
   } | null>(null);
+
+  const openEditEventModal = (event: SiteScheduleEvent, project?: Project) => {
+    const resolvedMethod = project?.deliveryMethodId
+      ? resolveDeliveryMethodById(companySettings, project.deliveryMethodId)
+      : undefined;
+    setEditingEvent({
+      event,
+      projectId: project?.id || '',
+      deliveryMethodId: resolvedMethod?.id || project?.deliveryMethodId || '',
+      rollFormDueDate: project?.rollFormDueDate || '',
+      deliveryDate: project?.deliveryDate || '',
+      installStartDate: project?.installStartDate || '',
+      siteAccessNote: project?.siteAccessNote || ''
+    });
+  };
 
   const signalByProjectId = useMemo(() => {
     const map = new Map<string, JobSignal>();
@@ -211,7 +238,16 @@ export const ScheduleCalendar: React.FC<Props> = ({
         selectedTypeFilter === 'all' || event.type === selectedTypeFilter;
 
       const matchesSeverity =
-        severityFilter === 'all' || signal?.severity === severityFilter;
+        severityFilter === 'all'
+          ? true
+          : severityFilter === 'crane_logistics'
+          ? Boolean(
+              signal?.logisticsFlags.requiresCrane ||
+                signal?.logisticsFlags.missingDeliveryMethod ||
+                signal?.logisticsFlags.missingSiteAccessNote ||
+                event.type === 'HIAB Crane Delivery'
+            )
+          : signal?.severity === severityFilter;
 
       return matchesSearch && matchesCrew && matchesType && matchesSeverity;
     });
@@ -262,8 +298,20 @@ export const ScheduleCalendar: React.FC<Props> = ({
       notes: eventNotes.trim() || undefined
     };
 
+    const resolvedHiab =
+      eventType === 'HIAB Crane Delivery' && !targetProject.deliveryMethodId
+        ? enabledDeliveryMethods.find((m) => m.id === 'hiab') ||
+          enabledDeliveryMethods.find((m) => m.requiresCraneBooking)
+        : undefined;
+
     const updatedProject: Project = {
       ...targetProject,
+      ...(resolvedHiab ? { deliveryMethodId: resolvedHiab.id } : {}),
+      ...(eventType === 'HIAB Crane Delivery' &&
+      !targetProject.siteAccessNote?.trim() &&
+      eventNotes.trim()
+        ? { siteAccessNote: eventNotes.trim() }
+        : {}),
       fieldSchedule: [newEvent, ...(targetProject.fieldSchedule || [])],
       activityFeed: [
         {
@@ -303,6 +351,11 @@ export const ScheduleCalendar: React.FC<Props> = ({
 
     onUpdateProject({
       ...project,
+      deliveryMethodId: editingEvent.deliveryMethodId || undefined,
+      rollFormDueDate: editingEvent.rollFormDueDate || undefined,
+      deliveryDate: editingEvent.deliveryDate || undefined,
+      installStartDate: editingEvent.installStartDate || undefined,
+      siteAccessNote: editingEvent.siteAccessNote.trim() || undefined,
       fieldSchedule: updatedSchedule
     });
     setEditingEvent(null);
@@ -421,7 +474,8 @@ export const ScheduleCalendar: React.FC<Props> = ({
               [
                 { id: 'all', label: 'All' },
                 { id: 'blocked', label: 'Blocked' },
-                { id: 'attention', label: 'Attention' }
+                { id: 'attention', label: 'Attention' },
+                { id: 'crane_logistics', label: 'Crane & Delivery' }
               ] as const
             ).map((btn) => (
               <button
@@ -570,10 +624,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setEditingEvent({ event, projectId: project.id });
+                                        openEditEventModal(event, project);
                                       }}
                                       className={`min-h-[32px] min-w-[32px] sm:min-h-[22px] sm:min-w-[22px] inline-flex items-center justify-center rounded ${BENCH_TEXT.muted} hover:text-white hover:bg-slate-700/60 cursor-pointer`}
-                                      title="Reschedule event"
+                                      title="Reschedule & logistics"
                                       aria-label={`Reschedule ${event.title}`}
                                     >
                                       <Clock className="w-3 h-3" />
@@ -596,6 +650,27 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                         label={signal.severityLabel}
                                       />
                                     )}
+                                  </div>
+                                )}
+
+                                {(signal?.deliveryLabel || signal?.logisticsFlags.missingDeliveryMethod) && (
+                                  <div
+                                    className={`text-[10px] truncate ${
+                                      signal.logisticsFlags.missingSiteAccessNote ||
+                                      signal.logisticsFlags.missingDeliveryMethod
+                                        ? 'text-amber-300'
+                                        : signal.logisticsFlags.requiresCrane
+                                        ? 'text-sky-300'
+                                        : BENCH_TEXT.secondary
+                                    }`}
+                                  >
+                                    {signal.deliveryLabel
+                                      ? `${signal.deliveryLabel}${
+                                          signal.logisticsFlags.missingSiteAccessNote
+                                            ? ' · access note needed'
+                                            : ''
+                                        }`
+                                      : 'Delivery unset'}
                                   </div>
                                 )}
 
@@ -690,6 +765,14 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                       <span className="text-slate-600">·</span>
                                       <span className={`${BENCH_TEXT.numeric} text-sky-300`}>
                                         {project.projectNumber}
+                                      </span>
+                                    </>
+                                  )}
+                                  {signal?.deliveryLabel && (
+                                    <>
+                                      <span className="text-slate-600">·</span>
+                                      <span className={signal.logisticsFlags.missingSiteAccessNote ? 'text-amber-300' : BENCH_TEXT.muted}>
+                                        {signal.deliveryLabel}
                                       </span>
                                     </>
                                   )}
@@ -824,6 +907,35 @@ export const ScheduleCalendar: React.FC<Props> = ({
                     const metaItems: SignalMetaItem[] = [
                       { key: 'date', text: event.date, mono: true, tone: 'accent' },
                       { key: 'type', text: event.type },
+                      ...(signal?.deliveryLabel
+                        ? [
+                            {
+                              key: 'delivery',
+                              text: signal.logisticsFlags.missingSiteAccessNote
+                                ? `${signal.deliveryLabel} (no access note)`
+                                : signal.deliveryLabel,
+                              tone: (signal.logisticsFlags.missingSiteAccessNote
+                                ? 'danger'
+                                : signal.logisticsFlags.requiresCrane
+                                ? 'accent'
+                                : 'default') as SignalMetaItem['tone']
+                            }
+                          ]
+                        : []),
+                      ...(signal?.timeSummaryLabel
+                        ? [
+                            {
+                              key: 'time_summary',
+                              text: signal.timeSummaryLabel,
+                              mono: true,
+                              tone: (signal.timeSeverity === 'overdue'
+                                ? 'danger'
+                                : signal.timeSeverity === 'due_soon'
+                                ? 'accent'
+                                : 'positive') as SignalMetaItem['tone']
+                            }
+                          ]
+                        : []),
                       ...(project
                         ? [{ key: 'addr', text: project.siteAddress }]
                         : []),
@@ -847,7 +959,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                           if (project) {
                             onOpenProjectDetails(project.id);
                           } else {
-                            setEditingEvent({ event, projectId: '' });
+                            openEditEventModal(event, undefined);
                           }
                         }}
                         trailingControls={
@@ -856,12 +968,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setEditingEvent({ event, projectId: project.id });
+                                openEditEventModal(event, project);
                               }}
                               className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs font-medium ${BENCH_TEXT.secondary} hover:text-white inline-flex items-center gap-1 cursor-pointer ${BENCH_FOCUS_RING}`}
                             >
                               <Clock className="w-3.5 h-3.5" />
-                              <span>Reschedule</span>
+                              <span>Edit / Logistics</span>
                             </button>
                           ) : undefined
                         }
@@ -1060,18 +1172,18 @@ export const ScheduleCalendar: React.FC<Props> = ({
         </div>
       )}
 
-      {/* MODAL: EDIT / RESCHEDULE EVENT */}
+      {/* MODAL: EDIT / RESCHEDULE EVENT & LOGISTICS */}
       {editingEvent && (
         <div
           className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
           onClick={() => setEditingEvent(null)}
         >
           <div
-            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
+            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100 max-h-[90vh] overflow-y-auto`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
-              <h3 className="text-sm font-semibold text-white">Edit Scheduled Event</h3>
+              <h3 className="text-sm font-semibold text-white">Edit Event &amp; Job Logistics</h3>
               <button
                 type="button"
                 onClick={() => setEditingEvent(null)}
@@ -1102,7 +1214,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
 
               <div>
                 <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                  Date
+                  Event Date
                 </label>
                 <input
                   type="date"
@@ -1117,9 +1229,145 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 />
               </div>
 
+              {editingEvent.projectId && (
+                <div className={`pt-2.5 border-t ${BENCH_BORDERS.subtle} space-y-2.5`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[11px] font-semibold uppercase tracking-wide text-sky-300`}>
+                      Job Delivery &amp; Key Checkpoints
+                    </span>
+                    <span className={`text-[10px] ${BENCH_TEXT.muted}`}>
+                      Lead {companySettings.rollForming.defaultLeadDays} working days
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                      Delivery Method
+                    </label>
+                    <select
+                      value={editingEvent.deliveryMethodId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const method = resolveDeliveryMethodById(companySettings, nextId);
+                        setEditingEvent({
+                          ...editingEvent,
+                          deliveryMethodId: nextId,
+                          siteAccessNote:
+                            !editingEvent.siteAccessNote.trim() &&
+                            method?.requiresAccessNote &&
+                            companySettings.delivery.defaultSiteAccessNote.trim()
+                              ? companySettings.delivery.defaultSiteAccessNote.trim()
+                              : editingEvent.siteAccessNote
+                        });
+                      }}
+                      className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
+                    >
+                      <option value="">Unassigned</option>
+                      {enabledDeliveryMethods.map((method) => (
+                        <option key={method.id} value={method.id}>
+                          {method.label}
+                          {method.requiresCraneBooking ? ' (Crane)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase`}>
+                          Roll-form Due
+                        </label>
+                        {editingEvent.deliveryDate && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingEvent({
+                                ...editingEvent,
+                                rollFormDueDate: addBusinessDaysIso(
+                                  editingEvent.deliveryDate,
+                                  -Math.max(0, companySettings.rollForming.defaultLeadDays),
+                                  companySettings.schedule.workingDays
+                                )
+                              })
+                            }
+                            className="text-[10px] text-sky-300 hover:text-white cursor-pointer"
+                          >
+                            Auto (-{companySettings.rollForming.defaultLeadDays}d)
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="date"
+                        value={editingEvent.rollFormDueDate}
+                        onChange={(e) =>
+                          setEditingEvent({
+                            ...editingEvent,
+                            rollFormDueDate: e.target.value
+                          })
+                        }
+                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                        Delivery Date
+                      </label>
+                      <input
+                        type="date"
+                        value={editingEvent.deliveryDate}
+                        onChange={(e) =>
+                          setEditingEvent({
+                            ...editingEvent,
+                            deliveryDate: e.target.value
+                          })
+                        }
+                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                        Install Start
+                      </label>
+                      <input
+                        type="date"
+                        value={editingEvent.installStartDate}
+                        onChange={(e) =>
+                          setEditingEvent({
+                            ...editingEvent,
+                            installStartDate: e.target.value
+                          })
+                        }
+                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                      Site Access / Crane Note
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Gate clearance, hardstand, overhead lines..."
+                      value={editingEvent.siteAccessNote}
+                      onChange={(e) =>
+                        setEditingEvent({
+                          ...editingEvent,
+                          siteAccessNote: e.target.value
+                        })
+                      }
+                      className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                  Notes
+                  Event Notes
                 </label>
                 <textarea
                   rows={2}

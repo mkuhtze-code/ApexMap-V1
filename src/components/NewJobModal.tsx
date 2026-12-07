@@ -10,7 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { canCreateProject, ROLE_LABELS } from '../lib/authority';
 import { generateProjectUuid } from '../lib/projectsRepository';
 import { useCompanySettings } from '../hooks/useCompanySettings';
-import { getActiveJobTypes } from '../lib/companySettings';
+import { getActiveJobTypes, getDefaultDeliveryMethod } from '../lib/companySettings';
 
 interface Props {
   isOpen: boolean;
@@ -119,6 +119,8 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
         ? 'in_progress'
         : 'pre_construction';
 
+    const defaultDelivery = getDefaultDeliveryMethod(companySettings);
+
     const newProject: Project = {
       id: projectId,
       projectNumber: `ARCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -141,6 +143,10 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
       contractValueNZD: 0,
       startDate: today,
       targetCompletionDate: '',
+      deliveryMethodId: defaultDelivery.id,
+      ...(defaultDelivery.requiresAccessNote && companySettings.delivery.defaultSiteAccessNote.trim()
+        ? { siteAccessNote: companySettings.delivery.defaultSiteAccessNote.trim() }
+        : {}),
       progressPercent: defaultStage === 'completed' ? 100 : 0,
       status: derivedStatus,
       jobStage: defaultStage,

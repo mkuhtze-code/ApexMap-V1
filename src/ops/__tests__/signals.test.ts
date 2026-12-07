@@ -7,6 +7,7 @@ import {
   findLinkedProjectForLead
 } from '../signals';
 import { INITIAL_LEADS, INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
+import { getDefaults as getDefaultCompanySettings } from '../../lib/companySettings';
 import { Lead, Project, Quote } from '../../types/crm';
 
 function makeBaseProject(overrides: Partial<Project> = {}): Project {
@@ -386,6 +387,114 @@ function makePlane(pitchDeg = 8) {
   assert.ok(vanceLead);
   const matchedVance = findLinkedProjectForLead(vanceLead, INITIAL_PROJECTS);
   assert.equal(matchedVance?.id, 'proj-1');
+}
+
+// 9. Stage 4 deterministic time & logistics pulse + CompanySettings defaults
+{
+  const settings = getDefaultCompanySettings();
+
+  // 9a. Missing dates NEVER create fake overdue noise
+  const unscheduledProj = makeBaseProject({
+    id: 'p-unsched',
+    deliveryDate: undefined,
+    rollFormDueDate: undefined,
+    installStartDate: undefined,
+    targetCompletionDate: '',
+    fieldSchedule: undefined
+  });
+  const unschedPulse = buildOperationPulseFromProjects(
+    [unscheduledProj],
+    [],
+    settings,
+    '2026-10-15T09:00:00Z'
+  );
+  const unschedSig = unschedPulse.signals[0];
+  assert.equal(unschedSig.timeSeverity, 'none');
+  assert.equal(unschedSig.rollFormDueAt, null);
+  assert.equal(unschedSig.installWindowStart, null);
+  assert.equal(unschedPulse.totals.rollFormDue, 0);
+  assert.equal(unschedPulse.totals.siteThisWeek, 0);
+  assert.equal(unschedPulse.totals.overdueSchedule, 0);
+
+  // 9b. Roll-form due date skips non-working weekend days from deliveryDate - defaultLeadDays
+  // Monday 2026-10-19 minus 3 working days (Mon-Fri) -> Wednesday 2026-10-14
+  const rollFormProj = makeBaseProject({
+    id: 'p-rollform',
+    jobStage: 'pre_start',
+    deliveryMethodId: 'hiab',
+    deliveryDate: '2026-10-19',
+    installStartDate: '2026-10-20',
+    targetCompletionDate: '2026-10-24',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 22 }
+    }
+  });
+  const pulseOct15 = buildOperationPulseFromProjects(
+    [rollFormProj],
+    [makeQuote({ projectId: 'p-rollform', status: 'accepted' })],
+    settings,
+    '2026-10-15T08:00:00Z'
+  );
+  const rfSig = pulseOct15.signals[0];
+  assert.equal(rfSig.rollFormDueAt, '2026-10-14');
+  assert.equal(rfSig.deliveryLabel, 'HIAB Crane');
+  assert.equal(rfSig.logisticsFlags.requiresCrane, true);
+  assert.equal(rfSig.logisticsFlags.missingSiteAccessNote, true);
+  assert.equal(rfSig.timeSeverity, 'overdue');
+  assert.equal(rfSig.nextAction.code, 'set_delivery');
+  assert.equal(pulseOct15.totals.rollFormDue, 1);
+  assert.equal(pulseOct15.totals.logisticsAttention, 1);
+  assert.equal(pulseOct15.totals.overdueSchedule, 1);
+  assert.equal(pulseOct15.totals.siteThisWeek, 1);
+
+  // 9c. Adding siteAccessNote clears missingSiteAccessNote and keeps site/crane status clean
+  const notedCraneProj = {
+    ...rollFormProj,
+    id: 'p-crane-noted',
+    deliveryDate: '2026-10-23', // rollFormDueAt -> Tue 2026-10-20
+    installStartDate: '2026-10-21',
+    siteAccessNote: '4.2m gate width, level hardstand on north drive'
+  };
+  const notedPulse = buildOperationPulseFromProjects(
+    [notedCraneProj],
+    [makeQuote({ projectId: 'p-crane-noted', status: 'accepted' })],
+    settings,
+    '2026-10-15T08:00:00Z'
+  );
+  const notedSig = notedPulse.signals[0];
+  assert.equal(notedSig.logisticsFlags.requiresCrane, true);
+  assert.equal(notedSig.logisticsFlags.missingSiteAccessNote, false);
+  assert.equal(notedSig.nextAction.code, 'open_site');
+  assert.equal(notedPulse.totals.siteThisWeek, 1);
+  assert.equal(notedPulse.totals.overdueSchedule, 0);
+
+  // 9d. Geometry / flashing conflicts ALWAYS outrank delivery/logistics/schedule actions
+  const conflictWithLogistics = {
+    ...rollFormProj,
+    id: 'p-conflict-priority',
+    roofPlanModel: {
+      ...rollFormProj.roofPlanModel,
+      flashingConflicts: [
+        {
+          lineId: 'l-apron',
+          lineLabel: 'Upper Apron',
+          previousKind: 'ridge',
+          currentKind: 'apron',
+          message: 'Edge changed role'
+        }
+      ]
+    }
+  };
+  const conflictSig = buildJobSignal(conflictWithLogistics, {
+    quotes: [makeQuote({ projectId: 'p-conflict-priority', status: 'accepted' })],
+    companySettings: settings,
+    nowIso: '2026-10-15T08:00:00Z'
+  });
+  assert.equal(conflictSig.severity, 'blocked');
+  assert.equal(conflictSig.nextAction.code, 'resolve_conflicts');
+  assert.equal(conflictSig.nextAction.targetTool, 'flashings');
 }
 
 console.log('✓ signals.test.ts passed');

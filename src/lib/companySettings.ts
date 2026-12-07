@@ -794,3 +794,73 @@ export function resolveCompanyDefaultPitchDeg(
   }
   return fallback;
 }
+
+const LEGACY_DELIVERY_METHOD_ALIASES: Record<string, string> = {
+  hiab_crane: 'hiab',
+  branch_collect: 'customer_collect',
+  crane: 'crane_lift'
+};
+
+export function resolveDeliveryMethodById(
+  settings: CompanySettings,
+  methodId?: string | null
+): CompanyDeliveryMethod | undefined {
+  if (!methodId) return undefined;
+  const normalized = LEGACY_DELIVERY_METHOD_ALIASES[methodId] || methodId;
+  return settings.delivery.methods.find((m) => m.id === normalized || m.id === methodId);
+}
+
+export function getShortDeliveryLabel(method: Pick<CompanyDeliveryMethod, 'id' | 'label'>): string {
+  switch (method.id) {
+    case 'hiab':
+      return 'HIAB Crane';
+    case 'crane_lift':
+      return 'Crane Lift';
+    case 'standard_truck':
+      return 'Truck Delivery';
+    case 'customer_collect':
+      return 'Branch Collect';
+    case 'other':
+      return 'Remote Freight';
+    default:
+      return method.label;
+  }
+}
+
+/**
+ * Shifts a YYYY-MM-DD ISO date by N working days (positive or negative) using
+ * company schedule working days. Falls back cleanly if input date is invalid.
+ */
+export function addBusinessDaysIso(
+  isoDate: string,
+  businessDaysDelta: number,
+  workingDays?: Record<WorkingDayKey, boolean>
+): string {
+  const clean = (isoDate || '').slice(0, 10);
+  const parsed = Date.parse(`${clean}T00:00:00Z`);
+  if (!Number.isFinite(parsed)) return clean;
+
+  const workMap = workingDays || getDefaults().schedule.workingDays;
+  const hasAnyWorkingDay = Object.values(workMap).some(Boolean);
+  const d = new Date(parsed);
+  if (businessDaysDelta === 0) return clean;
+
+  const step = businessDaysDelta > 0 ? 1 : -1;
+  let remaining = Math.abs(businessDaysDelta);
+  let guard = 0;
+  while (remaining > 0 && guard < 180) {
+    guard++;
+    d.setUTCDate(d.getUTCDate() + step);
+    if (!hasAnyWorkingDay) {
+      remaining--;
+      continue;
+    }
+    const dayIdx = d.getUTCDay();
+    const keyMeta = WORKING_DAY_LABELS.find((w) => w.dayIndex === dayIdx);
+    if (!keyMeta || workMap[keyMeta.key]) {
+      remaining--;
+    }
+  }
+  return d.toISOString().slice(0, 10);
+}
+

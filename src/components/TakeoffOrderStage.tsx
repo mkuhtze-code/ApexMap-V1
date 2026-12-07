@@ -46,6 +46,7 @@ import {
   getDefaultDeliveryMethod,
   getDeliveryEtaLabel,
   getEnabledDeliveryMethods,
+  resolveDeliveryMethodById,
   SUPPLIER_BRANCH_OPTIONS
 } from '../lib/companySettings';
 
@@ -95,8 +96,14 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
     companySettings.catalogueDefaults.defaultSupplier
   );
+  const initialDelivery = resolveDeliveryMethodById(
+    companySettings,
+    project.deliveryMethodId
+  );
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
-    defaultDeliveryMethod.id
+    initialDelivery && enabledDeliveryMethods.some((m) => m.id === initialDelivery.id)
+      ? initialDelivery.id
+      : defaultDeliveryMethod.id
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [orderGuardError, setOrderGuardError] = useState<string | null>(null);
@@ -261,6 +268,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
     onUpdateProject({
       ...project,
+      deliveryMethodId: selectedDeliveryMethod.id,
+      ...(selectedDeliveryMethod.requiresAccessNote &&
+      !project.siteAccessNote?.trim() &&
+      companySettings.delivery.defaultSiteAccessNote.trim()
+        ? { siteAccessNote: companySettings.delivery.defaultSiteAccessNote.trim() }
+        : {}),
       materialOrders: [markedOrder, ...(project.materialOrders || [])],
       roofPlanModel: {
         ...(project.roofPlanModel || {}),

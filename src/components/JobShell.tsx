@@ -7,7 +7,9 @@ import {
   Compass,
   FileUp,
   Send,
-  Smartphone
+  Smartphone,
+  Truck,
+  X
 } from 'lucide-react';
 import {
   Lead,
@@ -46,6 +48,12 @@ import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { buildRoofBillOfMaterials } from '../utils/exactRoofingBomBridge';
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { buildJobSignal } from '../ops/signals';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  addBusinessDaysIso,
+  getEnabledDeliveryMethods,
+  resolveDeliveryMethodById
+} from '../lib/companySettings';
 import { getPressableProps, recomputeSettleVariants, toolSwitchVariants } from '../ui/motion';
 import { BENCH_BORDERS, BENCH_FOCUS_RING, BENCH_SURFACES, BENCH_TEXT } from '../ui/tokens';
 
@@ -197,14 +205,52 @@ export const JobShell: React.FC<Props> = ({
     setSelectedFlashingId(firstCustom || firstAssigned || null);
   }, [project.id]);
 
+  const companySettings = useCompanySettings();
+  const enabledDeliveryMethods = useMemo(
+    () => getEnabledDeliveryMethods(companySettings),
+    [companySettings]
+  );
+
+  const [isLogisticsOpen, setIsLogisticsOpen] = useState(false);
+  const [draftDeliveryMethodId, setDraftDeliveryMethodId] = useState('');
+  const [draftRollFormDueDate, setDraftRollFormDueDate] = useState('');
+  const [draftDeliveryDate, setDraftDeliveryDate] = useState('');
+  const [draftInstallStartDate, setDraftInstallStartDate] = useState('');
+  const [draftSiteAccessNote, setDraftSiteAccessNote] = useState('');
+
+  const openLogisticsSheet = () => {
+    const resolvedMethod = project.deliveryMethodId
+      ? resolveDeliveryMethodById(companySettings, project.deliveryMethodId)
+      : undefined;
+    setDraftDeliveryMethodId(resolvedMethod?.id || project.deliveryMethodId || '');
+    setDraftRollFormDueDate(project.rollFormDueDate || '');
+    setDraftDeliveryDate(project.deliveryDate || '');
+    setDraftInstallStartDate(project.installStartDate || '');
+    setDraftSiteAccessNote(project.siteAccessNote || '');
+    setIsLogisticsOpen(true);
+  };
+
+  const handleSaveLogistics = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateProject({
+      ...project,
+      deliveryMethodId: draftDeliveryMethodId || undefined,
+      rollFormDueDate: draftRollFormDueDate || undefined,
+      deliveryDate: draftDeliveryDate || undefined,
+      installStartDate: draftInstallStartDate || undefined,
+      siteAccessNote: draftSiteAccessNote.trim() || undefined
+    });
+    setIsLogisticsOpen(false);
+  };
+
   const stats = useMemo(
     () => computeJobSummaryStats(project, quotes),
     [project, quotes]
   );
 
   const jobSignal = useMemo(
-    () => buildJobSignal(project, { quotes }),
-    [project, quotes]
+    () => buildJobSignal(project, { quotes, companySettings }),
+    [project, quotes, companySettings]
   );
 
   const pendingApprovalsCount = useMemo(
@@ -436,19 +482,65 @@ export const JobShell: React.FC<Props> = ({
                 </span>
               </>
             )}
-            {jobSignal.scheduleLabel && (
+            {jobSignal.deliveryLabel ? (
+              <>
+                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
+                <span
+                  className={`hidden sm:inline font-sans ${
+                    jobSignal.logisticsFlags.missingSiteAccessNote
+                      ? 'text-amber-300'
+                      : jobSignal.logisticsFlags.requiresCrane
+                      ? 'text-sky-300'
+                      : 'text-slate-300'
+                  }`}
+                >
+                  {jobSignal.deliveryLabel}
+                  {jobSignal.logisticsFlags.missingSiteAccessNote ? ' (no access note)' : ''}
+                </span>
+              </>
+            ) : jobSignal.logisticsFlags.missingDeliveryMethod ? (
+              <>
+                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
+                <span className="hidden sm:inline font-sans text-amber-300">
+                  Delivery unset
+                </span>
+              </>
+            ) : null}
+            {jobSignal.timeSummaryLabel ? (
+              <>
+                <span aria-hidden="true" className="text-slate-600 hidden md:inline">·</span>
+                <span
+                  className={`hidden md:inline ${
+                    jobSignal.timeSeverity === 'overdue'
+                      ? 'text-rose-300 font-semibold'
+                      : jobSignal.timeSeverity === 'due_soon'
+                      ? 'text-sky-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {jobSignal.timeSummaryLabel}
+                </span>
+              </>
+            ) : jobSignal.scheduleLabel ? (
               <>
                 <span aria-hidden="true" className="text-slate-600 hidden md:inline">·</span>
                 <span className="hidden md:inline font-sans text-emerald-300">
                   {jobSignal.scheduleLabel}
                 </span>
               </>
-            )}
+            ) : null}
           </div>
 
           <button
             type="button"
             onClick={() => {
+              if (
+                jobSignal.nextAction.code === 'set_delivery' ||
+                jobSignal.nextAction.code === 'schedule_install'
+              ) {
+                openLogisticsSheet();
+                return;
+              }
               if (jobSignal.nextAction.intakeMode) {
                 setMeasureIntakeOverride(jobSignal.nextAction.intakeMode);
               } else {
@@ -467,6 +559,21 @@ export const JobShell: React.FC<Props> = ({
           >
             <span>{jobSignal.nextAction.label}</span>
             <ArrowRight className="w-3 h-3 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={openLogisticsSheet}
+            title="Edit delivery method, roll-form due date & site dates"
+            className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2 rounded-md border ${BENCH_SURFACES.surface} ${
+              jobSignal.logisticsFlags.missingDeliveryMethod ||
+              jobSignal.logisticsFlags.missingSiteAccessNote
+                ? 'border-amber-500/45 text-amber-200'
+                : `${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary}`
+            } hover:text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${BENCH_FOCUS_RING}`}
+          >
+            <Truck className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">Logistics</span>
           </button>
         </div>
 
@@ -664,23 +771,59 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 text-slate-900 p-2.5 sm:p-5"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4 space-y-2.5"
           >
-            <QuoteBuilder
-              quotes={quotes}
-              leads={leads}
-              projects={projects}
-              catalogue={catalogue}
-              onUpdateQuote={onUpdateQuote}
-              onAddQuote={onAddQuote}
-              onUpdateProject={onUpdateProject}
-              onNavigateToCatalogue={onOpenCatalogue}
-              onOpenClientPortalQuote={(quoteId, projId) =>
-                onOpenClientPortal(projId || project.id, quoteId)
-              }
-              initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
-              initialProjectId={project.id}
-            />
+            <div className={`max-w-7xl mx-auto ${BENCH_SURFACES.chrome} border ${BENCH_BORDERS.hairline} rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs`}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <span className="font-semibold text-white">Quote Stream</span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className={`${BENCH_TEXT.numeric} ${BENCH_TEXT.secondary}`}>
+                  {jobSignal.areaM2}m²
+                </span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className={`${BENCH_TEXT.secondary} truncate`}>{project.profile}</span>
+                {jobSignal.deliveryLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
+                    <span className="hidden sm:inline text-sky-300">{jobSignal.deliveryLabel}</span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectStage('measure_model')}
+                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white font-medium cursor-pointer`}
+                >
+                  Measure
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectStage('takeoff_order')}
+                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white font-medium cursor-pointer`}
+                >
+                  Order
+                </button>
+              </div>
+            </div>
+
+            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5">
+              <QuoteBuilder
+                quotes={quotes}
+                leads={leads}
+                projects={projects}
+                catalogue={catalogue}
+                onUpdateQuote={onUpdateQuote}
+                onAddQuote={onAddQuote}
+                onUpdateProject={onUpdateProject}
+                onNavigateToCatalogue={onOpenCatalogue}
+                onOpenClientPortalQuote={(quoteId, projId) =>
+                  onOpenClientPortal(projId || project.id, quoteId)
+                }
+                initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
+                initialProjectId={project.id}
+              />
+            </div>
           </motion.div>
         )}
 
@@ -797,6 +940,158 @@ export const JobShell: React.FC<Props> = ({
           </motion.div>
         )}
       </div>
+
+      {/* LOGISTICS & KEY CHECKPOINTS SHEET */}
+      {isLogisticsOpen && (
+        <div
+          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setIsLogisticsOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveLogistics}
+            onClick={(e) => e.stopPropagation()}
+            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
+          >
+            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
+              <div className="flex items-center gap-2">
+                <Truck className="w-4 h-4 text-sky-400" />
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Logistics &amp; Key Dates</h3>
+                  <p className={`text-[11px] ${BENCH_TEXT.muted}`}>
+                    {project.projectNumber} · {project.title}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLogisticsOpen(false)}
+                aria-label="Close modal"
+                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Delivery Method
+                </label>
+                <select
+                  value={draftDeliveryMethodId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const method = resolveDeliveryMethodById(companySettings, nextId);
+                    setDraftDeliveryMethodId(nextId);
+                    if (
+                      method?.requiresAccessNote &&
+                      !draftSiteAccessNote.trim() &&
+                      companySettings.delivery.defaultSiteAccessNote.trim()
+                    ) {
+                      setDraftSiteAccessNote(companySettings.delivery.defaultSiteAccessNote.trim());
+                    }
+                  }}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
+                >
+                  <option value="">Unassigned</option>
+                  {enabledDeliveryMethods.map((method) => (
+                    <option key={method.id} value={method.id}>
+                      {method.label}
+                      {method.requiresCraneBooking ? ' (Crane)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase`}>
+                      Roll-form Due
+                    </label>
+                    {draftDeliveryDate && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftRollFormDueDate(
+                            addBusinessDaysIso(
+                              draftDeliveryDate,
+                              -Math.max(0, companySettings.rollForming.defaultLeadDays),
+                              companySettings.schedule.workingDays
+                            )
+                          )
+                        }
+                        className="text-[10px] text-sky-300 hover:text-white cursor-pointer"
+                      >
+                        Auto (-{companySettings.rollForming.defaultLeadDays}d)
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    value={draftRollFormDueDate}
+                    onChange={(e) => setDraftRollFormDueDate(e.target.value)}
+                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    Delivery Date
+                  </label>
+                  <input
+                    type="date"
+                    value={draftDeliveryDate}
+                    onChange={(e) => setDraftDeliveryDate(e.target.value)}
+                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    Install Start
+                  </label>
+                  <input
+                    type="date"
+                    value={draftInstallStartDate}
+                    onChange={(e) => setDraftInstallStartDate(e.target.value)}
+                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  Site Access / Crane Note
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Gate width, crane hardstand, overhead lines, drop zone..."
+                  value={draftSiteAccessNote}
+                  onChange={(e) => setDraftSiteAccessNote(e.target.value)}
+                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
+                />
+              </div>
+            </div>
+
+            <div className={`flex justify-end gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
+              <button
+                type="button"
+                onClick={() => setIsLogisticsOpen(false)}
+                className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+              >
+                Save Logistics
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

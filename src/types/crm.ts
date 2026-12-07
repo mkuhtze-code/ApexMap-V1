@@ -307,6 +307,9 @@ export interface Project {
   
   // High-Trust Visibility Controls (Default: estimated completion hidden)
   visibilitySettings?: ProjectVisibilitySettings;
+  deliveryMethodId?: string;
+  rollFormDueDate?: string;
+  siteAccessNote?: string;
   deliveryDate?: string;
   installStartDate?: string;
   estimatedCompletionDate?: string;

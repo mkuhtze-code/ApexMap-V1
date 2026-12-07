@@ -16,9 +16,24 @@ import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { getQuotesForProject } from '../utils/projectScoping';
 import { evaluateTakeoffCompleteness } from '../utils/takeoffCompleteness';
 import { extractModelMetrics, getJobAddressHeadline, JobStageId } from '../utils/jobStages';
-import { CompanySettings } from '../lib/companySettings';
+import {
+  addBusinessDaysIso,
+  CompanySettings,
+  getDefaults as getDefaultCompanySettings,
+  getShortDeliveryLabel,
+  resolveDeliveryMethodById
+} from '../lib/companySettings';
 
 export type JobSignalSeverity = 'blocked' | 'attention' | 'healthy';
+
+export type JobTimeSeverity = 'none' | 'upcoming' | 'due_soon' | 'overdue';
+
+export interface JobLogisticsFlags {
+  requiresCrane: boolean;
+  requiresAccessNote: boolean;
+  missingDeliveryMethod: boolean;
+  missingSiteAccessNote: boolean;
+}
 
 export type JobNextActionCode =
   | 'resolve_conflicts'
@@ -27,6 +42,8 @@ export type JobNextActionCode =
   | 'open_flashings'
   | 'open_order'
   | 'open_quote'
+  | 'set_delivery'
+  | 'schedule_install'
   | 'open_site';
 
 export interface JobNextAction {
@@ -69,7 +86,15 @@ export interface JobSignal {
   portalLive?: boolean;
 
   scheduleLabel?: string;
-  deliveryMethodId?: string;
+  deliveryMethodId?: string | null;
+  deliveryLabel?: string | null;
+  rollFormDueAt?: string | null;
+  installWindowStart?: string | null;
+  installWindowEnd?: string | null;
+  nextSiteEventDate?: string | null;
+  logisticsFlags: JobLogisticsFlags;
+  timeSeverity: JobTimeSeverity;
+  timeSummaryLabel?: string | null;
   isInMotion: boolean;
   nextAction: JobNextAction;
 }
@@ -80,6 +105,10 @@ export interface OperationPulseTotals {
   attention: number;
   healthy: number;
   inMotion: number;
+  rollFormDue: number;
+  logisticsAttention: number;
+  siteThisWeek: number;
+  overdueSchedule: number;
 }
 
 export interface OperationPulseBuckets {
@@ -89,6 +118,10 @@ export interface OperationPulseBuckets {
   fabOrOrder: JobSignal[];
   commercial: JobSignal[];
   siteUpcoming: JobSignal[];
+  rollFormDue: JobSignal[];
+  logisticsAttention: JobSignal[];
+  siteThisWeek: JobSignal[];
+  overdueSchedule: JobSignal[];
 }
 
 export interface OperationPulse {
@@ -102,6 +135,7 @@ export interface BuildJobSignalDerived {
   quotes?: Quote[];
   completenessReport?: TakeoffCompletenessReport;
   companySettings?: CompanySettings;
+  nowIso?: string;
 }
 
 const WORKFLOW_STAGE_LABELS: Record<JobWorkflowStage, string> = {
@@ -123,15 +157,41 @@ export function resolveJobWorkflowStage(project: Project): JobWorkflowStage {
   return 'enquiry_measure';
 }
 
-function formatCompactScheduleDate(dateStr?: string): string | undefined {
+function parseIsoDay(value?: string | null): string | null {
+  if (!value || typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  if (!match) return null;
+  const iso = match[1];
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(ms) ? iso : null;
+}
+
+function addCalendarDaysIso(isoDay: string, deltaDays: number): string {
+  const ms = Date.parse(`${isoDay}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return isoDay;
+  const d = new Date(ms);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetweenIso(fromIso: string, toIso: string): number {
+  const fromMs = Date.parse(`${fromIso}T00:00:00Z`);
+  const toMs = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return 0;
+  return Math.round((toMs - fromMs) / 86400000);
+}
+
+function formatCompactScheduleDate(dateStr?: string | null): string | undefined {
   if (!dateStr) return undefined;
   const trimmed = dateStr.trim();
   if (!trimmed) return undefined;
-  const parsed = new Date(trimmed);
+  const iso = parseIsoDay(trimmed);
+  const parsed = iso ? new Date(`${iso}T00:00:00Z`) : new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return trimmed;
   return parsed.toLocaleDateString('en-NZ', {
     day: 'numeric',
-    month: 'short'
+    month: 'short',
+    timeZone: iso ? 'UTC' : undefined
   });
 }
 
@@ -152,14 +212,23 @@ function deriveScheduleLabel(project: Project): string | undefined {
     const d = formatCompactScheduleDate(project.deliveryDate);
     if (d) return `Delivery ${d}`;
   }
+  if (project.rollFormDueDate) {
+    const d = formatCompactScheduleDate(project.rollFormDueDate);
+    if (d) return `Roll-form ${d}`;
+  }
   return undefined;
 }
 
-function deriveDeliveryMethodId(project: Project): string | undefined {
+function deriveRawDeliveryMethodId(project: Project): string | null {
+  if (project.deliveryMethodId) return project.deliveryMethodId;
+  const hasHiabEvent = (project.fieldSchedule || []).some(
+    (ev) => ev?.type === 'HIAB Crane Delivery'
+  );
+  if (hasHiabEvent) return 'hiab';
   const urgency = project.materialOrders?.[0]?.urgency;
-  if (!urgency) return undefined;
-  if (urgency === 'Urgent Same-Day HIAB') return 'hiab_crane';
-  if (urgency === 'Foreman Branch Collection') return 'branch_collect';
+  if (!urgency) return null;
+  if (urgency === 'Urgent Same-Day HIAB') return 'hiab';
+  if (urgency === 'Foreman Branch Collection') return 'customer_collect';
   return 'standard_truck';
 }
 
@@ -364,7 +433,162 @@ export function buildJobSignal(
   const severityLabel =
     severity === 'blocked' ? 'Blocked' : severity === 'attention' ? 'Attention' : 'Healthy';
 
-  // Deterministic next-action priority chain (strict order)
+  const settings = derived.companySettings || getDefaultCompanySettings();
+  const todayIso =
+    parseIsoDay(derived.nowIso) || new Date().toISOString().slice(0, 10);
+
+  const deliveryDateIso = parseIsoDay(project.deliveryDate);
+  const explicitRollFormIso = parseIsoDay(project.rollFormDueDate);
+  const rollFormEventIso =
+    (project.fieldSchedule || [])
+      .filter((ev) => ev?.type === 'Rollforming Start')
+      .map((ev) => parseIsoDay(ev.date))
+      .filter((d): d is string => Boolean(d))
+      .sort()[0] || null;
+
+  const rollFormDueAt: string | null =
+    explicitRollFormIso ||
+    rollFormEventIso ||
+    (deliveryDateIso && !isCompleted
+      ? addBusinessDaysIso(
+          deliveryDateIso,
+          -Math.max(0, settings.rollForming.defaultLeadDays),
+          settings.schedule.workingDays
+        )
+      : null);
+
+  const scheduledInstallEventIso =
+    (project.fieldSchedule || [])
+      .filter(
+        (ev) =>
+          ev?.type === 'HIAB Crane Delivery' ||
+          ev?.type === 'Scaffold Inspection' ||
+          ev?.type === 'Underlay Dry-In'
+      )
+      .map((ev) => parseIsoDay(ev.date))
+      .filter((d): d is string => Boolean(d))
+      .sort()[0] || null;
+
+  const installWindowStart: string | null =
+    parseIsoDay(project.installStartDate) || scheduledInstallEventIso || null;
+
+  const explicitCompletionIso = parseIsoDay(project.estimatedCompletionDate);
+  const targetCompletionIso = parseIsoDay(project.targetCompletionDate);
+  const installWindowEnd: string | null =
+    explicitCompletionIso || (installWindowStart ? targetCompletionIso : null);
+
+  const rawDeliveryId = deriveRawDeliveryMethodId(project);
+  const resolvedMethod = resolveDeliveryMethodById(settings, rawDeliveryId);
+  const deliveryMethodId: string | null = resolvedMethod
+    ? resolvedMethod.id
+    : rawDeliveryId;
+  const deliveryLabel: string | null = resolvedMethod
+    ? getShortDeliveryLabel(resolvedMethod)
+    : deliveryMethodId;
+
+  const requiresCrane = Boolean(
+    resolvedMethod?.requiresCraneBooking ||
+      (project.fieldSchedule || []).some((ev) => ev?.type === 'HIAB Crane Delivery')
+  );
+  const requiresAccessNote = Boolean(resolvedMethod?.requiresAccessNote);
+  const missingDeliveryMethod =
+    !isCompleted &&
+    !deliveryMethodId &&
+    (stage === 'pre_start' ||
+      stage === 'active_onsite' ||
+      Boolean(deliveryDateIso) ||
+      Boolean(installWindowStart) ||
+      (project.materialOrders?.length ?? 0) > 0);
+  const missingSiteAccessNote =
+    !isCompleted &&
+    requiresAccessNote &&
+    !(project.siteAccessNote || '').trim();
+
+  const logisticsFlags: JobLogisticsFlags = {
+    requiresCrane,
+    requiresAccessNote,
+    missingDeliveryMethod,
+    missingSiteAccessNote
+  };
+
+  // Next active site event date for this-week / upcoming matching
+  const candidateSiteDates = [
+    ...(project.fieldSchedule || []).map((ev) => parseIsoDay(ev?.date)),
+    deliveryDateIso,
+    installWindowStart
+  ].filter((d): d is string => Boolean(d));
+  const sortedSiteDates = Array.from(new Set(candidateSiteDates)).sort();
+  const futureOrTodaySiteDate = sortedSiteDates.find((d) => d >= todayIso) || null;
+  const nextSiteEventDate: string | null =
+    futureOrTodaySiteDate || sortedSiteDates[0] || null;
+
+  // Deterministic timeSeverity (missing dates never create fake overdue noise)
+  let timeSeverity: JobTimeSeverity = 'none';
+  let timeSummaryLabel: string | null = null;
+  if (!isCompleted) {
+    const activeDueDates: Array<{ iso: string; kind: string }> = [];
+    if (
+      rollFormDueAt &&
+      stage !== 'active_onsite' &&
+      stage !== 'qa_snagging' &&
+      project.progressPercent < 30
+    ) {
+      activeDueDates.push({ iso: rollFormDueAt, kind: 'Roll-form' });
+    }
+    const orderReceived = (project.materialOrders || []).some(
+      (o) => o.status === 'Received On Site'
+    );
+    if (deliveryDateIso && !orderReceived && project.progressPercent < 40) {
+      activeDueDates.push({ iso: deliveryDateIso, kind: 'Delivery' });
+    }
+    if (
+      installWindowStart &&
+      stage !== 'active_onsite' &&
+      stage !== 'qa_snagging' &&
+      project.progressPercent === 0
+    ) {
+      activeDueDates.push({ iso: installWindowStart, kind: 'Install' });
+    }
+    if (installWindowEnd) {
+      activeDueDates.push({ iso: installWindowEnd, kind: 'Completion' });
+    }
+
+    if (activeDueDates.length > 0) {
+      const overdueItems = activeDueDates
+        .filter((item) => item.iso < todayIso)
+        .sort((a, b) => a.iso.localeCompare(b.iso));
+      if (overdueItems.length > 0) {
+        const daysLate = Math.max(1, daysBetweenIso(overdueItems[0].iso, todayIso));
+        timeSeverity = 'overdue';
+        timeSummaryLabel = `${overdueItems[0].kind} overdue ${daysLate}d`;
+      } else {
+        const soonest = activeDueDates
+          .slice()
+          .sort((a, b) => a.iso.localeCompare(b.iso))[0];
+        const deltaDays = daysBetweenIso(todayIso, soonest.iso);
+        if (deltaDays <= 3) {
+          timeSeverity = 'due_soon';
+          timeSummaryLabel =
+            deltaDays === 0
+              ? `${soonest.kind} today`
+              : `${soonest.kind} in ${deltaDays}d`;
+        } else {
+          timeSeverity = 'upcoming';
+          const shortDate = formatCompactScheduleDate(soonest.iso);
+          timeSummaryLabel = shortDate
+            ? `${soonest.kind} ${shortDate}`
+            : soonest.kind;
+        }
+      }
+    } else if (nextSiteEventDate && nextSiteEventDate >= todayIso) {
+      const deltaDays = daysBetweenIso(todayIso, nextSiteEventDate);
+      timeSeverity = deltaDays <= 3 ? 'due_soon' : 'upcoming';
+      const shortDate = formatCompactScheduleDate(nextSiteEventDate);
+      timeSummaryLabel = shortDate ? `Site ${shortDate}` : null;
+    }
+  }
+
+  // Deterministic next-action priority chain (strict order: conflicts/geometry/flashings ALWAYS outrank schedule/logistics)
   let nextAction: JobNextAction;
   if (hasHardConflicts) {
     let label = 'Resolve takeoff blockers';
@@ -420,6 +644,18 @@ export function buildJobSignal(
       label: !activeQuote ? 'Generate quote' : 'Send quote',
       targetTool: 'quote_proposal'
     };
+  } else if (missingDeliveryMethod || missingSiteAccessNote) {
+    nextAction = {
+      code: 'set_delivery',
+      label: missingSiteAccessNote ? 'Add site access note' : 'Set delivery method',
+      targetTool: 'site_install'
+    };
+  } else if (deliveryMethodId && !installWindowStart && stage === 'pre_start') {
+    nextAction = {
+      code: 'schedule_install',
+      label: 'Schedule install window',
+      targetTool: 'site_install'
+    };
   } else {
     nextAction = {
       code: 'open_site',
@@ -441,7 +677,6 @@ export function buildJobSignal(
       project.progressPercent > 0);
 
   const scheduleLabel = deriveScheduleLabel(project);
-  const deliveryMethodId = deriveDeliveryMethodId(project);
 
   const contractValueNZD =
     acceptedQuote?.totalNZD || project.contractValueNZD || activeQuote?.totalNZD || 0;
@@ -485,6 +720,14 @@ export function buildJobSignal(
 
     scheduleLabel,
     deliveryMethodId,
+    deliveryLabel,
+    rollFormDueAt,
+    installWindowStart,
+    installWindowEnd,
+    nextSiteEventDate,
+    logisticsFlags,
+    timeSeverity,
+    timeSummaryLabel,
     isInMotion,
     nextAction
   };
@@ -502,6 +745,12 @@ export function buildOperationPulse(
   signals: JobSignal[],
   nowIso: string = new Date().toISOString()
 ): OperationPulse {
+  const todayIso = parseIsoDay(nowIso) || nowIso.slice(0, 10);
+  const weekEndIso = addCalendarDaysIso(todayIso, 7);
+
+  const isActive = (s: JobSignal) =>
+    s.status !== 'completed' && s.stage !== 'completed';
+
   const blocked = signals
     .filter((s) => s.severity === 'blocked')
     .slice()
@@ -511,14 +760,12 @@ export function buildOperationPulse(
   const inMotion = signals.filter((s) => s.isInMotion);
   const fabOrOrder = signals.filter(
     (s) =>
-      s.status !== 'completed' &&
-      s.stage !== 'completed' &&
-      (s.orderReady || s.deliveryMethodId !== undefined)
+      isActive(s) &&
+      (s.orderReady || Boolean(s.deliveryMethodId))
   );
   const commercial = signals.filter(
     (s) =>
-      s.status !== 'completed' &&
-      s.stage !== 'completed' &&
+      isActive(s) &&
       (s.quoteStatus === 'sent' ||
         s.quoteStatus === 'viewed' ||
         s.quoteStatus === 'viewed_by_client' ||
@@ -526,8 +773,61 @@ export function buildOperationPulse(
         s.stage === 'quoting')
   );
   const siteUpcoming = signals.filter(
-    (s) => s.status !== 'completed' && s.stage !== 'completed' && Boolean(s.scheduleLabel)
+    (s) => isActive(s) && Boolean(s.scheduleLabel)
   );
+
+  // Stage 4 deterministic time & logistics pulse buckets (missing dates => empty, never fake urgency)
+  const rollFormDue = signals
+    .filter(
+      (s) =>
+        isActive(s) &&
+        s.stage !== 'qa_snagging' &&
+        Boolean(s.rollFormDueAt) &&
+        s.rollFormDueAt! <= weekEndIso
+    )
+    .slice()
+    .sort((a, b) => (a.rollFormDueAt || '').localeCompare(b.rollFormDueAt || ''));
+
+  const logisticsAttention = signals.filter(
+    (s) =>
+      isActive(s) &&
+      (s.logisticsFlags.requiresCrane ||
+        s.logisticsFlags.missingDeliveryMethod ||
+        s.logisticsFlags.missingSiteAccessNote)
+  );
+
+  const siteThisWeek = signals
+    .filter((s) => {
+      if (!isActive(s)) return false;
+      const startInWeek =
+        Boolean(s.installWindowStart) &&
+        s.installWindowStart! >= todayIso &&
+        s.installWindowStart! <= weekEndIso;
+      const eventInWeek =
+        Boolean(s.nextSiteEventDate) &&
+        s.nextSiteEventDate! >= todayIso &&
+        s.nextSiteEventDate! <= weekEndIso;
+      const spansThisWeek =
+        Boolean(s.installWindowStart && s.installWindowEnd) &&
+        s.installWindowStart! <= weekEndIso &&
+        s.installWindowEnd! >= todayIso;
+      return startInWeek || eventInWeek || spansThisWeek;
+    })
+    .slice()
+    .sort((a, b) =>
+      (a.nextSiteEventDate || a.installWindowStart || '').localeCompare(
+        b.nextSiteEventDate || b.installWindowStart || ''
+      )
+    );
+
+  const overdueSchedule = signals
+    .filter((s) => isActive(s) && s.timeSeverity === 'overdue')
+    .slice()
+    .sort((a, b) =>
+      (a.rollFormDueAt || a.installWindowStart || a.installWindowEnd || '').localeCompare(
+        b.rollFormDueAt || b.installWindowStart || b.installWindowEnd || ''
+      )
+    );
 
   return {
     generatedAt: nowIso,
@@ -536,7 +836,11 @@ export function buildOperationPulse(
       blocked: blocked.length,
       attention: attention.length,
       healthy: signals.filter((s) => s.severity === 'healthy').length,
-      inMotion: inMotion.length
+      inMotion: inMotion.length,
+      rollFormDue: rollFormDue.length,
+      logisticsAttention: logisticsAttention.length,
+      siteThisWeek: siteThisWeek.length,
+      overdueSchedule: overdueSchedule.length
     },
     buckets: {
       blocked,
@@ -544,7 +848,11 @@ export function buildOperationPulse(
       inMotion,
       fabOrOrder,
       commercial,
-      siteUpcoming
+      siteUpcoming,
+      rollFormDue,
+      logisticsAttention,
+      siteThisWeek,
+      overdueSchedule
     },
     signals
   };
@@ -556,10 +864,11 @@ export function buildOperationPulseFromProjects(
   companySettings?: CompanySettings,
   nowIso?: string
 ): OperationPulse {
+  const effectiveNow = nowIso || new Date().toISOString();
   const signals = projects.map((project) =>
-    buildJobSignal(project, { quotes, companySettings })
+    buildJobSignal(project, { quotes, companySettings, nowIso: effectiveNow })
   );
-  return buildOperationPulse(signals, nowIso);
+  return buildOperationPulse(signals, effectiveNow);
 }
 
 export type LeadNextActionMode = 'open_job' | 'create_quote' | 'advance_stage';

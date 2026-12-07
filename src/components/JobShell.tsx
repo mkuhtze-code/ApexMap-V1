@@ -65,6 +65,7 @@ interface Props {
   onSelectStage: (stage: JobStageId) => void;
   onSelectJob: (projectId: string) => void;
   onQuickNewJob: () => void;
+  onOpenSettings?: () => void;
   onOpenAccount: () => void;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote: (updated: Quote) => void;
@@ -126,6 +127,7 @@ export const JobShell: React.FC<Props> = ({
   onSelectStage,
   onSelectJob,
   onQuickNewJob,
+  onOpenSettings,
   onOpenAccount,
   onUpdateProject,
   onUpdateQuote,
@@ -299,6 +301,7 @@ export const JobShell: React.FC<Props> = ({
           onOpenClientPortal(project.id, stats.activeQuote?.id)
         }
         onOpenAllJobs={onOpenAllJobs}
+        onOpenSettings={onOpenSettings}
         onOpenAccount={onOpenAccount}
         onOpenLogTime={onOpenLogTime}
         onOpenOneDrive={onOpenOneDrive}

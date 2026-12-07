@@ -41,6 +41,7 @@ export type NavTab =
   | 'catalogue'
   | 'automations'
   | 'client_portal'
+  | 'settings'
   | 'account'
   | 'admin'
   | 'admin_mcp_keys'

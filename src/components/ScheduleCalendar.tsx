@@ -6,28 +6,25 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Plus, 
-  Clock, 
   MapPin, 
   Users, 
-  Truck, 
-  ShieldCheck, 
-  Hammer, 
-  AlertCircle, 
   Search, 
-  Filter, 
   X, 
-  Check, 
   ArrowRight,
-  FolderKanban,
-  ExternalLink,
-  Layers
+  ExternalLink
 } from 'lucide-react';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  getActiveScheduleEventTypes,
+  WORKING_DAY_LABELS
+} from '../lib/companySettings';
 
 interface Props {
   projects: Project[];
   teamMembers: TeamMember[];
   onUpdateProject: (updated: Project) => void;
   onOpenProjectDetails: (projectId: string) => void;
+  headerSwitcher?: React.ReactNode;
 }
 
 type ScheduleViewMode = 'week_grid' | 'crew_lanes' | 'list';
@@ -46,9 +43,18 @@ export const ScheduleCalendar: React.FC<Props> = ({
   projects,
   teamMembers,
   onUpdateProject,
-  onOpenProjectDetails
+  onOpenProjectDetails,
+  headerSwitcher
 }) => {
-  const [viewMode, setViewMode] = useState<ScheduleViewMode>('week_grid');
+  const companySettings = useCompanySettings();
+  const activeEventTypes = useMemo(
+    () => getActiveScheduleEventTypes(companySettings),
+    [companySettings]
+  );
+
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>(
+    companySettings.schedule.defaultView
+  );
   const [currentWeekOffset, setCurrentWeekOffset] = useState(0); // 0 = this week
   const [selectedCrewFilter, setSelectedCrewFilter] = useState<string>('all');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
@@ -58,9 +64,13 @@ export const ScheduleCalendar: React.FC<Props> = ({
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
   const [targetProjectId, setTargetProjectId] = useState<string>(projects[0]?.id || '');
   const [eventTitle, setEventTitle] = useState('');
-  const [eventType, setEventType] = useState<SiteScheduleEvent['type']>('Rollforming Start');
+  const [eventType, setEventType] = useState<SiteScheduleEvent['type']>(
+    activeEventTypes[0]?.id || 'Rollforming Start'
+  );
   const [eventDate, setEventDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [assignedCrew, setAssignedCrew] = useState<string[]>([teamMembers[0]?.name || 'Marcus Kuhtze']);
+  const [assignedCrew, setAssignedCrew] = useState<string[]>([
+    companySettings.schedule.crewLabels[0] || teamMembers[0]?.name || 'Marcus Kuhtze'
+  ]);
   const [eventNotes, setEventNotes] = useState('');
 
   // Quick Reschedule Event Modal
@@ -81,17 +91,22 @@ export const ScheduleCalendar: React.FC<Props> = ({
       d.setDate(monday.getDate() + i);
       const isoDate = d.toISOString().slice(0, 10);
       const isToday = d.toDateString() === today.toDateString();
+      const dayMeta = WORKING_DAY_LABELS.find((w) => w.dayIndex === d.getDay());
+      const isWorkingDay = dayMeta
+        ? companySettings.schedule.workingDays[dayMeta.key]
+        : true;
       days.push({
         date: d,
         isoDate,
         dayName: d.toLocaleDateString('en-NZ', { weekday: 'short' }),
         dayNumber: d.getDate(),
         monthName: d.toLocaleDateString('en-NZ', { month: 'short' }),
-        isToday
+        isToday,
+        isWorkingDay
       });
     }
     return days;
-  }, [currentWeekOffset]);
+  }, [currentWeekOffset, companySettings.schedule.workingDays]);
 
   // Aggregate all events from all projects
   const allEventsWithProject = useMemo(() => {
@@ -236,150 +251,141 @@ export const ScheduleCalendar: React.FC<Props> = ({
   const getStyle = (type: string) => EVENT_TYPE_STYLES[type] || EVENT_TYPE_STYLES['Default'];
 
   return (
-    <div className="space-y-4">
-      {/* ------------------------------------------------------------- */}
-      {/* 1. FERGUS-GRADE OPERATIONAL CONTROLS BANNER                  */}
-      {/* ------------------------------------------------------------- */}
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 sm:p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          
-          {/* Title & Context */}
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-xs font-mono font-bold">
-                Archtech Operations
+    <div className="space-y-2.5">
+      {/* Compact Operational Schedule Toolbar */}
+      <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {headerSwitcher}
+            <div className="flex items-baseline gap-2 text-xs">
+              <span className="text-sm font-bold tracking-tight text-slate-900">Schedule</span>
+              <span className="text-slate-300">·</span>
+              <span className="font-mono font-semibold text-slate-600 tabular-nums">
+                {filteredEvents.length} events
               </span>
-              <span className="text-xs text-slate-400">·</span>
-              <span className="text-xs font-semibold text-slate-600">Site Scheduling & Crew Dispatch</span>
+              <span className="hidden sm:inline text-slate-300">·</span>
+              <span className="hidden sm:inline font-mono text-slate-500 tabular-nums">
+                {companySettings.schedule.dayStart}–{companySettings.schedule.dayEnd} ({companySettings.schedule.defaultDurationHours}h block)
+              </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-              <span>Trade Schedule</span>
-              <span className="text-xs font-normal text-slate-500 font-mono">
-                ({filteredEvents.length} active site allocations)
-              </span>
-            </h1>
           </div>
 
-          {/* Quick Actions & View Switcher */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* View Mode Toggle */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
               <button
+                type="button"
                 onClick={() => setViewMode('week_grid')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   viewMode === 'week_grid'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Week Calendar
+                Week
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('crew_lanes')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   viewMode === 'crew_lanes'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Crew Lanes
+                Crew
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('list')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                List View
+                List
               </button>
             </div>
 
-            {/* Schedule Event Button */}
             <button
+              type="button"
               onClick={() => setIsAddEventOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 min-h-[34px] bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>Schedule Event</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Event</span>
             </button>
           </div>
         </div>
 
-        {/* ----------------------------------------------------------- */}
-        {/* FILTERS & WEEK NAVIGATION BAR                               */}
-        {/* ----------------------------------------------------------- */}
-        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          
-          {/* Week Navigation */}
-          <div className="flex items-center gap-2">
+        {/* Week Navigation + Inline Filters */}
+        <div className="pt-2 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setCurrentWeekOffset(prev => prev - 1)}
-              className="p-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
               title="Previous Week"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
             <button
+              type="button"
               onClick={() => setCurrentWeekOffset(0)}
-              className="px-2.5 py-1 text-xs font-bold bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 cursor-pointer"
+              className="px-2.5 min-h-[34px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 cursor-pointer"
             >
               This Week
             </button>
 
             <button
+              type="button"
               onClick={() => setCurrentWeekOffset(prev => prev + 1)}
-              className="p-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
               title="Next Week"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            <span className="text-xs font-semibold text-slate-800 ml-1">
+            <span className="text-xs font-semibold text-slate-800 ml-1 tabular-nums">
               {weekDays[0].dayNumber} {weekDays[0].monthName} – {weekDays[6].dayNumber} {weekDays[6].monthName} {weekDays[6].date.getFullYear()}
             </span>
           </div>
 
-          {/* Filter Dropdowns & Search */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="relative flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 placeholder="Search job or site..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-sky-600 w-40 sm:w-48"
+                className="pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-sky-600 w-full sm:w-44"
               />
             </div>
 
-            {/* Crew Filter */}
             <select
               value={selectedCrewFilter}
               onChange={(e) => setSelectedCrewFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
             >
-              <option value="all">All Crew Members</option>
+              <option value="all">All Crew</option>
               {teamMembers.map(m => (
-                <option key={m.id} value={m.name}>{m.name} ({m.role.split(' ')[0]})</option>
+                <option key={m.id} value={m.name}>{m.name.split(' ')[0]} ({m.role.split(' ')[0]})</option>
               ))}
             </select>
 
-            {/* Event Type Filter */}
             <select
               value={selectedTypeFilter}
               onChange={(e) => setSelectedTypeFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
             >
-              <option value="all">All Event Types</option>
-              <option value="Rollforming Start">Rollforming Start</option>
-              <option value="HIAB Crane Delivery">HIAB Crane Delivery</option>
-              <option value="Scaffold Inspection">Scaffold Inspection</option>
-              <option value="Underlay Dry-In">Underlay Dry-In</option>
-              <option value="Council Inspection">Council Inspection</option>
-              <option value="PS3 Handover">PS3 Handover</option>
+              <option value="all">All Types</option>
+              {activeEventTypes.map((et) => (
+                <option key={et.id} value={et.id}>
+                  {et.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -398,6 +404,8 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 className={`flex flex-col rounded-xl border transition-all ${
                   day.isToday 
                     ? 'bg-sky-50/40 border-sky-300 ring-1 ring-sky-200' 
+                    : !day.isWorkingDay
+                    ? 'bg-slate-50/90 border-slate-200/70 opacity-75'
                     : 'bg-white border-slate-200/90'
                 }`}
               >
@@ -407,7 +415,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 }`}>
                   <div>
                     <span className="font-bold text-slate-900 uppercase tracking-wide text-[11px] block">
-                      {day.dayName}
+                      {day.dayName}{!day.isWorkingDay ? ' · Off' : ''}
                     </span>
                     <span className="text-[10px] text-slate-500 font-mono">
                       {day.dayNumber} {day.monthName}
@@ -677,15 +685,24 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Event Type</label>
                   <select
                     value={eventType}
-                    onChange={(e) => setEventType(e.target.value as any)}
+                    onChange={(e) => {
+                      const nextType = e.target.value as SiteScheduleEvent['type'];
+                      setEventType(nextType);
+                      if (
+                        nextType === 'HIAB Crane Delivery' &&
+                        !eventNotes.trim() &&
+                        companySettings.delivery.defaultSiteAccessNote
+                      ) {
+                        setEventNotes(companySettings.delivery.defaultSiteAccessNote);
+                      }
+                    }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2"
                   >
-                    <option value="Rollforming Start">Rollforming Start</option>
-                    <option value="HIAB Crane Delivery">HIAB Crane Delivery</option>
-                    <option value="Scaffold Inspection">Scaffold Inspection</option>
-                    <option value="Underlay Dry-In">Underlay Dry-In</option>
-                    <option value="Council Inspection">Council Inspection</option>
-                    <option value="PS3 Handover">PS3 Handover</option>
+                    {activeEventTypes.map((et) => (
+                      <option key={et.id} value={et.id}>
+                        {et.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -701,25 +718,38 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Assign Crew</label>
+                <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                  Assign Crew ({companySettings.schedule.defaultDurationHours}h default block)
+                </label>
                 <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  {teamMembers.map(member => (
-                    <label key={member.id} className="flex items-center gap-2 cursor-pointer text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={assignedCrew.includes(member.name)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setAssignedCrew(prev => [...prev, member.name]);
-                          } else {
-                            setAssignedCrew(prev => prev.filter(n => n !== member.name));
-                          }
-                        }}
-                        className="rounded text-sky-600 focus:ring-sky-600"
-                      />
-                      <span>{member.name.split(' ')[0]} ({member.role.split(' ')[0]})</span>
-                    </label>
-                  ))}
+                  {Array.from(
+                    new Set([
+                      ...companySettings.schedule.crewLabels,
+                      ...teamMembers.map((m) => m.name)
+                    ])
+                  ).map((label) => {
+                    const matchedMember = teamMembers.find((m) => m.name === label);
+                    const display = matchedMember
+                      ? `${matchedMember.name.split(' ')[0]} (${matchedMember.role.split(' ')[0]})`
+                      : label;
+                    return (
+                      <label key={label} className="flex items-center gap-2 cursor-pointer text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={assignedCrew.includes(label)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setAssignedCrew((prev) => [...prev, label]);
+                            } else {
+                              setAssignedCrew((prev) => prev.filter((n) => n !== label));
+                            }
+                          }}
+                          className="rounded text-sky-600 focus:ring-sky-600"
+                        />
+                        <span className="truncate">{display}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 

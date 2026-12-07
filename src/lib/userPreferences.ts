@@ -18,9 +18,20 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   phone: ''
 };
 
+export const USER_PREFERENCES_EVENT = 'archtech-user-prefs-updated';
+
 function storageKey(userId?: string | null): string {
   const cleanId = (userId || 'local-operator').trim() || 'local-operator';
   return `archtech_user_prefs_${cleanId}`;
+}
+
+export function hasCustomUserPreferences(userId?: string | null): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    return Boolean(localStorage.getItem(storageKey(userId)));
+  } catch {
+    return false;
+  }
 }
 
 export function loadUserPreferences(userId?: string | null): UserPreferences {
@@ -72,6 +83,13 @@ export function saveUserPreferences(
       localStorage.setItem(storageKey(userId), JSON.stringify(next));
     } catch {
       // ignore quota errors cleanly
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(USER_PREFERENCES_EVENT, { detail: next }));
+    } catch {
+      // ignore custom event failures
     }
   }
   return next;

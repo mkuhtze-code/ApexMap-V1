@@ -124,6 +124,14 @@ export function canAccessAdmin(role: AppRoleName): boolean {
   return canManageUsers(role);
 }
 
+export function canManageCompanySettings(role: AppRoleName): boolean {
+  return canManageUsers(role);
+}
+
+export function canAccessSettings(role: AppRoleName): boolean {
+  return role !== 'client';
+}
+
 export function canUploadDriveFiles(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).upload_files;
 }

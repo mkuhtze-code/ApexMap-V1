@@ -47,6 +47,13 @@ import {
   exportRoofBomToCsv,
   getSheetOrderAssumptionText
 } from '../../utils/exactRoofingBomBridge';
+import { useCompanySettings } from '../../hooks/useCompanySettings';
+import {
+  getDefaultDeliveryMethod,
+  getDeliveryEtaLabel,
+  getEnabledDeliveryMethods,
+  SUPPLIER_BRANCH_OPTIONS
+} from '../../lib/companySettings';
 import { buildOrderPackViaPipeline } from '../../utils/roofPipeline';
 import {
   MODULAR_COIL_MATERIALS,
@@ -175,6 +182,15 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   onOpenFlashingOrders
 }) => {
   const { supabaseUser, profile } = useAuth();
+  const companySettings = useCompanySettings();
+  const enabledDeliveryMethods = useMemo(
+    () => getEnabledDeliveryMethods(companySettings),
+    [companySettings]
+  );
+  const defaultDeliveryMethod = useMemo(
+    () => getDefaultDeliveryMethod(companySettings),
+    [companySettings]
+  );
   const [isSavingPackToDrive, setIsSavingPackToDrive] = useState(false);
   const [modalTab, setModalTab] = useState<'orders' | 'order_pack' | 'quote'>(
     initialModalTab ||
@@ -187,9 +203,15 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
   // Ordering tab state
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
-    'The Roofing Store (Highbrook)'
+    companySettings.catalogueDefaults.defaultSupplier
   );
-  const [urgency, setUrgency] = useState<OnsiteMaterialOrder['urgency']>('Standard Delivery');
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
+    defaultDeliveryMethod.id
+  );
+  const selectedDeliveryMethod =
+    enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
+    defaultDeliveryMethod;
+  const urgency: OnsiteMaterialOrder['urgency'] = selectedDeliveryMethod.orderUrgency;
   const [includeSheets, setIncludeSheets] = useState<boolean>(true);
   const [includeFlashings, setIncludeFlashings] = useState<boolean>(true);
   const [includeHardware, setIncludeHardware] = useState<boolean>(true);
@@ -696,6 +718,18 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     const hasUl = includeUnderlay && bom.estimatedUnderlayRolls > 0;
     if (!hasSheets && !hasFlash && !hasHw && !hasUl) return;
 
+    if (
+      companySettings.rollForming.requireRollFormDateBeforeOrderLock &&
+      project &&
+      !(project.fieldSchedule || []).some((e) => e.type === 'Rollforming Start' && Boolean(e.date)) &&
+      !project.deliveryDate
+    ) {
+      setDispatchedNotice(
+        `Schedule a Rollforming Start date (${companySettings.rollForming.workshopLocation}) before dispatching this order.`
+      );
+      return;
+    }
+
     if (hasFlash) {
       pushAssignmentsToFlashingWorkshop(assignments, project);
     }
@@ -705,6 +739,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
       orderedBy: activeMemberName,
       supplier,
       urgency,
+      deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
       bom,
       includeSheets: hasSheets,
       includeFlashings: hasFlash,
@@ -2146,40 +2181,39 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         }
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white outline-none"
                       >
-                        <option value="The Roofing Store (Highbrook)">
-                          The Roofing Store (Highbrook)
-                        </option>
-                        <option value="The Roofing Store (Albany)">
-                          The Roofing Store (Albany)
-                        </option>
-                        <option value="The Roofing Store (East Tamaki)">
-                          The Roofing Store (East Tamaki)
-                        </option>
-                        <option value="The Roofing Store (Hamilton)">
-                          The Roofing Store (Hamilton)
-                        </option>
+                        {SUPPLIER_BRANCH_OPTIONS.map((branch) => (
+                          <option key={branch} value={branch}>
+                            {branch}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
                     <div>
                       <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                        Delivery Timing
+                        Delivery Method &amp; Timing
                       </label>
                       <select
-                        value={urgency}
-                        onChange={(e) =>
-                          setUrgency(e.target.value as OnsiteMaterialOrder['urgency'])
-                        }
+                        value={selectedDeliveryMethod.id}
+                        onChange={(e) => setSelectedDeliveryId(e.target.value)}
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white outline-none"
                       >
-                        <option value="Standard Delivery">Standard Delivery (2 days)</option>
-                        <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
-                        <option value="Foreman Branch Collection">
-                          Foreman Branch Collection
-                        </option>
+                        {enabledDeliveryMethods.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label} ({getDeliveryEtaLabel(m)})
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
+
+                  {bom.sheetGroups.some(
+                    (g) => g.lengthM > companySettings.rollForming.maxRunLengthM
+                  ) && (
+                    <div className="px-3 py-2 rounded-lg bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200 tabular-nums">
+                      Run length warning: one or more sheets exceed {companySettings.rollForming.maxRunLengthM}m practical limit ({companySettings.rollForming.workshopLocation} · {companySettings.rollForming.defaultLeadDays}d lead).
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
                     <label className="flex items-center gap-2 cursor-pointer">

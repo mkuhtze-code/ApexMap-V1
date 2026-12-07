@@ -140,6 +140,15 @@ export type McpApiKeyRow = {
   revoked_at: string | null;
 };
 
+export type CompanySettingsRow = {
+  id: string;
+  version: number;
+  settings: Record<string, unknown>;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -299,6 +308,24 @@ export type Database = {
           last_used_at?: string | null;
           expires_at?: string | null;
           revoked_at?: string | null;
+        };
+        Relationships: [];
+      };
+      company_settings: {
+        Row: CompanySettingsRow;
+        Insert: {
+          id?: string;
+          version?: number;
+          settings?: Record<string, unknown>;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          version?: number;
+          settings?: Record<string, unknown>;
+          updated_by?: string | null;
+          updated_at?: string;
         };
         Relationships: [];
       };

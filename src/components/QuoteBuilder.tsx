@@ -120,6 +120,20 @@ import {
   buildBlankDraftQuoteFromLead,
   getQuotesForProject
 } from '../utils/projectScoping';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import type { CompanySettings } from '../lib/companySettings';
+
+function buildDefaultProposalCoverLetter(
+  quote: Quote,
+  companyProfile: CompanySettings['companyProfile']
+): string {
+  if (quote.proposalCoverLetter) return quote.proposalCoverLetter;
+  const { tradeName, lbpSupervisorName, lbpNumber, warrantyYears } = companyProfile;
+  if (quote.category === 'Residential Re-Roof' || quote.profile?.includes('Corrugate')) {
+    return `Thank you for inviting ${tradeName} to provide a comprehensive re-roofing proposal for your home at ${quote.siteAddress || 'your property'}.\n\n${tradeName} specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and pets safe.\n\nYour new ${quote.profile || 'profiled metal'} roof in ${quote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a ${warrantyYears}-Year ${tradeName} Workmanship Guarantee supervised by Licensed Building Practitioner ${lbpSupervisorName} (${lbpNumber}).`;
+  }
+  return `Thank you for the opportunity to present our comprehensive quotation for the profiled metal roofing package at ${quote.siteAddress || 'the specified site'}.\n\n${tradeName} is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of ${lbpSupervisorName} (${lbpNumber}), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`;
+}
 
 interface Props {
   quotes: Quote[];
@@ -154,6 +168,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   initialProjectId,
   onBackToJob
 }) => {
+  const companySettings = useCompanySettings();
   const scopedProject = useMemo(
     () => (initialProjectId ? projects.find((p) => p.id === initialProjectId) : undefined),
     [initialProjectId, projects]
@@ -1364,11 +1379,8 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [hiddenSectionIds, setHiddenSectionIds] = useState<string[]>([]);
   const [showCoverLetter, setShowCoverLetter] = useState(true);
   const [isEditingCoverLetter, setIsEditingCoverLetter] = useState(false);
-  const [coverLetterText, setCoverLetterText] = useState(
-    activeQuote.proposalCoverLetter ||
-    (activeQuote.category === 'Residential Re-Roof' || activeQuote.profile?.includes('Corrugate')
-      ? `Thank you for inviting Archtech to provide a comprehensive re-roofing proposal for your home at ${activeQuote.siteAddress || 'your property'}.\n\nArchtech specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and pets safe.\n\nYour new ${activeQuote.profile || 'profiled metal'} roof in ${activeQuote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a 10-Year Archtech Workmanship Guarantee supervised by Licensed Building Practitioner Marcus Kuhtze (BP134821).`
-      : `Thank you for the opportunity to present our comprehensive quotation for the profiled metal roofing package at ${activeQuote.siteAddress || 'the specified site'}.\n\nArchtech is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of Marcus Kuhtze (BP134821), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
+  const [coverLetterText, setCoverLetterText] = useState(() =>
+    buildDefaultProposalCoverLetter(activeQuote, companySettings.companyProfile)
   );
   const [showWarrantyBlock, setShowWarrantyBlock] = useState(true);
   const [showPaymentMilestones, setShowPaymentMilestones] = useState(true);
@@ -1423,12 +1435,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         ? 'residential_reroof'
         : 'architectural');
     setProposalTemplate(nextTemplate);
-    setCoverLetterText(
-      activeQuote.proposalCoverLetter ||
-        (activeQuote.category === 'Residential Re-Roof' || activeQuote.profile?.includes('Corrugate')
-          ? `Thank you for inviting Archtech to provide a comprehensive re-roofing proposal for your home at ${activeQuote.siteAddress || 'your property'}.\n\nArchtech specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and pets safe.\n\nYour new ${activeQuote.profile || 'profiled metal'} roof in ${activeQuote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a 10-Year Archtech Workmanship Guarantee supervised by Licensed Building Practitioner Marcus Kuhtze (BP134821).`
-          : `Thank you for the opportunity to present our comprehensive quotation for the profiled metal roofing package at ${activeQuote.siteAddress || 'the specified site'}.\n\nArchtech is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of Marcus Kuhtze (BP134821), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
-    );
+    setCoverLetterText(buildDefaultProposalCoverLetter(activeQuote, companySettings.companyProfile));
     setScopeInclusions(activeQuote.proposalInclusions || DEFAULT_SCOPE_INCLUSIONS);
     setScopeExclusions(activeQuote.proposalExclusions || DEFAULT_SCOPE_EXCLUSIONS);
     setPaymentMilestones(activeQuote.proposalPaymentMilestones || DEFAULT_PAYMENT_MILESTONES);
@@ -4308,6 +4315,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         onClose={() => setIsSmartTakeoffModalOpen(false)}
         activeQuote={activeQuote}
         onApplyScope={handleApplySmartScope}
+        defaultEdgeProtection={companySettings.siteDefaults.includeEdgeProtectionDefault}
       />
 
       <SmartComplianceAuditorDrawer

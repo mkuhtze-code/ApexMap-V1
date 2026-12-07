@@ -31,6 +31,7 @@ import {
   Eye,
   SlidersHorizontal
 } from 'lucide-react';
+import { useCompanySettings } from '../hooks/useCompanySettings';
 
 export interface ProposalPreviewProps {
   quote: Quote;
@@ -78,6 +79,9 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   onOpenAIPolisher,
   className = ''
 }) => {
+  const companySettings = useCompanySettings();
+  const { tradeName, lbpSupervisorName, lbpNumber, warrantyYears } = companySettings.companyProfile;
+
   // Presentation Controls State
   const [template, setTemplate] = useState<ProposalTemplate>(() => {
     if (quote.proposalTemplate) return quote.proposalTemplate as ProposalTemplate;
@@ -92,8 +96,8 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   const [coverLetterText, setCoverLetterText] = useState(
     quote.proposalCoverLetter ||
     (quote.category === 'Residential Re-Roof' || quote.profile?.includes('Corrugate')
-      ? `Thank you for inviting Archtech to provide a comprehensive re-roofing proposal for your property at ${quote.siteAddress || 'your address'}.\n\nArchtech specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and property safe.\n\nYour new ${quote.profile || 'profiled metal'} roof in ${quote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a 10-Year Archtech Workmanship Guarantee supervised by Licensed Building Practitioner Marcus Kuhtze (BP134821).`
-      : `Thank you for the opportunity to present our comprehensive architectural quotation for the profiled metal envelope package at ${quote.siteAddress || 'the specified site'}.\n\nArchtech is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of Marcus Kuhtze (BP134821), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
+      ? `Thank you for inviting ${tradeName} to provide a comprehensive re-roofing proposal for your property at ${quote.siteAddress || 'your address'}.\n\n${tradeName} specializes in all profiled metal roofing — delivering turn-key strip-and-replace solutions with complete peace of mind. We carefully stage our work each day to ensure your home remains completely weather-tight throughout the project. Our team provides WorkSafe-certified perimeter edge protection, thorough structural purlin inspections, and daily magnetic sweeps of your grounds to keep your family and property safe.\n\nYour new ${quote.profile || 'profiled metal'} roof in ${quote.material || 'prepainted steel'} is sourced directly from The Roofing Store, backed by up to 35-year manufacturer warranties and a ${warrantyYears}-Year ${tradeName} Workmanship Guarantee supervised by Licensed Building Practitioner ${lbpSupervisorName} (${lbpNumber}).`
+      : `Thank you for the opportunity to present our comprehensive architectural quotation for the profiled metal envelope package at ${quote.siteAddress || 'the specified site'}.\n\n${tradeName} is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of ${lbpSupervisorName} (${lbpNumber}), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
   );
 
   // Optional Enhancements Selection State
@@ -510,7 +514,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
                 <span className="font-mono text-slate-400">
-                  LBP BP134821 Active
+                  LBP {lbpNumber} Active
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
@@ -553,7 +557,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </span>
                 <span aria-hidden="true" className="text-amber-800">·</span>
                 <span className="font-mono text-slate-300">
-                  WorkSafe NZ Edge Protection &amp; 10-Yr Guarantee
+                  WorkSafe NZ Edge Protection &amp; {warrantyYears}-Yr Guarantee
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
@@ -574,7 +578,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 <span className="font-semibold text-amber-400 text-xs">{formatDate(quote.expiresAt)}</span>
               </div>
               <div className="text-[10px] text-emerald-400 font-bold pt-1">
-                ✓ LBP Supervised (BP134821)
+                ✓ LBP Supervised ({lbpNumber})
               </div>
             </div>
           </div>
@@ -981,7 +985,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                   25-Year Vitor+® / MagnaFlow® Performance Warranty &amp; PS3 Producer Statement
                 </h4>
                 <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                  All roll-formed profiled metal panels and custom flashings carry The Roofing Store's 25-year to 35-year substrate and coating durability guarantee against marine corrosion, delamination, and UV fade. Archtech warrants all installation weathertightness for 10 years in full accordance with NZBC E2/AS1, with formal Producer Statement PS3 provided for Council Code Compliance Certificate (CCC).
+                  All roll-formed profiled metal panels and custom flashings carry The Roofing Store's 25-year to 35-year substrate and coating durability guarantee against marine corrosion, delamination, and UV fade. {tradeName} warrants all installation weathertightness for {warrantyYears} years in full accordance with NZBC E2/AS1, with formal Producer Statement PS3 provided for Council Code Compliance Certificate (CCC).
                 </p>
               </div>
             </div>

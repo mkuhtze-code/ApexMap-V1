@@ -535,6 +535,22 @@ async function runTests() {
   for (const p of clear0Data.planes) {
     assert.equal(p.eaveHeightM, 2.7, 'Unpinned planes must restore to level default 2.7m');
   }
+  const jobAfterClear = await executeMcpTool({
+    tool: 'apex_get_job',
+    arguments: { jobId },
+    actor: STAFF_ACTOR,
+    store
+  });
+  if (jobAfterClear.body.ok) {
+    const levels = (
+      jobAfterClear.body.data as {
+        job: { roofPlanModel?: { levels?: Array<{ outline: { edges: Array<{ eaveHeightM?: number }> } }> } };
+      }
+    ).job.roofPlanModel?.levels || [];
+    for (const edge of levels[0]?.outline.edges || []) {
+      assert.equal(edge.eaveHeightM, 2.7, 'MCP clear pin must reset outline edge eaveHeightM to 2.7m');
+    }
+  }
 
   // Set low pitch (4 deg) on TRS Corrugate 0.55mm -> emits NZMRM minimum pitch warning
   const pitchRes = await executeMcpTool({
@@ -629,6 +645,27 @@ async function runTests() {
   updatedAt = pinAfterAssignData.updatedAt;
   assert.equal(pinAfterAssignData.flashingConflicts.length, 0);
 
+  const flashAfterPinRes = await executeMcpTool({
+    tool: 'apex_get_flashings',
+    arguments: { jobId },
+    actor: STAFF_ACTOR,
+    store
+  });
+  assert.equal(flashAfterPinRes.body.ok, true);
+  if (flashAfterPinRes.body.ok) {
+    const fData = flashAfterPinRes.body.data as {
+      assignments: Array<{ lineId: string; eaveHeightM?: number }>;
+    };
+    const syncedFirst = fData.assignments.find((a) => a.lineId === firstLineId);
+    if (syncedFirst && syncedFirst.eaveHeightM !== undefined) {
+      assert.equal(
+        syncedFirst.eaveHeightM,
+        3.3,
+        'apex_pin_eave_height must cascade solved 3.3m height onto flashing assignment'
+      );
+    }
+  }
+
   // Drop plane0 pitch after flashing assigned -> verifies pitchConflicts & completenessReport update synchronously
   const lowPitchCascadeRes = await executeMcpTool({
     tool: 'apex_set_plane_pitch',
@@ -678,7 +715,7 @@ async function runTests() {
   if (!clearPinAfterRes.body.ok) throw new Error('Clear pin after failed');
   updatedAt = (clearPinAfterRes.body.data as { updatedAt: string }).updatedAt;
 
-  // Full recompute refresh
+  // Full recompute refresh + second pass strict idempotence check
   const recomputeRes = await executeMcpTool({
     tool: 'apex_recompute_geometry',
     arguments: { jobId, sheetOrderMode: 'optimized', expectedUpdatedAt: updatedAt },
@@ -689,7 +726,42 @@ async function runTests() {
   });
   assert.equal(recomputeRes.httpStatus, 200);
   if (!recomputeRes.body.ok) throw new Error('Recompute failed');
-  updatedAt = (recomputeRes.body.data as { updatedAt: string }).updatedAt;
+  const firstRecompData = recomputeRes.body.data as {
+    updatedAt: string;
+    takeoffSummary: {
+      totalSheetsCount: number;
+      totalOrderedLm: number;
+      totalFlashingSticks: number;
+      totalFlashingLm: number;
+    };
+  };
+  updatedAt = firstRecompData.updatedAt;
+
+  const recomputeRes2 = await executeMcpTool({
+    tool: 'apex_recompute_geometry',
+    arguments: { jobId, sheetOrderMode: 'optimized', expectedUpdatedAt: updatedAt },
+    requestId: crypto.randomUUID(),
+    confirmed: true,
+    actor: STAFF_ACTOR,
+    store
+  });
+  assert.equal(recomputeRes2.httpStatus, 200);
+  if (!recomputeRes2.body.ok) throw new Error('Second recompute failed');
+  const secondRecompData = recomputeRes2.body.data as {
+    updatedAt: string;
+    staleFlashingUpdatesCount: number;
+    orphanFlashingsRemovedCount: number;
+    takeoffSummary: {
+      totalSheetsCount: number;
+      totalOrderedLm: number;
+      totalFlashingSticks: number;
+      totalFlashingLm: number;
+    };
+  };
+  updatedAt = secondRecompData.updatedAt;
+  assert.equal(secondRecompData.staleFlashingUpdatesCount, 0, 'Double MCP recompute must report 0 stale changes');
+  assert.equal(secondRecompData.orphanFlashingsRemovedCount, 0, 'Double MCP recompute must remove 0 orphans');
+  assert.deepEqual(secondRecompData.takeoffSummary, firstRecompData.takeoffSummary, 'Double MCP recompute takeoff summary must match identically');
 
   // Takeoff & Commercial-Neutral OrderPack + E2 evaluation
   const takeoffRes = await executeMcpTool({

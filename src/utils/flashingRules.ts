@@ -1133,6 +1133,33 @@ export function detectStaleFlashingAssignments(
       }
     }
 
+    if (isRuleOwned && outOfScope) {
+      hasChanges = true;
+      staleItems.push({
+        assignment: assign,
+        line,
+        reasons: [`Edge marked out of scope for ${line.flashingKind} rule`],
+        deltaLengthM: +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3)
+      });
+      warnings.push(`Removed rule flashing on "${line.label}" because it is now out of scope.`);
+      return;
+    }
+
+    const matchedRuleSameKind =
+      isRuleOwned &&
+      !kindChanged &&
+      options?.ruleSet &&
+      options?.flashingContext &&
+      options?.libraryProfiles
+        ? resolveMatchingFlashingRule(options.ruleSet.rules, line.flashingKind, {
+            ...options.flashingContext,
+            pitchDeg: avgPitch ?? options.flashingContext.pitchDeg
+          })
+        : null;
+    const ruleProfileChanged = Boolean(
+      matchedRuleSameKind && assign.ruleId && matchedRuleSameKind.id !== assign.ruleId
+    );
+
     const reasons: string[] = [];
     const deltaLengthM = +(line.trueSlopeLengthM - assign.trueSlopeLengthM).toFixed(3);
     const deltaPlanM = +(line.planLengthM - assign.planLengthM).toFixed(3);
@@ -1157,6 +1184,11 @@ export function detectStaleFlashingAssignments(
       Math.abs(currentEaveH - assign.eaveHeightM) > 0.02
     ) {
       reasons.push(`Eave Z changed ${assign.eaveHeightM.toFixed(2)}m -> ${currentEaveH.toFixed(2)}m`);
+    }
+    if (ruleProfileChanged && matchedRuleSameKind) {
+      reasons.push(
+        `Active flashing rule changed to ${matchedRuleSameKind.productCode || matchedRuleSameKind.id}`
+      );
     }
 
     if (reasons.length === 0) {
@@ -1184,6 +1216,85 @@ export function detectStaleFlashingAssignments(
 
     hasChanges = true;
     staleItems.push({ assignment: assign, line, reasons, deltaLengthM });
+
+    if (
+      ruleProfileChanged &&
+      matchedRuleSameKind &&
+      options?.ruleSet &&
+      options?.flashingContext &&
+      options?.libraryProfiles
+    ) {
+      const recommendation = recommendFlashingForRoofLine(
+        line,
+        options.flashingContext,
+        options.ruleSet.rules,
+        options.libraryProfiles
+      );
+      const profile = resolveLibraryProfileForRule(
+        matchedRuleSameKind,
+        line,
+        options.libraryProfiles
+      );
+      const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, matchedRuleSameKind);
+      const extracted = profile
+        ? extractAssignmentFlashingSpecs(profile, line.flashingKind)
+        : {
+            productCode: matchedRuleSameKind.productCode,
+            developedBlankWidthMm: Math.max(matchedRuleSameKind.coverMm + 120, 250),
+            girthTier: '301-450mm',
+            bendCount: 2,
+            keyAnglesDeg: [],
+            hasHemCrush: false
+          };
+      const blankWidthMm = Math.max(
+        extracted.developedBlankWidthMm,
+        Math.round(matchedRuleSameKind.coverMm || 0)
+      );
+      const productCode = (matchedRuleSameKind.productCode || extracted.productCode)
+        .trim()
+        .toUpperCase();
+      const notesText =
+        matchedRuleSameKind.shopNotes?.trim() || getDefaultMitreNotes(line.flashingKind);
+
+      syncedAssignments.push({
+        ...assign,
+        lineLabel: line.label,
+        flashingKind: line.flashingKind,
+        profileId: profile?.id || matchedRuleSameKind.libraryProfileId,
+        profileName: profile?.name || matchedRuleSameKind.label || productCode,
+        productCode,
+        developedBlankWidthMm: blankWidthMm,
+        girthTier: extracted.girthTier,
+        bendCount: extracted.bendCount,
+        keyAnglesDeg: extracted.keyAnglesDeg,
+        hasHemCrush: extracted.hasHemCrush,
+        planLengthM: line.planLengthM,
+        trueSlopeLengthM: line.trueSlopeLengthM,
+        pieceLengthLm: stickPlan.pieceLengthLm,
+        pieceLengthMm: stickPlan.pieceLengthMm,
+        quantity: stickPlan.quantity,
+        totalLinearMetres: stickPlan.totalLinearMetres,
+        notes: notesText,
+        ruleId: matchedRuleSameKind.id,
+        coverMm: matchedRuleSameKind.coverMm,
+        preferredStickMm: matchedRuleSameKind.preferredStickMm,
+        maxStickMm: matchedRuleSameKind.maxStickMm,
+        joinAllowanceMm: matchedRuleSameKind.joinAllowanceMm,
+        endAllowanceMm: matchedRuleSameKind.endAllowanceMm,
+        shopNotes: matchedRuleSameKind.shopNotes,
+        ...(typeof avgPitch === 'number' ? { pitchDeg: avgPitch } : {}),
+        ...(typeof currentEaveH === 'number' ? { eaveHeightM: currentEaveH } : {}),
+        recommendationReason: recommendation.reason,
+        recommendationConfidence: recommendation.confidence,
+        leftEndTreatment: recommendation.leftEndTreatment,
+        rightEndTreatment: recommendation.rightEndTreatment,
+        assignedAt: nowIso
+      });
+      warnings.push(
+        `Re-resolved rule flashing on "${line.label}" to ${productCode} for updated slope/context.`
+      );
+      return;
+    }
 
     const stickPlan = computeRuleStickPlan(line.trueSlopeLengthM, {
       preferredStickMm: assign.preferredStickMm || Math.round(assign.pieceLengthLm * 1000) || 2400,

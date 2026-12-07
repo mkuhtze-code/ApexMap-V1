@@ -41,6 +41,13 @@ import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  getDefaultDeliveryMethod,
+  getDeliveryEtaLabel,
+  getEnabledDeliveryMethods,
+  SUPPLIER_BRANCH_OPTIONS
+} from '../lib/companySettings';
 
 interface Props {
   project: Project;
@@ -75,13 +82,29 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   onOpenQuoteStage
 }) => {
   const reduced = useReducedMotion();
-  const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
-    'The Roofing Store (Albany)'
+  const companySettings = useCompanySettings();
+  const enabledDeliveryMethods = useMemo(
+    () => getEnabledDeliveryMethods(companySettings),
+    [companySettings]
   );
-  const [urgency, setUrgency] = useState<OnsiteMaterialOrder['urgency']>(
-    'Standard Delivery'
+  const defaultDeliveryMethod = useMemo(
+    () => getDefaultDeliveryMethod(companySettings),
+    [companySettings]
+  );
+
+  const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
+    companySettings.catalogueDefaults.defaultSupplier
+  );
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
+    defaultDeliveryMethod.id
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [orderGuardError, setOrderGuardError] = useState<string | null>(null);
+
+  const selectedDeliveryMethod =
+    enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
+    defaultDeliveryMethod;
+  const urgency: OnsiteMaterialOrder['urgency'] = selectedDeliveryMethod.orderUrgency;
 
   const metrics = useMemo(() => extractModelMetrics(project), [project]);
   const model = (project.roofPlanModel || {}) as Record<string, any>;
@@ -173,13 +196,40 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     ]
   );
 
+  const maxSheetLengthM = useMemo(() => {
+    if (!bom || bom.sheetGroups.length === 0) return 0;
+    return Math.max(...bom.sheetGroups.map((g) => g.lengthM));
+  }, [bom]);
+
+  const exceedsMaxRunLength =
+    maxSheetLengthM > companySettings.rollForming.maxRunLengthM;
+
+  const hasScheduledRollFormDate = useMemo(() => {
+    const hasRollFormEvent = (project.fieldSchedule || []).some(
+      (evt) => evt.type === 'Rollforming Start' && Boolean(evt.date)
+    );
+    return hasRollFormEvent || Boolean(project.deliveryDate);
+  }, [project.fieldSchedule, project.deliveryDate]);
+
   const handleSaveMaterialOrder = () => {
     if (!bom || !orderPack) return;
+    if (
+      companySettings.rollForming.requireRollFormDateBeforeOrderLock &&
+      !hasScheduledRollFormDate
+    ) {
+      setOrderGuardError(
+        `Roll-forming booking required before order lock (${companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.`
+      );
+      return;
+    }
+    setOrderGuardError(null);
+
     const newOrder = buildCompleteBomMaterialOrder({
       project,
       orderedBy: activeMemberName,
       supplier,
       urgency,
+      deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
       bom,
       includeSheets: true,
       includeFlashings: true,
@@ -289,30 +339,23 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   }
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
-                  <option value="The Roofing Store (Albany)">
-                    The Roofing Store (Albany)
-                  </option>
-                  <option value="The Roofing Store (East Tamaki)">
-                    The Roofing Store (East Tamaki)
-                  </option>
-                  <option value="The Roofing Store (Highbrook)">
-                    The Roofing Store (Highbrook)
-                  </option>
-                  <option value="The Roofing Store (Hamilton)">
-                    The Roofing Store (Hamilton)
-                  </option>
+                  {SUPPLIER_BRANCH_OPTIONS.map((branch) => (
+                    <option key={branch} value={branch}>
+                      {branch}
+                    </option>
+                  ))}
                 </select>
 
                 <select
-                  value={urgency}
-                  onChange={(e) =>
-                    setUrgency(e.target.value as OnsiteMaterialOrder['urgency'])
-                  }
+                  value={selectedDeliveryMethod.id}
+                  onChange={(e) => setSelectedDeliveryId(e.target.value)}
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
-                  <option value="Standard Delivery">Standard Delivery</option>
-                  <option value="Foreman Branch Collection">Foreman Branch Collection</option>
-                  <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
+                  {enabledDeliveryMethods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({getDeliveryEtaLabel(m)})
+                    </option>
+                  ))}
                 </select>
 
                 <motion.button
@@ -383,10 +426,46 @@ export const TakeoffOrderStage: React.FC<Props> = ({
           </div>
         )}
 
+        {orderGuardError && (
+          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{orderGuardError}</span>
+          </div>
+        )}
+
         {savedNotice && (
           <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{savedNotice}</span>
+          </div>
+        )}
+
+        {exceedsMaxRunLength && (
+          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 tabular-nums">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Longest sheet ({maxSheetLengthM.toFixed(2)}m) exceeds configured max practical run length ({companySettings.rollForming.maxRunLengthM}m at {companySettings.rollForming.workshopLocation}).
+            </span>
+          </div>
+        )}
+
+        {(selectedDeliveryMethod.requiresCraneBooking || selectedDeliveryMethod.requiresAccessNote) && (
+          <div className="px-3 py-2 rounded-lg bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-[11px] text-slate-300 flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="font-semibold text-white">{selectedDeliveryMethod.label}</span>
+            <span className="text-slate-500">·</span>
+            <span>Roll-forming lead: {companySettings.rollForming.defaultLeadDays}d</span>
+            {selectedDeliveryMethod.requiresCraneBooking && (
+              <>
+                <span className="text-slate-500">·</span>
+                <span className="text-amber-300">Crane / HIAB booking required</span>
+              </>
+            )}
+            {selectedDeliveryMethod.requiresAccessNote && companySettings.delivery.defaultSiteAccessNote && (
+              <>
+                <span className="text-slate-500">·</span>
+                <span>{companySettings.delivery.defaultSiteAccessNote}</span>
+              </>
+            )}
           </div>
         )}
 

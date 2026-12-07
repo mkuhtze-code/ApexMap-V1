@@ -57,6 +57,7 @@ import { ScheduleSiteHub } from './components/ScheduleSiteHub';
 import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
+import { SettingsPage } from './components/SettingsPage';
 import { AdminUsersPage } from './components/AdminUsersPage';
 import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
 import { AdminLearningPage } from './components/AdminLearningPage';
@@ -82,6 +83,7 @@ import {
 } from './types/exactRoofing';
 import { RoofingProfile, CoilMaterial } from './types/crm';
 import { useAuth } from './contexts/AuthContext';
+import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
 import { canManageUsers } from './lib/authority';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
 import {
@@ -94,6 +96,8 @@ import {
 export default function App() {
   const { isMobile } = useDeviceDetection();
   const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady } = useAuth();
+  useCompanySettings();
+  const userPrefs = useUserPreferences();
   // State with LocalStorage persistence (non-project modules retained in Phase 1)
   const [leads, setLeads] = useState<Lead[]>(() => {
     const saved = localStorage.getItem('archtech_leads');
@@ -222,6 +226,40 @@ export default function App() {
     handleSelectTool(stageId, projectId);
   };
 
+  const handleLaunchMeasureIntake = (
+    mode: 'aerial' | 'plan_triage',
+    explicitProjectId?: string
+  ) => {
+    const targetProjectId = explicitProjectId || activeProject?.id;
+    setIsClientPortalMode(false);
+    if (targetProjectId) {
+      setSelectedProjectId(targetProjectId);
+      setSelectedQuoteId(undefined);
+      setPrefillQuoteLead(null);
+      setRecentNav(recordRecentJob(targetProjectId));
+    }
+    setStudioSubTool(mode);
+    setExactRoofingInitialIntake(mode);
+    handleSelectTool('measure_model', targetProjectId);
+  };
+
+  const handleQuickJobAction = (
+    projectId: string,
+    toolId: ActiveToolId,
+    intakeMode?: 'aerial' | 'plan_triage'
+  ) => {
+    setIsClientPortalMode(false);
+    setSelectedProjectId(projectId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
+    setRecentNav(recordRecentJob(projectId));
+    if (intakeMode) {
+      setStudioSubTool(intakeMode);
+      setExactRoofingInitialIntake(intakeMode);
+    }
+    handleSelectTool(toolId, projectId);
+  };
+
   const handleSelectStudioTool = (tool: StudioSubTool) => {
     setIsClientPortalMode(false);
     setStudioSubTool(tool);
@@ -294,6 +332,7 @@ export default function App() {
         tabParam === 'flashing_designer' ||
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
+        tabParam === 'settings' ||
         tabParam === 'account' ||
         tabParam === 'admin' ||
         tabParam === 'admin_learning'
@@ -900,6 +939,7 @@ export default function App() {
     admin_learning: 'Aerial Learning',
     admin: 'Users & Roles',
     admin_mcp_keys: 'MCP API Keys',
+    settings: 'Settings',
     account: 'Account & Role',
     quotes: 'Quotes',
     exact_roofing: 'Measure'
@@ -913,6 +953,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div
+        data-ui-density={userPrefs.uiDensity}
         className={
           isFullscreenCanvas
             ? 'h-[100dvh] w-full bg-[var(--bench-canvas)] text-slate-100 flex font-sans antialiased overflow-hidden'
@@ -970,6 +1011,10 @@ export default function App() {
                 onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
                 onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
                 onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                onOpenSettings={() => {
+                  setIsClientPortalMode(false);
+                  setActiveTab('settings');
+                }}
                 onOpenAccount={() => {
                   setIsClientPortalMode(false);
                   setActiveTab('account');
@@ -1071,14 +1116,16 @@ export default function App() {
               className={
                 activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
                   ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
-                  : 'flex-1 p-3 sm:p-5 lg:p-6 max-w-[1680px] w-full mx-auto overflow-y-auto'
+                  : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto'
               }
             >
               {(activeTab === 'status_board' || activeTab === 'leads') && (
                 <JobStatusBoard
                   projects={projects}
+                  selectedProjectId={activeProject?.id}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
+                  onQuickJobAction={handleQuickJobAction}
                   onAddNewProject={() => setIsNewJobModalOpen(true)}
                   leadsCount={leads.length}
                   initialView={activeTab === 'leads' ? 'enquiries' : 'list'}
@@ -1215,8 +1262,20 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'settings' && (
+                <SettingsPage
+                  onOpenCatalogue={() => setActiveTab('catalogue')}
+                  onOpenAccount={() => setActiveTab('account')}
+                  onOpenUsersAdmin={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
+                  onReturnToJobs={() => setActiveTab('projects')}
+                />
+              )}
+
               {activeTab === 'account' && (
                 <AccountPage
+                  onOpenSettings={() => setActiveTab('settings')}
                   onOpenAdminUsers={
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
                   }
@@ -1263,6 +1322,7 @@ export default function App() {
             activeStage={activeJobStage}
             inJobShell={inJobShell}
             onSelectTool={(toolId) => handleSelectTool(toolId)}
+            onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
             onNavigateCompanyTab={(tab) => {
               setIsClientPortalMode(false);
               setActiveTab(tab);
@@ -1321,6 +1381,8 @@ export default function App() {
         recentProjectIds={recentNav.recentProjectIds}
         recentTools={recentNav.recentTools}
         onJumpToStage={(stage) => handleSelectTool(stage)}
+        onLaunchAerial={() => handleLaunchMeasureIntake('aerial')}
+        onLaunchPlanTriage={() => handleLaunchMeasureIntake('plan_triage')}
         onOpenCompanyTab={(tab) => {
           setIsClientPortalMode(false);
           setActiveTab(tab);

@@ -176,6 +176,8 @@ import type { EnvelopeIntent } from '../../planTriage/types';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCompanySettings, useUserPreferences } from '../../hooks/useCompanySettings';
+import { hasCustomUserPreferences } from '../../lib/userPreferences';
 import { logProjectEvent } from '../../lib/projectsRepository';
 import { getQuotesForProject } from '../../utils/projectScoping';
 import {
@@ -334,8 +336,8 @@ function getProjectStorageKey(projectId?: string): string {
   return projectId ? `${STORAGE_KEY}:${projectId}` : STORAGE_KEY;
 }
 
-function buildFreshStarterRoofState(): SavedRoofState {
-  const initPipe = buildPresetPipelineState('rectangle_14x10', 22.5);
+function buildFreshStarterRoofState(defaultPitchDeg = 22.5): SavedRoofState {
+  const initPipe = buildPresetPipelineState('rectangle_14x10', defaultPitchDeg);
   const initLvl = initPipe.levels[0];
   const initPlanes = initPipe.planes.map((p, idx) => ({
     ...p,
@@ -371,7 +373,7 @@ function buildFreshStarterRoofState(): SavedRoofState {
   };
 }
 
-function getInitialRoofState(projectId?: string): SavedRoofState {
+function getInitialRoofState(projectId?: string, defaultPitchDeg = 22.5): SavedRoofState {
   try {
     const raw = localStorage.getItem(getProjectStorageKey(projectId));
     if (raw) {
@@ -384,7 +386,7 @@ function getInitialRoofState(projectId?: string): SavedRoofState {
     // ignore storage parse failure
   }
 
-  return buildFreshStarterRoofState();
+  return buildFreshStarterRoofState(defaultPitchDeg);
 }
 
 export const ExactRoofingHub: React.FC<Props> = ({
@@ -414,11 +416,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
   isHostActiveRef.current = isHostActive;
   const [recomputeSeq, setRecomputeSeq] = useState<number>(0);
   const { supabaseUser, profile } = useAuth();
+  const companySettings = useCompanySettings();
+  const userPrefs = useUserPreferences();
+  const hasCustomUserPrefs = hasCustomUserPreferences(supabaseUser?.id || profile?.id);
+  const configuredDefaultPitchDeg = hasCustomUserPrefs
+    ? userPrefs.defaultPitchDeg
+    : companySettings.geometryDefaults.defaultPitchDeg;
   const projectScopedQuotes = useMemo(
     () => (project ? getQuotesForProject(quotes, project) : quotes),
     [quotes, project]
   );
-  const [initialState] = useState<SavedRoofState>(() => getInitialRoofState(project?.id));
+  const [initialState] = useState<SavedRoofState>(() =>
+    getInitialRoofState(project?.id, configuredDefaultPitchDeg)
+  );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   // 0. Project Lifecycle Stage ('quoting' | 'measuring' | 'installing') & Lock State
@@ -1050,7 +1060,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const applyLevelsUpdate = (
     nextLevels: RoofLevel[],
     prevPlanes: RoofPlane[] = planes,
-    defaultPitchDeg = 22.5,
+    defaultPitchDeg = configuredDefaultPitchDeg,
     focusId: string = activeLevelId
   ): RoofPlane[] => {
     const ensured = ensureFaces(
@@ -1061,8 +1071,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }),
       { defaultPitchDeg, preserveUserDeleted: true }
     );
+    setIsFacesDirty(false);
     const recomputed = commitRecomputedGeometry({
-      levels: nextLevels,
+      levels: ensured.state.levels,
       planes: ensured.state.planes,
       focusLevelId: focusId,
       isFacesDirty: false
@@ -1128,13 +1139,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
     triggerNotice(`✓ AI loaded ${verified.points.length} corners at ${verified.pitchDeg}°${repairSuffix}`);
   };
 
-  // Execute Deterministic & Hybrid AI Patches safely through CAD Engine state
+  // Execute Deterministic & Hybrid AI Patches safely through single authoritative recompute
   const handleApplyDeterministicPatches = (patches: DeterministicRoofPatch[]) => {
     if (isReadOnlyGeometry || !patches || patches.length === 0) return;
     pushUndoSnapshot();
     let appliedCount = 0;
 
-    // Batch pitch / direction mutations atomically across planes state
+    let accLevels = levels;
+    let accPlanes = planes;
+    let accAssignments = flashingAssignments;
+    let nextStartPlaneId = startPlaneId;
+    let nextFacesDirty = isFacesDirty;
+    let needsRecompute = false;
+
     const pitchUpdates = new Map<string, number>();
     const dirUpdates = new Map<string, 'left' | 'right'>();
 
@@ -1158,6 +1175,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         dirUpdates.set(patch.targetId, patch.valueString);
         appliedCount++;
       } else if (patch.op === 'set_start_plane' && patch.targetId) {
+        nextStartPlaneId = patch.targetId;
         setStartPlaneId(patch.targetId);
         appliedCount++;
       } else if (
@@ -1165,8 +1183,29 @@ export const ExactRoofingHub: React.FC<Props> = ({
         patch.targetId &&
         (patch.valueString === 'hipped' || patch.valueString === 'gable' || patch.valueString === 'wall')
       ) {
-        handleSetEdgeMode(patch.targetId, patch.valueString);
-        appliedCount++;
+        const edgeId = patch.targetId;
+        const mode = patch.valueString;
+        const owningLvl =
+          accLevels.find((l) => getAllOutlineEdges(l.outline).some((e) => e.id === edgeId)) ||
+          focusedLevel;
+        const res = setEdgeMode(owningLvl.outline, owningLvl.skeleton, edgeId, mode, {
+          edgesOnly: true
+        });
+        if (res.toggledTo) {
+          accLevels = accLevels.map((l) =>
+            l.id === owningLvl.id ? { ...l, outline: res.outline } : l
+          );
+          if (mode === 'hipped') {
+            accLevels = unsuppressOutlineEdges(accLevels, [edgeId]);
+          }
+          if (mode !== 'hipped' && selectedPlaneId) {
+            const selPlane = accPlanes.find((p) => p.id === selectedPlaneId);
+            if (selPlane?.eaveEdgeId === edgeId) setSelectedPlaneId(null);
+          }
+          nextFacesDirty = true;
+          needsRecompute = true;
+          appliedCount++;
+        }
       } else if (
         patch.op === 'batch_classify_edges' &&
         Array.isArray(patch.targetIds) &&
@@ -1175,44 +1214,76 @@ export const ExactRoofingHub: React.FC<Props> = ({
       ) {
         const edgeTypeVal = patch.valueString as EdgeType;
         const targetSet = new Set(patch.targetIds);
-        const nextLevels = levels.map((lvl) => {
-          const matched = getAllOutlineEdges(lvl.outline).filter((e) => targetSet.has(e.id)).map((e) => e.id);
+        accLevels = accLevels.map((lvl) => {
+          const matched = getAllOutlineEdges(lvl.outline)
+            .filter((e) => targetSet.has(e.id))
+            .map((e) => e.id);
           return matched.length > 0
             ? { ...lvl, outline: applyEdgeType(lvl.outline, matched, edgeTypeVal) }
             : lvl;
         });
-        applyLevelsUpdate(nextLevels, planes);
+        if (edgeTypeVal === 'outline') {
+          accLevels = unsuppressOutlineEdges(accLevels, patch.targetIds);
+        }
+        const ensured = ensureFaces(
+          createRoofPipelineState({
+            levels: accLevels,
+            planes: accPlanes,
+            dirty: { faces: true }
+          }),
+          { defaultPitchDeg: configuredDefaultPitchDeg, preserveUserDeleted: true }
+        );
+        accLevels = ensured.state.levels;
+        accPlanes = ensured.state.planes;
+        nextFacesDirty = false;
+        needsRecompute = true;
         appliedCount++;
       } else if (patch.op === 'set_edge_wall' && patch.targetId) {
-        handleUpdateEdgeWall(patch.targetId, {
+        const edgeId = patch.targetId;
+        const owningLvl =
+          accLevels.find((l) => getAllOutlineEdges(l.outline).some((e) => e.id === edgeId)) ||
+          focusedLevel;
+        const nextOutline = setEdgeWall(owningLvl.outline, edgeId, {
           hasWall: patch.valueBoolean ?? true,
           eaveSetbackM: patch.valueNumber
         });
+        accLevels = accLevels.map((lvl) =>
+          lvl.id === owningLvl.id ? { ...lvl, outline: nextOutline } : lvl
+        );
+        needsRecompute = true;
         appliedCount++;
       } else if (patch.op === 'auto_assign_flashings') {
+        const currentLines = getAssignableRoofLinesMultiLevel(
+          accLevels,
+          accPlanes,
+          assets,
+          pitchBreaks
+        );
         const added = buildAutoFlashingAssignments({
-          assignableLines,
-          existingAssignments: flashingAssignments,
+          assignableLines: currentLines,
+          existingAssignments: accAssignments,
           libraryProfiles,
           material: project?.material,
           colorName: project?.colorName
         });
         if (added.length > 0) {
-          setFlashingAssignments((prev) => [...prev, ...added]);
+          accAssignments = [...accAssignments, ...added];
+          needsRecompute = true;
           appliedCount++;
         }
       }
     });
 
     if (pitchUpdates.size > 0 || dirUpdates.size > 0) {
-      let nextPlanes = [...planes];
-      planes.forEach((plane) => {
+      let nextPlanes = [...accPlanes];
+      let nextLevels = accLevels;
+      accPlanes.forEach((plane) => {
         const nextPitch = pitchUpdates.get(plane.id) ?? plane.pitchDeg;
         const nextDir = dirUpdates.get(plane.id) ?? plane.underlapSide;
         if (nextPitch === plane.pitchDeg && nextDir === plane.underlapSide) return;
         const owningLvl =
-          levels.find((l) => l.id === (plane.levelId || 'level-1')) ||
-          levels.find((l) => getAllOutlineEdges(l.outline).some((e) => e.id === plane.eaveEdgeId)) ||
+          nextLevels.find((l) => l.id === (plane.levelId || 'level-1')) ||
+          nextLevels.find((l) => getAllOutlineEdges(l.outline).some((e) => e.id === plane.eaveEdgeId)) ||
           focusedLevel;
         const edge = getAllOutlineEdges(owningLvl.outline).find((e) => e.id === plane.eaveEdgeId);
         if (!edge) {
@@ -1222,7 +1293,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           return;
         }
         const upserted = upsertSinglePlaneViaPipeline({
-          levels,
+          levels: nextLevels,
           planes: nextPlanes,
           owningLevelId: owningLvl.id,
           eaveEdge: edge,
@@ -1235,9 +1306,38 @@ export const ExactRoofingHub: React.FC<Props> = ({
           existingId: plane.id,
           matchBy: 'planeId'
         });
+        nextLevels = upserted.state.levels;
         nextPlanes = upserted.state.planes;
       });
-      commitRecomputedGeometry({ levels, planes: nextPlanes, isFacesDirty });
+      accLevels = nextLevels;
+      accPlanes = nextPlanes;
+      needsRecompute = true;
+    }
+
+    if (needsRecompute) {
+      setIsFacesDirty(nextFacesDirty);
+      const recomputed = commitRecomputedGeometry({
+        levels: accLevels,
+        planes: accPlanes,
+        flashingAssignments: accAssignments,
+        isFacesDirty: nextFacesDirty,
+        skipLayout: nextFacesDirty
+      });
+      if (nextStartPlaneId !== startPlaneId) {
+        setStartPlaneId(nextStartPlaneId);
+      }
+      if (appliedCount > 0) {
+        const firstConflict =
+          recomputed.eaveHeightConflicts[0]?.message ||
+          recomputed.flashingConflicts[0]?.message ||
+          recomputed.pitchConflicts[0]?.message;
+        triggerNotice(
+          firstConflict
+            ? `✓ Applied ${appliedCount} fix${appliedCount > 1 ? 'es' : ''} · ⚠ ${firstConflict}`
+            : `✓ Applied ${appliedCount} AI-verified deterministic fix${appliedCount > 1 ? 'es' : ''}`
+        );
+      }
+      return;
     }
 
     if (appliedCount > 0) {
@@ -1345,7 +1445,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
     const nextLevels = [...levels, newLvl];
     setActiveLevelId(newLvl.id);
-    applyLevelsUpdate(nextLevels, planes, 22.5, newLvl.id);
+    applyLevelsUpdate(nextLevels, planes, configuredDefaultPitchDeg, newLvl.id);
     triggerNotice(`✓ Added ${newLvl.code} @ Z:${nextZ}m`);
   };
 
@@ -1389,7 +1489,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const synced = applyLevelsUpdate(
       nextLevels,
       planes.filter((p) => (p.levelId || 'level-1') !== levelId),
-      22.5,
+      configuredDefaultPitchDeg,
       nextActiveId
     );
     if (selectedPlaneId && !synced.some((p) => p.id === selectedPlaneId)) {
@@ -1541,13 +1641,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
         const focusEdge = normalizedOutline.edges[0];
         if (focusEdge) setSelectedEdgeIds([focusEdge.id]);
       } else {
-        const nextPlanes = ensureFaces(
+        const ensured = ensureFaces(
           createRoofPipelineState({ levels: nextLevels, planes, dirty: { faces: true } }),
           { preserveUserDeleted: true }
-        ).state.planes;
+        );
         commitRecomputedGeometry({
-          levels: nextLevels,
-          planes: nextPlanes,
+          levels: ensured.state.levels,
+          planes: ensured.state.planes,
           focusLevelId: targetLvl.id,
           isFacesDirty
         });
@@ -1605,15 +1705,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
         createRoofPipelineState({ levels: rawNextLevels, planes }),
         { mode: 'manual' }
       ).state;
-      const nextPlanes = manPipe.levels.some((l) => l.outline.edges.length > 0)
+      const ensured = manPipe.levels.some((l) => l.outline.edges.length > 0)
         ? ensureFaces(
             createRoofPipelineState({ levels: manPipe.levels, planes, dirty: { faces: true } }),
             { preserveUserDeleted: true }
-          ).state.planes
-        : planes;
+          )
+        : null;
       commitRecomputedGeometry({
-        levels: manPipe.levels,
-        planes: nextPlanes,
+        levels: ensured ? ensured.state.levels : manPipe.levels,
+        planes: ensured ? ensured.state.planes : planes,
         isFacesDirty
       });
       return;
@@ -1628,16 +1728,16 @@ export const ExactRoofingHub: React.FC<Props> = ({
       createRoofPipelineState({ levels: rawNextLevels, planes }),
       { mode: 'manual', targetLevelIds: [targetLvl.id] }
     ).state;
-    const nextPlanes =
+    const ensured =
       targetLvl.outline.edges.length > 0
         ? ensureFaces(
             createRoofPipelineState({ levels: manPipe.levels, planes, dirty: { faces: true } }),
             { preserveUserDeleted: true }
-          ).state.planes
-        : planes;
+          )
+        : null;
     commitRecomputedGeometry({
-      levels: manPipe.levels,
-      planes: nextPlanes,
+      levels: ensured ? ensured.state.levels : manPipe.levels,
+      planes: ensured ? ensured.state.planes : planes,
       focusLevelId: targetLvl.id,
       isFacesDirty
     });
@@ -1846,21 +1946,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
     triggerNotice(`✓ Applied base Z=${clampedZ}m to all eaves on ${targetLvl.code}`);
   };
 
-  // Non-destructive Wall & Eave Width (Setback) Update — sits strictly under roof plane without altering roof geometry
+  // Non-destructive Wall & Eave Width (Setback) Update — routes through single recompute for wallPlan & 3D sync
   const handleUpdateEdgeWall = (
     edgeId: string,
     updates: { hasWall?: boolean; eaveSetbackM?: number }
   ) => {
     if (isReadOnlyGeometry) return;
+    pushUndoSnapshot();
     const owningLvl = findLevelForEdge(edgeId);
     const nextOutline = setEdgeWall(owningLvl.outline, edgeId, updates);
     const nextLevels = levels.map((lvl) =>
       lvl.id === owningLvl.id ? { ...lvl, outline: nextOutline } : lvl
     );
-    setLevels(nextLevels);
-    if (owningLvl.id === focusedLevel.id) {
-      setOutline(nextOutline);
-    }
+    commitRecomputedGeometry({
+      levels: nextLevels,
+      planes,
+      isFacesDirty,
+      skipLayout: isFacesDirty
+    });
     if (updates.eaveSetbackM !== undefined) {
       triggerNotice(`✓ Eave setback set to ${updates.eaveSetbackM.toFixed(2)}m`);
     } else if (updates.hasWall !== undefined) {
@@ -1937,23 +2040,30 @@ export const ExactRoofingHub: React.FC<Props> = ({
       levels.find((l) => getAllOutlineEdges(l.outline).some((e) => e.id === plane.eaveEdgeId)) ||
       focusedLevel;
     const edge = getAllOutlineEdges(owningLvl.outline).find((e) => e.id === plane.eaveEdgeId);
-    const nextPlanes = !edge
-      ? planes.map((p) => (p.id === planeId ? { ...p, pitchDeg } : p))
-      : upsertSinglePlaneViaPipeline({
-          levels,
-          planes,
-          owningLevelId: owningLvl.id,
-          eaveEdge: edge,
-          pitchDeg,
-          underlapSide: plane.underlapSide,
-          eaveHeightM: plane.eaveHeightM,
-          sheetRunEdgeId: plane.sheetRunEdgeId,
-          orderedSheetLengthM: plane.orderedSheetLengthM,
-          name: plane.name,
-          existingId: plane.id,
-          matchBy: 'planeId'
-        }).state.planes;
-    commitRecomputedGeometry({ levels, planes: nextPlanes, isFacesDirty });
+    if (!edge) {
+      const nextPlanes = planes.map((p) => (p.id === planeId ? { ...p, pitchDeg } : p));
+      commitRecomputedGeometry({ levels, planes: nextPlanes, isFacesDirty });
+      return;
+    }
+    const upserted = upsertSinglePlaneViaPipeline({
+      levels,
+      planes,
+      owningLevelId: owningLvl.id,
+      eaveEdge: edge,
+      pitchDeg,
+      underlapSide: plane.underlapSide,
+      eaveHeightM: plane.eaveHeightM,
+      sheetRunEdgeId: plane.sheetRunEdgeId,
+      orderedSheetLengthM: plane.orderedSheetLengthM,
+      name: plane.name,
+      existingId: plane.id,
+      matchBy: 'planeId'
+    });
+    commitRecomputedGeometry({
+      levels: upserted.state.levels,
+      planes: upserted.state.planes,
+      isFacesDirty
+    });
   };
 
   // Live Lay Direction Adjustment
@@ -2259,7 +2369,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setSelectedPreset(key);
     setIsTemplateDropdownOpen(false);
 
-    const pipe = buildPresetPipelineState(key, 22.5);
+    const pipe = buildPresetPipelineState(key, configuredDefaultPitchDeg);
     const isMultiTier = key === 'two_storey_split' || key === 'cascading_terrace';
     const nextActiveId = isMultiTier ? 'all' : 'level-1';
 
@@ -2336,7 +2446,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const singleLevels = normalizeLevelsFromState(newOutline, [], []);
     let pipe = createRoofPipelineState({ levels: singleLevels, planes: [] });
     pipe = ensureSkeleton(pipe, { mode: 'auto' }).state;
-    pipe = ensureFaces(pipe, { defaultPitchDeg: 22.5, preserveUserDeleted: true }).state;
+    pipe = ensureFaces(pipe, {
+      defaultPitchDeg: configuredDefaultPitchDeg,
+      preserveUserDeleted: true
+    }).state;
     setActiveLevelId('level-1');
     setAssets([]);
     setPitchBreaks([]);
@@ -2539,16 +2652,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
     const nextLevels = [imported.level, ...positionedAdditional];
 
-    setLevels(nextLevels);
     setActiveLevelId(imported.level.id);
-    setOutline(imported.level.outline);
-    setSkeleton(imported.level.skeleton);
-    setPlanes([]);
-    setLayoutResult(null);
     setAssets([]);
     setPitchBreaks([]);
-    setFlashingAssignments([]);
-    setFlashingConflicts([]);
     setRoofProfileFamily(imported.roofProfileFamily);
     setWindZoneCode(imported.windZone);
     setVentedRidge(imported.ventedRidge);
@@ -2617,7 +2723,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
         if (res.ok) {
           setAssets(mappedAssets);
-          commitRecomputedGeometry({
+          const recomputed = commitRecomputedGeometry({
             levels: res.state.levels,
             planes: res.state.planes,
             focusLevelId: imported.level.id,
@@ -2627,18 +2733,33 @@ export const ExactRoofingHub: React.FC<Props> = ({
             previousFlashingConflicts: [],
             isFacesDirty: false
           });
-          setLayoutResult(res.layout);
           setActiveTab('layout_results');
-          const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
+          const truthfulAreaM2 = computeTruthfulRoofAreaM2(recomputed.planes);
           recordPlanTriagePersistence(truthfulAreaM2);
+          const firstConflict =
+            recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
           triggerNotice(
-            `✓ Imported & built takeoff: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m²${
+            `✓ Imported & built takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m²${
               mappedAssets.length > 0 ? ` · ${mappedAssets.length} openings` : ''
-            }${options?.driveFileId ? ' · Saved to Drive' : ''}`
+            }${options?.driveFileId ? ' · Saved to Drive' : ''}${
+              firstConflict ? ` · ⚠ ${firstConflict}` : ''
+            }`
           );
           return;
         }
       } catch (err) {
+        setIsFacesDirty(true);
+        commitRecomputedGeometry({
+          levels: nextLevels,
+          planes: [],
+          focusLevelId: imported.level.id,
+          assets: [],
+          pitchBreaks: [],
+          flashingAssignments: [],
+          previousFlashingConflicts: [],
+          isFacesDirty: true,
+          skipLayout: true
+        });
         recordPlanTriagePersistence();
         triggerNotice(
           `✓ Imported envelope (${imported.level.outline.points.length} corners); takeoff paused: ${
@@ -2650,6 +2771,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }
     }
 
+    commitRecomputedGeometry({
+      levels: nextLevels,
+      planes: [],
+      focusLevelId: imported.level.id,
+      assets: [],
+      pitchBreaks: [],
+      flashingAssignments: [],
+      previousFlashingConflicts: [],
+      isFacesDirty: true,
+      skipLayout: true
+    });
+    setIsFacesDirty(true);
     recordPlanTriagePersistence();
     setActiveTab('canvas_plan');
     const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} bodies` : '';
@@ -2860,16 +2993,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
     const nextLevels = [primaryLvl, ...positionedAdditional];
 
-    setLevels(nextLevels);
     setActiveLevelId(primaryLvl.id);
-    setOutline(primaryLvl.outline);
-    setSkeleton(primaryLvl.skeleton);
-    setPlanes([]);
-    setLayoutResult(null);
     setAssets([]);
     setPitchBreaks([]);
-    setFlashingAssignments([]);
-    setFlashingConflicts([]);
     setRoofProfileFamily(imported.roofProfileFamily);
     setWindZoneCode(imported.windZone);
     setVentedRidge(imported.ventedRidge);
@@ -2910,7 +3036,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         });
 
         if (res.ok) {
-          commitRecomputedGeometry({
+          const recomputed = commitRecomputedGeometry({
             levels: res.state.levels,
             planes: res.state.planes,
             focusLevelId: primaryLvl.id,
@@ -2920,18 +3046,31 @@ export const ExactRoofingHub: React.FC<Props> = ({
             previousFlashingConflicts: [],
             isFacesDirty: false
           });
-          setLayoutResult(res.layout);
           setActiveTab('layout_results');
-          const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
+          const truthfulAreaM2 = computeTruthfulRoofAreaM2(recomputed.planes);
           recordAerialPersistence(truthfulAreaM2);
+          const firstConflict =
+            recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
           triggerNotice(
-            `✓ LINZ Aerial takeoff: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² (${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
+            `✓ LINZ Aerial takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² (${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
               options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
-            }`
+            }${firstConflict ? ` · ⚠ ${firstConflict}` : ''}`
           );
           return;
         }
       } catch (err) {
+        setIsFacesDirty(true);
+        commitRecomputedGeometry({
+          levels: nextLevels,
+          planes: [],
+          focusLevelId: primaryLvl.id,
+          assets: [],
+          pitchBreaks: [],
+          flashingAssignments: [],
+          previousFlashingConflicts: [],
+          isFacesDirty: true,
+          skipLayout: true
+        });
         recordAerialPersistence();
         triggerNotice(
           `✓ Seeded LINZ Aerial envelope; takeoff paused: ${
@@ -2943,6 +3082,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }
     }
 
+    commitRecomputedGeometry({
+      levels: nextLevels,
+      planes: [],
+      focusLevelId: primaryLvl.id,
+      assets: [],
+      pitchBreaks: [],
+      flashingAssignments: [],
+      previousFlashingConflicts: [],
+      isFacesDirty: true,
+      skipLayout: true
+    });
+    setIsFacesDirty(true);
     recordAerialPersistence();
     setActiveTab('canvas_plan');
     const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} structures` : '';
@@ -3324,12 +3475,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
     setLayoutResult(null);
     if (planes.length > 0) {
-      applyLevelsUpdate(nextLevels, planes, 22.5, enclosingLvl.id);
+      applyLevelsUpdate(nextLevels, planes, configuredDefaultPitchDeg, enclosingLvl.id);
     } else {
-      setLevels(nextLevels);
-      if (enclosingLvl.id === focusedLevel.id) {
-        setOutline(res.level.outline);
-      }
+      commitRecomputedGeometry({
+        levels: nextLevels,
+        planes: [],
+        focusLevelId: enclosingLvl.id,
+        isFacesDirty: true,
+        skipLayout: true
+      });
       setIsFacesDirty(true);
     }
     triggerNotice('✓ Added Courtyard Void (no roof inside cutout — perimeter walls linked)');
@@ -3350,7 +3504,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
     const prunedPlanes = planes.filter((p) => !removedEdgeIds.has(p.eaveEdgeId));
     setLayoutResult(null);
-    applyLevelsUpdate(nextLevels, prunedPlanes, 22.5, targetLvl.id);
+    applyLevelsUpdate(nextLevels, prunedPlanes, configuredDefaultPitchDeg, targetLvl.id);
     triggerNotice('Courtyard Void removed');
   };
 
@@ -3375,7 +3529,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       const res = await runRoofPipelineBuildAsync({
         state: pipelineState,
         action: 'build_faces',
-        defaultPitchDeg: 22.5,
+        defaultPitchDeg: configuredDefaultPitchDeg,
         signal: ac.signal,
         onProgress: (label, pct) => setPipelineBuildStatus({ label, pct })
       });
@@ -3440,7 +3594,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         state: pipelineState,
         action: 'auto_skeleton',
         targetLevelIds: targetIds,
-        defaultPitchDeg: 22.5,
+        defaultPitchDeg: configuredDefaultPitchDeg,
         signal: ac.signal,
         onProgress: (label, pct) => setPipelineBuildStatus({ label, pct })
       });
@@ -3535,8 +3689,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
       createRoofPipelineState({ levels, planes, dirty: { faces: false } }),
       { planeIds, pitchDeg }
     );
-    commitRecomputedGeometry({ levels, planes: pipeRes.planes, isFacesDirty });
-    triggerNotice(`✓ Applied ${pitchDeg}° pitch to ${planeIds.length} faces`);
+    const recomputed = commitRecomputedGeometry({ levels, planes: pipeRes.planes, isFacesDirty });
+    const firstConflict =
+      recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
+    triggerNotice(
+      firstConflict
+        ? `⚠ Applied ${pitchDeg}° pitch to ${planeIds.length} faces · ${firstConflict}`
+        : `✓ Applied ${pitchDeg}° pitch to ${planeIds.length} faces`
+    );
   };
 
   const handleBatchPlaneDirection = (planeIds: string[], dir: 'left' | 'right') => {
@@ -3644,9 +3804,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
       }
       return { ...lvl, outline: nextOut };
     });
-    setLevels(nextLevels);
-    const updatedFocus = nextLevels.find((l) => l.id === focusedLevel.id);
-    if (updatedFocus) setOutline(updatedFocus.outline);
+    commitRecomputedGeometry({
+      levels: nextLevels,
+      planes,
+      isFacesDirty,
+      skipLayout: isFacesDirty
+    });
     triggerNotice(
       updates.eaveSetbackM !== undefined
         ? `✓ Set ${updates.eaveSetbackM.toFixed(2)}m eave setback on ${edgeIds.length} edges`
@@ -3719,7 +3882,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       return { ...lvl, outline: nextOut };
     });
 
-    const pitchDefault = updates.pitchDeg ?? 22.5;
+    const pitchDefault = updates.pitchDeg ?? configuredDefaultPitchDeg;
     let pipeState = ensureFaces(
       createRoofPipelineState({
         levels: nextLevels,
@@ -3741,10 +3904,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
         underlapSide: updates.underlapSide
       });
     }
+    const syncedLevels = pipeState.levels;
     const syncedPlanes = pipeState.planes;
 
     commitRecomputedGeometry({
-      levels: nextLevels,
+      levels: syncedLevels,
       planes: syncedPlanes,
       isFacesDirty: false
     });
@@ -3828,10 +3992,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
 
     const clampedZ = +Math.max(0.5, Math.min(30, options.eaveHeightM)).toFixed(2);
+    const shouldPinZ =
+      Boolean(targetEaveObjBefore.eaveHeightPinned) ||
+      Math.abs(clampedZ - owningLvl.eaveHeightM) > 0.02;
     nextOutline = {
       ...nextOutline,
       edges: nextOutline.edges.map((e) =>
-        e.id === targetEaveId ? { ...e, eaveHeightM: clampedZ } : e
+        e.id === targetEaveId
+          ? { ...e, eaveHeightM: clampedZ, ...(shouldPinZ ? { eaveHeightPinned: true } : {}) }
+          : e
       )
     };
 
@@ -3883,11 +4052,30 @@ export const ExactRoofingHub: React.FC<Props> = ({
       matchBy: 'eaveEdgeId'
     });
 
-    applyLevelsUpdate(nextLevels, upserted.state.planes, options.pitchDeg);
+    const ensured = ensureFaces(
+      createRoofPipelineState({
+        levels: upserted.state.levels,
+        planes: upserted.state.planes,
+        dirty: { faces: true }
+      }),
+      { defaultPitchDeg: options.pitchDeg, preserveUserDeleted: true }
+    );
     setIsFacesDirty(false);
     setPresetPickState(null);
+    const recomputed = commitRecomputedGeometry({
+      levels: ensured.state.levels,
+      planes: ensured.state.planes,
+      focusLevelId: activeLevelId,
+      isFacesDirty: false
+    });
     setSelectedPlaneId(upserted.plane.id);
-    triggerNotice(`✓ ${upserted.plane.name} · ${options.pitchDeg}° @ Z:${clampedZ}m`);
+    const firstConflict =
+      recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
+    triggerNotice(
+      firstConflict
+        ? `⚠ ${upserted.plane.name} · ${options.pitchDeg}° @ Z:${clampedZ}m · ${firstConflict}`
+        : `✓ ${upserted.plane.name} · ${options.pitchDeg}° @ Z:${clampedZ}m`
+    );
   };
 
   // Generate Layout Button (via single RoofPipeline CPU ensureLayout)
@@ -3913,7 +4101,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         startPlaneId: startPlaneId || undefined,
         assets,
         pitchBreaks,
-        defaultPitchDeg: 22.5,
+        defaultPitchDeg: configuredDefaultPitchDeg,
         preserveUserDeleted: true
       });
       if (ensured.state.planes.length === 0 || !ensured.layout) {
@@ -4008,14 +4196,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   const pitchConflicts = useMemo<PitchRuleConflict[]>(
     () =>
-      evaluatePlanesPitchCompliance(planes, {
-        profileName: project?.profile,
-        materialName: project?.material,
-        windZone: project?.windZone,
-        exposureZone: project?.exposureZone,
-        roofProfileFamily
-      }),
-    [planes, project?.profile, project?.material, project?.windZone, project?.exposureZone, roofProfileFamily]
+      companySettings.geometryDefaults.warnStrictE2Pitch
+        ? evaluatePlanesPitchCompliance(planes, {
+            profileName: project?.profile,
+            materialName: project?.material,
+            windZone: project?.windZone,
+            exposureZone: project?.exposureZone,
+            roofProfileFamily
+          })
+        : [],
+    [
+      companySettings.geometryDefaults.warnStrictE2Pitch,
+      planes,
+      project?.profile,
+      project?.material,
+      project?.windZone,
+      project?.exposureZone,
+      roofProfileFamily
+    ]
   );
 
   const completenessReport = useMemo(
@@ -4445,12 +4643,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   const handleSyncStaleFlashings = () => {
     if (isReadOnlyGeometry || !staleFlashingReport.hasChanges) return;
-    setFlashingAssignments(staleFlashingReport.syncedAssignments);
-    setFlashingConflicts(staleFlashingReport.flashingConflicts);
+    const recomputed = commitRecomputedGeometry({
+      levels,
+      planes,
+      flashingAssignments: staleFlashingReport.syncedAssignments,
+      previousFlashingConflicts: staleFlashingReport.flashingConflicts,
+      isFacesDirty,
+      skipLayout: isFacesDirty
+    });
     const updatedCount =
       staleFlashingReport.staleItems.length +
       staleFlashingReport.orphanAssignments.length +
-      staleFlashingReport.flashingConflicts.length;
+      recomputed.flashingConflicts.length;
     triggerNotice(`✓ Synced ${updatedCount} changed roof flashing edge${updatedCount === 1 ? '' : 's'}`);
   };
 
@@ -4469,7 +4673,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       const res = runTakeoffPlaybook(pipeState, {
         sheetSpec,
         sheetOrderMode,
-        defaultPitchDeg: 22.5,
+        defaultPitchDeg: configuredDefaultPitchDeg,
         preserveUserDeleted: true,
         startPlaneId: startPlaneId || undefined,
         assets,
@@ -4484,14 +4688,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
       });
 
       if (!res.ok) {
-        setLevels(res.state.levels);
-        const focusLvl = res.state.levels.find((l) => l.id === focusedLevel.id) || res.state.levels[0];
-        if (focusLvl) {
-          setOutline(focusLvl.outline);
-          setSkeleton(focusLvl.skeleton);
-        }
-        setPlanes(res.state.planes);
-        setLayoutResult(null);
+        setIsFacesDirty(true);
+        commitRecomputedGeometry({
+          levels: res.state.levels,
+          planes: res.state.planes,
+          isFacesDirty: true,
+          skipLayout: true
+        });
         triggerNotice(
           `Stage (${res.stage}): ${res.areaSanity.warning || 'Area sanity check failed — takeoff aborted'}`
         );
@@ -4501,25 +4704,27 @@ export const ExactRoofingHub: React.FC<Props> = ({
       pushUndoSnapshot();
       setIsFacesDirty(false);
       setPresetPickState(null);
-      commitRecomputedGeometry({
+      const recomputed = commitRecomputedGeometry({
         levels: res.state.levels,
         planes: res.state.planes,
         flashingAssignments: res.assignments,
         previousFlashingConflicts: flashingConflicts,
         isFacesDirty: false
       });
-      setLayoutResult(res.layout);
       if (res.ruleSnapshot) {
         setAppliedRulesSnapshot(res.ruleSnapshot.appliedRulesSnapshot);
         setRuleSetVersion(res.ruleSnapshot.ruleSetVersion);
         setRuleSetCapturedAt(res.ruleSnapshot.ruleSetCapturedAt);
         setRuleSetRevision(res.ruleSnapshot.ruleSetRevision);
       }
-      const truthfulAreaM2 = computeTruthfulRoofAreaM2(res.state.planes);
-      const flashingSticksCount = res.assignments.reduce((sum, a) => sum + (a.quantity || 0), 0);
+      const truthfulAreaM2 = computeTruthfulRoofAreaM2(recomputed.planes);
+      const flashingSticksCount = recomputed.flashingAssignments.reduce(
+        (sum, a) => sum + (a.quantity || 0),
+        0
+      );
       triggerNotice(
-        `✓ Takeoff complete: ${res.state.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² · ${(
-          res.layout?.totalOrderedMetres || 0
+        `✓ Takeoff complete: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² · ${(
+          recomputed.layout?.totalOrderedMetres || 0
         ).toFixed(1)}m sheets · ${flashingSticksCount} flashing sticks`
       );
     } catch (err) {
@@ -5773,6 +5978,30 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             </button>
                           ))}
                         </div>
+                        <div className="grid grid-cols-2 gap-1.5 pb-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsMobileHubMenuOpen(false);
+                              setIsAerialModalOpen(true);
+                            }}
+                            className="min-h-[44px] px-2 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-cyan-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Compass className="w-3.5 h-3.5 shrink-0" />
+                            <span>Aerial</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsMobileHubMenuOpen(false);
+                              setIsPlanTriageOpen(true);
+                            }}
+                            className="min-h-[44px] px-2 rounded-xl bg-sky-950/50 border border-sky-500/40 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0" />
+                            <span>Plan Triage</span>
+                          </button>
+                        </div>
                         <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                           <button
                             type="button"
@@ -5814,14 +6043,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </div>
                 )}
               </div>
-              {/* Inline Plan / 3D / Checks Switcher inside Embedded Mode (avoids duplicate bottom bar) */}
-              {embedded && !isFullscreen && (
-                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] min-w-0 overflow-x-auto">
+              {/* Inline Plan / Aerial / Plan Triage / 3D / Check Switcher inside Embedded Mode */}
+              {embedded && !isFullscreen && lifecycleStage !== 'installing' && (
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] min-w-0 flex-1 overflow-x-auto no-scrollbar">
                   <button
                     type="button"
                     onClick={() => setActiveTab('canvas_plan')}
-                    className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                      activeTab === 'canvas_plan'
+                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                      activeTab === 'canvas_plan' && !isAerialModalOpen && !isPlanTriageOpen
                         ? 'bg-sky-600/25 text-white border border-sky-500/45'
                         : 'text-slate-300 hover:text-white border border-transparent'
                     }`}
@@ -5830,8 +6059,32 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isReadOnlyGeometry}
+                    onClick={() => setIsAerialModalOpen(true)}
+                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isAerialModalOpen
+                        ? 'bg-cyan-600/30 text-cyan-100 border border-cyan-400/50'
+                        : 'text-cyan-300 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    Aerial
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isReadOnlyGeometry}
+                    onClick={() => setIsPlanTriageOpen(true)}
+                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isPlanTriageOpen
+                        ? 'bg-sky-600/30 text-sky-100 border border-sky-400/50'
+                        : 'text-sky-300 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    Plan Triage
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setActiveTab('view_3d')}
-                    className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                       activeTab === 'view_3d'
                         ? 'bg-sky-600/25 text-white border border-sky-500/45'
                         : 'text-slate-300 hover:text-white border border-transparent'
@@ -5843,7 +6096,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setActiveTab('measure_check')}
-                      className={`min-h-[38px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                      className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                         activeTab === 'measure_check'
                           ? 'bg-emerald-600/25 text-emerald-200 border border-emerald-500/45'
                           : completenessReport.blockersCount > 0
@@ -5858,8 +6111,26 @@ export const ExactRoofingHub: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Right Cluster: Inspect + 1 Primary CTA Per Stage + Utility */}
+            {/* Right Cluster: Tools + Inspect + 1 Primary CTA Per Stage + Utility */}
             <div className="flex items-center gap-1 shrink-0">
+              {embedded && !isFullscreen && lifecycleStage !== 'installing' && (
+                <button
+                  type="button"
+                  onClick={() => setIsMobileToolsOpen((v) => !v)}
+                  className={`min-h-[44px] min-w-[44px] px-2 rounded-lg border flex items-center justify-center text-xs font-semibold cursor-pointer transition-colors ${
+                    isMobileToolsOpen ||
+                    activeTab === 'wall_plan' ||
+                    activeTab === 'layout_results' ||
+                    activeTab === 'flashing_workshop'
+                      ? 'bg-sky-600/25 border-sky-500/50 text-sky-200'
+                      : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-200 hover:text-white'
+                  }`}
+                  aria-label="Measure Tools & Intake"
+                  title="Measure Tools, Walls, Cuts & Flashings"
+                >
+                  <LayoutTemplate className="w-4 h-4 text-sky-400 shrink-0" />
+                </button>
+              )}
               {embedded && !isFullscreen && (
                 <button
                   type="button"
@@ -6488,7 +6759,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       className="min-h-[44px] px-2 rounded-xl bg-cyan-950/50 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5 shrink-0" />
-                      <span>LINZ Aerial</span>
+                      <span>Aerial</span>
                     </button>
                     <button
                       type="button"
@@ -7661,131 +7932,112 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   )}
                 </div>
               </>
-            ) : lifecycleStage === 'measuring' ? (
+            ) : (
               <>
+                {/* First-class Measure Submodes: Plan | Aerial | Plan Triage | 3D | Check */}
                 <div className="flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveTab('measure_check');
-                      setIsMeasureExpanded(false);
-                      if (!isMobile) setIsInspectorOpen(true);
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeTab === 'measure_check' && !isMeasureExpanded
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <ClipboardCheck className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Split Check</span>
-                    <span className="lg:hidden">Checklist</span>
-                    {completenessReport.blockersCount > 0 && (
-                      <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-600 text-white tabular-nums">
-                        {completenessReport.blockersCount}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('measure_check');
-                      setIsMeasureExpanded(true);
-                    }}
-                    className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeTab === 'measure_check' && isMeasureExpanded
-                        ? 'bg-sky-600 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Ruler className="w-3.5 h-3.5" />
-                    <span>Full Tables</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setActiveTab('canvas_plan')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      activeTab === 'canvas_plan'
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'canvas_plan' && !isAerialModalOpen && !isPlanTriageOpen
                         ? 'bg-blue-600 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     <Compass className="w-3.5 h-3.5" />
                     <span>Plan</span>
                   </button>
-                </div>
 
-                {/* Tablet (<lg) Tools Dropdown */}
-                <div className="relative lg:hidden" ref={templateDropdownRef}>
                   <button
                     type="button"
-                    onClick={() => setIsTemplateDropdownOpen(!isTemplateDropdownOpen)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                      activeTab === 'wall_plan' ||
-                      activeTab === 'view_3d' ||
-                      activeTab === 'layout_results' ||
-                      activeTab === 'flashing_workshop'
-                        ? 'bg-sky-600/20 border-sky-500/40 text-sky-200'
-                        : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
+                    disabled={isReadOnlyGeometry}
+                    onClick={() => setIsAerialModalOpen(true)}
+                    title={isReadOnlyGeometry ? 'Unlock measure to use Aerial intake' : 'Open LINZ Aerial roof takeoff'}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isAerialModalOpen
+                        ? 'bg-cyan-600 text-white shadow-xs'
+                        : 'text-cyan-300 hover:text-white hover:bg-slate-800/70'
                     }`}
                   >
-                    <LayoutTemplate className="w-3.5 h-3.5 text-sky-400" />
-                    <span>
-                      {activeTab === 'wall_plan'
-                        ? 'Tools · Elevation'
-                        : activeTab === 'view_3d'
-                        ? 'Tools · 3D'
-                        : activeTab === 'layout_results'
-                        ? 'Tools · Cuts'
-                        : activeTab === 'flashing_workshop'
-                        ? 'Tools · Flashings'
-                        : 'Tools'}
-                    </span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                        isTemplateDropdownOpen ? 'rotate-180' : ''
-                      }`}
-                    />
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>Aerial</span>
                   </button>
-                  {templateDropdownMenu}
-                </div>
-              </>
-            ) : (
-              <>
-                {activeTab !== 'canvas_plan' && (
+
                   <button
                     type="button"
-                    onClick={() => setActiveTab('canvas_plan')}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                    disabled={isReadOnlyGeometry}
+                    onClick={() => setIsPlanTriageOpen(true)}
+                    title={isReadOnlyGeometry ? 'Unlock measure to use Plan Triage' : 'Open Plan Triage PDF & scale'}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isPlanTriageOpen
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-sky-300 hover:text-white hover:bg-slate-800/70'
+                    }`}
                   >
-                    <Compass className="w-3.5 h-3.5 text-blue-400" />
-                    <span>← Back to Plan</span>
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Plan Triage</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('view_3d')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'view_3d'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Box className="w-3.5 h-3.5" />
+                    <span>3D</span>
+                  </button>
+
+                  {lifecycleStage === 'measuring' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('measure_check');
+                        setIsMeasureExpanded(false);
+                        if (!isMobile) setIsInspectorOpen(true);
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        activeTab === 'measure_check' && !isMeasureExpanded
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      <span>Check</span>
+                      {completenessReport.blockersCount > 0 && (
+                        <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-600 text-white tabular-nums">
+                          {completenessReport.blockersCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {lifecycleStage === 'measuring' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('measure_check');
+                      setIsMeasureExpanded((v) => (activeTab === 'measure_check' ? !v : true));
+                    }}
+                    className={`hidden lg:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'measure_check' && isMeasureExpanded
+                        ? 'bg-sky-600 border-sky-500 text-white'
+                        : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white'
+                    }`}
+                    title="Full Measure Tables"
+                  >
+                    <Ruler className="w-3.5 h-3.5" />
+                    <span>Tables</span>
                   </button>
                 )}
 
-                {/* Quick desktop mode pills when tools dock is collapsed */}
                 {!isToolsDockOpen && (
                   <div className="hidden lg:flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('canvas_plan')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                        activeTab === 'canvas_plan' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Plan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('view_3d')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                        activeTab === 'view_3d' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      3D
-                    </button>
                     <button
                       type="button"
                       onClick={handleOpenWallElevationVerb}
@@ -7812,8 +8064,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setIsTemplateDropdownOpen(!isTemplateDropdownOpen)}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                      activeTab !== 'canvas_plan'
+                    className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      activeTab === 'wall_plan' ||
+                      activeTab === 'layout_results' ||
+                      activeTab === 'flashing_workshop'
                         ? 'bg-sky-600/20 border-sky-500/40 text-sky-200'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
                     }`}
@@ -7822,10 +8076,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <span>
                       {activeTab === 'wall_plan'
                         ? 'Tools · Elevation'
-                        : activeTab === 'view_3d'
-                        ? 'Tools · 3D'
                         : activeTab === 'layout_results'
-                        ? 'Tools · Sheet Cuts'
+                        ? 'Tools · Cuts'
                         : activeTab === 'flashing_workshop'
                         ? 'Tools · Flashings'
                         : 'Tools'}
@@ -8245,7 +8497,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-sky-300 hover:bg-sky-600/20 flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span>Plan Triage (PDF)</span>
+                  <span>Plan Triage</span>
                 </button>
 
                 <button
@@ -8254,7 +8506,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold text-cyan-300 hover:bg-cyan-600/20 flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Compass className="w-3.5 h-3.5 shrink-0" />
-                  <span>Measure from Aerial (LINZ)</span>
+                  <span>Aerial</span>
                 </button>
 
                 <button

@@ -224,18 +224,18 @@ export function recomputeRoofModelState(
   const sheetOrderMode: SheetOrderMode = params.sheetOrderMode ?? 'practical';
   const isFacesDirty = Boolean(params.isFacesDirty);
 
-  // 1 & 2. Solve eave constraints & synchronize plane Zs
-  const { planes: syncedPlanes, solution: eaveSolution } = syncPlanesWithEaveHeightConstraints(
-    levels,
-    rawPlanes,
-    {
-      resetUnpinnedToLevelDefault: params.resetUnpinnedToLevelDefault
-    }
-  );
+  // 1 & 2. Solve eave constraints & synchronize level edges + plane Zs
+  const {
+    levels: syncedLevels,
+    planes: syncedPlanes,
+    solution: eaveSolution
+  } = syncPlanesWithEaveHeightConstraints(levels, rawPlanes, {
+    resetUnpinnedToLevelDefault: params.resetUnpinnedToLevelDefault
+  });
 
   // 3. Extract current assignable roof lines
   const assignableLines = getAssignableRoofLinesMultiLevel(
-    levels,
+    syncedLevels,
     syncedPlanes,
     assets,
     pitchBreaks
@@ -272,7 +272,7 @@ export function recomputeRoofModelState(
 
   // 5. Sync wall plan
   const syncedWallPlan = params.wallPlan
-    ? syncWallPlanWithRoof(params.wallPlan, levels, syncedPlanes)
+    ? syncWallPlanWithRoof(params.wallPlan, syncedLevels, syncedPlanes)
     : params.wallPlan ?? null;
 
   // 6. Pitch compliance & area sanity
@@ -283,11 +283,11 @@ export function recomputeRoofModelState(
     exposureZone: params.exposureZone ?? params.project?.exposureZone,
     roofProfileFamily: params.roofProfileFamily ?? flashingContext.roofProfileFamily
   });
-  const areaSanity = checkRoofAreaSanity(levels, syncedPlanes);
+  const areaSanity = checkRoofAreaSanity(syncedLevels, syncedPlanes);
 
   // 7. Rebuild sheet cutting layout
   let pipe = createRoofPipelineState({
-    levels,
+    levels: syncedLevels,
     planes: syncedPlanes,
     dirty: {
       skeleton: false,
@@ -310,7 +310,7 @@ export function recomputeRoofModelState(
 
   // 8. Evaluate completeness with eave, flashing, pitch & dirty-faces issues
   const completenessReport = evaluateTakeoffCompleteness({
-    levels,
+    levels: syncedLevels,
     planes: syncedPlanes,
     assignableLines,
     flashingAssignments: staleFlashingReport.syncedAssignments,
@@ -368,7 +368,7 @@ export function recomputeRoofModelState(
   }
 
   return {
-    levels,
+    levels: syncedLevels,
     planes: syncedPlanes,
     wallPlan: syncedWallPlan,
     eaveHeightConflicts: eaveSolution.conflicts,

@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { canCreateProject, ROLE_LABELS } from '../lib/authority';
+import { useCompanySettings, useUserPreferences } from '../hooks/useCompanySettings';
+import { getActiveJobTypes, resolveCompanyDefaultPitchDeg } from '../lib/companySettings';
 
 interface Props {
   leads: Lead[];
@@ -51,6 +53,9 @@ export const LeadPipeline: React.FC<Props> = ({
   onCreateQuoteFromLead,
 }) => {
   const { activeRole } = useAuth();
+  const companySettings = useCompanySettings();
+  const userPrefs = useUserPreferences();
+  const activeJobTypes = getActiveJobTypes(companySettings);
   const canCreate = canCreateProject(activeRole);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -66,7 +71,7 @@ export const LeadPipeline: React.FC<Props> = ({
   const [leadSiteAddress, setLeadSiteAddress] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
-  const [leadJobType, setLeadJobType] = useState<'' | 'new_roof' | 're_roof' | 'cladding' | 'repair'>('');
+  const [leadJobType, setLeadJobType] = useState<string>('');
   const [leadProfile, setLeadProfile] = useState<RoofingProfile | ''>('');
   const [leadMaterial, setLeadMaterial] = useState<CoilMaterial | ''>('');
   const [leadError, setLeadError] = useState<string | null>(null);
@@ -79,7 +84,11 @@ export const LeadPipeline: React.FC<Props> = ({
       lead.projectAddress.toLowerCase().includes(searchTerm.toLowerCase()) ||
       lead.region.toLowerCase().includes(searchTerm.toLowerCase());
     
-    const matchesRegion = regionFilter === 'all' || lead.region.toLowerCase().includes(regionFilter.toLowerCase());
+    const matchesRegion =
+      regionFilter === 'all' ||
+      regionFilter
+        .split('/')
+        .some((part) => lead.region.toLowerCase().includes(part.trim().toLowerCase()));
     return matchesSearch && matchesRegion;
   });
 
@@ -152,12 +161,7 @@ export const LeadPipeline: React.FC<Props> = ({
       return;
     }
 
-    const categoryMap: Record<string, ProjectCategory> = {
-      new_roof: 'New Residential Build',
-      re_roof: 'Residential Re-Roof',
-      cladding: 'Architectural Bespoke',
-      repair: 'Repairs & Maintenance'
-    };
+    const selectedType = activeJobTypes.find((jt) => jt.id === leadJobType);
 
     const created: Lead = {
       id: `lead-${Date.now()}`,
@@ -166,17 +170,18 @@ export const LeadPipeline: React.FC<Props> = ({
       email: leadEmail.trim(),
       phone: leadPhone.trim(),
       projectAddress: trimmedAddress || trimmedProject,
-      region: '',
+      region: companySettings.companyProfile.defaultRegion || '',
       roofAreaM2: 0,
-      pitchDegrees: 0,
-      windZone: 'High' as WindZone,
-      exposureZone: 'Zone C (Medium)' as ExposureZone,
-      profilePreferred: leadProfile || 'Archtech Super Seam 38mm',
-      materialPreferred: leadMaterial || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      pitchDegrees: resolveCompanyDefaultPitchDeg(userPrefs, companySettings, 22.5),
+      windZone: (companySettings.companyProfile.defaultWindZone || 'High') as WindZone,
+      exposureZone: (companySettings.companyProfile.defaultExposureZone ||
+        'Zone C (Medium)') as ExposureZone,
+      profilePreferred: leadProfile || companySettings.catalogueDefaults.defaultProfile,
+      materialPreferred: leadMaterial || companySettings.catalogueDefaults.defaultMaterial,
       estimatedValueNZD: 0,
       stage: 'new_inquiry',
-      category: leadJobType ? categoryMap[leadJobType] : undefined,
-      isReRoof: leadJobType === 're_roof' ? true : undefined,
+      category: selectedType?.category,
+      isReRoof: selectedType?.isReRoof ? true : undefined,
       createdAt: new Date().toISOString().split('T')[0],
       nextFollowUpDate: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
       notes: [
@@ -193,160 +198,119 @@ export const LeadPipeline: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* ------------------------------------------------------------- */}
-      {/* 1. HEADER & KPI CARDS                                         */}
-      {/* ------------------------------------------------------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Leads & Enquiries
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage inbound architectural requests, track scopes, and generate fast quotes.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {/* View Mode Toggle */}
-          <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-200">
-            <button
-              onClick={() => setViewMode('kanban')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                viewMode === 'kanban'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Kanban className="w-3.5 h-3.5" />
-              <span>Board</span>
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>List</span>
-            </button>
-          </div>
-
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => {
-                setLeadError(null);
-                setIsAddModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Enquiry</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* KPI Cards Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-xs font-medium text-slate-500 block">Total Pipeline Value</span>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-              {formatNZD(totalPipelineNZD)}
+    <div className="space-y-2.5">
+      {/* Thin Operational Toolbar */}
+      <div className="bg-white rounded-lg border border-slate-200/90 px-2.5 py-2 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="text-sm font-bold tracking-tight text-slate-900">Enquiries</h1>
+            <span className="text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap">
+              {filteredLeads.length} · {formatNZD(totalPipelineNZD)} · {totalAreaM2.toLocaleString()} m²
             </span>
           </div>
-        </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-xs font-medium text-slate-500 block">Active Enquiries</span>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 tabular-nums">
-              {filteredLeads.length}
-            </span>
-            <span className="text-xs text-slate-400">clients</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-xs font-medium text-slate-500 block">Average Estimate</span>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-              {formatNZD(averageLeadNZD)}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-xs font-medium text-slate-500 block">Specified Area</span>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-              {totalAreaM2.toLocaleString()} m²
-            </span>
-            <span className="text-xs text-slate-400">total tray</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------- */}
-      {/* 2. SEARCH & FILTER BAR                                        */}
-      {/* ------------------------------------------------------------- */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter by client, architect, address..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 hover:bg-slate-100/60 focus:bg-white border border-slate-200 focus:border-slate-800 rounded-lg text-slate-800 focus:outline-none transition-colors"
-            />
-            {searchTerm && (
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
               <button
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'kanban'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
+                <Kanban className="w-3.5 h-3.5" />
+                <span>Board</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>List</span>
+              </button>
+            </div>
+
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLeadError(null);
+                  setIsAddModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Enquiry</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[180px] max-w-xs">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Filter client, architect, address..."
+                className="w-full pl-8 pr-7 py-1 text-xs bg-slate-50 focus:bg-white border border-slate-200 focus:border-slate-800 rounded-md text-slate-800 focus:outline-none transition-colors"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={regionFilter}
+              onChange={(e) => setRegionFilter(e.target.value)}
+              className="text-xs bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">All Regions</option>
+              {companySettings.companyProfile.regionsServed.map((reg) => (
+                <option key={reg} value={reg}>
+                  {reg}
+                </option>
+              ))}
+            </select>
+
+            {(searchTerm || regionFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setRegionFilter('all');
+                }}
+                className="text-xs text-slate-500 hover:text-slate-900 px-1.5 py-0.5 cursor-pointer"
+              >
+                Clear
               </button>
             )}
           </div>
 
-          <select
-            value={regionFilter}
-            onChange={(e) => setRegionFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none cursor-pointer"
-          >
-            <option value="all">All Regions</option>
-            <option value="Auckland">Auckland</option>
-            <option value="Wanaka">Wanaka / Queenstown</option>
-            <option value="Waiheke">Waiheke Island</option>
-            <option value="Omaha">Omaha / Matakana</option>
-          </select>
-
-          {(searchTerm || regionFilter !== 'all') && (
-            <button
-              onClick={() => { setSearchTerm(''); setRegionFilter('all'); }}
-              className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              Clear filters
-            </button>
-          )}
+          <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+            {filteredLeads.length}/{leads.length}
+          </span>
         </div>
-
-        <span className="text-xs text-slate-500">
-          Showing <strong className="text-slate-900 font-semibold">{filteredLeads.length}</strong> enquiries
-        </span>
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* 3. KANBAN BOARD OR LIST VIEW                                  */}
-      {/* ------------------------------------------------------------- */}
+      {/* KANBAN BOARD OR LIST VIEW */}
       {viewMode === 'kanban' ? (
-        <div className="flex gap-4 overflow-x-auto pb-6 pt-1">
+        <div className="flex gap-2.5 overflow-x-auto pb-4">
           {STAGES.map((stage) => {
             const stageLeads = filteredLeads.filter((l) => l.stage === stage.key);
             const stageTotal = stageLeads.reduce((acc, l) => acc + l.estimatedValueNZD, 0);
@@ -354,86 +318,73 @@ export const LeadPipeline: React.FC<Props> = ({
             return (
               <div
                 key={stage.key}
-                className="flex-shrink-0 w-80 bg-slate-100/70 rounded-xl p-3 flex flex-col max-h-[calc(100vh-250px)] border border-slate-200/80"
+                className="flex-shrink-0 w-72 bg-slate-100/80 rounded-lg p-2 flex flex-col max-h-[calc(100dvh-185px)] border border-slate-200/80"
               >
-                {/* Stage Header */}
-                <div className="bg-white p-3 rounded-lg border border-slate-200 mb-3 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-bold text-slate-900 tracking-wide truncate">
-                      {stage.label}
-                    </h2>
-                    <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                      {stageLeads.length}
+                <div className="px-1 pb-2 mb-2 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-xs font-bold text-slate-900 truncate">{stage.label}</h2>
+                    <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                      {formatNZD(stageTotal)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px] font-mono">
-                    <span className="text-slate-400">Total:</span>
-                    <span className="font-semibold text-slate-800">{formatNZD(stageTotal)}</span>
-                  </div>
+                  <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums">
+                    {stageLeads.length}
+                  </span>
                 </div>
 
-                {/* Leads Cards */}
-                <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5">
+                <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
                   {stageLeads.map((lead) => (
                     <div
                       key={lead.id}
                       onClick={() => setSelectedLead(lead)}
-                      className={`bg-white rounded-xl p-3.5 border transition-all cursor-pointer group space-y-2.5 shadow-2xs ${
-                        selectedLead?.id === lead.id ? 'border-sky-600 ring-1 ring-sky-600' : 'border-slate-200 hover:border-slate-400'
+                      className={`bg-white rounded-lg p-2.5 border transition-colors cursor-pointer group space-y-1.5 ${
+                        selectedLead?.id === lead.id
+                          ? 'border-sky-600 bg-sky-50/50'
+                          : 'border-slate-200 hover:border-slate-400'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-1">
+                      <div className="flex items-start justify-between gap-2">
                         <h3 className="text-xs font-bold text-slate-900 group-hover:text-sky-700 transition-colors line-clamp-1">
                           {lead.clientName}
                         </h3>
-                        <span className="text-xs font-mono tabular-nums font-bold text-slate-900 shrink-0">
+                        <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 shrink-0">
                           {formatNZD(lead.estimatedValueNZD)}
                         </span>
                       </div>
 
-                      {lead.companyOrArchitect && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                          <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="truncate">{lead.companyOrArchitect}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate">{lead.projectAddress}</span>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {lead.projectAddress}
+                        {lead.companyOrArchitect ? ` · ${lead.companyOrArchitect}` : ''}
                       </div>
 
-                      {/* Quiet metadata line */}
-                      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100 text-[11px] flex items-center justify-between text-slate-700">
-                        <span className="truncate max-w-[170px] font-medium">{lead.profilePreferred}</span>
-                        <span className="font-mono text-[10px] tabular-nums font-semibold shrink-0">{lead.roofAreaM2} m²</span>
+                      <div className="text-[11px] text-slate-700 font-mono tabular-nums flex items-center justify-between gap-2">
+                        <span className="truncate font-sans">{lead.profilePreferred}</span>
+                        <span className="shrink-0">{lead.roofAreaM2} m²</span>
                       </div>
 
-                      {/* Footer: Follow up & Actions */}
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">
-                          Follow-up: <strong className="text-slate-700 font-medium">{formatDate(lead.nextFollowUpDate)}</strong>
+                      <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-500 font-mono tabular-nums">
+                          Due {formatDate(lead.nextFollowUpDate)}
                         </span>
 
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onCreateQuoteFromLead(lead);
                           }}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-md transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
-                          title="Generate Smart Quote Takeoff from this enquiry"
+                          className="px-2 py-0.5 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded transition-colors cursor-pointer inline-flex items-center gap-1"
+                          title="Generate Quote Takeoff from this enquiry"
                         >
                           <Sparkles className="w-3 h-3 text-sky-600" />
-                          <span>Smart Quote →</span>
+                          <span>Quote →</span>
                         </button>
                       </div>
                     </div>
                   ))}
 
                   {stageLeads.length === 0 && (
-                    <div className="h-32 flex flex-col items-center justify-center border border-dashed border-slate-200 rounded-xl text-center p-3 text-xs text-slate-400">
-                      <span>No enquiries in this stage</span>
-                    </div>
+                    <div className="py-3 text-center text-[11px] text-slate-400">Empty</div>
                   )}
                 </div>
               </div>
@@ -441,73 +392,127 @@ export const LeadPipeline: React.FC<Props> = ({
           })}
         </div>
       ) : (
-        /* List View */
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
-                  <th className="py-3 px-4">Client</th>
-                  <th className="py-3 px-4">Architect / Builder</th>
-                  <th className="py-3 px-4">Project Address</th>
-                  <th className="py-3 px-4">Profile & Area</th>
-                  <th className="py-3 px-4">Stage</th>
-                  <th className="py-3 px-4 text-right">Est. Value</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
+        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+          {filteredLeads.length > 0 ? (
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                      <th className="py-2 px-3">Client &amp; Address</th>
+                      <th className="py-2 px-3">Architect / Builder</th>
+                      <th className="py-2 px-3">Spec &amp; Area</th>
+                      <th className="py-2 px-3">Stage</th>
+                      <th className="py-2 px-3 text-right">Estimate</th>
+                      <th className="py-2 px-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredLeads.map((lead) => (
+                      <tr
+                        key={lead.id}
+                        onClick={() => setSelectedLead(lead)}
+                        className={`cursor-pointer transition-colors ${
+                          selectedLead?.id === lead.id
+                            ? 'bg-sky-50/75 hover:bg-sky-50'
+                            : 'hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-slate-900">{lead.clientName}</div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-xs">
+                            {lead.projectAddress}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600">
+                          {lead.companyOrArchitect || 'Direct'}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-slate-800">{lead.profilePreferred}</div>
+                          <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            {lead.roofAreaM2} m² · {lead.windZone}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 capitalize text-slate-700 font-medium">
+                          {lead.stage.replace('_', ' ')}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                          {formatNZD(lead.estimatedValueNZD)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCreateQuoteFromLead(lead);
+                            }}
+                            className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold rounded text-[11px] cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Sparkles className="w-3 h-3 text-sky-600" />
+                            <span>Quote →</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="md:hidden divide-y divide-slate-100">
                 {filteredLeads.map((lead) => (
-                  <tr
+                  <div
                     key={lead.id}
                     onClick={() => setSelectedLead(lead)}
-                    className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                    className={`p-3 space-y-2 cursor-pointer ${
+                      selectedLead?.id === lead.id ? 'bg-sky-50/75' : 'bg-white'
+                    }`}
                   >
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
-                      {lead.clientName}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-slate-600">
-                      {lead.companyOrArchitect || 'Direct'}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-slate-600 max-w-xs truncate">
-                      {lead.projectAddress}
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium text-slate-800">{lead.profilePreferred}</div>
-                      <div className="text-[10px] text-slate-400 font-mono tabular-nums">{lead.roofAreaM2} m² · {lead.windZone} Wind</div>
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <span className="capitalize text-slate-700 font-medium">
-                        {lead.stage.replace('_', ' ')}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {lead.clientName}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">{lead.projectAddress}</div>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                        {formatNZD(lead.estimatedValueNZD)}
                       </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                      {formatNZD(lead.estimatedValueNZD)}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right">
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                      <span className="truncate font-mono tabular-nums">
+                        {lead.roofAreaM2} m² · {lead.profilePreferred}
+                      </span>
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onCreateQuoteFromLead(lead);
                         }}
-                        className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold rounded-md text-[11px] cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                        title="Generate Smart Quote Takeoff from this enquiry"
+                        className="min-h-[44px] px-3 bg-slate-900 text-white font-semibold rounded-lg text-xs cursor-pointer inline-flex items-center gap-1 shrink-0"
                       >
-                        <Sparkles className="w-3 h-3 text-sky-600" />
-                        <span>Smart Quote →</span>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Quote →</span>
                       </button>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </>
+          ) : (
+            <div className="px-4 py-6 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span>No enquiries match the current filter.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setRegionFilter('all');
+                }}
+                className="text-sky-700 font-semibold hover:underline cursor-pointer"
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -801,14 +806,15 @@ export const LeadPipeline: React.FC<Props> = ({
                   <label className="block text-slate-700 font-medium mb-1">Job Type</label>
                   <select
                     value={leadJobType}
-                    onChange={(e) => setLeadJobType(e.target.value as typeof leadJobType)}
+                    onChange={(e) => setLeadJobType(e.target.value)}
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none cursor-pointer"
                   >
                     <option value="">Optional</option>
-                    <option value="new_roof">New roof</option>
-                    <option value="re_roof">Re-roof</option>
-                    <option value="cladding">Cladding</option>
-                    <option value="repair">Repair / other</option>
+                    {activeJobTypes.map((jt) => (
+                      <option key={jt.id} value={jt.id}>
+                        {jt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

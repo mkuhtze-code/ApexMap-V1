@@ -9,6 +9,8 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { canCreateProject, ROLE_LABELS } from '../lib/authority';
 import { generateProjectUuid } from '../lib/projectsRepository';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import { getActiveJobTypes } from '../lib/companySettings';
 
 interface Props {
   isOpen: boolean;
@@ -18,16 +20,6 @@ interface Props {
     options?: { createDriveFolder?: boolean }
   ) => Promise<void> | void;
 }
-
-type JobTypeOption = '' | 'new_roof' | 're_roof' | 'cladding' | 'repair';
-
-const JOB_TYPE_OPTIONS: { value: JobTypeOption; label: string; category?: ProjectCategory }[] = [
-  { value: '', label: 'Select job type (optional)' },
-  { value: 'new_roof', label: 'New roof', category: 'New Residential Build' },
-  { value: 're_roof', label: 'Re-roof', category: 'Residential Re-Roof' },
-  { value: 'cladding', label: 'Cladding', category: 'Architectural Bespoke' },
-  { value: 'repair', label: 'Repair / other', category: 'Repairs & Maintenance' }
-];
 
 const PROFILE_OPTIONS: RoofingProfile[] = [
   'Archtech Super Seam 38mm',
@@ -50,6 +42,8 @@ const MATERIAL_OPTIONS: { value: CoilMaterial; label: string }[] = [
 
 export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) => {
   const { driveConnected, connectGoogleDrive, profile, activeRole } = useAuth();
+  const companySettings = useCompanySettings();
+  const activeJobTypes = getActiveJobTypes(companySettings);
   const canCreate = canCreateProject(activeRole);
 
   const [clientName, setClientName] = useState('');
@@ -57,7 +51,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   const [siteAddress, setSiteAddress] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState('');
-  const [jobType, setJobType] = useState<JobTypeOption>('');
+  const [jobType, setJobType] = useState<string>('');
   const [profileInterest, setProfileInterest] = useState<RoofingProfile | ''>('');
   const [materialInterest, setMaterialInterest] = useState<CoilMaterial | ''>('');
   const [createDriveFolder, setCreateDriveFolder] = useState(true);
@@ -113,8 +107,17 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
     const projectId = generateProjectUuid();
 
     const resolvedTitle = trimmedTitle || trimmedSite.split(',')[0].trim() || trimmedSite;
-    const selectedType = JOB_TYPE_OPTIONS.find((opt) => opt.value === jobType);
+    const selectedType = activeJobTypes.find((opt) => opt.id === jobType);
     const today = new Date().toISOString().split('T')[0];
+    const defaultStage = companySettings.jobsPipeline.defaultStageOnCreate || 'enquiry_measure';
+    const derivedStatus: Project['status'] =
+      defaultStage === 'completed'
+        ? 'completed'
+        : defaultStage === 'qa_snagging'
+        ? 'snagging'
+        : defaultStage === 'active_onsite'
+        ? 'in_progress'
+        : 'pre_construction';
 
     const newProject: Project = {
       id: projectId,
@@ -126,21 +129,21 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
       architect: '',
       headContractor: '',
       siteAddress: trimmedSite,
-      region: '',
+      region: companySettings.companyProfile.defaultRegion || '',
       roofAreaM2: 0,
       category: selectedType?.category,
-      isReRoof: jobType === 're_roof' ? true : undefined,
-      profile: profileInterest || 'Archtech Super Seam 38mm',
-      material: materialInterest || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      isReRoof: selectedType?.isReRoof ? true : undefined,
+      profile: profileInterest || companySettings.catalogueDefaults.defaultProfile,
+      material: materialInterest || companySettings.catalogueDefaults.defaultMaterial,
       colorName: '',
-      windZone: 'High',
-      exposureZone: 'Zone C (Medium)',
+      windZone: companySettings.companyProfile.defaultWindZone || 'High',
+      exposureZone: companySettings.companyProfile.defaultExposureZone || 'Zone C (Medium)',
       contractValueNZD: 0,
       startDate: today,
       targetCompletionDate: '',
-      progressPercent: 0,
-      status: 'pre_construction',
-      jobStage: 'enquiry_measure',
+      progressPercent: defaultStage === 'completed' ? 100 : 0,
+      status: derivedStatus,
+      jobStage: defaultStage,
       ps3Status: 'pending',
       milestones: [],
       variations: [],
@@ -273,11 +276,12 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
               <label className="block font-medium text-slate-700 mb-1">Job Type</label>
               <select
                 value={jobType}
-                onChange={(e) => setJobType(e.target.value as JobTypeOption)}
+                onChange={(e) => setJobType(e.target.value)}
                 className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                {JOB_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value || 'empty'} value={opt.value}>
+                <option value="">Select job type (optional)</option>
+                {activeJobTypes.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
                 ))}
@@ -291,7 +295,9 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
                 onChange={(e) => setProfileInterest(e.target.value as RoofingProfile | '')}
                 className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                <option value="">Undecided</option>
+                <option value="">
+                  Default ({companySettings.catalogueDefaults.defaultProfile.replace(/^Archtech\s+/i, '')})
+                </option>
                 {PROFILE_OPTIONS.map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -307,7 +313,9 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
                 onChange={(e) => setMaterialInterest(e.target.value as CoilMaterial | '')}
                 className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
               >
-                <option value="">Undecided</option>
+                <option value="">
+                  Default ({companySettings.catalogueDefaults.defaultMaterial.replace(/\s*\(.*?\)/g, '')})
+                </option>
                 {MATERIAL_OPTIONS.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}

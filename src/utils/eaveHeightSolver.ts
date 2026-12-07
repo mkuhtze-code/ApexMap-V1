@@ -526,22 +526,85 @@ export function solveMultiLevelEaveHeightConstraints(
 }
 
 /**
- * Updates structural planes' `eaveHeightM` to match the solved connected-component heights
- * (or reverts cleared/unpinned components back to level baseline when `resetUnpinnedToLevelDefault` is true).
+ * Updates structural planes' `eaveHeightM` AND level outline edges' `eaveHeightM` to match
+ * the solved connected-component heights (or reverts cleared/unpinned components back to level
+ * baseline when `resetUnpinnedToLevelDefault` is true).
  */
 export function syncPlanesWithEaveHeightConstraints(
   levels: RoofLevel[],
   planes: RoofPlane[],
   options?: { resetUnpinnedToLevelDefault?: boolean }
-): { planes: RoofPlane[]; solution: MultiLevelEaveHeightSolution } {
+): { levels: RoofLevel[]; planes: RoofPlane[]; solution: MultiLevelEaveHeightSolution } {
   const solution = solveMultiLevelEaveHeightConstraints(levels, planes);
   const levelById = new Map(levels.map((l) => [l.id, l]));
+
+  const nextLevels = levels.map((lvl) => {
+    const levelDefaultH = Number.isFinite(lvl.eaveHeightM) ? +lvl.eaveHeightM.toFixed(2) : 2.7;
+    const sol = solution.byLevelId.get(lvl.id);
+
+    const syncEdge = (edge: PlanEdge): PlanEdge => {
+      if (isEdgeEaveHeightPinned(edge)) return edge;
+
+      if (sol?.hasActivePins) {
+        const solvedEdgeH = sol.edgeHeightsById.get(edge.id);
+        if (solvedEdgeH === undefined) return edge;
+        const roundedH = +solvedEdgeH.toFixed(2);
+        if (edge.type === 'outline' || typeof edge.eaveHeightM === 'number') {
+          const prevH = edge.eaveHeightM;
+          if (prevH === undefined || prevH === null || Math.abs(prevH - roundedH) > 0.002 || edge.eaveHeightPinned) {
+            return { ...edge, eaveHeightM: roundedH, eaveHeightPinned: false };
+          }
+        }
+        return edge;
+      }
+
+      if (options?.resetUnpinnedToLevelDefault) {
+        if (edge.type === 'outline') {
+          if (edge.eaveHeightM !== levelDefaultH || edge.eaveHeightPinned) {
+            return { ...edge, eaveHeightM: levelDefaultH, eaveHeightPinned: false };
+          }
+        } else {
+          const targetH = typeof edge.eaveHeightM === 'number' ? levelDefaultH : undefined;
+          if (edge.eaveHeightPinned || edge.eaveHeightM !== targetH) {
+            return {
+              ...edge,
+              eaveHeightM: targetH,
+              eaveHeightPinned: false
+            };
+          }
+        }
+      }
+
+      return edge;
+    };
+
+    const nextEdges = lvl.outline.edges.map(syncEdge);
+    const edgesChanged = nextEdges.some((e, idx) => e !== lvl.outline.edges[idx]);
+    const nextHoles = lvl.outline.holes?.map((hole) => {
+      const holeEdges = hole.edges.map(syncEdge);
+      const holeChanged = holeEdges.some((e, idx) => e !== hole.edges[idx]);
+      return holeChanged ? { ...hole, edges: holeEdges } : hole;
+    });
+    const holesChanged = Boolean(nextHoles?.some((h, idx) => h !== lvl.outline.holes?.[idx]));
+
+    if (!edgesChanged && !holesChanged) return lvl;
+    return {
+      ...lvl,
+      outline: {
+        ...lvl.outline,
+        edges: nextEdges,
+        ...(nextHoles ? { holes: nextHoles } : {})
+      }
+    };
+  });
+
+  const syncedLevelById = new Map(nextLevels.map((l) => [l.id, l]));
 
   const nextPlanes = planes.map((p) => {
     if (p.isVirtualAssetPlane) return p;
     const lvlId = p.levelId || 'level-1';
     const sol = solution.byLevelId.get(lvlId);
-    const lvl = levelById.get(lvlId);
+    const lvl = syncedLevelById.get(lvlId) || levelById.get(lvlId);
     const solvedH = solution.planeHeightsById.get(p.id);
 
     if (sol?.hasActivePins && solvedH !== undefined) {
@@ -551,15 +614,14 @@ export function syncPlanesWithEaveHeightConstraints(
     }
 
     if (options?.resetUnpinnedToLevelDefault && lvl) {
-      const edge = collectAllOutlineEdges(lvl.outline).find((e) => e.id === p.eaveEdgeId);
-      const baseH = +(edge?.eaveHeightM ?? lvl.eaveHeightM ?? 2.7).toFixed(2);
-      return Math.abs((p.eaveHeightM ?? baseH) - baseH) > 0.002
-        ? { ...p, eaveHeightM: baseH }
+      const levelDefaultH = Number.isFinite(lvl.eaveHeightM) ? +lvl.eaveHeightM.toFixed(2) : 2.7;
+      return Math.abs((p.eaveHeightM ?? levelDefaultH) - levelDefaultH) > 0.002
+        ? { ...p, eaveHeightM: levelDefaultH }
         : p;
     }
 
     return p;
   });
 
-  return { planes: nextPlanes, solution };
+  return { levels: nextLevels, planes: nextPlanes, solution };
 }

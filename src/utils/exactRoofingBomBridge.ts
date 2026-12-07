@@ -521,6 +521,7 @@ export function buildCompleteBomMaterialOrder(params: {
   orderedBy: string;
   supplier: OnsiteMaterialOrder['supplier'];
   urgency: OnsiteMaterialOrder['urgency'];
+  deliveryEtaOverride?: string;
   bom: RoofBomSummary;
   includeSheets: boolean;
   includeFlashings: boolean;
@@ -532,6 +533,7 @@ export function buildCompleteBomMaterialOrder(params: {
     orderedBy,
     supplier,
     urgency,
+    deliveryEtaOverride,
     bom,
     includeSheets,
     includeFlashings,
@@ -626,7 +628,9 @@ export function buildCompleteBomMaterialOrder(params: {
     items,
     deliverySiteAddress: project?.siteAddress || 'Site Delivery (ApexMap Studio)',
     status: 'Draft',
-    deliveryEta: urgency === 'Urgent Same-Day HIAB' ? 'Same Day HIAB' : '2 business days'
+    deliveryEta:
+      deliveryEtaOverride ||
+      (urgency === 'Urgent Same-Day HIAB' ? 'Same Day HIAB' : '2 business days')
   };
 }
 

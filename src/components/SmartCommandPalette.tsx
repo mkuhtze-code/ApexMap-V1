@@ -16,11 +16,13 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FileText,
+  FileUp,
   FolderKanban,
   HardHat,
   Package,
   PenTool,
   Search,
+  Settings,
   SlidersHorizontal,
   Users,
   X
@@ -41,6 +43,8 @@ interface Props {
   onOpenCompanyTab?: (tab: NavTab) => void;
   onOpenClientPortal?: () => void;
   onJumpToStage?: (stage: ActiveToolId) => void;
+  onLaunchAerial?: () => void;
+  onLaunchPlanTriage?: () => void;
   // Backward-compatible optional handlers
   onOpenExactRoofing?: () => void;
   onOpenSmartTakeoff?: () => void;
@@ -78,6 +82,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
   onOpenCompanyTab,
   onOpenClientPortal,
   onJumpToStage,
+  onLaunchAerial,
+  onLaunchPlanTriage,
   onOpenExactRoofing
 }) => {
   const [query, setQuery] = useState('');
@@ -115,6 +121,39 @@ export const SmartCommandPalette: React.FC<Props> = ({
       }
     }));
 
+    const intakeToolItems = [
+      ...(onLaunchAerial
+        ? [
+            {
+              id: 'aerial',
+              label: 'Aerial',
+              hint: 'LINZ aerial roof takeoff',
+              shortcut: undefined as string | undefined,
+              icon: Compass,
+              onClick: () => {
+                onLaunchAerial();
+                onClose();
+              }
+            }
+          ]
+        : []),
+      ...(onLaunchPlanTriage
+        ? [
+            {
+              id: 'plan_triage',
+              label: 'Plan Triage',
+              hint: 'Import & trace architectural plans',
+              shortcut: undefined as string | undefined,
+              icon: FileUp,
+              onClick: () => {
+                onLaunchPlanTriage();
+                onClose();
+              }
+            }
+          ]
+        : [])
+    ];
+
     const companyToolItems = [
       ...(onOpenCompanyTab
         ? [
@@ -150,6 +189,17 @@ export const SmartCommandPalette: React.FC<Props> = ({
                 onOpenCompanyTab('inventory');
                 onClose();
               }
+            },
+            {
+              id: 'settings',
+              label: 'Settings',
+              hint: 'Personal & company defaults',
+              shortcut: undefined as string | undefined,
+              icon: Settings,
+              onClick: () => {
+                onOpenCompanyTab('settings');
+                onClose();
+              }
             }
           ]
         : []),
@@ -170,7 +220,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
         : [])
     ];
 
-    const combined = [...jobToolItems, ...companyToolItems];
+    const combined = [...jobToolItems, ...intakeToolItems, ...companyToolItems];
     if (!q) return combined;
     return combined.filter(
       (item) =>
@@ -178,7 +228,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
         item.hint.toLowerCase().includes(q) ||
         (item.shortcut && item.shortcut.toLowerCase() === q)
     );
-  }, [q, onJumpToStage, onOpenExactRoofing, onOpenCompanyTab, onOpenClientPortal, onClose]);
+  }, [q, onJumpToStage, onLaunchAerial, onLaunchPlanTriage, onOpenExactRoofing, onOpenCompanyTab, onOpenClientPortal, onClose]);
 
   const recentJobs = useMemo(() => {
     if (q) return [];

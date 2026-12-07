@@ -4,6 +4,7 @@ import {
   HardDrive,
   KeyRound,
   LogOut,
+  Settings,
   Shield,
   Sliders,
   User as UserIcon,
@@ -26,16 +27,19 @@ import { AppRoleName } from '../types/database';
 import {
   loadUserPreferences,
   saveUserPreferences,
+  USER_PREFERENCES_EVENT,
   UserPreferences
 } from '../lib/userPreferences';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface AccountPageProps {
+  onOpenSettings?: () => void;
   onOpenAdminUsers?: () => void;
   onPreferencesUpdated?: (prefs: UserPreferences) => void;
 }
 
 export const AccountPage: React.FC<AccountPageProps> = ({
+  onOpenSettings,
   onOpenAdminUsers,
   onPreferencesUpdated
 }) => {
@@ -77,6 +81,9 @@ export const AccountPage: React.FC<AccountPageProps> = ({
 
   useEffect(() => {
     setPrefs(loadUserPreferences(userId));
+    const onUpdated = () => setPrefs(loadUserPreferences(userId));
+    window.addEventListener(USER_PREFERENCES_EVENT, onUpdated);
+    return () => window.removeEventListener(USER_PREFERENCES_EVENT, onUpdated);
   }, [userId]);
 
   const displayName = profile?.full_name || fullName || 'Archtech User';
@@ -150,7 +157,17 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Settings className="w-3.5 h-3.5 text-slate-500" />
+              <span>Settings</span>
+            </button>
+          )}
           {canManageUsers(activeRole) && onOpenAdminUsers && (
             <button
               type="button"

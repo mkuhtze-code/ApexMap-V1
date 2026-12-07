@@ -8,16 +8,10 @@ import {
 import { formatDate } from '../utils/formatters';
 import { 
   CheckCircle2, 
-  XCircle, 
-  Clock, 
-  ShieldCheck, 
   Edit3, 
-  Camera, 
   Check, 
   X, 
-  TrendingUp, 
-  Calendar,
-  AlertCircle
+  TrendingUp
 } from 'lucide-react';
 
 interface Props {
@@ -218,66 +212,67 @@ export const ApprovalQueueView: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Approval Queue
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Review site progress notes, photos, and completion estimates before publishing to the client portal.
-          </p>
+    <div className="space-y-3">
+      {/* Compact Approvals Toolbar */}
+      <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2 text-xs">
+          <span className="text-sm font-bold tracking-tight text-slate-900">Approvals</span>
+          <span className="text-slate-300">·</span>
+          <span className="font-mono font-semibold text-amber-700 tabular-nums">
+            {pendingList.length} pending
+          </span>
+          <span className="text-slate-300">·</span>
+          <span className="font-mono text-slate-500 tabular-nums">
+            {approvedList.length} published
+          </span>
         </div>
 
-        {/* Tab & Project Filter */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Tabs */}
-          <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-semibold">
             <button
+              type="button"
               onClick={() => setActiveTab('pending')}
-              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'pending'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <span>Pending</span>
-              {pendingList.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-mono tabular-nums">
-                  {pendingList.length}
-                </span>
-              )}
+              <span className="font-mono text-[11px] tabular-nums text-amber-700">{pendingList.length}</span>
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('approved')}
-              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+              className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'approved'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Published ({approvedList.length})
+              <span>Published</span>
+              <span className="font-mono text-[11px] tabular-nums text-slate-500">{approvedList.length}</span>
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('rejected')}
-              className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+              className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'rejected'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Rejected ({rejectedList.length})
+              <span>Rejected</span>
+              <span className="font-mono text-[11px] tabular-nums text-slate-500">{rejectedList.length}</span>
             </button>
           </div>
 
-          {/* Project Filter */}
           <select
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
-            className="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none cursor-pointer"
+            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 min-h-[34px] text-slate-800 focus:outline-none cursor-pointer"
           >
-            <option value="all">All Projects</option>
+            <option value="all">All Jobs</option>
             {projects.map(p => (
               <option key={p.id} value={p.id}>{p.projectNumber} — {p.title}</option>
             ))}
@@ -286,82 +281,92 @@ export const ApprovalQueueView: React.FC<Props> = ({
       </div>
 
       {/* Submissions List */}
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         {displayedList.map(({ submission, project: targetProject }) => {
           const isPending = submission.approvalStatus === 'pending' || (submission as any).status === 'pending';
 
           return (
             <div
               key={submission.id}
-              className={`bg-white rounded-xl border p-5 space-y-4 transition-all shadow-2xs ${
+              className={`bg-white rounded-xl border p-3.5 space-y-3 transition-colors ${
                 isPending ? 'border-amber-300 ring-1 ring-amber-400/20' : 'border-slate-200'
               }`}
             >
               {/* Header Info */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded">
-                    {targetProject.projectNumber}
-                  </span>
-                  <span className="font-bold text-slate-900">{targetProject.title}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-600">Logged by <strong className="text-slate-900">{submission.submittedBy}</strong></span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-400 font-mono">{formatDate(submission.submittedAt)}</span>
+                  {onOpenProjectDetails ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenProjectDetails(targetProject.id)}
+                      className="inline-flex items-center gap-1.5 text-left hover:underline cursor-pointer"
+                    >
+                      <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {targetProject.projectNumber}
+                      </span>
+                      <span className="font-bold text-slate-900">{targetProject.title}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {targetProject.projectNumber}
+                      </span>
+                      <span className="font-bold text-slate-900">{targetProject.title}</span>
+                    </>
+                  )}
+                  <span className="text-slate-300">·</span>
+                  <span className="text-slate-600">{submission.submittedBy}</span>
+                  <span className="text-slate-300">·</span>
+                  <span className="text-slate-500 font-mono tabular-nums">{formatDate(submission.submittedAt)}</span>
                 </div>
 
-                <span className={`text-[11px] font-semibold uppercase font-mono px-2.5 py-0.5 rounded ${
+                <span className={`text-[11px] font-semibold font-mono ${
                   isPending
-                    ? 'bg-amber-100 text-amber-900'
+                    ? 'text-amber-700'
                     : submission.approvalStatus === 'approved'
-                    ? 'bg-emerald-100 text-emerald-900'
-                    : 'bg-rose-100 text-rose-900'
+                    ? 'text-emerald-700'
+                    : 'text-rose-700'
                 }`}>
-                  {isPending ? 'Needs Your Approval' : submission.approvalStatus === 'approved' ? 'Published to Client' : 'Rejected'}
+                  {isPending ? 'Needs approval' : submission.approvalStatus === 'approved' ? 'Published' : 'Rejected'}
                 </span>
               </div>
 
               {/* Grid: Staff Notes, Photos, Proposed Stage */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
                 {/* Notes Column */}
                 <div className="md:col-span-2 space-y-2">
                   <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px]">
-                    Site Notes from Field Crew:
+                    Field Crew Note
                   </span>
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-slate-800 leading-relaxed">
+                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-slate-800 leading-relaxed">
                     {submission.notes || 'No written notes provided with this submission.'}
                   </div>
 
                   {/* Attached Photos */}
                   {submission.photoUrls && submission.photoUrls.length > 0 && (
-                    <div className="pt-2">
-                      <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px] block mb-1.5">
-                        Verification Photos:
-                      </span>
-                      <div className="flex gap-2 overflow-x-auto pb-1">
-                        {submission.photoUrls.map((url, i) => (
-                          <div key={i} className="w-24 h-24 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
-                            <img src={url} alt="Site" className="w-full h-full object-cover" />
-                          </div>
-                        ))}
-                      </div>
+                    <div className="flex gap-2 overflow-x-auto pt-1">
+                      {submission.photoUrls.map((url, i) => (
+                        <div key={i} className="w-20 h-20 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
+                          <img src={url} alt="Site" className="w-full h-full object-cover" />
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
 
                 {/* Proposed Metrics & Actions */}
-                <div className="space-y-3 p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col justify-between">
-                  <div className="space-y-2.5">
+                <div className="space-y-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 flex flex-col justify-between">
+                  <div className="space-y-2">
                     <div>
                       <span className="font-semibold text-slate-400 uppercase text-[10px] block">
                         Proposed Progress
                       </span>
                       <div className="flex items-center gap-2 mt-0.5">
                         <TrendingUp className="w-4 h-4 text-amber-600" />
-                        <span className="text-xl font-bold font-mono text-slate-900 tabular-nums">
+                        <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                           {submission.proposedProgressPercent ?? targetProject.progressPercent}%
                         </span>
-                        <span className="text-slate-400 font-mono text-[11px]">
+                        <span className="text-slate-400 font-mono text-[11px] tabular-nums">
                           (was {targetProject.progressPercent}%)
                         </span>
                       </div>
@@ -370,9 +375,9 @@ export const ApprovalQueueView: React.FC<Props> = ({
                     {submission.proposedEstimatedCompletionDate && (
                       <div>
                         <span className="font-semibold text-slate-400 uppercase text-[10px] block">
-                          Proposed Target Date
+                          Target Completion
                         </span>
-                        <span className="font-mono font-bold text-slate-800">
+                        <span className="font-mono font-bold text-slate-800 tabular-nums">
                           {formatDate(submission.proposedEstimatedCompletionDate)}
                         </span>
                       </div>
@@ -381,27 +386,30 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
                   {/* Actions Zone */}
                   {isPending && (
-                    <div className="pt-3 border-t border-slate-200 space-y-1.5">
+                    <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
                       <button
+                        type="button"
                         onClick={() => handleApproveDirect(submission, targetProject)}
-                        className="w-full py-2 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                        className="w-full min-h-[38px] py-1.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Approve & Publish to Client</span>
+                        <span>Approve &amp; Publish</span>
                       </button>
 
                       <div className="flex gap-1.5">
                         <button
+                          type="button"
                           onClick={() => handleOpenEdit(submission, targetProject)}
-                          className="flex-1 py-1.5 px-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1"
+                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1"
                         >
                           <Edit3 className="w-3 h-3 text-slate-500" />
                           <span>Edit</span>
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => setRejectingSubmission({ submission, project: targetProject })}
-                          className="flex-1 py-1.5 px-2 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                         >
                           Reject
                         </button>
@@ -415,14 +423,33 @@ export const ApprovalQueueView: React.FC<Props> = ({
         })}
 
         {displayedList.length === 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
-            <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-3" />
-            <h3 className="text-sm font-bold text-slate-800">
-              {activeTab === 'pending' ? 'No pending updates requiring approval' : `No ${activeTab} updates`}
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              All field inspections and site progress updates are up to date and approved.
-            </p>
+          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-700">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span className="font-semibold">
+                {activeTab === 'pending' ? 'No pending site updates awaiting approval' : `No ${activeTab} site updates`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {filterProject !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFilterProject('all')}
+                  className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  All Jobs
+                </button>
+              )}
+              {activeTab === 'pending' && approvedList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('approved')}
+                  className="px-2.5 py-1 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer"
+                >
+                  View Published ({approvedList.length})
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

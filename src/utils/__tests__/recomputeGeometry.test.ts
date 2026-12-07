@@ -283,6 +283,29 @@ const RULE_SET = createSeedFlashingRuleSet();
     'Connected East barge flashing assignment eaveHeightM must cascade to 3.6m'
   );
 
+  const southOutlineEdgeAfter = afterPin.levels[0].outline.edges.find(
+    (e) => e.id === model.southEdgeId
+  );
+  const northOutlineEdgeAfter = afterPin.levels[0].outline.edges.find(
+    (e) => e.id === model.northEdgeId
+  );
+  const garageSouthOutlineEdgeAfter = afterPin.levels[1].outline.edges[0];
+  assert.equal(
+    southOutlineEdgeAfter?.eaveHeightM,
+    3.6,
+    'Pinned South outline edge eaveHeightM must write back to 3.6m'
+  );
+  assert.equal(
+    northOutlineEdgeAfter?.eaveHeightM,
+    3.6,
+    'Solved coupled North outline edge eaveHeightM must write back to 3.6m'
+  );
+  assert.equal(
+    garageSouthOutlineEdgeAfter?.eaveHeightM,
+    2.7,
+    'Disconnected garage outline edge eaveHeightM must remain at 2.7m'
+  );
+
   const southAssignLineAfter = afterPin.assignableLines.find(
     (l) => l.lineId === model.southEdgeId
   );
@@ -613,6 +636,13 @@ const RULE_SET = createSeedFlashingRuleSet();
 
   const southRestoredPlane = restoredRes.planes.find((p) => p.eaveEdgeId === model.southEdgeId)!;
   assert.equal(southRestoredPlane.eaveHeightM, 2.7, 'Cleared South pin must restore to level baseline 2.7m');
+  for (const edge of restoredRes.levels[0].outline.edges) {
+    assert.equal(
+      edge.eaveHeightM,
+      2.7,
+      `Outline edge ${edge.id} must reset cleanly to 2.7m when last pin cleared (got ${edge.eaveHeightM})`
+    );
+  }
 
   const tex3 = makeDummyTextures();
   const sceneRestored = buildRoofSceneGroup({
@@ -637,7 +667,7 @@ const RULE_SET = createSeedFlashingRuleSet();
     `Expected restored 3D mesh eave Y near 2.7m, got ${yRestored.minY}`
   );
   sceneRestored.dispose();
-  console.log('✓ Test 4 passed: Clear eave pin restores baseline 2.7m across planes, BOM & 3D mesh');
+  console.log('✓ Test 4 passed: Clear eave pin restores baseline 2.7m across planes, edges, BOM & 3D mesh');
 }
 
 // ============================================================================
@@ -799,6 +829,174 @@ const RULE_SET = createSeedFlashingRuleSet();
   );
 
   console.log('✓ Test 5 passed: Consecutive recompute idempotent, manual conflicts block BOM without data loss, rule assignments auto re-resolve');
+}
+
+// ============================================================================
+// TEST 6: Pitch-Gated Rule Switching & Out-of-Scope Pruning on Recompute
+// ============================================================================
+{
+  const model = makeGableTestModel({ pitchDeg: 22.5, defaultEaveHeightM: 2.7 });
+  const lowPitchProfile = DEFAULT_ARCHITECTURAL_PROFILES[0];
+  const stdPitchProfile = DEFAULT_ARCHITECTURAL_PROFILES[1] || DEFAULT_ARCHITECTURAL_PROFILES[0];
+
+  const pitchGatedRuleSet = {
+    ...RULE_SET,
+    version: 99,
+    rules: [
+      {
+        id: 'rule-barge-low-pitch',
+        enabled: true,
+        profileFamily: 'corrugate',
+        lineKind: 'barge' as const,
+        windMin: null,
+        windMax: null,
+        ventedRidge: '*' as const,
+        pitchMinDeg: null,
+        pitchMaxDeg: 10,
+        libraryProfileId: lowPitchProfile.id,
+        productCode: 'BRG-LOW',
+        coverMm: 180,
+        priority: 100,
+        preferredStickMm: 2400,
+        maxStickMm: 3600,
+        joinAllowanceMm: 150,
+        endAllowanceMm: 30,
+        shopNotes: 'Low-pitch wide-cover barge'
+      },
+      {
+        id: 'rule-barge-std-pitch',
+        enabled: true,
+        profileFamily: 'corrugate',
+        lineKind: 'barge' as const,
+        windMin: null,
+        windMax: null,
+        ventedRidge: '*' as const,
+        pitchMinDeg: 10.1,
+        pitchMaxDeg: null,
+        libraryProfileId: stdPitchProfile.id,
+        productCode: 'BRG-STD',
+        coverMm: 150,
+        priority: 90,
+        preferredStickMm: 2400,
+        maxStickMm: 3600,
+        joinAllowanceMm: 150,
+        endAllowanceMm: 30,
+        shopNotes: 'Standard barge'
+      },
+      ...RULE_SET.rules.filter((r) => r.lineKind !== 'barge')
+    ]
+  };
+
+  const seed = recomputeRoofModelState({
+    levels: model.levels,
+    planes: model.planes,
+    flashingContext: DEFAULT_CTX,
+    flashingRuleSet: pitchGatedRuleSet,
+    libraryProfiles: DEFAULT_ARCHITECTURAL_PROFILES,
+    skipBom: false
+  });
+  const initialAssigned = assignStandardFlashings(
+    seed.assignableLines,
+    DEFAULT_CTX,
+    DEFAULT_ARCHITECTURAL_PROFILES,
+    pitchGatedRuleSet,
+    []
+  );
+  const stdBargeBefore = initialAssigned.assignments.find((a) => a.flashingKind === 'barge');
+  assert.ok(stdBargeBefore, 'Expected rule barge assignment at 22.5°');
+  assert.equal(stdBargeBefore.ruleId, 'rule-barge-std-pitch');
+  assert.equal(stdBargeBefore.productCode, 'BRG-STD');
+
+  // Drop plane pitch to 6° -> barges now match rule-barge-low-pitch (<= 10°)
+  let lowPitchLevels = seed.levels;
+  let lowPitchPlanes = seed.planes;
+  for (const pl of seed.planes) {
+    const edge = lowPitchLevels[0].outline.edges.find((e) => e.id === pl.eaveEdgeId)!;
+    const upserted = upsertSinglePlaneViaPipeline({
+      levels: lowPitchLevels,
+      planes: lowPitchPlanes,
+      owningLevelId: 'level-1',
+      eaveEdge: edge,
+      pitchDeg: 6,
+      underlapSide: pl.underlapSide,
+      eaveHeightM: pl.eaveHeightM,
+      sheetRunEdgeId: pl.sheetRunEdgeId,
+      name: pl.name,
+      existingId: pl.id,
+      matchBy: 'planeId'
+    }).state;
+    lowPitchLevels = upserted.levels;
+    lowPitchPlanes = upserted.planes;
+  }
+
+  const afterPitchSwitch = recomputeRoofModelState({
+    levels: lowPitchLevels,
+    planes: lowPitchPlanes,
+    flashingAssignments: initialAssigned.assignments,
+    flashingContext: DEFAULT_CTX,
+    flashingRuleSet: pitchGatedRuleSet,
+    libraryProfiles: DEFAULT_ARCHITECTURAL_PROFILES,
+    skipBom: false
+  });
+
+  const lowBarges = afterPitchSwitch.flashingAssignments.filter(
+    (a) => a.flashingKind === 'barge'
+  );
+  assert.equal(lowBarges.length, 2, 'Expected both rule-owned barges preserved at 6°');
+  for (const b of lowBarges) {
+    assert.equal(b.ruleId, 'rule-barge-low-pitch', 'Rule barge must switch to pitch <= 10° rule');
+    assert.equal(b.productCode, 'BRG-LOW', 'Rule barge productCode must refresh to BRG-LOW');
+  }
+  assert.ok(
+    afterPitchSwitch.bom?.flashingAssignments.every(
+      (a) => a.flashingKind !== 'barge' || a.productCode === 'BRG-LOW'
+    ),
+    'BOM flashing assignments must carry refreshed pitch-gated productCode'
+  );
+
+  // Strict idempotence after pitch-gated switch
+  const secondPass = recomputeRoofModelState({
+    levels: afterPitchSwitch.levels,
+    planes: afterPitchSwitch.planes,
+    flashingAssignments: afterPitchSwitch.flashingAssignments,
+    previousFlashingConflicts: afterPitchSwitch.flashingConflicts,
+    flashingContext: DEFAULT_CTX,
+    flashingRuleSet: pitchGatedRuleSet,
+    libraryProfiles: DEFAULT_ARCHITECTURAL_PROFILES,
+    skipBom: false
+  });
+  assert.deepEqual(
+    secondPass.flashingAssignments,
+    afterPitchSwitch.flashingAssignments,
+    'Second recompute after pitch-gated rule switch must be strictly idempotent'
+  );
+
+  // Mark barges out-of-scope -> rule-owned barge assignments must prune cleanly
+  const outOfScopeCtx: FlashingRuleContext = {
+    ...DEFAULT_CTX,
+    outOfScopeKinds: ['barge']
+  };
+  const afterOutOfScope = recomputeRoofModelState({
+    levels: secondPass.levels,
+    planes: secondPass.planes,
+    flashingAssignments: secondPass.flashingAssignments,
+    flashingContext: outOfScopeCtx,
+    flashingRuleSet: pitchGatedRuleSet,
+    libraryProfiles: DEFAULT_ARCHITECTURAL_PROFILES,
+    skipBom: false
+  });
+  assert.equal(
+    afterOutOfScope.flashingAssignments.some((a) => a.flashingKind === 'barge'),
+    false,
+    'Out-of-scope rule barge assignments must be pruned on recompute'
+  );
+  assert.equal(
+    afterOutOfScope.flashingConflicts.length,
+    0,
+    'Pruning rule-owned out-of-scope assignments must not create false conflicts'
+  );
+
+  console.log('✓ Test 6 passed: Pitch-gated rule switching & out-of-scope pruning cascade cleanly and idempotently');
 }
 
 console.log('✓ All Recompute Geometry Cascade Tests PASSED.');

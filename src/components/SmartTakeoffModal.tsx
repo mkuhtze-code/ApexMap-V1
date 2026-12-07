@@ -45,13 +45,15 @@ interface Props {
   onClose: () => void;
   activeQuote: Quote;
   onApplyScope: (sections: SpreadsheetSection[], rows: SpreadsheetRow[], summary: string) => void;
+  defaultEdgeProtection?: boolean;
 }
 
 export const SmartTakeoffModal: React.FC<Props> = ({
   isOpen,
   onClose,
   activeQuote,
-  onApplyScope
+  onApplyScope,
+  defaultEdgeProtection = true
 }) => {
   if (!isOpen) return null;
 
@@ -64,7 +66,9 @@ export const SmartTakeoffModal: React.FC<Props> = ({
   const [existingRoofType, setExistingRoofType] = useState<ExistingRoofType>(
     activeQuote.existingRoofType || 'Corrugated Iron'
   );
-  const [includeScaffoldingEdgeProtection, setIncludeScaffoldingEdgeProtection] = useState<boolean>(true);
+  const [includeScaffoldingEdgeProtection, setIncludeScaffoldingEdgeProtection] = useState<boolean>(
+    defaultEdgeProtection
+  );
   const [includePurlinScrewDown, setIncludePurlinScrewDown] = useState<boolean>(true);
 
   // Takeoff Input State initialized from active quote

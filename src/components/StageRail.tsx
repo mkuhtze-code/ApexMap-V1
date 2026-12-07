@@ -8,6 +8,7 @@ import {
   FolderKanban,
   MoreHorizontal,
   Search,
+  Settings,
   ShieldAlert,
   UserCheck,
   UserCircle
@@ -48,6 +49,7 @@ interface Props {
   onOpenCommandPalette: () => void;
   onOpenClientPortal: () => void;
   onOpenAllJobs: () => void;
+  onOpenSettings?: () => void;
   onOpenAccount?: () => void;
   onOpenLogTime: () => void;
   onOpenOneDrive: () => void;
@@ -71,6 +73,7 @@ export const StageRail: React.FC<Props> = ({
   onOpenCommandPalette,
   onOpenClientPortal,
   onOpenAllJobs,
+  onOpenSettings,
   onOpenAccount,
   onOpenLogTime,
   onOpenOneDrive,
@@ -330,6 +333,19 @@ export const StageRail: React.FC<Props> = ({
                     <FolderKanban className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
                     <span>All Jobs Board</span>
                   </button>
+                  {onOpenSettings && activeRole !== 'client' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenSettings();
+                      }}
+                      className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Settings className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
+                      <span>Settings</span>
+                    </button>
+                  )}
                   {onOpenAccount && (
                     <button
                       type="button"

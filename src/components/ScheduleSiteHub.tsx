@@ -33,63 +33,64 @@ export const ScheduleSiteHub: React.FC<Props> = ({
     setSubView(initialView);
   }, [initialView]);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Schedule &amp; Site
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Coordinate crew install dates and capture on-site roof measures and updates.
-          </p>
-        </div>
+  const modeSwitcher = (
+    <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+      <button
+        type="button"
+        onClick={() => setSubView('schedule')}
+        className={`inline-flex items-center gap-1.5 px-2.5 min-h-[32px] rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          subView === 'schedule'
+            ? 'bg-white text-slate-900 shadow-2xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Calendar className="w-3.5 h-3.5" />
+        <span>Schedule</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setSubView('onsite')}
+        className={`inline-flex items-center gap-1.5 px-2.5 min-h-[32px] rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          subView === 'onsite'
+            ? 'bg-white text-slate-900 shadow-2xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Smartphone className="w-3.5 h-3.5" />
+        <span>Field Sheet</span>
+      </button>
+    </div>
+  );
 
-        <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 border border-slate-200 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setSubView('schedule')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              subView === 'schedule'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Crew Schedule</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubView('onsite')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              subView === 'onsite'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>Onsite Field Hub</span>
-          </button>
-        </div>
+  if (subView === 'schedule') {
+    return (
+      <ScheduleCalendar
+        projects={projects}
+        teamMembers={teamMembers}
+        onUpdateProject={onUpdateProject}
+        onOpenProjectDetails={onOpenProjectDetails}
+        headerSwitcher={modeSwitcher}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+        {modeSwitcher}
+        <span className="text-[11px] font-medium text-slate-500 truncate">
+          On-site checklist, photos &amp; site updates
+        </span>
       </div>
 
-      {subView === 'schedule' ? (
-        <ScheduleCalendar
-          projects={projects}
-          teamMembers={teamMembers}
-          onUpdateProject={onUpdateProject}
-          onOpenProjectDetails={onOpenProjectDetails}
-        />
-      ) : (
-        <OnsiteJobHub
-          projects={projects}
-          onUpdateProject={onUpdateProject}
-          initialProjectId={selectedProjectId}
-          teamMembers={teamMembers}
-          inspections={inspections}
-          onAddInspection={onAddInspection}
-        />
-      )}
+      <OnsiteJobHub
+        projects={projects}
+        onUpdateProject={onUpdateProject}
+        initialProjectId={selectedProjectId}
+        teamMembers={teamMembers}
+        inspections={inspections}
+        onAddInspection={onAddInspection}
+      />
     </div>
   );
 };

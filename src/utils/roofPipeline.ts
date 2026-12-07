@@ -571,12 +571,6 @@ export function upsertSinglePlaneViaPipeline(params: {
     levelName: owningLvl.name
   });
 
-  const baseState = createRoofPipelineState({
-    levels: params.levels,
-    planes: params.planes,
-    dirty: { faces: false }
-  });
-
   let replaced = false;
   const nextPlanes = params.planes.map((p) => {
     const isMatch =
@@ -592,10 +586,19 @@ export function upsertSinglePlaneViaPipeline(params: {
     nextPlanes.push(builtPlane);
   }
 
-  const solvedPlanes = syncPlanesWithEaveHeightConstraints(params.levels, nextPlanes).planes;
+  const { levels: syncedLevels, planes: solvedPlanes } = syncPlanesWithEaveHeightConstraints(
+    params.levels,
+    nextPlanes
+  );
+
+  const syncedState = createRoofPipelineState({
+    levels: syncedLevels,
+    planes: params.planes,
+    dirty: { faces: false }
+  });
 
   return {
-    state: invalidateFaces(baseState, solvedPlanes),
+    state: invalidateFaces(syncedState, solvedPlanes),
     plane: solvedPlanes.find((p) => p.id === builtPlane.id) || builtPlane
   };
 }

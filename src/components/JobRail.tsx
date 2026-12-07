@@ -8,6 +8,7 @@ import {
   Database,
   FileSpreadsheet,
   FileText,
+  FileUp,
   FolderKanban,
   HardHat,
   KeyRound,
@@ -53,6 +54,7 @@ interface Props {
   activeStage: ActiveToolId;
   inJobShell: boolean;
   onSelectTool: (tool: ActiveToolId) => void;
+  onLaunchMeasureIntake?: (mode: 'aerial' | 'plan_triage') => void;
   onNavigateCompanyTab: (tab: NavTab) => void;
   onOpenClientPortal: (projectId?: string) => void;
   onQuickNewJob: () => void;
@@ -84,6 +86,7 @@ export const JobRail: React.FC<Props> = ({
   activeStage,
   inJobShell,
   onSelectTool,
+  onLaunchMeasureIntake,
   onNavigateCompanyTab,
   onOpenClientPortal,
   onQuickNewJob
@@ -145,13 +148,14 @@ export const JobRail: React.FC<Props> = ({
     { tab: 'flashing_orders', label: 'Flashing Orders', icon: Layers },
     { tab: 'automations', label: 'Email Automations', icon: Mail },
     { tab: 'admin_learning', label: 'Aerial Learning', icon: MapIcon, adminOnly: true },
-    { tab: 'admin', label: 'Users & Roles', icon: Settings, adminOnly: true },
+    { tab: 'admin', label: 'Users & Roles', icon: Users, adminOnly: true },
     { tab: 'admin_mcp_keys', label: 'MCP API Keys', icon: KeyRound, adminOnly: true },
+    { tab: 'settings', label: 'Settings', icon: Settings },
     { tab: 'account', label: 'Account & Role', icon: UserCircle }
   ];
 
   const visibleCompanyItems = companyItems.filter(
-    (item) => !item.adminOnly || canManageUsers(activeRole)
+    (item) => (!item.adminOnly || canManageUsers(activeRole)) && (item.tab !== 'settings' || activeRole !== 'client')
   );
 
   const handleSelectCompany = (tab: NavTab) => {
@@ -307,6 +311,33 @@ export const JobRail: React.FC<Props> = ({
                     <span className="truncate">Portal</span>
                   </button>
                 </div>
+
+                {onLaunchMeasureIntake && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCompanyOpen(false);
+                        onLaunchMeasureIntake('aerial');
+                      }}
+                      className="min-h-[48px] px-3 py-2 rounded-xl bg-cyan-950/60 border border-cyan-500/45 text-cyan-200 font-semibold flex items-center gap-2 cursor-pointer"
+                    >
+                      <Compass className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Aerial</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCompanyOpen(false);
+                        onLaunchMeasureIntake('plan_triage');
+                      }}
+                      className="min-h-[48px] px-3 py-2 rounded-xl bg-sky-950/60 border border-sky-500/45 text-sky-200 font-semibold flex items-center gap-2 cursor-pointer"
+                    >
+                      <FileUp className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Plan Triage</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Company Views Grid */}
                 <div className="grid grid-cols-2 gap-2">

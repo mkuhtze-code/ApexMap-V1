@@ -771,7 +771,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   }
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-7xl mx-auto space-y-3 px-2.5 sm:px-6 pt-2.5 pb-24 md:pb-10">
+    <div className="min-h-[100dvh] w-full max-w-7xl mx-auto space-y-3 px-1 sm:px-2 pt-0 pb-24 md:pb-10">
       {/* Toast Notice */}
       {syncNotice && (
         <div
@@ -794,14 +794,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </span>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
-                  <span>ApexMap™ Onsite</span>
+                  <span>Field Sheet</span>
                   <span className="text-slate-500" aria-hidden="true">·</span>
                   <span className="text-sky-400 font-mono text-[11px] truncate">
                     {selectedProject.projectNumber}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  {selectedProject.title} · 18 km/h NW Safe · 14.5% MC Dry
+                  {selectedProject.title} · {selectedProject.siteAddress}
                 </div>
               </div>
             </div>

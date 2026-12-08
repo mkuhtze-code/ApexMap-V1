@@ -41,8 +41,30 @@ export interface OpsFieldFilterCounts {
   leads: number;
 }
 
+export interface OpsSummaryMetrics {
+  blockedJobs: number;
+  overdueScheduleCount: number;
+  conflictsTotal: number;
+  completenessBlockersTotal: number;
+  quotesAwaiting: number;
+  quotesAwaitingValueNZD: number;
+  dueThisWeek: number;
+  rollFormDueCount: number;
+  siteThisWeekCount: number;
+  openLeadsCount: number;
+}
+
+export interface OpsFieldLanes {
+  blocked: JobSignal[];
+  dueLogistics: JobSignal[];
+  quotes: JobSignal[];
+  active: JobSignal[];
+}
+
 export interface OpsFieldModel {
   filterCounts: OpsFieldFilterCounts;
+  summary: OpsSummaryMetrics;
+  lanes: OpsFieldLanes;
   priorityEntities: JobSignal[];
   activeEntities: JobSignal[];
   allMatchingEntities: JobSignal[];
@@ -55,6 +77,44 @@ export interface OpsFieldModel {
   linkedLeadByJobId: Map<string, LeadSignal>;
   unlinkedLeads: LeadSignal[];
   matchingLeads: LeadSignal[];
+}
+
+export function computeOpsSummaryMetrics(
+  pulse: OperationPulse,
+  leads: Lead[]
+): OpsSummaryMetrics {
+  const conflictsTotal = pulse.signals.reduce(
+    (sum, s) => sum + s.geometryConflictCount + s.flashingConflictCount,
+    0
+  );
+  const completenessBlockersTotal = pulse.signals.reduce(
+    (sum, s) => sum + s.completenessBlockerCount,
+    0
+  );
+  const quotesAwaitingValueNZD = pulse.buckets.commercial.reduce(
+    (sum, s) => sum + (s.contractValueNZD || 0),
+    0
+  );
+  const dueThisWeekIds = new Set<string>([
+    ...pulse.buckets.siteThisWeek.map((s) => s.jobId),
+    ...pulse.buckets.rollFormDue.map((s) => s.jobId)
+  ]);
+  const openLeadsCount = leads.filter(
+    (l) => l.stage !== 'won' && l.stage !== 'lost'
+  ).length;
+
+  return {
+    blockedJobs: pulse.totals.blocked,
+    overdueScheduleCount: pulse.totals.overdueSchedule,
+    conflictsTotal,
+    completenessBlockersTotal,
+    quotesAwaiting: pulse.buckets.commercial.length,
+    quotesAwaitingValueNZD,
+    dueThisWeek: dueThisWeekIds.size,
+    rollFormDueCount: pulse.totals.rollFormDue,
+    siteThisWeekCount: pulse.totals.siteThisWeek,
+    openLeadsCount
+  };
 }
 
 function conflictScore(signal: JobSignal): number {
@@ -148,6 +208,10 @@ export function buildOpsFieldModel({
     }
   });
 
+  const dueThisWeekIds = new Set<string>([
+    ...pulse.buckets.rollFormDue.map((s) => s.jobId),
+    ...pulse.buckets.siteThisWeek.map((s) => s.jobId)
+  ]);
   const timeIds = new Set<string>([
     ...pulse.buckets.overdueSchedule.map((s) => s.jobId),
     ...pulse.buckets.rollFormDue.map((s) => s.jobId),
@@ -173,6 +237,8 @@ export function buildOpsFieldModel({
     commercial: commercialIds.size,
     leads: leadSignals.length
   };
+
+  const summary = computeOpsSummaryMetrics(pulse, leads);
 
   const matchesFilter = (s: JobSignal): boolean => {
     switch (filter) {
@@ -208,6 +274,32 @@ export function buildOpsFieldModel({
       ? allMatchingEntities.filter((s) => !priorityIds.has(s.jobId))
       : allMatchingEntities;
 
+  // Deterministic single-surface lane partitioning (zero duplicate jobs across lanes)
+  const dueOrLogisticsIds = new Set<string>([
+    ...dueThisWeekIds,
+    ...pulse.buckets.logisticsAttention.map((s) => s.jobId)
+  ]);
+  const lanes: OpsFieldLanes = {
+    blocked: [],
+    dueLogistics: [],
+    quotes: [],
+    active: []
+  };
+  allMatchingEntities.forEach((sig) => {
+    if (sig.severity === 'blocked' || sig.timeSeverity === 'overdue') {
+      lanes.blocked.push(sig);
+    } else if (
+      dueOrLogisticsIds.has(sig.jobId) ||
+      sig.timeSeverity === 'due_soon'
+    ) {
+      lanes.dueLogistics.push(sig);
+    } else if (commercialIds.has(sig.jobId)) {
+      lanes.quotes.push(sig);
+    } else {
+      lanes.active.push(sig);
+    }
+  });
+
   const checkpoints = {
     overdue: pulse.buckets.overdueSchedule.filter((s) => matchesJobQuery(s, q)),
     rollFormDue: pulse.buckets.rollFormDue.filter((s) => matchesJobQuery(s, q)),
@@ -233,6 +325,8 @@ export function buildOpsFieldModel({
 
   return {
     filterCounts,
+    summary,
+    lanes,
     priorityEntities,
     activeEntities,
     allMatchingEntities,

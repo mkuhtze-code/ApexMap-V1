@@ -8,6 +8,7 @@ import {
 } from '../signals';
 import {
   buildOpsFieldModel,
+  computeOpsSummaryMetrics,
   sortJobEntitiesDeterministically
 } from '../fieldModel';
 import { INITIAL_LEADS, INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
@@ -657,6 +658,152 @@ function makePlane(pitchDeg = 8) {
   });
   assert.equal(leadsFilterModel.matchingLeads.length, 1);
   assert.equal(leadsFilterModel.matchingLeads[0].leadId, 'lead-unlinked');
+}
+
+// 11. Summary metrics, single-surface lane partitioning & conflict-clearing reactivity
+{
+  const settings = getDefaultCompanySettings();
+  const conflictProj = makeBaseProject({
+    id: 'p-lane-blocked',
+    projectNumber: 'ARCH-L-01',
+    siteAddress: '14 Ridgecrest Ave, Auckland',
+    jobStage: 'enquiry_measure',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 16 },
+      eaveHeightConflicts: [
+        {
+          id: 'ec-1',
+          levelId: 'level-1',
+          reason: 'corner_pin_mismatch',
+          message: 'Corner pin mismatch',
+          edgeIds: ['e1'],
+          planeIds: ['plane-a'],
+          discrepancyM: 0.15
+        }
+      ],
+      flashingConflicts: [
+        {
+          lineId: 'l-apron',
+          lineLabel: 'Upper Apron',
+          previousKind: 'ridge',
+          currentKind: 'apron',
+          message: 'Edge changed role'
+        }
+      ]
+    }
+  });
+  const dueProj = makeBaseProject({
+    id: 'p-lane-due',
+    projectNumber: 'ARCH-L-02',
+    siteAddress: '28 Coastline Rd, Auckland',
+    jobStage: 'pre_start',
+    deliveryMethodId: 'hiab',
+    siteAccessNote: 'Clear driveway',
+    deliveryDate: '2026-10-22', // rollFormDueAt -> 2026-10-19 (within 7d of 2026-10-15)
+    installStartDate: '2026-10-21',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 18 }
+    }
+  });
+  const quoteProj = makeBaseProject({
+    id: 'p-lane-quote',
+    projectNumber: 'ARCH-L-03',
+    siteAddress: '42 Tui Crescent, Auckland',
+    jobStage: 'quote_sent',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 14 }
+    }
+  });
+  const activeProj = makeBaseProject({
+    id: 'p-lane-active',
+    projectNumber: 'ARCH-L-04',
+    siteAddress: '77 Domain Terrace, Auckland',
+    status: 'in_progress',
+    jobStage: 'active_onsite',
+    deliveryMethodId: 'standard_truck',
+    progressPercent: 55,
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 24 }
+    }
+  });
+
+  const laneQuotes: Quote[] = [
+    makeQuote({ id: 'ql-1', projectId: 'p-lane-blocked', status: 'accepted', totalNZD: 50000 }),
+    makeQuote({ id: 'ql-2', projectId: 'p-lane-due', status: 'accepted', totalNZD: 60000 }),
+    makeQuote({ id: 'ql-3', projectId: 'p-lane-quote', status: 'sent', totalNZD: 45000 }),
+    makeQuote({ id: 'ql-4', projectId: 'p-lane-active', status: 'accepted', totalNZD: 75000 })
+  ];
+  const laneProjects = [conflictProj, dueProj, quoteProj, activeProj];
+
+  const pulse1 = buildOperationPulseFromProjects(
+    laneProjects,
+    laneQuotes,
+    settings,
+    '2026-10-15T08:00:00Z'
+  );
+  const model1 = buildOpsFieldModel({
+    pulse: pulse1,
+    leads: [],
+    projects: laneProjects,
+    quotes: laneQuotes,
+    companySettings: settings,
+    filter: 'all',
+    query: '',
+    nowIso: '2026-10-15T08:00:00Z'
+  });
+
+  assert.equal(model1.summary.blockedJobs, 1);
+  assert.equal(model1.summary.conflictsTotal, 2); // 1 eave + 1 flashing
+  assert.equal(model1.summary.quotesAwaiting, 1);
+  assert.equal(model1.summary.dueThisWeek, 1);
+
+  assert.deepEqual(
+    model1.lanes.blocked.map((s) => s.jobId),
+    ['p-lane-blocked']
+  );
+  assert.deepEqual(
+    model1.lanes.dueLogistics.map((s) => s.jobId),
+    ['p-lane-due']
+  );
+  assert.deepEqual(
+    model1.lanes.quotes.map((s) => s.jobId),
+    ['p-lane-quote']
+  );
+  assert.deepEqual(
+    model1.lanes.active.map((s) => s.jobId),
+    ['p-lane-active']
+  );
+
+  // Clearing conflicts after recompute immediately moves job out of blocked and zeroes conflict sum
+  const clearedProjects = laneProjects.map((p) =>
+    p.id === 'p-lane-blocked'
+      ? {
+          ...p,
+          roofPlanModel: {
+            ...p.roofPlanModel,
+            eaveHeightConflicts: [],
+            flashingConflicts: []
+          }
+        }
+      : p
+  );
+  const pulse2 = buildOperationPulseFromProjects(
+    clearedProjects,
+    laneQuotes,
+    settings,
+    '2026-10-15T08:00:00Z'
+  );
+  const summary2 = computeOpsSummaryMetrics(pulse2, []);
+  assert.equal(summary2.blockedJobs, 0);
+  assert.equal(summary2.conflictsTotal, 0);
 }
 
 console.log('✓ signals.test.ts passed');

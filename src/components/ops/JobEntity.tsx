@@ -252,84 +252,6 @@ export const RoofSpecimenSvg: React.FC<{
   );
 };
 
-/**
- * Semi-circular luminous radial arc gauge inspired by precision control decks.
- */
-export const SemiCircularGauge: React.FC<{
-  percent: number;
-  label: string;
-  sublabel?: string;
-  tone?: 'sky' | 'emerald' | 'rose' | 'indigo';
-  size?: 'sm' | 'md';
-}> = ({ percent, label, sublabel, tone = 'sky', size = 'md' }) => {
-  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-  const w = size === 'sm' ? 92 : 116;
-  const h = size === 'sm' ? 54 : 66;
-  const cx = w / 2;
-  const cy = h - 8;
-  const r = size === 'sm' ? 34 : 44;
-  const arcLen = Math.PI * r;
-  const dashOffset = arcLen * (1 - clamped / 100);
-
-  const gradId = `arc-grad-${tone}-${size}`;
-  const startColor =
-    tone === 'rose'
-      ? '#fb7185'
-      : tone === 'emerald'
-      ? '#34d399'
-      : tone === 'indigo'
-      ? '#818cf8'
-      : '#38bdf8';
-  const endColor =
-    tone === 'rose'
-      ? '#f43f5e'
-      : tone === 'emerald'
-      ? '#06b6d4'
-      : tone === 'indigo'
-      ? '#38bdf8'
-      : '#2563eb';
-
-  return (
-    <div className="flex flex-col items-center justify-center shrink-0">
-      <div className="relative" style={{ width: w, height: h }}>
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full overflow-visible" aria-hidden="true">
-          <defs>
-            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor={startColor} />
-              <stop offset="100%" stopColor={endColor} />
-            </linearGradient>
-          </defs>
-          <path
-            d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-            fill="none"
-            stroke="rgba(148,163,184,0.16)"
-            strokeWidth={size === 'sm' ? 5 : 6}
-            strokeLinecap="round"
-          />
-          <path
-            d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-            fill="none"
-            stroke={`url(#${gradId})`}
-            strokeWidth={size === 'sm' ? 5 : 6}
-            strokeLinecap="round"
-            strokeDasharray={arcLen}
-            strokeDashoffset={dashOffset}
-          />
-        </svg>
-        <div className="absolute inset-x-0 bottom-0.5 text-center leading-none">
-          <div className={`${size === 'sm' ? 'text-sm' : 'text-lg'} font-semibold text-white ${BENCH_TEXT.numeric}`}>
-            {clamped}%
-          </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">{label}</div>
-        </div>
-      </div>
-      {sublabel && (
-        <div className={`text-[10px] text-slate-400 mt-0.5 ${BENCH_TEXT.numeric}`}>{sublabel}</div>
-      )}
-    </div>
-  );
-};
-
 interface JobEntityProps {
   signal: JobSignal;
   project?: Project;
@@ -339,6 +261,7 @@ interface JobEntityProps {
   scheduleOverlay?: boolean;
   compact?: boolean;
   onFocus: (signal: JobSignal) => void;
+  onQuickAction?: (signal: JobSignal) => void;
   onPreview?: (signal: JobSignal | null) => void;
 }
 
@@ -351,11 +274,27 @@ export const JobEntity: React.FC<JobEntityProps> = ({
   scheduleOverlay = false,
   compact = false,
   onFocus,
+  onQuickAction,
   onPreview
 }) => {
   const swatch = getColorsteelSwatch(signal.colorName);
   const progress = deriveJobProgress(signal, project);
   const streetLine = (signal.address || signal.title).split(',')[0];
+  const rawConflicts = signal.geometryConflictCount + signal.flashingConflictCount;
+  const conflictOrLogisticsNote =
+    rawConflicts > 0
+      ? `${rawConflicts} conflict${rawConflicts === 1 ? '' : 's'}`
+      : signal.completenessBlockerCount > 0
+      ? `${signal.completenessBlockerCount} blocker${signal.completenessBlockerCount === 1 ? '' : 's'}`
+      : signal.timeSummaryLabel ||
+        signal.scheduleLabel ||
+        (signal.deliveryLabel
+          ? signal.logisticsFlags.missingSiteAccessNote
+            ? `${signal.deliveryLabel} · No access note`
+            : signal.deliveryLabel
+          : signal.logisticsFlags.missingDeliveryMethod
+          ? 'Delivery unset'
+          : null);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -374,15 +313,15 @@ export const JobEntity: React.FC<JobEntityProps> = ({
       onMouseEnter={() => onPreview?.(signal)}
       onFocus={() => onPreview?.(signal)}
       onMouseLeave={() => onPreview?.(null)}
-      className={`group rounded-xl border backdrop-blur-md transition-[border-color,background-color,opacity,transform] duration-150 cursor-pointer flex flex-col overflow-hidden min-h-[44px] ${
+      className={`group rounded-xl border transition-[border-color,background-color,opacity] duration-150 cursor-pointer flex flex-col overflow-hidden min-h-[44px] ${
         isFocused
-          ? 'border-sky-400/75 bg-sky-950/35'
+          ? 'border-sky-400/70 bg-slate-900/95'
           : signal.severity === 'blocked'
-          ? 'border-rose-500/50 bg-[#131424]/90 hover:border-rose-400/75'
-          : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} hover:border-sky-400/50`
-      } ${spotlightDimmed ? 'opacity-25 hover:opacity-90' : 'opacity-100'} ${BENCH_FOCUS_RING}`}
+          ? 'border-rose-500/45 bg-[#12131f] hover:border-rose-400/75'
+          : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} hover:border-slate-500`
+      } ${spotlightDimmed ? 'opacity-30 hover:opacity-95' : 'opacity-100'} ${BENCH_FOCUS_RING}`}
     >
-      <div className="relative h-[68px] px-2.5 pt-2 pb-1 bg-[#060b16]/90 border-b border-white/[0.06] flex items-center justify-between overflow-hidden">
+      <div className="relative h-[66px] px-2.5 pt-2 pb-1 bg-[#070b14] border-b border-white/[0.06] flex items-center justify-between overflow-hidden">
         <div className="absolute top-1.5 left-2.5 z-10 flex items-center gap-1.5 text-[10px]">
           <span
             aria-hidden="true"
@@ -398,7 +337,7 @@ export const JobEntity: React.FC<JobEntityProps> = ({
           <RoofSpecimenSvg signal={signal} project={project} swatchHex={swatch.hex} />
         </div>
 
-        <span className={`absolute top-2 right-2.5 text-[11px] font-semibold text-sky-300 ${BENCH_TEXT.numeric}`}>
+        <span className={`absolute top-2 right-2.5 text-[11px] font-semibold text-slate-300 ${BENCH_TEXT.numeric}`}>
           {progress}%
         </span>
       </div>
@@ -412,19 +351,48 @@ export const JobEntity: React.FC<JobEntityProps> = ({
         </div>
         <div className={`text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} truncate`}>
           {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
-          {scheduleOverlay && signal.rollFormDueAt ? ` · RF ${signal.rollFormDueAt.slice(5)}` : ''}
+          {scheduleOverlay && signal.rollFormDueAt
+            ? ` · Roll-form ${signal.rollFormDueAt.slice(5)}`
+            : ''}
         </div>
+        {conflictOrLogisticsNote && (
+          <div
+            className={`text-[10px] truncate ${BENCH_TEXT.numeric} ${
+              rawConflicts > 0 || signal.completenessBlockerCount > 0 || signal.timeSeverity === 'overdue'
+                ? 'text-rose-300 font-medium'
+                : signal.timeSeverity === 'due_soon' || signal.logisticsFlags.requiresCrane
+                ? 'text-amber-300'
+                : 'text-slate-300'
+            }`}
+          >
+            {conflictOrLogisticsNote}
+          </div>
+        )}
         {linkedLead && (
-          <div className="text-[10px] text-indigo-300 truncate">
-            Enquiry: {linkedLead.stageLabel}
+          <div className="text-[10px] text-slate-400 truncate">
+            Lead: {linkedLead.stageLabel}
           </div>
         )}
         <div className={`flex items-center justify-between gap-2 pt-1.5 border-t ${BENCH_BORDERS.subtle}`}>
           <span className={`text-[11px] ${BENCH_TEXT.muted} truncate`}>{signal.clientName}</span>
-          <span className="text-[11px] font-semibold text-sky-300 group-hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-            <span>{signal.nextAction.label}</span>
-            <ArrowRight className="w-3 h-3 shrink-0" />
-          </span>
+          {onQuickAction ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickAction(signal);
+              }}
+              className={`px-2 py-1 -my-0.5 rounded-md bg-slate-800/80 hover:bg-sky-700/35 border border-slate-700/70 hover:border-sky-400/50 text-[11px] font-semibold text-sky-300 hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
+            >
+              <span>{signal.nextAction.label}</span>
+              <ArrowRight className="w-3 h-3 shrink-0" />
+            </button>
+          ) : (
+            <span className="text-[11px] font-semibold text-sky-300 group-hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+              <span>{signal.nextAction.label}</span>
+              <ArrowRight className="w-3 h-3 shrink-0" />
+            </span>
+          )}
         </div>
       </div>
     </div>

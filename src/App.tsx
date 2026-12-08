@@ -304,7 +304,8 @@ export default function App() {
   const handleQuickJobAction = (
     projectId: string,
     toolId: ActiveToolId,
-    intakeMode?: 'aerial' | 'plan_triage'
+    intakeMode?: 'aerial' | 'plan_triage',
+    flashingModeHint?: 'assign' | 'designer' | 'workshop'
   ) => {
     setIsClientPortalMode(false);
     setSelectedProjectId(projectId);
@@ -315,6 +316,7 @@ export default function App() {
       setStudioSubTool(intakeMode);
       setExactRoofingInitialIntake(intakeMode);
     }
+    setInitialFlashingMode(flashingModeHint ?? null);
     handleSelectTool(toolId, projectId);
   };
 
@@ -1016,10 +1018,10 @@ export default function App() {
 
   const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
     operation: 'Ops Field',
-    status_board: 'Probe: Jobs List',
-    leads: 'Probe: Leads Board',
-    schedule: 'Probe: Schedule Grid',
-    site_visit: 'Probe: Field Sheet',
+    status_board: 'Jobs List',
+    leads: 'Leads Board',
+    schedule: 'Schedule',
+    site_visit: 'Site Visits',
     approvals: 'Site Approvals',
     catalogue: 'Price Book',
     inventory: 'Coil & Stock',
@@ -1280,6 +1282,7 @@ export default function App() {
                   canCreateJob={canCreateProject(activeRole)}
                   initialFilter={opsFieldFilter}
                   onFocusJob={handleFocusJobFromSignal}
+                  onQuickJobAction={handleQuickJobAction}
                   onSelectLeadEntity={handleSelectLeadEntity}
                   onQuickNewJob={() => setIsNewJobModalOpen(true)}
                   onResumeActiveJob={activeProject ? () => setActiveTab('projects') : undefined}

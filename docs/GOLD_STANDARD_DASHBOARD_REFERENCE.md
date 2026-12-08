@@ -1,34 +1,30 @@
-# Gold-Standard Operations Dashboard Reference Specification (Archtech)
+# Ops Field Working Specification (Archtech)
 
-## 1. Preserved Gold-Standard Visual References
-The 3 gold-standard reference designs attached by the user are permanently saved in this workspace at:
-1. **Vision UI Luminous Glass Bento** — `/public/assets/aistudio/image_73718d73.png`
-2. **Control AI Synaptic Node-Graph & Smoked-Glass Inspector** — `/public/assets/aistudio/image_552d2966.png`
-3. **Quantum Control Precision Telemetry Console** — `/public/assets/aistudio/image_1528e28b.png`
+## 1. Visual & Operational Principles
+- **Restrained Dark Instrument Palette**: Deep slate-obsidian canvas (`#05080f`), dark structural cards (`#0d1322`), recessed metric wells (`#060a14`), crisp `1px` hairline borders, and restrained steel-sky primary action accents (`#0284c7`). Semantic rose/amber/emerald colors are reserved strictly for real conflict, schedule, and ready states paired with text labels.
+- **Zero Placeholder Telemetry**: Every tile, lane, count, and card on Ops Field is computed deterministically from `OperationPulse`, `JobSignal`, `LeadSignal`, `Project`, `Quote`, and `CompanySettings`.
+- **NZ Metal Roofing Language Only**: Operational labels use trade terminology (`Blocked`, `Active`, `Due this week`, `Roll-form`, `HIAB Crane`, `Quote sent`, `Conflicts`, `Measure`, `Flashings`, `Order`, `Site`).
 
 ---
 
-## 2. Visual System & Component DNA (Zero Lists, Zero Equal Tabs)
-
-### Surface & Atmospheric Lighting
-- **Canvas Backdrop**: Deep sapphire-obsidian radial gradient (`#030714` base with `#0b2870` royal cobalt bloom top-left and `#053a54` deep teal-cyan ambient glow lower-right).
-- **Glass Bento Surface**: `linear-gradient(127.09deg, rgba(6, 11, 40, 0.94) 19.41%, rgba(10, 14, 35, 0.56) 76.65%)`, `border-radius: 20px`, `1px solid rgba(255, 255, 255, 0.08)`, soft backdrop blur.
-- **Recessed Chart Wells**: `#060B28` inner wells (`rounded-2xl`) giving visual depth beneath bright data curves, bars, and dot-matrix telemetry waves.
-- **Icon Badges**: Vivid electric-blue (`#0075FF`) rounded-xl (`12px`) squares with crisp white vector icons and subtle sapphire glow.
-
-### Deterministic Telemetry Layout (Fed Exclusively by `OperationPulse`, `JobSignal`, `LeadSignal`, `Project`, `Quote`, `CompanySettings`)
-1. **Header Bar**: Minimal single-line command strip (`Archtech Operations`, Spotlight Search, `⌘K`, `Sheets ▾` probe drawer, `Focus [Job]`, `+ New Job`). Zero module tabs.
-2. **Row 1 — 4 Vision-UI KPI Tiles**:
-   - Contract Pipeline (`$k` + active build count)
-   - Roof Footprint (`m²` + avg pitch°)
-   - Fleet Readiness (`%` + conflict/blocker delta)
-   - Open Enquiries (`$k` + active enquiry count)
-   - Clicking any tile dynamically filters/spotlights matching builds across every visualization below.
-3. **Row 2 — Signature Centerpiece Split**:
-   - **Hero Specimen Card (Ref 1 + Ref 2)**: Luminous sapphire atmospheric card framing the currently spotlighted build's address, client, stage, real CAD polygon / isometric roof wireframe (`RoofSpecimenSvg`), **2×2 recessed inner metric cells** (Contract $, Area m², Pitch/Profile, Schedule/Roll-form), and direct **`Open Job Workspace →`** launch action.
-   - **Synaptic Field Canvas (Ref 2 + Ref 3)**: Interactive concentric orbital core with crisp bottom telemetry readouts, fanning smooth golden & electric-cyan Bezier filaments to spatial build & enquiry nodes (zero stacked rectangular list cards!). Hovering illuminates the nerve path; clicking spotlights the build in the Hero card; double-clicking focuses `JobShell`.
-   - **Readiness Arc & Dot-Matrix Card (Ref 1 + Ref 2)**: Smooth glowing semi-circular cyan-blue radial arc gauge with floating recessed `#060B28` percentage bar + signature **Dot-Matrix Equalizer Wave** representing deterministic workflow & schedule completion across all builds.
-4. **Row 3 — Precision Analytics & Quantum Telemetry**:
-   - **Pipeline & Footprint Spline Overview (Ref 1)**: Wide multi-stop electric-blue & cyan gradient cubic Bezier area chart plotting Contract Value `$k` and Footprint `m²` across builds with interactive node crosshair inspection.
-   - **Recessed Equalizer Bars & 4 Gate Readouts (Ref 1)**: Deep `#060B28` chart well with crisp white vertical equalizer bars (`progressPercent` per build) + 4 mini-stat columns (`Geometry`, `Flashings`, `Orders`, `Quotes`) with electric-blue progress tracks.
-   - **2D Neon Gate Matrix + Analog Schedule Dial (Ref 3)**: Pure glowing multi-hue pixel density matrix (`Build × Gate`) paired with horizontal gradient logistics progress meters and a glowing cyan needle gauge for **On-Schedule Index**.
+## 2. Ops Field Structure (Single Surface)
+1. **Thin Command Strip**:
+   - `Ops Field` header with real counts (`jobs · blocked · leads`)
+   - Segmented filter strip (`All | Blocked | Due | Logistics | Quotes | Leads`) with live counts
+   - Search input + `⌘K` command palette
+   - `Lists` secondary dropdown (`Jobs list`, `Leads board`, `Schedule`, `Site visits`)
+   - `Resume [job]` (when an active job exists) + `New job`
+2. **Top Metrics Strip (Max 4, Real Formulas Only)**:
+   - **Blocked jobs**: `pulse.totals.blocked` (with overdue schedule count) → filters to `Blocked`
+   - **Conflicts**: sum of `geometryConflictCount + flashingConflictCount` across all jobs (plus takeoff blockers when present) → filters to `Blocked`
+   - **Quotes awaiting**: `pulse.buckets.commercial.length` (with contract NZD total) → filters to `Quotes`
+   - **Due this week**: unique active jobs across `siteThisWeek` and `rollFormDue` → filters to `Due`
+3. **Main Field (One Surface, Operational Lanes)**:
+   - Jobs are deterministically partitioned into non-overlapping operational lanes: `Blocked` → `Due & logistics` → `Quotes` → `Active` (plus open enquiries/leads when viewing `All` or `Leads`).
+   - Clicking a job card focuses `JobShell` with real streams (`onFocusJob`).
+   - Clicking a job's `nextAction` button jumps directly to the target tool/mode (`onQuickJobAction`).
+4. **Context Rail (Real Data Only)**:
+   - **Selected Job / Lead Spotlight**: Real CAD roof polygon or deterministic pitch wireframe (`RoofSpecimenSvg`), roof area (`m²`), pitch (`°`), stage, contract value, delivery/schedule, active conflict messages, `nextAction` button, and `Open job` button.
+   - **Blocked & Overdue Queue**: Direct list of blocked/overdue jobs with conflict/schedule reasons and one-click `nextAction` launch.
+5. **Focus Mode (`JobShell`)**:
+   - Retains the collapsed `FieldContextRail` on wide viewports so navigating into `Measure`, `Flashings`, `Order`, `Quote`, or `Site` keeps operational context visible.

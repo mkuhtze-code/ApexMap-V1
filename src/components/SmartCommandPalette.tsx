@@ -161,8 +161,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
         ? [
             {
               id: 'operation',
-              label: 'Operation',
-              hint: 'Level 0 live job signal pulse',
+              label: 'Ops Field',
+              hint: 'Spatial operations field home',
               shortcut: undefined as string | undefined,
               icon: Activity,
               onClick: () => {
@@ -172,8 +172,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
             },
             {
               id: 'status_board',
-              label: 'Jobs',
-              hint: 'Job signal board & stages',
+              label: 'Probe: Jobs List',
+              hint: 'Secondary stage table & board',
               shortcut: undefined as string | undefined,
               icon: FolderKanban,
               onClick: () => {
@@ -183,8 +183,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
             },
             {
               id: 'leads',
-              label: 'Leads',
-              hint: 'Enquiries & lead pipeline lens',
+              label: 'Probe: Leads Board',
+              hint: 'Secondary enquiry pipeline',
               shortcut: undefined as string | undefined,
               icon: Users,
               onClick: () => {
@@ -194,8 +194,8 @@ export const SmartCommandPalette: React.FC<Props> = ({
             },
             {
               id: 'schedule',
-              label: 'Schedule',
-              hint: 'Crew schedule & site timeline lens',
+              label: 'Probe: Schedule Grid',
+              hint: 'Secondary weekly crew & crane grid',
               shortcut: undefined as string | undefined,
               icon: Calendar,
               onClick: () => {

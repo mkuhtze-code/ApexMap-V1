@@ -134,10 +134,10 @@ export const JobRail: React.FC<Props> = ({
     badge?: number;
     adminOnly?: boolean;
   }[] = [
-    { tab: 'operation', label: 'Operation', icon: Activity },
-    { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
-    { tab: 'leads', label: 'Leads', icon: Users },
-    { tab: 'schedule', label: 'Schedule', icon: Calendar },
+    { tab: 'operation', label: 'Ops Field (Home)', icon: Activity },
+    { tab: 'status_board', label: 'Jobs List Probe', icon: FolderKanban },
+    { tab: 'leads', label: 'Leads Probe', icon: Users },
+    { tab: 'schedule', label: 'Schedule Probe', icon: Calendar },
     {
       tab: 'approvals',
       label: 'Site Approvals',
@@ -389,7 +389,7 @@ export const JobRail: React.FC<Props> = ({
           type="button"
           {...getPressableProps(reduced)}
           onClick={() => onNavigateCompanyTab('operation')}
-          title="Operation (Level 0)"
+          title="Ops Field (Level 0 Home)"
           aria-current={!inJobShell && activeTab === 'operation' ? 'page' : undefined}
           className={`relative w-full py-2 px-1 rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors mb-1 border-b border-[color:var(--bench-border-subtle)] ${BENCH_FOCUS_RING} ${
             !inJobShell && activeTab === 'operation'
@@ -416,7 +416,7 @@ export const JobRail: React.FC<Props> = ({
               !inJobShell && activeTab === 'operation' ? 'font-semibold text-white' : 'font-medium'
             }`}
           >
-            Ops
+            Field
           </span>
         </motion.button>
 

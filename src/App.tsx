@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { MotionConfig } from 'motion/react';
-import { Activity, Calendar, FolderKanban, Search, Users } from 'lucide-react';
+import { Activity, ChevronLeft, PanelLeftOpen, Search } from 'lucide-react';
 import { 
   Lead, 
   Project, 
@@ -86,8 +86,15 @@ import { useAuth } from './contexts/AuthContext';
 import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
 import { canCreateProject, canManageUsers } from './lib/authority';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
-import { buildOperationPulseFromProjects, JobSignal } from './ops/signals';
-import { OperationSurface } from './components/ops/OperationSurface';
+import {
+  buildOperationPulseFromProjects,
+  findLinkedProjectForLead,
+  JobSignal,
+  LeadSignal
+} from './ops/signals';
+import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
+import { OpsField } from './components/ops/OpsField';
+import { FieldContextRail } from './components/ops/FieldContextRail';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -172,6 +179,8 @@ export default function App() {
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
   const [initialFlashingMode, setInitialFlashingMode] = useState<'assign' | 'designer' | 'workshop' | null>(null);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+  const [opsFieldFilter, setOpsFieldFilter] = useState<OpsFieldFilter>('all');
+  const [isContextRailOpen, setIsContextRailOpen] = useState<boolean>(true);
   const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
   const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
   const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
@@ -232,6 +241,26 @@ export default function App() {
     }
     setInitialFlashingMode(signal.nextAction.flashingModeHint ?? null);
     setActiveTab('projects');
+  };
+
+  const handleSelectLeadEntity = (leadSignal: LeadSignal) => {
+    if (leadSignal.linkedJobId) {
+      handleQuickJobAction(
+        leadSignal.linkedJobId,
+        leadSignal.nextAction.targetTool || 'measure_model',
+        leadSignal.nextAction.intakeMode
+      );
+      return;
+    }
+    if (leadSignal.nextAction.mode === 'create_quote') {
+      const rawLead = leads.find((l) => l.id === leadSignal.leadId);
+      if (rawLead) {
+        handleCreateQuoteFromLead(rawLead);
+        return;
+      }
+    }
+    setIsClientPortalMode(false);
+    setActiveTab('leads');
   };
 
   const activeJobStage: JobStageId = activeTool;
@@ -423,6 +452,25 @@ export default function App() {
         return;
       }
 
+      if (
+        e.key === 'Escape' &&
+        !isClientPortalMode &&
+        activeTab === 'projects' &&
+        Boolean(activeProject) &&
+        !isLogTimeModalOpen &&
+        !isNewJobModalOpen &&
+        !isOneDriveModalOpen &&
+        !isSiteApprovalsModalOpen &&
+        !document.querySelector('[role="dialog"]') &&
+        activeJobStage !== 'measure_model' &&
+        activeJobStage !== 'flashings'
+      ) {
+        e.preventDefault();
+        setIsClientPortalMode(false);
+        setActiveTab('operation');
+        return;
+      }
+
       const key = e.key.toLowerCase();
       if (e.key === '/' || key === 'j') {
         e.preventDefault();
@@ -446,7 +494,18 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isClientPortalMode, isCommandPaletteOpen, isMobile, activeProject]);
+  }, [
+    isClientPortalMode,
+    isCommandPaletteOpen,
+    isMobile,
+    activeProject,
+    activeTab,
+    activeJobStage,
+    isLogTimeModalOpen,
+    isNewJobModalOpen,
+    isOneDriveModalOpen,
+    isSiteApprovalsModalOpen
+  ]);
 
   // Hydrate visible projects from Supabase once auth resolves
   useEffect(() => {
@@ -956,11 +1015,11 @@ export default function App() {
   }
 
   const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
-    operation: 'Operation',
-    status_board: 'Jobs',
-    leads: 'Leads',
-    schedule: 'Schedule',
-    site_visit: 'Field Sheet',
+    operation: 'Ops Field',
+    status_board: 'Probe: Jobs List',
+    leads: 'Probe: Leads Board',
+    schedule: 'Probe: Schedule Grid',
+    site_visit: 'Probe: Field Sheet',
     approvals: 'Site Approvals',
     catalogue: 'Price Book',
     inventory: 'Coil & Stock',
@@ -1029,234 +1088,172 @@ export default function App() {
         >
           {gmpQuotaBanner}
 
-          {/* Persistent Active Job Shell (stays mounted across Company visits to keep 2D/3D canvas continuous) */}
+          {/* Persistent Active Job Shell (stays mounted across Field & Probe visits to keep 2D/3D canvas continuous) */}
           {activeProject && (
-            <div className={inJobShell ? 'flex-1 flex flex-col min-w-0 min-h-0' : 'hidden'}>
-              <JobShell
-                project={activeProject}
-                projects={projects}
-                quotes={quotes}
-                leads={leads}
-                catalogue={catalogue}
-                teamMembers={teamMembers}
-                inspections={inspections}
-                activeStage={activeJobStage}
-                activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
-                selectedQuoteId={selectedQuoteId}
-                initialIntakeMode={exactRoofingInitialIntake}
-                initialFlashingMode={initialFlashingMode}
-                recentProjectIds={recentNav.recentProjectIds}
-                jobPickerOpenSignal={inJobShell ? jobPickerOpenSignal : 0}
-                isShellActive={inJobShell}
-                onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
-                onClearInitialFlashingMode={() => setInitialFlashingMode(null)}
-                onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
-                onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                onBackToOperation={() => {
-                  setIsClientPortalMode(false);
-                  setActiveTab('operation');
-                }}
-                onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                onOpenSettings={() => {
-                  setIsClientPortalMode(false);
-                  setActiveTab('settings');
-                }}
-                onOpenAccount={() => {
-                  setIsClientPortalMode(false);
-                  setActiveTab('account');
-                }}
-                onUpdateProject={handleUpdateProject}
-                onUpdateQuote={handleUpdateQuote}
-                onAddQuote={handleAddQuote}
-                onAddInspection={handleAddInspection}
-                onSaveFlashingToLibrary={handleSaveFlashingToLibrary}
-                onPushBomToQuote={(opts) => {
-                  handlePushBomToQuoteFromStudio(opts);
-                  setActiveTab('projects');
-                  handleSelectJobStage(activeProject.id, 'quote_proposal');
-                }}
-                onSaveRoofToProject={(planes, layout, flashingAssignments, snapshot) => {
-                  const updatedP = {
-                    ...activeProject,
-                    roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
-                    roofPlanModel: {
-                      ...(activeProject.roofPlanModel || {}),
-                      ...(snapshot || {}),
-                      planes,
-                      layout,
-                      flashingAssignments,
-                      savedAt: new Date().toISOString()
-                    }
-                  };
-                  handleUpdateProject(updatedP as any);
-                }}
-                onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-                onOpenClientPortal={(projId, quoteId) =>
-                  handleOpenClientPortal(projId, quoteId)
-                }
-                onOpenAllJobs={() => setActiveTab('status_board')}
-                onOpenCatalogue={() => setActiveTab('catalogue')}
-                onOpenApprovals={() => setActiveTab('approvals')}
-                onOpenLogTime={() => setIsLogTimeModalOpen(true)}
-                onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
-                onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
-                onSwitchPersona={() => handleSwitchPersona('client_pre')}
-              />
+            <div className={inJobShell ? 'flex-1 flex min-w-0 min-h-0' : 'hidden'}>
+              {!isMobile &&
+                (isContextRailOpen ? (
+                  <FieldContextRail
+                    pulse={operationPulse}
+                    focusedJobId={activeProject.id}
+                    onFocusJob={handleFocusJobFromSignal}
+                    onCollapseToField={() => {
+                      setIsClientPortalMode(false);
+                      setActiveTab('operation');
+                    }}
+                    onHideRail={() => setIsContextRailOpen(false)}
+                  />
+                ) : (
+                  <div className="hidden xl:flex w-8 bg-[#04070d] border-r border-[color:var(--bench-border-subtle)] flex-col items-center pt-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsContextRailOpen(true)}
+                      title="Expand Ops Field context rail"
+                      aria-label="Expand Ops Field context rail"
+                      className="w-6 h-7 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <PanelLeftOpen className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
+                <JobShell
+                  project={activeProject}
+                  projects={projects}
+                  quotes={quotes}
+                  leads={leads}
+                  catalogue={catalogue}
+                  teamMembers={teamMembers}
+                  inspections={inspections}
+                  activeStage={activeJobStage}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
+                  selectedQuoteId={selectedQuoteId}
+                  initialIntakeMode={exactRoofingInitialIntake}
+                  initialFlashingMode={initialFlashingMode}
+                  recentProjectIds={recentNav.recentProjectIds}
+                  jobPickerOpenSignal={inJobShell ? jobPickerOpenSignal : 0}
+                  isShellActive={inJobShell}
+                  onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
+                  onClearInitialFlashingMode={() => setInitialFlashingMode(null)}
+                  onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
+                  onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                  onBackToOperation={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('operation');
+                  }}
+                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onOpenSettings={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('settings');
+                  }}
+                  onOpenAccount={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('account');
+                  }}
+                  onUpdateProject={handleUpdateProject}
+                  onUpdateQuote={handleUpdateQuote}
+                  onAddQuote={handleAddQuote}
+                  onAddInspection={handleAddInspection}
+                  onSaveFlashingToLibrary={handleSaveFlashingToLibrary}
+                  onPushBomToQuote={(opts) => {
+                    handlePushBomToQuoteFromStudio(opts);
+                    setActiveTab('projects');
+                    handleSelectJobStage(activeProject.id, 'quote_proposal');
+                  }}
+                  onSaveRoofToProject={(planes, layout, flashingAssignments, snapshot) => {
+                    const updatedP = {
+                      ...activeProject,
+                      roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                      roofPlanModel: {
+                        ...(activeProject.roofPlanModel || {}),
+                        ...(snapshot || {}),
+                        planes,
+                        layout,
+                        flashingAssignments,
+                        savedAt: new Date().toISOString()
+                      }
+                    };
+                    handleUpdateProject(updatedP as any);
+                  }}
+                  onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                  onOpenClientPortal={(projId, quoteId) =>
+                    handleOpenClientPortal(projId, quoteId)
+                  }
+                  onOpenAllJobs={() => setActiveTab('status_board')}
+                  onOpenCatalogue={() => setActiveTab('catalogue')}
+                  onOpenApprovals={() => setActiveTab('approvals')}
+                  onOpenLogTime={() => setIsLogTimeModalOpen(true)}
+                  onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
+                  onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
+                  onSwitchPersona={() => handleSwitchPersona('client_pre')}
+                />
+              </div>
             </div>
           )}
 
           {!inJobShell && (
-            /* Level 0 Operation, Stage 2 Lenses & Company Utility Views */
+            /* Level 0 Stark Ops Field (home), Secondary Probes & Company Utility Views */
             <>
-              <header className="h-11 px-2 sm:px-3.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
-                {isLensTab ? (
-                  <nav
-                    aria-label="Operations Lenses"
-                    className="flex items-center gap-1 overflow-x-auto min-w-0"
-                  >
-                    {(
-                      [
-                        {
-                          id: 'operation' as const,
-                          label: 'Operation',
-                          icon: Activity,
-                          active: activeTab === 'operation',
-                          metric:
-                            operationPulse.totals.blocked > 0
-                              ? operationPulse.totals.blocked
-                              : undefined,
-                          metricDanger: operationPulse.totals.blocked > 0
-                        },
-                        {
-                          id: 'status_board' as const,
-                          label: 'Jobs',
-                          icon: FolderKanban,
-                          active: activeTab === 'status_board',
-                          metric: projects.length
-                        },
-                        {
-                          id: 'leads' as const,
-                          label: 'Leads',
-                          icon: Users,
-                          active: activeTab === 'leads',
-                          metric: leads.length
-                        },
-                        {
-                          id: 'schedule' as const,
-                          label: 'Schedule',
-                          icon: Calendar,
-                          active: activeTab === 'schedule' || activeTab === 'site_visit'
-                        }
-                      ]
-                    ).map((lens) => {
-                      const Icon = lens.icon;
-                      return (
-                        <button
-                          key={lens.id}
-                          type="button"
-                          onClick={() => {
-                            setIsClientPortalMode(false);
-                            setActiveTab(lens.id);
-                          }}
-                          aria-current={lens.active ? 'page' : undefined}
-                          className={`min-h-[36px] sm:min-h-[30px] px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer border transition-colors shrink-0 ${
-                            lens.active
-                              ? 'bg-sky-600/20 border-sky-500/50 text-white'
-                              : 'bg-transparent border-transparent text-slate-300 hover:text-white hover:bg-slate-800/70'
-                          }`}
-                        >
-                          <Icon
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              lens.active ? 'text-sky-300' : 'text-slate-400'
-                            }`}
-                          />
-                          <span>{lens.label}</span>
-                          {lens.metric !== undefined && (
-                            <span
-                              className={`text-[11px] font-mono tabular-nums ${
-                                lens.metricDanger
-                                  ? 'text-rose-300'
-                                  : lens.active
-                                  ? 'text-sky-300'
-                                  : 'text-slate-500'
-                              }`}
-                            >
-                              {lens.metric}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </nav>
-                ) : (
+              {activeTab !== 'operation' && (
+                <header className="h-11 px-2 sm:px-3.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => setActiveTab('operation')}
-                      className="h-8 px-2 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-800 flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors text-xs text-slate-200 hover:text-white"
-                      title="Back to Operation"
+                      className="h-8 px-2.5 rounded-md bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors text-xs font-semibold text-sky-300 hover:text-white"
+                      title="Collapse back to Ops Field"
                     >
-                      <Activity className="w-3.5 h-3.5 text-sky-400" />
-                      <span className="hidden sm:inline">Operation</span>
+                      <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                      <Activity className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <span>Ops Field</span>
                     </button>
-
-                    {activeProject && (
-                      <JobPickerPopover
-                        activeProject={activeProject}
-                        projects={projects}
-                        quotes={quotes}
-                        recentProjectIds={recentNav.recentProjectIds}
-                        externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
-                        onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                        onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                      />
-                    )}
 
                     <span className="text-xs font-semibold text-slate-300 truncate">
                       / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
                     </span>
+
+                    {activeProject && (
+                      <div className="hidden md:block">
+                        <JobPickerPopover
+                          activeProject={activeProject}
+                          projects={projects}
+                          quotes={quotes}
+                          recentProjectIds={recentNav.recentProjectIds}
+                          externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
+                          onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                          onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {isLensTab && activeProject && (
-                    <div className="hidden md:block">
-                      <JobPickerPopover
-                        activeProject={activeProject}
-                        projects={projects}
-                        quotes={quotes}
-                        recentProjectIds={recentNav.recentProjectIds}
-                        externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
-                        onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                        onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                      />
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setIsCommandPaletteOpen(true)}
-                    className="h-8 px-2 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    title="Search jobs & tools (Cmd/Ctrl+K)"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline text-[10px] font-mono text-slate-400">⌘K</span>
-                  </button>
-                  {activeProject && (
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('projects')}
-                      className="h-8 px-2.5 sm:px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap truncate max-w-[140px] sm:max-w-[200px]"
-                      title={`Resume ${activeProject.siteAddress}`}
+                      onClick={() => setIsCommandPaletteOpen(true)}
+                      className="h-8 px-2 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      title="Search jobs & tools (Cmd/Ctrl+K)"
                     >
-                      <span className="sm:hidden">Resume</span>
-                      <span className="hidden sm:inline">
-                        Back to {activeProject.siteAddress.split(',')[0]}
-                      </span>
+                      <Search className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline text-[10px] font-mono text-slate-400">⌘K</span>
                     </button>
-                  )}
-                </div>
-              </header>
+                    {activeProject && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('projects')}
+                        className="h-8 px-2.5 sm:px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap truncate max-w-[140px] sm:max-w-[200px]"
+                        title={`Focus ${activeProject.siteAddress}`}
+                      >
+                        <span className="sm:hidden">Focus</span>
+                        <span className="hidden sm:inline">
+                          Focus {activeProject.siteAddress.split(',')[0]}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </header>
+              )}
 
               <main
                 className={
@@ -1268,15 +1265,28 @@ export default function App() {
                 }
               >
               {activeTab === 'operation' && (
-                <OperationSurface
+                <OpsField
                   pulse={operationPulse}
+                  leads={leads}
+                  projects={projects}
+                  quotes={quotes}
+                  companySettings={companySettings}
                   activeProjectId={activeProject?.id}
+                  activeProjectLabel={
+                    activeProject
+                      ? activeProject.siteAddress.split(',')[0] || activeProject.projectNumber
+                      : undefined
+                  }
                   canCreateJob={canCreateProject(activeRole)}
+                  initialFilter={opsFieldFilter}
                   onFocusJob={handleFocusJobFromSignal}
+                  onSelectLeadEntity={handleSelectLeadEntity}
                   onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                  onOpenLens={(tab) => {
+                  onResumeActiveJob={activeProject ? () => setActiveTab('projects') : undefined}
+                  onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                  onOpenProbe={(probe: OpsProbeView) => {
                     setIsClientPortalMode(false);
-                    setActiveTab(tab);
+                    setActiveTab(probe);
                   }}
                 />
               )}
@@ -1581,9 +1591,16 @@ export default function App() {
         onSelectProject={(id) => {
           handleOpenProjectDetails(id);
         }}
-        onSelectLead={() => {
+        onSelectLead={(leadId) => {
+          const rawLead = leads.find((l) => l.id === leadId);
+          const linked = rawLead ? findLinkedProjectForLead(rawLead, projects) : undefined;
+          if (linked) {
+            handleOpenProjectDetails(linked.id);
+            return;
+          }
+          setOpsFieldFilter('leads');
           setIsClientPortalMode(false);
-          setActiveTab('leads');
+          setActiveTab('operation');
         }}
       />
       </div>

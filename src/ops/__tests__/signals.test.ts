@@ -6,6 +6,10 @@ import {
   buildOperationPulseFromProjects,
   findLinkedProjectForLead
 } from '../signals';
+import {
+  buildOpsFieldModel,
+  sortJobEntitiesDeterministically
+} from '../fieldModel';
 import { INITIAL_LEADS, INITIAL_PROJECTS, INITIAL_QUOTES } from '../../data/initialData';
 import { getDefaults as getDefaultCompanySettings } from '../../lib/companySettings';
 import { Lead, Project, Quote } from '../../types/crm';
@@ -495,6 +499,164 @@ function makePlane(pitchDeg = 8) {
   assert.equal(conflictSig.severity, 'blocked');
   assert.equal(conflictSig.nextAction.code, 'resolve_conflicts');
   assert.equal(conflictSig.nextAction.targetTool, 'flashings');
+}
+
+// 10. OpsField spatial partitioning, deterministic sorting & linked lead halo attachment
+{
+  const settings = getDefaultCompanySettings();
+  const blockedGeoProj = makeBaseProject({
+    id: 'p-field-blocked',
+    projectNumber: 'ARCH-F-01',
+    siteAddress: '10 Summit Ridge, Auckland',
+    jobStage: 'enquiry_measure',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      geometryConflicts: ['Eave datum mismatch on west gable'],
+      flashingConflicts: [{ lineId: 'l1', message: 'Orphan ridge edge' }]
+    }
+  });
+  const overdueCraneProj = makeBaseProject({
+    id: 'p-field-overdue',
+    projectNumber: 'ARCH-F-02',
+    siteAddress: '22 Wharf Lane, Auckland',
+    jobStage: 'pre_start',
+    deliveryMethodId: 'hiab',
+    deliveryDate: '2026-10-16',
+    installStartDate: '2026-10-18',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-1', lineId: 'l1' }],
+      bom: { totalSheetCount: 16 }
+    }
+  });
+  const cleanCommercialProj = makeBaseProject({
+    id: 'p-field-clean',
+    leadId: 'lead-linked',
+    projectNumber: 'ARCH-F-03',
+    siteAddress: '35 Kowhai Grove, Auckland',
+    jobStage: 'quote_sent',
+    deliveryMethodId: 'ute',
+    siteAccessNote: 'Clear flat driveway',
+    roofPlanModel: {
+      planes: [makePlane(8)],
+      flashingAssignments: [{ id: 'fa-2', lineId: 'l2' }],
+      bom: { totalSheetCount: 14 }
+    }
+  });
+
+  const fieldProjects = [cleanCommercialProj, overdueCraneProj, blockedGeoProj];
+  const fieldQuotes: Quote[] = [
+    makeQuote({ id: 'q-clean', projectId: 'p-field-clean', status: 'sent', totalNZD: 54000 }),
+    makeQuote({ id: 'q-overdue', projectId: 'p-field-overdue', status: 'accepted', totalNZD: 68000 })
+  ];
+  const fieldLeads: Lead[] = [
+    {
+      id: 'lead-linked',
+      clientName: 'Linked Homeowner',
+      email: 'linked@example.co.nz',
+      phone: '021 111 222',
+      projectAddress: '35 Kowhai Grove, Auckland',
+      region: 'Auckland',
+      roofAreaM2: 240,
+      pitchDegrees: 8,
+      windZone: 'High',
+      exposureZone: 'Zone C (Medium)',
+      profilePreferred: 'Archtech Super Seam 38mm',
+      materialPreferred: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      estimatedValueNZD: 54000,
+      stage: 'quote_sent',
+      createdAt: '2026-10-01',
+      nextFollowUpDate: '2026-10-20',
+      notes: ['Linked by leadId']
+    },
+    {
+      id: 'lead-unlinked',
+      clientName: 'New Enquiry Client',
+      email: 'newlead@example.co.nz',
+      phone: '021 333 444',
+      projectAddress: '88 Hobsonville Point, Auckland',
+      region: 'Auckland',
+      roofAreaM2: 195,
+      pitchDegrees: 10,
+      windZone: 'High',
+      exposureZone: 'Zone C (Medium)',
+      profilePreferred: 'Archtech Super Seam 38mm',
+      materialPreferred: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      estimatedValueNZD: 48000,
+      stage: 'new_inquiry',
+      createdAt: '2026-10-10',
+      nextFollowUpDate: '2026-10-20',
+      notes: ['Needs site measure']
+    }
+  ];
+
+  const fieldPulse = buildOperationPulseFromProjects(
+    fieldProjects,
+    fieldQuotes,
+    settings,
+    '2026-10-15T08:00:00Z'
+  );
+
+  // Blocked outranks overdue which outranks attention/ready
+  const sorted = sortJobEntitiesDeterministically(fieldPulse.signals);
+  assert.deepEqual(
+    sorted.map((s) => s.jobId),
+    ['p-field-blocked', 'p-field-overdue', 'p-field-clean']
+  );
+
+  // 'all' partitions blocked+overdue into priorityEntities and leaves non-priority in activeEntities (no duplicates)
+  const allModel = buildOpsFieldModel({
+    pulse: fieldPulse,
+    leads: fieldLeads,
+    projects: fieldProjects,
+    quotes: fieldQuotes,
+    companySettings: settings,
+    filter: 'all',
+    query: '',
+    nowIso: '2026-10-15T08:00:00Z'
+  });
+  assert.deepEqual(
+    allModel.priorityEntities.map((s) => s.jobId),
+    ['p-field-blocked', 'p-field-overdue']
+  );
+  assert.deepEqual(
+    allModel.activeEntities.map((s) => s.jobId),
+    ['p-field-clean']
+  );
+  assert.equal(allModel.linkedLeadByJobId.get('p-field-clean')?.leadId, 'lead-linked');
+  assert.deepEqual(
+    allModel.unlinkedLeads.map((l) => l.leadId),
+    ['lead-unlinked']
+  );
+  assert.equal(allModel.filterCounts.all, 3);
+  assert.equal(allModel.filterCounts.leads, 2);
+
+  // Narrow filters return exact matching sets in activeEntities/priorityEntities
+  const logisticsModel = buildOpsFieldModel({
+    pulse: fieldPulse,
+    leads: fieldLeads,
+    projects: fieldProjects,
+    quotes: fieldQuotes,
+    companySettings: settings,
+    filter: 'logistics',
+    query: '',
+    nowIso: '2026-10-15T08:00:00Z'
+  });
+  assert.ok(logisticsModel.allMatchingEntities.some((s) => s.jobId === 'p-field-overdue'));
+  assert.equal(logisticsModel.checkpoints.craneAndDelivery.length >= 1, true);
+
+  const leadsFilterModel = buildOpsFieldModel({
+    pulse: fieldPulse,
+    leads: fieldLeads,
+    projects: fieldProjects,
+    quotes: fieldQuotes,
+    companySettings: settings,
+    filter: 'leads',
+    query: 'Hobsonville',
+    nowIso: '2026-10-15T08:00:00Z'
+  });
+  assert.equal(leadsFilterModel.matchingLeads.length, 1);
+  assert.equal(leadsFilterModel.matchingLeads[0].leadId, 'lead-unlinked');
 }
 
 console.log('✓ signals.test.ts passed');

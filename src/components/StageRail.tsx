@@ -122,13 +122,13 @@ export const StageRail: React.FC<Props> = ({
             type="button"
             onClick={onBackToOperation || onOpenAllJobs}
             className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:h-8 px-1.5 sm:px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} flex items-center justify-center gap-1 shrink-0 cursor-pointer transition-colors text-slate-200 hover:text-white ${BENCH_FOCUS_RING}`}
-            title="Back to Operation"
-            aria-label="Back to Operation"
+            title="Collapse to Ops Field"
+            aria-label="Collapse to Ops Field"
           >
             <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />
             <Activity className="w-3.5 h-3.5 text-sky-400 hidden sm:inline shrink-0" />
             <span className="hidden md:inline text-xs font-medium whitespace-nowrap">
-              Operation
+              Ops Field
             </span>
           </button>
 
@@ -347,7 +347,7 @@ export const StageRail: React.FC<Props> = ({
                     className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg text-left text-slate-100 hover:bg-slate-800/90 flex items-center gap-2.5 cursor-pointer"
                   >
                     <FolderKanban className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${BENCH_TEXT.muted}`} />
-                    <span>All Jobs Board</span>
+                    <span>Jobs List Probe</span>
                   </button>
                   {onOpenSettings && activeRole !== 'client' && (
                     <button

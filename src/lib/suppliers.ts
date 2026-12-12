@@ -170,3 +170,28 @@ export function freightForBranch(branch: SupplierBranch, goodsValueNZD: number):
   if (branch.freeFreightOverNZD > 0 && goodsValueNZD >= branch.freeFreightOverNZD) return 0;
   return Math.max(0, branch.freightNZD);
 }
+
+/** Lead days for a named branch, or null when the branch is unknown. */
+export function leadDaysForBranch(suppliers: Supplier[], branchName: string | undefined): number | null {
+  if (!branchName) return null;
+  const match = findSupplierBranch(suppliers, branchName);
+  return match ? match.branch.leadTimeDays : null;
+}
+
+/** Freight for a named branch and goods value, or null when the branch is unknown. */
+export function freightForBranchName(
+  suppliers: Supplier[],
+  branchName: string | undefined,
+  goodsValueNZD: number
+): number | null {
+  if (!branchName) return null;
+  const match = findSupplierBranch(suppliers, branchName);
+  return match ? freightForBranch(match.branch, goodsValueNZD) : null;
+}
+
+/** Human label for a branch lead time, e.g. "3 business days". */
+export function formatBranchLead(branch: SupplierBranch | null | undefined): string {
+  if (!branch) return '';
+  if (branch.leadTimeDays === 0) return 'Same day';
+  return `${branch.leadTimeDays} business day${branch.leadTimeDays === 1 ? '' : 's'}`;
+}

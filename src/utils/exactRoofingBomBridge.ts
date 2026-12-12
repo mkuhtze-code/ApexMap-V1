@@ -10,6 +10,7 @@ import {
   SpreadsheetRow,
   SpreadsheetSection
 } from '../types/crm';
+import { formatBranchLead, SupplierBranch } from '../lib/suppliers';
 import {
   AssignableRoofLine,
   EnvelopeSnapshot,
@@ -520,6 +521,7 @@ export function buildCompleteBomMaterialOrder(params: {
   project?: Project;
   orderedBy: string;
   supplier: OnsiteMaterialOrder['supplier'];
+  supplierBranch?: SupplierBranch | null;
   urgency: OnsiteMaterialOrder['urgency'];
   deliveryEtaOverride?: string;
   bom: RoofBomSummary;
@@ -532,6 +534,7 @@ export function buildCompleteBomMaterialOrder(params: {
     project,
     orderedBy,
     supplier,
+    supplierBranch,
     urgency,
     deliveryEtaOverride,
     bom,
@@ -630,7 +633,13 @@ export function buildCompleteBomMaterialOrder(params: {
     status: 'Draft',
     deliveryEta:
       deliveryEtaOverride ||
-      (urgency === 'Urgent Same-Day HIAB' ? 'Same Day HIAB' : '2 business days')
+      (urgency === 'Urgent Same-Day HIAB'
+        ? 'Same Day HIAB'
+        : supplierBranch
+        ? formatBranchLead(supplierBranch)
+        : '2 business days'),
+    leadTimeDays: supplierBranch?.leadTimeDays,
+    freightNZD: supplierBranch?.freightNZD
   };
 }
 

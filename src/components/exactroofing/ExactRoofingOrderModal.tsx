@@ -59,7 +59,8 @@ import {
   MODULAR_COIL_MATERIALS,
   MODULAR_TRAY_PROFILES
 } from '../../utils/pricingMatrix';
-import { formatNZDWithDecimals } from '../../utils/formatters';
+import { formatNZD, formatNZDWithDecimals } from '../../utils/formatters';
+import { findSupplierBranch } from '../../lib/suppliers';
 import { useAuth } from '../../contexts/AuthContext';
 import { getGoogleDriveAccessToken } from '../../lib/googleAuth';
 import { uploadJobFile } from '../../lib/googleDrive';
@@ -213,6 +214,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
         : [])
     ])
   );
+  const selectedSupplierBranch = findSupplierBranch(
+    companySettings.supplierRegister,
+    supplier
+  )?.branch;
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
     defaultDeliveryMethod.id
   );
@@ -746,6 +751,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
       project,
       orderedBy: activeMemberName,
       supplier,
+      supplierBranch: selectedSupplierBranch,
       urgency,
       deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
       bom,
@@ -2195,6 +2201,15 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                           </option>
                         ))}
                       </select>
+                      {selectedSupplierBranch && (
+                        <div className="mt-1 text-[10px] text-slate-400">
+                          {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
+                          {formatNZD(selectedSupplierBranch.freightNZD)}
+                          {selectedSupplierBranch.freeFreightOverNZD > 0
+                            ? ` · free over ${formatNZD(selectedSupplierBranch.freeFreightOverNZD)}`
+                            : ''}
+                        </div>
+                      )}
                     </div>
 
                     <div>

@@ -858,6 +858,9 @@ export interface Quote {
 
   // Fallbacks & compatibility line items
   items?: QuoteLineItem[];
+  /** Supplier branch whose freight and lead time apply to this quote. */
+  supplierBranch?: string;
+  supplierLeadDays?: number;
   roofAreaM2: number;
   profile: RoofingProfile;
   material: CoilMaterial;
@@ -1148,6 +1151,10 @@ export interface OnsiteMaterialOrder {
   deliverySiteAddress: string;
   status: 'Draft' | 'Sent to The Roofing Store' | 'Dispatched / In Transit' | 'Received On Site';
   deliveryEta?: string;
+  /** Branch lead time in days, from the supplier register. */
+  leadTimeDays?: number;
+  /** Branch freight for this order, from the supplier register. */
+  freightNZD?: number;
   trspoReference?: string;
 }
 

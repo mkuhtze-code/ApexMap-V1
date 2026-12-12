@@ -1,4 +1,9 @@
 import { Lead, Project, Quote } from '../types/crm';
+import {
+  calculateValidityDate,
+  formatQuoteNumber,
+  getCommercialSettings
+} from '../lib/commercial';
 
 function quoteSortTimestamp(quote: Quote): number {
   const raw = quote.signedAt || quote.issueDate || quote.createdAt || '';
@@ -70,7 +75,7 @@ function buildStableQuoteNumber(seed: string): string {
   for (let i = 0; i < seed.length; i += 1) {
     hash = (hash * 31 + seed.charCodeAt(i)) % 9000;
   }
-  return `QT-${1000 + Math.abs(hash)}`;
+  return formatQuoteNumber(getCommercialSettings().quoteNumberNext + Math.abs(hash));
 }
 
 /**
@@ -82,7 +87,8 @@ export function buildBlankDraftQuoteForProject(
   overrides?: Partial<Quote>
 ): Quote {
   const today = new Date().toISOString().split('T')[0];
-  const validUntil = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+  const validUntil = calculateValidityDate(today);
+  const commercial = getCommercialSettings();
   const cleanId = `q-draft-${project.id}`;
 
   return {
@@ -125,8 +131,8 @@ export function buildBlankDraftQuoteForProject(
     costTotalNZD: 0,
     gstNZD: 0,
     totalNZD: 0,
-    markupPercent: 20,
-    marginPercent: 17,
+    markupPercent: commercial.defaultMarkupPercent,
+    marginPercent: commercial.defaultMarginPercent,
     notes: '',
     spreadsheetSections: [
       {
@@ -152,7 +158,8 @@ export function buildBlankDraftQuoteForProject(
  */
 export function buildBlankDraftQuoteFromLead(lead: Lead): Quote {
   const today = new Date().toISOString().split('T')[0];
-  const validUntil = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+  const validUntil = calculateValidityDate(today);
+  const commercial = getCommercialSettings();
 
   return {
     id: `q-lead-${lead.id}`,
@@ -196,8 +203,8 @@ export function buildBlankDraftQuoteFromLead(lead: Lead): Quote {
     costTotalNZD: 0,
     gstNZD: 0,
     totalNZD: 0,
-    markupPercent: 20,
-    marginPercent: 17,
+    markupPercent: commercial.defaultMarkupPercent,
+    marginPercent: commercial.defaultMarginPercent,
     notes: Array.isArray(lead.notes) ? lead.notes.join('\n') : '',
     spreadsheetSections: [
       {

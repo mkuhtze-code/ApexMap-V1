@@ -52,7 +52,7 @@ import {
   getDefaultDeliveryMethod,
   getDeliveryEtaLabel,
   getEnabledDeliveryMethods,
-  SUPPLIER_BRANCH_OPTIONS
+  getSupplierBranchNames
 } from '../../lib/companySettings';
 import { buildOrderPackViaPipeline } from '../../utils/roofPipeline';
 import {
@@ -204,6 +204,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   // Ordering tab state
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
     companySettings.catalogueDefaults.defaultSupplier
+  );
+  const supplierBranchOptions = Array.from(
+    new Set([
+      ...getSupplierBranchNames(companySettings),
+      ...(companySettings.catalogueDefaults.defaultSupplier
+        ? [companySettings.catalogueDefaults.defaultSupplier]
+        : [])
+    ])
   );
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
     defaultDeliveryMethod.id
@@ -2181,7 +2189,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         }
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white outline-none"
                       >
-                        {SUPPLIER_BRANCH_OPTIONS.map((branch) => (
+                        {supplierBranchOptions.map((branch) => (
                           <option key={branch} value={branch}>
                             {branch}
                           </option>

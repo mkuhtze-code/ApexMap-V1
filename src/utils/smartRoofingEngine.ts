@@ -17,6 +17,7 @@ import {
   calculateDynamicRainwaterRate,
   RE_ROOF_DEMOLITION_RATES
 } from './pricingMatrix';
+import { calculateValidityDate, getCommercialSettings } from '../lib/commercial';
 
 // ============================================================================
 // 1. ARCHITECTURAL & PROFILED METAL COMPLIANCE TYPES
@@ -919,13 +920,13 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
     labourTotalNZD: Math.round(labourHours * hourlySellRate),
     freightTotalNZD: craneFreightCost,
     subtotalNZD: grandTotal,
-    gstNZD: Math.round(grandTotal * 0.15 * 100) / 100,
-    totalNZD: Math.round(grandTotal * 1.15 * 100) / 100,
+    gstNZD: Math.round(grandTotal * (getCommercialSettings().gstPercent / 100) * 100) / 100,
+    totalNZD: Math.round(grandTotal * (1 + getCommercialSettings().gstPercent / 100) * 100) / 100,
     markupPercent: targetMarginPercent,
     marginPercent: targetMarginPercent,
-    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+    validUntil: calculateValidityDate(),
     createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 30 * 86400000).toISOString()
+    expiresAt: calculateValidityDate()
   };
 
   const complianceAudit = runCodeComplianceAudit(mockQuote);

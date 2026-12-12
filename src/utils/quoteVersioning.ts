@@ -1,17 +1,17 @@
 import { Quote, QuoteStatus, QuoteAuditEntry, MasterPricingCatalogue, RoofingProfile, CoilMaterial, Project } from '../types/crm';
-import { 
+import {
   regenerateQuoteVersionWithMatrix,
   calculateDynamicTrayRate,
   calculateDynamicFlashingRate
 } from './pricingMatrix';
+import { calculateValidityDate, getCommercialSettings } from '../lib/commercial';
 
 /**
- * Calculates date 30 days in the future from issueDate (ISO YYYY-MM-DD)
+ * Calculates the validity date from issueDate, using the company's validity days
+ * (Commercial settings). Defaults to 30 days.
  */
 export function calculateQuoteValidUntil(issueDateStr?: string): string {
-  const base = issueDateStr ? new Date(issueDateStr) : new Date();
-  const valid = new Date(base.getTime() + 30 * 24 * 60 * 60 * 1000);
-  return valid.toISOString().split('T')[0];
+  return calculateValidityDate(issueDateStr);
 }
 
 /**
@@ -51,7 +51,7 @@ export function getEffectiveQuoteStatus(quote: Quote): QuoteStatus {
  */
 export function getDaysUntilExpiry(quote: Quote): number {
   const expiryDate = quote.validUntil || quote.expiresAt;
-  if (!expiryDate) return 30;
+  if (!expiryDate) return getCommercialSettings().quoteValidityDays;
   const expiryTime = new Date(expiryDate).getTime();
   const diffMs = expiryTime - Date.now();
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
@@ -212,7 +212,8 @@ export function acceptQuoteByClient(
   project?: Project
 ): { updatedQuote: Quote; updatedProject: Project } {
   if (isQuoteExpired(quote)) {
-    throw new Error('Quote has passed its 30-day validity window and is expired. Please request current pricing.');
+    const days = getCommercialSettings().quoteValidityDays;
+    throw new Error(`Quote has passed its ${days}-day validity window and is expired. Please request current pricing.`);
   }
 
   const nowIso = new Date().toISOString();

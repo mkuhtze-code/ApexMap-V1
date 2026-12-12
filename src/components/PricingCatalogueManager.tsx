@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   MasterPricingCatalogue, 
   ProfileMaterialPrice, 
@@ -42,6 +42,9 @@ import {
   History
 } from 'lucide-react';
 import { INITIAL_PRICING_CATALOGUE } from '../data/pricingCatalogue';
+import { useAuth } from '../contexts/AuthContext';
+import { canEditPricingCatalogue, ROLE_LABELS } from '../lib/authority';
+import { PRICING_CATALOGUE_EVENT } from '../lib/pricingCatalogueStore';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
@@ -64,6 +67,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   catalogue,
   onUpdateCatalogue,
 }) => {
+  const { activeRole } = useAuth();
   const [activeTab, setActiveTab] = useState<'dynamic_matrix' | 'price_book' | 'profiles' | 'flashings' | 'labour' | 'hardware'>('dynamic_matrix');
   const [searchTerm, setSearchTerm] = useState('');
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
@@ -78,6 +82,17 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   const [matrixFilterFlashingType, setMatrixFilterFlashingType] = useState<string>('all');
   const [matrixFilterSizeBand, setMatrixFilterSizeBand] = useState<string>('all');
   const [matrixPushToast, setMatrixPushToast] = useState<string | null>(null);
+
+  // Refresh the matrix when another device saves it or the company copy loads.
+  useEffect(() => {
+    const reload = () => setMatrixState(getStoredPricingMatrix());
+    window.addEventListener('archtech_matrix_updated', reload);
+    window.addEventListener(PRICING_CATALOGUE_EVENT, reload);
+    return () => {
+      window.removeEventListener('archtech_matrix_updated', reload);
+      window.removeEventListener(PRICING_CATALOGUE_EVENT, reload);
+    };
+  }, []);
 
   // Live interactive calculator tester
   const [testProfile, setTestProfile] = useState<RoofingProfile>('Archtech Super Seam 38mm');
@@ -152,6 +167,21 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   const filteredFlashings = catalogue.flashingGirthMatrix.filter(f =>
     f.girthTier.toLowerCase().includes(searchTerm.toLowerCase()) ||
     f.material.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  // Staff can add their own profile and material names, not only the built-in list.
+  const profileNameOptions = Array.from(
+    new Set([
+      ...MODULAR_TRAY_PROFILES.map((p) => p.profile),
+      ...catalogue.profileMaterialPrices.map((p) => p.profile)
+    ])
+  );
+  const materialNameOptions = Array.from(
+    new Set([
+      ...MODULAR_COIL_MATERIALS.map((m) => m.material),
+      ...catalogue.profileMaterialPrices.map((p) => p.material),
+      ...catalogue.flashingGirthMatrix.map((f) => f.material)
+    ])
   );
 
   const filteredHardware = catalogue.hardwareCatalogue.filter(h =>
@@ -402,10 +432,26 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   // Add new Profile Material
   const handleAddProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const profileName = String(newProfilePrice.profile || '').trim();
+    const materialName = String(newProfilePrice.material || '').trim();
+    if (!profileName || !materialName) {
+      setUploadFeedback({ type: 'error', message: 'Enter a profile name and a material name.' });
+      setTimeout(() => setUploadFeedback(null), 4000);
+      return;
+    }
+    if (
+      catalogue.profileMaterialPrices.some(
+        (row) => row.profile === profileName && row.material === materialName
+      )
+    ) {
+      setUploadFeedback({ type: 'error', message: `${profileName} with ${materialName} already has a rate. Edit that row instead.` });
+      setTimeout(() => setUploadFeedback(null), 4000);
+      return;
+    }
     const created: ProfileMaterialPrice = {
       id: `pmp-${Date.now()}`,
-      profile: (newProfilePrice.profile as RoofingProfile) || 'Archtech Super Seam 38mm',
-      material: (newProfilePrice.material as CoilMaterial) || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      profile: profileName as RoofingProfile,
+      material: materialName as CoilMaterial,
       pricePerLm: Number(newProfilePrice.pricePerLm) || 35.00,
       defaultPanWidthMm: Number(newProfilePrice.defaultPanWidthMm) || 450
     };
@@ -420,10 +466,16 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   // Add new Flashing Girth
   const handleAddFlashingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const materialName = String(newFlashingItem.material || '').trim();
+    if (!materialName) {
+      setUploadFeedback({ type: 'error', message: 'Enter a material name for this girth rate.' });
+      setTimeout(() => setUploadFeedback(null), 4000);
+      return;
+    }
     const created: FlashingGirthMatrixItem = {
       id: `fgm-${Date.now()}`,
       girthTier: (newFlashingItem.girthTier as FlashingGirthTier) || '151-300mm',
-      material: (newFlashingItem.material as CoilMaterial) || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      material: materialName as CoilMaterial,
       pricePerLm: Number(newFlashingItem.pricePerLm) || 30.00,
       extraFoldCostPerLm: Number(newFlashingItem.extraFoldCostPerLm) || 3.00
     };
@@ -672,6 +724,40 @@ export const PricingCatalogueManager: React.FC<Props> = ({
       setTimeout(() => setUploadFeedback(null), 3000);
     }
   };
+
+  if (!canEditPricingCatalogue(activeRole)) {
+    return (
+      <div className="bg-white p-5 sm:p-6 rounded-lg border border-slate-200 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-slate-500" />
+          <h2 className="text-base font-bold text-slate-900">Pricing Catalogue (read only)</h2>
+        </div>
+        <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+          Company rates are visible to all staff, but only an Admin or an Estimator can change them.
+          Ask an Admin if a rate, profile or material must change.
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="text-slate-500">Profile rates</div>
+            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.profileMaterialPrices.length}</div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="text-slate-500">Girth rates</div>
+            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.flashingGirthMatrix.length}</div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="text-slate-500">Price book items</div>
+            <div className="font-mono font-bold text-slate-900 tabular-nums">{(catalogue.priceBook || []).length}</div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div className="text-slate-500">Labour rules</div>
+            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.labourMatrixRules.length}</div>
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-500">Signed in as {ROLE_LABELS[activeRole]}.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -2107,38 +2193,35 @@ export const PricingCatalogueManager: React.FC<Props> = ({
             <form onSubmit={handleAddProfileSubmit} className="space-y-3 text-xs">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Architectural Profile</label>
-                <select
-                  value={newProfilePrice.profile}
-                  onChange={(e) => setNewProfilePrice({ ...newProfilePrice, profile: e.target.value as any })}
+                <input
+                  list="pricing-profile-names"
+                  value={String(newProfilePrice.profile || '')}
+                  onChange={(e) => setNewProfilePrice({ ...newProfilePrice, profile: e.target.value })}
+                  placeholder="Pick a profile or type a new one"
                   className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                >
-                  <option value="Archtech Super Seam 38mm">Archtech Super Seam 38mm</option>
-                  <option value="Archtech Angle Seam">Archtech Angle Seam</option>
-                  <option value="Archtech Double Angle Seam">Archtech Double Angle Seam</option>
-                  <option value="Archtech Roll Seam / Roll Cap">Archtech Roll Seam / Roll Cap</option>
-                  <option value="Archtech Interlocking Panels">Archtech Interlocking Panels</option>
-                  <option value="Archtech Weatherboard Step Panels">Archtech Weatherboard Step Panels</option>
-                  <option value="Archtech Flat Lock Panels">Archtech Flat Lock Panels</option>
-                  <option value="TRS Corrugate / Plumbdeck 0.55">TRS Corrugate / Plumbdeck 0.55</option>
-                </select>
+                />
+                <datalist id="pricing-profile-names">
+                  {profileNameOptions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <p className="text-[10px] text-slate-500 mt-1">New names are saved with the catalogue for all staff.</p>
               </div>
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Coil Material / Alloy</label>
-                <select
-                  value={newProfilePrice.material}
-                  onChange={(e) => setNewProfilePrice({ ...newProfilePrice, material: e.target.value as any })}
+                <input
+                  list="pricing-material-names"
+                  value={String(newProfilePrice.material || '')}
+                  onChange={(e) => setNewProfilePrice({ ...newProfilePrice, material: e.target.value })}
+                  placeholder="Pick a material or type a new one"
                   className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                >
-                  <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Kiwicolour® Vitor+ PVDF (The Roofing Store)</option>
-                  <option value="Kiwicolour® Zenex+ Extreme Coastal">Kiwicolour® Zenex+ Extreme Coastal</option>
-                  <option value="UniCote® Lux Architectural Pattern">UniCote® Lux Architectural Pattern</option>
-                  <option value="The Roofing Store MagnaFlow®">The Roofing Store MagnaFlow®</option>
-                  <option value="Architectural Copper (0.6mm)">Architectural Copper (0.6mm)</option>
-                  <option value="Terne-Coated Stainless Steel">Terne-Coated Stainless Steel</option>
-                  <option value="VMZinc® Anthra-Zinc">VMZinc® Anthra-Zinc</option>
-                  <option value="Weathering Steel (CORTEN)">Weathering Steel (CORTEN)</option>
-                </select>
+                />
+                <datalist id="pricing-material-names">
+                  {materialNameOptions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
               </div>
 
               <div>
@@ -2211,18 +2294,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Coil Material</label>
-                <select
-                  value={newFlashingItem.material}
-                  onChange={(e) => setNewFlashingItem({ ...newFlashingItem, material: e.target.value as any })}
+                <input
+                  list="pricing-material-names"
+                  value={String(newFlashingItem.material || '')}
+                  onChange={(e) => setNewFlashingItem({ ...newFlashingItem, material: e.target.value })}
+                  placeholder="Pick a material or type a new one"
                   className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                >
-                  <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Kiwicolour® Vitor+ PVDF (The Roofing Store)</option>
-                  <option value="Kiwicolour® Zenex+ Extreme Coastal">Kiwicolour® Zenex+ Extreme Coastal</option>
-                  <option value="The Roofing Store MagnaFlow®">The Roofing Store MagnaFlow®</option>
-                  <option value="Architectural Copper (0.6mm)">Architectural Copper (0.6mm)</option>
-                  <option value="VMZinc® Anthra-Zinc">VMZinc® Anthra-Zinc</option>
-                  <option value="Terne-Coated Stainless Steel">Terne-Coated Stainless Steel</option>
-                </select>
+                />
               </div>
 
               <div>

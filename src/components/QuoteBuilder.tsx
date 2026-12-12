@@ -12,6 +12,7 @@ import {
   FlashingType
 } from '../types/crm';
 import { formatNZD, formatNZDWithDecimals, calculateGST, formatDate } from '../utils/formatters';
+import { calculateValidityDate } from '../lib/commercial';
 import { evaluateFormula, exportToCSV, copyTableForExcel } from '../utils/excelExporter';
 import { OneDriveSyncModal } from './OneDriveSyncModal';
 import { 
@@ -988,7 +989,7 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   const handleIssueAndSend = () => {
     const today = new Date().toISOString().split('T')[0];
-    const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const expiryDate = calculateValidityDate(today);
     const token = activeQuote.clientToken || `token-${Date.now()}`;
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 

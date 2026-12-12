@@ -27,6 +27,7 @@ import {
 import { MODULAR_COIL_MATERIALS, MODULAR_TRAY_PROFILES } from '../utils/pricingMatrix';
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
+import { useCompanySettings } from '../hooks/useCompanySettings';
 
 interface Props {
   project: Project;
@@ -75,6 +76,7 @@ export const SiteContextStage: React.FC<Props> = ({
   onLaunchMeasure
 }) => {
   const reduced = useReducedMotion();
+  const companySettings = useCompanySettings();
   const modelMetrics = useMemo(() => extractModelMetrics(project), [project]);
   const [newPlanName, setNewPlanName] = useState('');
   const [showComplianceDetails, setShowComplianceDetails] = useState(false);
@@ -340,7 +342,10 @@ export const SiteContextStage: React.FC<Props> = ({
                   className="w-full min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-slate-100 focus:outline-none focus:border-sky-500"
                 />
                 <datalist id="nz-colorsteel-swatches">
-                  {COMMON_COLOURS.map((c) => (
+                  {(companySettings.catalogueDefaults.colours.length > 0
+                    ? companySettings.catalogueDefaults.colours
+                    : COMMON_COLOURS
+                  ).map((c) => (
                     <option key={c} value={c} />
                   ))}
                 </datalist>

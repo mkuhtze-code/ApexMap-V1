@@ -46,8 +46,8 @@ import {
   getDefaultDeliveryMethod,
   getDeliveryEtaLabel,
   getEnabledDeliveryMethods,
-  resolveDeliveryMethodById,
-  SUPPLIER_BRANCH_OPTIONS
+  getSupplierBranchNames,
+  resolveDeliveryMethodById
 } from '../lib/companySettings';
 
 interface Props {
@@ -95,6 +95,14 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
     companySettings.catalogueDefaults.defaultSupplier
+  );
+  const supplierBranchOptions = Array.from(
+    new Set([
+      ...getSupplierBranchNames(companySettings),
+      ...(companySettings.catalogueDefaults.defaultSupplier
+        ? [companySettings.catalogueDefaults.defaultSupplier]
+        : [])
+    ])
   );
   const initialDelivery = resolveDeliveryMethodById(
     companySettings,
@@ -352,7 +360,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   }
                   className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
-                  {SUPPLIER_BRANCH_OPTIONS.map((branch) => (
+                  {supplierBranchOptions.map((branch) => (
                     <option key={branch} value={branch}>
                       {branch}
                     </option>

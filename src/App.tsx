@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
 import { Activity, ChevronLeft, PanelLeftOpen, Search } from 'lucide-react';
 import { 
@@ -33,6 +33,13 @@ import {
   INITIAL_TEAM_MEMBERS 
 } from './data/initialData';
 import { INITIAL_PRICING_CATALOGUE } from './data/pricingCatalogue';
+import {
+  loadPricingState,
+  readCachedCatalogue,
+  schedulePricingSync,
+  writeCachedCatalogue,
+  writeCachedMatrix
+} from './lib/pricingCatalogueStore';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { JobShell } from './components/JobShell';
@@ -157,10 +164,11 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_SITE_INSPECTIONS;
   });
 
-  const [catalogue, setCatalogue] = useState<MasterPricingCatalogue>(() => {
-    const saved = localStorage.getItem('archtech_pricing_catalogue');
-    return saved ? JSON.parse(saved) : INITIAL_PRICING_CATALOGUE;
-  });
+  const [catalogue, setCatalogue] = useState<MasterPricingCatalogue>(() =>
+    readCachedCatalogue(INITIAL_PRICING_CATALOGUE)
+  );
+  // The company copy is loaded once per session before device edits are pushed up.
+  const pricingHydrated = useRef(false);
 
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     const saved = localStorage.getItem('archtech_team_members');
@@ -559,7 +567,27 @@ export default function App() {
   }, [quotes]);
 
   useEffect(() => {
-    localStorage.setItem('archtech_pricing_catalogue', JSON.stringify(catalogue));
+    if (!isAuthReady) return;
+    if (!supabaseConfigured || !supabaseUser) {
+      pricingHydrated.current = true;
+      return;
+    }
+    let cancelled = false;
+    loadPricingState().then((res) => {
+      if (cancelled) return;
+      if (res.catalogue) setCatalogue(res.catalogue);
+      if (res.matrix) writeCachedMatrix(res.matrix);
+      pricingHydrated.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthReady, supabaseConfigured, supabaseUser]);
+
+  useEffect(() => {
+    writeCachedCatalogue(catalogue);
+    if (!pricingHydrated.current) return;
+    schedulePricingSync({ catalogue });
   }, [catalogue]);
 
   useEffect(() => {

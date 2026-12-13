@@ -101,6 +101,10 @@ html, body, #root {
 
 /* Print only the proposal preview, never the staff app shell. */
 @media print {
+  body.proposal-preview-open {
+    background: #fff !important;
+  }
+
   body.proposal-preview-open #root {
     display: none !important;
   }

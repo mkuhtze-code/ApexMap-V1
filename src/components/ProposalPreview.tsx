@@ -111,12 +111,6 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
       : `Thank you for the opportunity to present our comprehensive architectural quotation for the profiled metal envelope package at ${quote.siteAddress || 'the specified site'}.\n\n${tradeName} is an accredited specialist installer of all profiled metal roofing and custom-folded architectural flashings. All roll-forming and coil substrates are sourced directly from The Roofing Store (NZ), fabricated with Vitor+® and MagnaFlow® prepainted steel to withstand New Zealand's severe marine and high-wind environments.\n\nAll installations are managed by registered Licensed Building Practitioners (LBP) under the supervision of ${lbpSupervisorName} (${lbpNumber}), ensuring complete compliance with NZBC E2/AS1, MRM Code of Practice, and local council Producer Statement PS3 requirements.`)
   );
 
-  // Optional Enhancements Selection State
-  const [selectedOptionalUpgrades, setSelectedOptionalUpgrades] = useState<Record<string, boolean>>({
-    'opt-magnaflow': quote.exposureZone === 'Zone D (Severe Marine)',
-    'opt-vent-ridge': quote.profile?.includes('Super Seam') ?? false
-  });
-
   // Client Digital Acceptance State
   const [clientSignerName, setClientSignerName] = useState('');
   const [isSignAgreementChecked, setIsSignAgreementChecked] = useState(false);
@@ -287,12 +281,6 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
       additionalCostNZD: 1150
     }
   ];
-
-  const upgradesTotal = useMemo(() => {
-    return optionalUpgradesList.reduce((acc, curr) => {
-      return selectedOptionalUpgrades[curr.id] ? acc + curr.additionalCostNZD : acc;
-    }, 0);
-  }, [selectedOptionalUpgrades, optionalUpgradesList]);
 
   // The printed proposal must state the same money as the saved quote.
   // Optional extras below are not quote lines, so they never add to the total.
@@ -1021,60 +1009,42 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
             </div>
           </div>
 
-          {/* Interactive Optional Enhancements */}
+          {/* Optional Extras Available on Request */}
           <div className="p-5 bg-gradient-to-br from-sky-50/70 to-indigo-50/70 rounded-2xl border border-sky-200 space-y-3 print:hidden">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <h4 className="text-xs font-bold text-sky-950 flex items-center gap-2 uppercase tracking-wide">
                   <Sparkles className="w-4 h-4 text-sky-600" />
                   Optional Architectural Scope Enhancements
                 </h4>
                 <p className="text-[11px] text-sky-800">
-                  Optional extras only. They are not in the quote total. Ask us to add one to a new quote.
+                  Available on request. Each extra is quoted as a variation and is not included in the total below.
                 </p>
               </div>
-              <span className="font-mono font-bold text-sky-900 text-xs">
-                +{formatNZD(upgradesTotal)} selected, not included
+              <span className="font-mono font-bold text-sky-900 text-xs shrink-0">
+                Quoted on request
               </span>
             </div>
 
             <div className="space-y-2 pt-1">
-              {optionalUpgradesList.map((opt) => {
-                const isSelected = !!selectedOptionalUpgrades[opt.id];
-                return (
-                  <div
-                    key={opt.id}
-                    onClick={() =>
-                      setSelectedOptionalUpgrades((prev) => ({
-                        ...prev,
-                        [opt.id]: !prev[opt.id]
-                      }))
-                    }
-                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
-                      isSelected
-                        ? 'bg-white border-sky-500 shadow-xs'
-                        : 'bg-white/60 border-slate-200 hover:bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div
-                        className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center border transition-colors ${
-                          isSelected ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300'
-                        }`}
-                      >
-                        {isSelected && <Check className="w-3 h-3" />}
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-900 text-xs block">{opt.title}</span>
-                        <span className="text-slate-600 text-[11px] block mt-0.5">{opt.description}</span>
-                      </div>
+              {optionalUpgradesList.map((opt) => (
+                <div
+                  key={opt.id}
+                  className="p-3 rounded-xl border border-slate-200 bg-white/60 flex items-start justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
+                    <div>
+                      <span className="font-bold text-slate-900 text-xs block">{opt.title}</span>
+                      <span className="text-slate-600 text-[11px] block mt-0.5">{opt.description}</span>
                     </div>
-                    <span className="font-mono font-bold text-sky-900 shrink-0 text-xs">
-                      +{formatNZD(opt.additionalCostNZD)}
-                    </span>
                   </div>
-                );
-              })}
+                  <span className="font-mono font-bold text-sky-900 shrink-0 text-right text-xs">
+                    Indicative +{formatNZD(opt.additionalCostNZD)}
+                    <span className="block font-normal text-slate-500 text-[10px]">Not included</span>
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -1136,8 +1106,12 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
             </div>
           </div>
 
-          {/* Interactive Digital Acceptance Form */}
-          <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 space-y-4 print:bg-white print:border-none">
+          {/* Digital Acceptance: hide the empty form box in print until the quote is accepted */}
+          <div
+            className={`p-6 bg-slate-50 rounded-2xl border border-slate-200 space-y-4 print:bg-white print:border-none ${
+              isSignedSuccess || quote.status === 'accepted' ? '' : 'print:hidden'
+            }`}
+          >
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900">Digital Acceptance &amp; Electronic Execution</h4>
               <span className="text-[10px] font-mono text-slate-500">Legal Agreement (NZ Law)</span>

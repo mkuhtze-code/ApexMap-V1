@@ -98,7 +98,7 @@ export const ImportOutlineModal: React.FC<Props> = ({
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 text-xs">
           {/* Quick Presets Buttons */}
           <div className="space-y-1.5">
-            <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">
+            <label className="text-[11px] text-slate-400 uppercase font-bold tracking-wider block">
               Quick Sample Templates
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -120,7 +120,7 @@ export const ImportOutlineModal: React.FC<Props> = ({
           {/* Raw Text / Code Area */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">
+              <label className="text-[11px] text-slate-400 uppercase font-bold tracking-wider">
                 Coordinate Text / SVG / JSON
               </label>
               <label className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold cursor-pointer flex items-center gap-1">
@@ -153,7 +153,7 @@ export const ImportOutlineModal: React.FC<Props> = ({
                 <Check className="w-4 h-4 text-emerald-400" />
                 <span>Valid Outline: {previewPoints.length} vertices detected</span>
               </div>
-              <span className="text-[10px] font-mono text-emerald-400">
+              <span className="text-[11px] font-mono text-emerald-400">
                 Ready to import
               </span>
             </div>

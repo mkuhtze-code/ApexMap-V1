@@ -1085,7 +1085,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
           )}
 
           <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1">
-            <span className="text-[10px] font-bold text-slate-400">Default H</span>
+            <span className="text-[11px] font-bold text-slate-400">Default H</span>
             <input
               type="number"
               step="0.1"
@@ -1101,7 +1101,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               }}
               className="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-white font-mono font-bold text-xs tabular-nums text-right"
             />
-            <span className="text-[10px] text-slate-500">m</span>
+            <span className="text-[11px] text-slate-500">m</span>
           </label>
 
           {!readOnly && wallPlan && (
@@ -1297,7 +1297,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
               }}
-              className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
+              className="px-2 py-1 rounded-lg text-[11px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
               title="Fit Plan"
             >
               {Math.round(zoom * 100)}%
@@ -1860,7 +1860,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     {selectedFacet.heightSource === 'roof' ? ' · From Roof' : ''}
                   </span>
                   {getWallFacetKind(selectedFacet) !== 'exterior' && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300">
                       {getWallFacetKindMeta(getWallFacetKind(selectedFacet)).shortLabel}
                     </span>
                   )}
@@ -1942,7 +1942,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setMultiSelectedFacetIds(filteredFacets.map((f) => f.id))}
-                  className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 cursor-pointer"
+                  className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer"
                 >
                   Select Shown ({filteredFacets.length})
                 </button>
@@ -2096,7 +2096,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       key={sc.id}
                       type="button"
                       onClick={() => setTakeoffScope(sc.id)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                         takeoffScope === sc.id
                           ? 'bg-violet-600 text-white'
                           : 'text-slate-400 hover:text-white'
@@ -2235,7 +2235,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
                     <th className="py-1.5 pr-3 font-bold">Cladding Type</th>
                     <th className="py-1.5 px-2 font-bold">Faces</th>
                     <th className="py-1.5 px-2 font-bold text-right">Lineal (m)</th>
@@ -2278,7 +2278,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <div className="overflow-x-auto max-h-56 overflow-y-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
                     {!readOnly && <th className="py-1.5 pr-1 font-bold w-6">Sel</th>}
                     <th className="py-1.5 pr-2 font-bold">Face</th>
                     <th className="py-1.5 px-2 font-bold">Role</th>
@@ -2326,7 +2326,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                           {isRet ? ' (Return)' : ''}
                         </td>
                         <td className="py-1.5 px-2">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-300">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-300">
                             {km.shortLabel}
                           </span>
                         </td>
@@ -2393,7 +2393,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               ) : (
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+                    <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
                       <th className="py-1.5 pr-2 font-bold">Wall</th>
                       <th className="py-1.5 px-2 font-bold">Label</th>
                       <th className="py-1.5 px-2 font-bold">Type</th>

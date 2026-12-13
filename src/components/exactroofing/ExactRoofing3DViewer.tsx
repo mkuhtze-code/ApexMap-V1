@@ -1340,7 +1340,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
               ? `${allLevels.length}-Tier 3D Model`
               : 'Architectural 3D Studio'}
           </span>
-          <span className="text-[10px] font-mono text-slate-300 hidden sm:inline">
+          <span className="text-[11px] font-mono text-slate-300 hidden sm:inline">
             · {activeSwatch.name}
           </span>
         </div>
@@ -1592,7 +1592,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
             <div className="px-3 py-2 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
               {/* Profile Selector */}
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-mono uppercase text-slate-500 font-bold mr-0.5">
+                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold mr-0.5">
                   Profile
                 </span>
                 {(
@@ -1619,7 +1619,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
               {/* Colorsteel Coil Swatches */}
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-mono uppercase text-slate-500 font-bold">
+                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold">
                   Finish
                 </span>
                 <div className="flex items-center gap-1">
@@ -1657,7 +1657,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       key={env.id}
                       type="button"
                       onClick={() => setEnvMode(env.id)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         envMode === env.id
                           ? 'bg-sky-600 text-white'
                           : 'text-slate-400 hover:text-white'
@@ -1679,7 +1679,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       key={w.id}
                       type="button"
                       onClick={() => setWeatheringMode(w.id)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         weatheringMode === w.id
                           ? 'bg-amber-500 text-slate-950'
                           : 'text-slate-400 hover:text-white'
@@ -1742,7 +1742,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                         key={fOpt.id}
                         type="button"
                         onClick={() => setActiveWallFilter(fOpt.id)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                           activeWallFilter === fOpt.id
                             ? 'bg-amber-500 text-slate-950'
                             : 'text-slate-400 hover:text-white'

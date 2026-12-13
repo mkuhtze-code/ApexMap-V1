@@ -1,5 +1,7 @@
 # Ops Field Working Specification (Archtech)
 
+> **Superseded on 13 Dec 2026.** The owner rejected this dark direction in the UI interview. See `docs/DESIGN_SPEC.md`. Keep this file for history only. Do not use it as a reference for new work.
+
 ## 1. Visual & Operational Principles
 - **Restrained Dark Instrument Palette**: Deep slate-obsidian canvas (`#05080f`), dark structural cards (`#0d1322`), recessed metric wells (`#060a14`), crisp `1px` hairline borders, and restrained steel-sky primary action accents (`#0284c7`). Semantic rose/amber/emerald colors are reserved strictly for real conflict, schedule, and ready states paired with text labels.
 - **Zero Placeholder Telemetry**: Every tile, lane, count, and card on Ops Field is computed deterministically from `OperationPulse`, `JobSignal`, `LeadSignal`, `Project`, `Quote`, and `CompanySettings`.

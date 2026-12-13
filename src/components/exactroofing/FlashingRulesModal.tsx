@@ -297,7 +297,7 @@ export const FlashingRulesModal: React.FC<Props> = ({
                           e.stopPropagation();
                           updateRule(r.id, { enabled: !r.enabled });
                         }}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase shrink-0 cursor-pointer disabled:opacity-50 ${
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold uppercase shrink-0 cursor-pointer disabled:opacity-50 ${
                           r.enabled
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                             : 'bg-slate-800 text-slate-400 border border-slate-700'
@@ -322,7 +322,7 @@ export const FlashingRulesModal: React.FC<Props> = ({
               <>
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
                   <div>
-                    <div className="text-[10px] font-mono uppercase text-sky-400 font-bold">
+                    <div className="text-[11px] font-mono uppercase text-sky-400 font-bold">
                       Rule ID: {activeRule.id}
                     </div>
                     <div className="text-sm font-black text-white">{activeRule.label}</div>

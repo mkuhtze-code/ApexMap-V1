@@ -70,3 +70,51 @@ export const BENCH_SAFE_AREA = {
 
 export const BENCH_FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bench-chrome)]';
+
+/* ------------------------------------------------------------------ */
+/* Site Office Light tokens (docs/DESIGN_SPEC.md)                      */
+/* Use these on migrated screens. BENCH_* above stays for dark screens */
+/* until the last one moves.                                           */
+/* ------------------------------------------------------------------ */
+
+export const UI_SURFACES = {
+  page: 'bg-paper',
+  card: 'bg-surface',
+  raised: 'bg-raised',
+  sunken: 'bg-sunken'
+} as const;
+
+export const UI_BORDERS = {
+  line: 'border-line',
+  strong: 'border-line-strong',
+  active: 'border-cobalt'
+} as const;
+
+export const UI_TEXT = {
+  primary: 'text-ink',
+  secondary: 'text-ink-2',
+  muted: 'text-muted',
+  numeric: 'font-mono tabular-nums'
+} as const;
+
+export const UI_STATE = {
+  danger: 'text-danger',
+  warning: 'text-warning',
+  success: 'text-success'
+} as const;
+
+export const UI_FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-2 focus-visible:ring-offset-paper';
+
+export const UI_TOUCH = {
+  minPx: 44,
+  button: 'min-h-[44px] min-w-[44px]',
+  row: 'min-h-[44px]',
+  mobileRow: 'min-h-[48px]'
+} as const;
+
+export const UI_RADIUS = {
+  control: 'rounded',
+  card: 'rounded-md',
+  panel: 'rounded-lg'
+} as const;

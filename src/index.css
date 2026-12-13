@@ -1,5 +1,30 @@
 @import "tailwindcss";
 
+/* Site Office Light theme tokens (see docs/DESIGN_SPEC.md) */
+@theme {
+  --color-paper: #f5f2ec;
+  --color-surface: #ffffff;
+  --color-raised: #faf8f4;
+  --color-sunken: #ede9e1;
+  --color-ink: #16181b;
+  --color-ink-2: #3d434a;
+  --color-muted: #5a6270;
+  --color-line: #ded9cf;
+  --color-line-strong: #bdb6a8;
+  --color-cobalt: #0369a1;
+  --color-cobalt-hover: #075985;
+  --color-cobalt-tint: #e8f1f9;
+  --color-danger: #b42318;
+  --color-danger-tint: #fef3f2;
+  --color-warning: #b54708;
+  --color-warning-tint: #fffaeb;
+  --color-success: #067647;
+  --color-success-tint: #ecfdf3;
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root {
   /* Archtech Brand Design Tokens (Architectural Steel & Cobalt, NOT Fergus Green) */
   --brand-primary: #0284c7;
@@ -41,9 +66,9 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    color: #0f172a;
-    background-color: #f8fafc;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-paper);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
@@ -52,6 +77,15 @@
   code, kbd, samp, pre {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
+}
+
+/* Light drafting grid for plan thumbnails and the CAD canvas */
+.paper-grid {
+  background-color: var(--color-sunken);
+  background-image:
+    linear-gradient(to right, rgba(189, 182, 168, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(189, 182, 168, 0.22) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 /* PWA / mobile safe areas */

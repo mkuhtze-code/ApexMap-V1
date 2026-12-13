@@ -1222,7 +1222,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                         setClickPlaceType((prev) => (prev === item.type ? null : item.type));
                       }}
                       title={`Tap on elevation to place ${item.type}`}
-                      className={`px-1.5 py-1.5 rounded-r-xl border-y border-r text-[10px] font-bold cursor-pointer disabled:opacity-50 ${
+                      className={`px-1.5 py-1.5 rounded-r-xl border-y border-r text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
                         isPlacing
                           ? 'bg-sky-500 border-sky-400 text-slate-950'
                           : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-400'
@@ -1257,7 +1257,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                     setZoom(1);
                     setPan({ x: 0, y: 0 });
                   }}
-                  className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
+                  className="px-2 py-1 rounded-lg text-[11px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
                   title="Reset Fit Face"
                 >
                   {Math.round(zoom * 100)}%
@@ -1278,7 +1278,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       setZoom(1);
                       setPan({ x: 0, y: 0 });
                     }}
-                    className="px-2 py-1 rounded-lg text-sky-400 hover:text-white hover:bg-slate-800 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-1 rounded-lg text-sky-400 hover:text-white hover:bg-slate-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     title="Fit Face"
                   >
                     <Maximize2 className="w-3 h-3" />
@@ -1721,25 +1721,25 @@ export const WallElevationWorkbench: React.FC<Props> = ({
           <div className="space-y-1.5">
             <div className="grid grid-cols-4 gap-2 text-xs tabular-nums">
               <div className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2">
-                <div className="text-[10px] uppercase font-bold text-slate-500">Gross Wall</div>
+                <div className="text-[11px] uppercase font-bold text-slate-500">Gross Wall</div>
                 <div className="font-mono font-extrabold text-white text-sm">
                   {metrics.grossAreaM2.toFixed(2)} m²
                 </div>
               </div>
               <div className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2">
-                <div className="text-[10px] uppercase font-bold text-slate-500">Openings</div>
+                <div className="text-[11px] uppercase font-bold text-slate-500">Openings</div>
                 <div className="font-mono font-extrabold text-amber-400 text-sm">
                   −{metrics.openingsAreaM2.toFixed(2)} m²
                 </div>
               </div>
               <div className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2">
-                <div className="text-[10px] uppercase font-bold text-slate-500">Net Cladding</div>
+                <div className="text-[11px] uppercase font-bold text-slate-500">Net Cladding</div>
                 <div className="font-mono font-extrabold text-emerald-400 text-sm">
                   {metrics.netCladdingAreaM2.toFixed(2)} m²
                 </div>
               </div>
               <div className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2">
-                <div className="text-[10px] uppercase font-bold text-slate-500">Cutouts</div>
+                <div className="text-[11px] uppercase font-bold text-slate-500">Cutouts</div>
                 <div className="font-mono font-extrabold text-sky-400 text-sm">
                   {metrics.openingsCount} pcs
                 </div>
@@ -1776,7 +1776,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 Face {facet.code} Role, Height &amp; Finish
               </span>
               <span
-                className={`text-[10px] font-bold ${
+                className={`text-[11px] font-bold ${
                   facet.heightSource === 'roof' ? 'text-sky-300' : 'text-slate-400'
                 }`}
               >
@@ -1786,7 +1786,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
 
             {/* Wall Role / Kind selector */}
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Wall Kind</span>
+              <span className="text-[11px] font-bold uppercase text-slate-400">Wall Kind</span>
               <select
                 disabled={readOnly}
                 value={getWallFacetKind(facet)}
@@ -1842,7 +1842,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <label className="bg-slate-950 border border-slate-800 rounded-xl p-2 space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 block">Wall Height (m)</span>
+                <span className="text-[11px] font-bold text-slate-400 block">Wall Height (m)</span>
                 <input
                   type="number"
                   step="0.05"
@@ -1878,7 +1878,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
               </label>
 
               <label className="bg-slate-950 border border-slate-800 rounded-xl p-2 space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 block">Bottom Z (m)</span>
+                <span className="text-[11px] font-bold text-slate-400 block">Bottom Z (m)</span>
                 <input
                   type="number"
                   step="0.05"
@@ -1917,7 +1917,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
             {/* Single vs Mixed Cladding Regions Mode */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   Cladding Layout
                 </span>
                 {!readOnly && (
@@ -1926,7 +1926,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onUpdateFacet({ ...facet, regions: undefined })}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
                       >
                         Single Finish
                       </button>
@@ -1935,7 +1935,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={handleEnableDadoSplit}
-                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
                         >
                           <Layers className="w-3 h-3" />
                           <span>Dado</span>
@@ -1943,14 +1943,14 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={handleEnableBandSplit}
-                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer"
+                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300 cursor-pointer"
                         >
                           3-Band
                         </button>
                         <button
                           type="button"
                           onClick={handleEnableBaySplit}
-                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer"
+                          className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
                         >
                           Bay
                         </button>
@@ -1997,7 +1997,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                         </div>
 
                         {showSplitControl && (
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400 tabular-nums">
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400 tabular-nums">
                             {isHorizMulti ? (
                               <label className="flex items-center gap-1.5">
                                 <span>{rIdx === 0 ? 'Split 1 Z (m)' : 'Split 2 Z (m)'}</span>
@@ -2134,7 +2134,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => handleAddOpening('window')}
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Add Window</span>
@@ -2170,7 +2170,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                             <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
                           )}
                         </div>
-                        <div className="text-[10px] font-mono text-slate-400 tabular-nums">
+                        <div className="text-[11px] font-mono text-slate-400 tabular-nums">
                           {op.widthM.toFixed(2)}×{op.heightM.toFixed(2)}m @ {op.distFromStartM.toFixed(2)}m
                         </div>
                       </div>
@@ -2218,7 +2218,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleResolveOverlap(selectedOpening.id)}
-                        className="px-2 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-[10px] cursor-pointer"
+                        className="px-2 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-[11px] cursor-pointer"
                       >
                         Resolve
                       </button>
@@ -2259,7 +2259,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 {!readOnly && (
                   <div className="flex items-center justify-between gap-1 pt-0.5">
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] font-bold text-slate-500 mr-0.5">10mm:</span>
+                      <span className="text-[11px] font-bold text-slate-500 mr-0.5">10mm:</span>
                       <button
                         type="button"
                         onClick={() => handleNudgeOpening(selectedOpening.id, -0.01, 0)}
@@ -2297,7 +2297,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleDuplicateOpening(selectedOpening.id)}
-                        className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
                         <span>Dup</span>
@@ -2305,7 +2305,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteOpening(selectedOpening.id)}
-                        className="px-2 py-1 rounded bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/50 text-[10px] font-bold text-rose-300 cursor-pointer"
+                        className="px-2 py-1 rounded bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/50 text-[11px] font-bold text-rose-300 cursor-pointer"
                       >
                         Del
                       </button>
@@ -2315,7 +2315,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
 
                 <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
                   <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400 font-bold block">Width (m)</span>
+                    <span className="text-[11px] text-slate-400 font-bold block">Width (m)</span>
                     <input
                       type="number"
                       step="0.05"
@@ -2349,7 +2349,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                     />
                   </label>
                   <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400 font-bold block">Height (m)</span>
+                    <span className="text-[11px] text-slate-400 font-bold block">Height (m)</span>
                     <input
                       type="number"
                       step="0.05"
@@ -2383,7 +2383,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                     />
                   </label>
                   <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400 font-bold block">Offset X (m)</span>
+                    <span className="text-[11px] text-slate-400 font-bold block">Offset X (m)</span>
                     <input
                       type="number"
                       step="0.05"
@@ -2417,7 +2417,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                     />
                   </label>
                   <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400 font-bold block">Sill Z (m)</span>
+                    <span className="text-[11px] text-slate-400 font-bold block">Sill Z (m)</span>
                     <input
                       type="number"
                       step="0.05"
@@ -2456,7 +2456,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 {!readOnly && (
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/70">
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] font-bold text-slate-500">Sill:</span>
+                      <span className="text-[11px] font-bold text-slate-500">Sill:</span>
                       {[0, 0.6, 0.9, 2.1].map((sillVal) => (
                         <button
                           key={sillVal}
@@ -2469,7 +2469,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                               )
                             })
                           }
-                          className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold cursor-pointer ${
+                          className={`px-1.5 py-0.5 rounded border text-[11px] font-mono font-bold cursor-pointer ${
                             Math.abs(selectedOpening.sillHeightM - sillVal) < 0.03
                               ? 'bg-sky-600/30 border-sky-400 text-sky-200'
                               : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -2489,7 +2489,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                           ).toFixed(3)
                         })
                       }
-                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-cyan-300 cursor-pointer"
                       title="Center opening horizontally on this wall"
                     >
                       Center X
@@ -2516,7 +2516,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => onSelectFacet(firstChildId)}
-                              className="px-2 py-0.5 rounded bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-[10px] cursor-pointer shrink-0"
+                              className="px-2 py-0.5 rounded bg-violet-500 hover:bg-violet-400 text-slate-950 font-extrabold text-[11px] cursor-pointer shrink-0"
                             >
                               Open Walls
                             </button>
@@ -2526,12 +2526,12 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                     ) : (
                       !readOnly && (
                         <div className="bg-violet-950/35 border border-violet-500/35 rounded-lg p-2 space-y-1.5">
-                          <div className="text-[10px] font-extrabold text-violet-200 flex items-center gap-1">
+                          <div className="text-[11px] font-extrabold text-violet-200 flex items-center gap-1">
                             <Sparkles className="w-3 h-3 text-violet-400" />
                             <span>Promote Void to Secondary Wall Section</span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <label className="flex items-center gap-1 text-[10px] text-slate-300 font-bold">
+                            <label className="flex items-center gap-1 text-[11px] text-slate-300 font-bold">
                               <span>Depth (m)</span>
                               <input
                                 type="number"

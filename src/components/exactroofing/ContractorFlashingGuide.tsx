@@ -76,7 +76,7 @@ export const ContractorFlashingGuide: React.FC<Props> = ({
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-right shrink-0">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Progress</div>
+          <div className="text-[11px] font-bold uppercase text-slate-400">Progress</div>
           <div className="text-base font-black text-emerald-400 font-mono tabular-nums">
             {installedIds.length} / {assignments.length} Fitted
           </div>
@@ -91,7 +91,7 @@ export const ContractorFlashingGuide: React.FC<Props> = ({
           </div>
           <div className="overflow-x-auto border border-slate-800 rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/90 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+              <thead className="bg-slate-900/90 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
                 <tr>
                   <th className="py-2 px-3">Code</th>
                   <th className="py-2 px-3">Profile &amp; Bends</th>
@@ -187,19 +187,19 @@ export const ContractorFlashingGuide: React.FC<Props> = ({
 
                 <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
                   <div>
-                    <div className="text-[10px] font-sans text-slate-400">Pieces Needed</div>
+                    <div className="text-[11px] font-sans text-slate-400">Pieces Needed</div>
                     <div className="font-black text-white">
                       {assign.quantity} × {assign.pieceLengthLm.toFixed(2)}m
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-sans text-slate-400">Total Run</div>
+                    <div className="text-[11px] font-sans text-slate-400">Total Run</div>
                     <div className="font-black text-emerald-400">
                       {assign.totalLinearMetres.toFixed(1)} lm
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-sans text-slate-400">Blank / Colour</div>
+                    <div className="text-[11px] font-sans text-slate-400">Blank / Colour</div>
                     <div className="font-bold text-slate-200 truncate">
                       {assign.developedBlankWidthMm || 350}mm · {assign.colorName || 'Match'}
                     </div>

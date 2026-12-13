@@ -148,7 +148,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             <Ruler className="w-4 h-4" />
             <span>Pre-Order Site Measure Check</span>
             {measureLocked && (
-              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px]">
                 LOCKED
               </span>
             )}
@@ -450,7 +450,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
 
         <div className="overflow-x-auto border border-slate-800 rounded-xl">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
               <tr>
                 <th className="py-2.5 px-3">Face</th>
                 <th className="py-2.5 px-3">Tier / Eave Z</th>
@@ -583,7 +583,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => onUpdatePlaneOrderedSheetLength(p.id, undefined)}
-                              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 font-sans font-bold cursor-pointer"
+                              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-sans font-bold cursor-pointer"
                               title={`Reset to ${modeledMm}mm`}
                             >
                               Reset
@@ -635,7 +635,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
               <Scissors className="w-4 h-4 text-sky-400" />
               <span>Section 2: Ordered Sheet Lengths ({bom.totalSheetsCount} Sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered)</span>
-              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[11px] font-bold">
                 {activeOrderMode === 'practical' ? 'Practical (Site Cut List)' : 'Optimized (Tight Nest)'}
               </span>
             </h3>
@@ -714,7 +714,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                             {grp.count} @ <span className="text-sky-400">{grp.lengthMm} mm</span>
                           </span>
                           {grp.hasSiteOverride && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-sans font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-sans font-bold">
                               Site Override (was {grp.modeledLengthMm}mm)
                             </span>
                           )}
@@ -731,7 +731,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => setExpandedGroupMm(isExpanded ? null : grp.lengthMm)}
-                          className="text-[10px] font-sans font-bold text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-sans font-bold text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
                         >
                           <span>{isExpanded ? 'Hide cut details' : `Cut details (${cutDetails.length})`}</span>
                           {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -743,7 +743,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                                 <span>
                                   {d.qty} × <strong className="text-white">{d.requiredCutMm} mm</strong> ({d.faceCode})
                                 </span>
-                                <span className="font-sans text-[10px] text-sky-300">
+                                <span className="font-sans text-[11px] text-sky-300">
                                   cut from {grp.lengthMm} mm
                                 </span>
                               </div>
@@ -794,7 +794,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
 
         <div className="overflow-x-auto border border-slate-800 rounded-xl">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
               <tr>
                 <th className="py-2.5 px-3">Roof Line</th>
                 <th className="py-2.5 px-3">Type</th>
@@ -965,25 +965,25 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           {wallSummary && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[10px] text-slate-400 font-bold uppercase">Wall Faces</div>
+                <div className="text-[11px] text-slate-400 font-bold uppercase">Wall Faces</div>
                 <div className="font-mono font-black text-white mt-0.5">
                   {wallSummary.detailedFacesCount}/{wallSummary.totalFaces} detailed
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[10px] text-slate-400 font-bold uppercase">Return Faces</div>
+                <div className="text-[11px] text-slate-400 font-bold uppercase">Return Faces</div>
                 <div className="font-mono font-black text-amber-300 mt-0.5">
                   {wallSummary.returnFacesCount} returns ({wallSummary.internalCornersCount} notch)
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[10px] text-slate-400 font-bold uppercase">Net Wall Area</div>
+                <div className="text-[11px] text-slate-400 font-bold uppercase">Net Wall Area</div>
                 <div className="font-mono font-black text-emerald-400 mt-0.5">
                   {wallSummary.totalNetAreaM2.toFixed(1)} m²
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[10px] text-slate-400 font-bold uppercase">Openings</div>
+                <div className="text-[11px] text-slate-400 font-bold uppercase">Openings</div>
                 <div className="font-mono font-black text-sky-300 mt-0.5">
                   {wallSummary.totalOpeningsCount} ({wallSummary.totalOpeningsAreaM2.toFixed(1)} m²)
                 </div>
@@ -1009,7 +1009,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       }`}
                     >
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold uppercase ${
                           issue.severity === 'blocker'
                             ? 'bg-rose-600 text-white'
                             : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'

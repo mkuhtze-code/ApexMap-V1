@@ -155,6 +155,23 @@ assert.strictEqual(recalcResult.newQuote.quoteNumber, 'ARCH-Q-2026-999-v2', 'New
 assert.strictEqual(recalcResult.newQuote.material, 'The Roofing Store MagnaFlow®');
 assert.strictEqual(recalcResult.newQuote.roofAreaM2, 250, 'Raw roof area quantity must remain identical');
 
+// Test 4b: A pan switch reprices from the price book, not the old matrix.
+const panOnlyResult = recalculateQuoteWithDynamicMatrix(
+  mockQuote,
+  INITIAL_PRICING_CATALOGUE,
+  { panWidthMm: 300 }
+);
+assert.strictEqual(
+  panOnlyResult.newQuote.materialCostNZD,
+  15950,
+  '300mm pan must scale the $26.50 book cost by 390/540 and 1000/300 lm/m2'
+);
+assert.strictEqual(
+  panOnlyResult.newQuote.flashingsCostNZD,
+  590,
+  'Ridge flashing must use the $29.50 book cost, not the matrix bending rate'
+);
+
 // Test 5: Legal Lock on Accepted Quote
 const acceptedQuote: Quote = {
   ...mockQuote,

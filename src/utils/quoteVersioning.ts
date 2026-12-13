@@ -1,9 +1,5 @@
 import { Quote, QuoteStatus, QuoteAuditEntry, MasterPricingCatalogue, RoofingProfile, CoilMaterial, Project } from '../types/crm';
-import {
-  regenerateQuoteVersionWithMatrix,
-  calculateDynamicTrayRate,
-  calculateDynamicFlashingRate
-} from './pricingMatrix';
+import { regenerateQuoteVersionWithMatrix } from './pricingMatrix';
 import { calculateValidityDate, getCommercialSettings } from '../lib/commercial';
 
 /**
@@ -178,7 +174,7 @@ export function recalculateQuoteWithMatrix(
 
   return regenerateQuoteVersionWithMatrix({
     previousQuote: quote,
-    reason: `Price matrix schedule refreshed (${new Date().toISOString().slice(0, 10)}). Rates re-calculated dynamically from modular matrix.`,
+    reason: `Price matrix schedule refreshed (${new Date().toISOString().slice(0, 10)}). Rates re-calculated from the shared rate source.`,
     actor
   });
 }
@@ -198,7 +194,7 @@ export function switchQuoteMaterialAndProfile(
     throw new Error('Price matrix updates can only be applied to open quotes. Accepted quotes are legally locked.');
   }
 
-  const reason = `Specification updated to ${targetProfile} in ${targetMaterial} (${targetColor}). Quantities preserved (${quote.roofAreaM2} m²). Rates recalculated per matrix.`;
+  const reason = `Specification updated to ${targetProfile} in ${targetMaterial} (${targetColor}). Quantities preserved (${quote.roofAreaM2} m²). Rates recalculated from the shared rate source.`;
 
   return regenerateQuoteVersionWithMatrix({
     previousQuote: quote,

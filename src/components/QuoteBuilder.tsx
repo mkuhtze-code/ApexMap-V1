@@ -90,13 +90,12 @@ import {
   MODULAR_FLASHING_TYPES, 
   MODULAR_RAINWATER_PRODUCTS,
   PAN_SIZE_BANDS,
-  calculateDynamicTrayRate, 
-  calculateDynamicFlashingRate, 
   calculateDynamicRainwaterRate,
   regenerateQuoteVersionWithMatrix,
   compareQuoteVersions,
   getStoredPricingMatrix
 } from '../utils/pricingMatrix';
+import { resolveFlashingUnitRate, resolveTrayUnitRate } from '../utils/pricingSource';
 import { 
   runCodeComplianceAudit, 
   generateSmartScopeOfWorks, 
@@ -529,10 +528,10 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   const handleAddDynamicMatrixItem = () => {
     if (matrixItemCategory === 'tray') {
-      const calc = calculateDynamicTrayRate(dynTrayProfile, dynTrayMaterial, dynTrayPanSizeMm);
+      const calc = resolveTrayUnitRate(dynTrayProfile, dynTrayMaterial, dynTrayPanSizeMm);
       const isM2 = dynTrayUnit === 'm2';
       const effectiveQty = isM2 ? Math.round(dynTrayQty * calc.linearFactor * 10) / 10 : dynTrayQty;
-      const effectiveUnitRate = Math.round(calc.ratePerLm * (1 + dynTrayMarkup / 100) * 100) / 100;
+      const effectiveUnitRate = Math.round(calc.costNZD * (1 + dynTrayMarkup / 100) * 100) / 100;
       const total = Math.round(effectiveQty * effectiveUnitRate * 100) / 100;
       const targetSec = sections.find(s => s.id === 'sec-1') || sections[0];
 
@@ -545,12 +544,12 @@ export const QuoteBuilder: React.FC<Props> = ({
         quantity: effectiveQty,
         unit: 'lm',
         wastagePercent: 5,
-        unitCostNZD: calc.ratePerLm,
+        unitCostNZD: calc.costNZD,
         markupPercent: dynTrayMarkup,
         unitSellNZD: effectiveUnitRate,
         totalNZD: total,
         formula: `=${effectiveQty} * ${effectiveUnitRate}`,
-        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm}mm, forming $${calc.formingCostPerLm}/lm, linear factor ${calc.linearFactor} lm/m².`,
+        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm}mm, linear factor ${calc.linearFactor} lm/m².`,
         supplier: 'The Roofing Store (Albany)'
       };
 
@@ -558,8 +557,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       setIsDynamicMatrixItemModalOpen(false);
       showMatrixToast(`Added dynamic ${dynTrayProfile} (${dynTrayPanSizeMm}mm) to quote at $${effectiveUnitRate}/lm!`, 'success');
     } else {
-      const calc = calculateDynamicFlashingRate(dynFlashingType, dynFlashingMaterial, dynFlashingGirthTier);
-      const effectiveUnitRate = Math.round(calc.ratePerLm * (1 + dynFlashingMarkup / 100) * 100) / 100;
+      const calc = resolveFlashingUnitRate(dynFlashingType, dynFlashingMaterial, dynFlashingGirthTier);
+      const effectiveUnitRate = Math.round(calc.costNZD * (1 + dynFlashingMarkup / 100) * 100) / 100;
       const total = Math.round(dynFlashingQty * effectiveUnitRate * 100) / 100;
       const targetSec = sections.find(s => s.id === 'sec-2') || sections[1] || sections[0];
 
@@ -572,7 +571,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         quantity: dynFlashingQty,
         unit: 'lm',
         wastagePercent: 5,
-        unitCostNZD: calc.ratePerLm,
+        unitCostNZD: calc.costNZD,
         markupPercent: dynFlashingMarkup,
         unitSellNZD: effectiveUnitRate,
         totalNZD: total,
@@ -609,9 +608,9 @@ export const QuoteBuilder: React.FC<Props> = ({
         const mat = (field === 'material' ? value : (updatedRow.material || activeQuote.material || 'The Roofing Store MagnaFlow®')) as CoilMaterial;
         const pan = Number(field === 'panSizeMm' ? value : (updatedRow.panSizeMm || (activeQuote as any).panWidthMm || 450));
         
-        const calc = calculateDynamicTrayRate(prof, mat, pan);
+        const calc = resolveTrayUnitRate(prof, mat, pan);
         const markup = updatedRow.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(updatedRow.quantity) || 0;
         const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -621,7 +620,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           profile: prof,
           material: mat,
           panSizeMm: pan,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: total,
           formula: `=${qty} * ${unitSell}`,
@@ -634,9 +633,9 @@ export const QuoteBuilder: React.FC<Props> = ({
         const mat = (field === 'material' ? value : (updatedRow.material || activeQuote.material || 'The Roofing Store MagnaFlow®')) as CoilMaterial;
         const gTier = (field === 'girthTier' ? value : (updatedRow.girthTier || '301-450mm')) as FlashingGirthTier;
 
-        const calc = calculateDynamicFlashingRate(fType, mat, gTier, updatedRow.foldsCount || 3);
+        const calc = resolveFlashingUnitRate(fType, mat, gTier, updatedRow.foldsCount || 3);
         const markup = updatedRow.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(updatedRow.quantity) || 0;
         const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -646,7 +645,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           flashingType: fType,
           material: mat,
           girthTier: gTier,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: total,
           formula: `=${qty} * ${unitSell}`,
@@ -706,14 +705,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const prof = r.profile || 'Archtech Super Seam 38mm';
         const pan = r.panSizeMm || 450;
-        const calc = calculateDynamicTrayRate(prof, newMaterial, pan);
+        const calc = resolveTrayUnitRate(prof, newMaterial, pan);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           material: newMaterial,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -724,14 +723,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'flashing' || r.category === 'Flashings') {
         const fType = r.flashingType || 'Ridge Cap Vent';
         const gTier = r.girthTier || '301-450mm';
-        const calc = calculateDynamicFlashingRate(fType, newMaterial, gTier, r.foldsCount || 3);
+        const calc = resolveFlashingUnitRate(fType, newMaterial, gTier, r.foldsCount || 3);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           material: newMaterial,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -776,14 +775,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const pan = r.panSizeMm || targetSec?.defaultPanSizeMm || 450;
         const mat = r.material || curMat;
-        const calc = calculateDynamicTrayRate(newProfile, mat, pan);
+        const calc = resolveTrayUnitRate(newProfile, mat, pan);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           profile: newProfile,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -811,14 +810,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const prof = r.profile || targetSec?.defaultProfile || 'Archtech Super Seam 38mm';
         const mat = r.material || curMat;
-        const calc = calculateDynamicTrayRate(prof, mat, newPanSizeMm);
+        const calc = resolveTrayUnitRate(prof, mat, newPanSizeMm);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           panSizeMm: newPanSizeMm,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -871,9 +870,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const prof = targetSec.defaultProfile || activeQuote.profile || 'Archtech Super Seam 38mm';
     const mat = targetSec.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®';
     const pan = targetSec.defaultPanSizeMm || 450;
-    const calc = calculateDynamicTrayRate(prof, mat, pan);
+    const calc = resolveTrayUnitRate(prof, mat, pan);
     const markup = activeQuote.markupPercent || 25;
-    const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+    const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
     const qty = customQty !== undefined ? customQty : (targetSec.totalM2 ? Math.round(targetSec.totalM2 * (1000 / pan) * 1.05 * 10) / 10 : 100);
     const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -886,7 +885,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       quantity: qty,
       unit: 'lm',
       wastagePercent: 5,
-      unitCostNZD: calc.ratePerLm,
+      unitCostNZD: calc.costNZD,
       markupPercent: markup,
       unitSellNZD: unitSell,
       totalNZD: total,
@@ -909,9 +908,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const fType: FlashingType = targetSec.sectionType === 'wall_cladding' ? 'Window Head / Jamb Flashing' : 'Ridge Cap Vent';
     const mat = targetSec.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®';
     const gTier: FlashingGirthTier = '301-450mm';
-    const calc = calculateDynamicFlashingRate(fType, mat, gTier, 4);
+    const calc = resolveFlashingUnitRate(fType, mat, gTier, 4);
     const markup = activeQuote.markupPercent || 25;
-    const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+    const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
     const qty = 24;
     const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -924,7 +923,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       quantity: qty,
       unit: 'lm',
       wastagePercent: 5,
-      unitCostNZD: calc.ratePerLm,
+      unitCostNZD: calc.costNZD,
       markupPercent: markup,
       unitSellNZD: unitSell,
       totalNZD: total,

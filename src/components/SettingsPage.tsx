@@ -54,6 +54,15 @@ import {
   UserPreferences
 } from '../lib/userPreferences';
 import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
+import {
+  linesToItems,
+  milestonePercentTotal,
+  MILESTONE_PRESETS,
+  PROPOSAL_DETAIL_LABELS,
+  PROPOSAL_DETAIL_OPTIONS,
+  PROPOSAL_TEMPLATE_LABELS,
+  PROPOSAL_TEMPLATE_OPTIONS
+} from '../lib/proposalPreferences';
 
 export type SettingsSectionId =
   | 'personal'
@@ -373,7 +382,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           return {
             ...prev,
             catalogueDefaults: defaults.catalogueDefaults,
-            supplierRegister: defaults.supplierRegister
+            supplierRegister: defaults.supplierRegister,
+            proposal: defaults.proposal
           };
         case 'geometry':
           return {
@@ -395,6 +405,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const updateCommercial = (patch: Partial<CompanySettings['commercial']>) =>
     setDraftCompany((c) => ({ ...c, commercial: { ...c.commercial, ...patch } }));
+
+  const updateProposal = (patch: Partial<CompanySettings['proposal']>) =>
+    setDraftCompany((c) => ({ ...c, proposal: { ...c.proposal, ...patch } }));
+
+  const updateMilestone = (
+    index: number,
+    patch: Partial<CompanySettings['proposal']['paymentMilestones'][number]>
+  ) =>
+    updateProposal({
+      paymentMilestones: draftCompany.proposal.paymentMilestones.map((milestone, idx) =>
+        idx === index ? { ...milestone, ...patch } : milestone
+      )
+    });
+
+  const addMilestone = () =>
+    updateProposal({
+      paymentMilestones: [
+        ...draftCompany.proposal.paymentMilestones,
+        { stage: 'New milestone', percentage: 0, description: '' }
+      ]
+    });
+
+  const removeMilestone = (index: number) =>
+    updateProposal({
+      paymentMilestones: draftCompany.proposal.paymentMilestones.filter((_, idx) => idx !== index)
+    });
 
   const updateSupplierRegister = (next: CompanySettings['supplierRegister']) =>
     setDraftCompany((c) => ({ ...c, supplierRegister: next }));
@@ -1992,6 +2028,188 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     />
                     <span className="text-slate-700 font-semibold">Show cents on quote totals</span>
                   </label>
+                </div>
+              </div>
+
+              {/* Proposal defaults: inclusions, exclusions, milestones and terms */}
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div>
+                  <div className="font-semibold text-slate-900">Proposal defaults</div>
+                  <div className="text-slate-500">
+                    These values fill every new proposal. Each quote keeps its own copy, so you can
+                    adjust one quote after it is saved.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Default template</label>
+                    <select
+                      value={draftCompany.proposal.template}
+                      onChange={(e) =>
+                        updateProposal({ template: e.target.value as CompanySettings['proposal']['template'] })
+                      }
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    >
+                      {PROPOSAL_TEMPLATE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {PROPOSAL_TEMPLATE_LABELS[option]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Default detail level</label>
+                    <select
+                      value={draftCompany.proposal.detailLevel}
+                      onChange={(e) =>
+                        updateProposal({
+                          detailLevel: e.target.value as CompanySettings['proposal']['detailLevel']
+                        })
+                      }
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    >
+                      {PROPOSAL_DETAIL_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {PROPOSAL_DETAIL_LABELS[option]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Inclusions (one per line)
+                    </label>
+                    <textarea
+                      rows={6}
+                      value={draftCompany.proposal.inclusions.join('\n')}
+                      onChange={(e) => updateProposal({ inclusions: linesToItems(e.target.value) })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Exclusions (one per line)
+                    </label>
+                    <textarea
+                      rows={6}
+                      value={draftCompany.proposal.exclusions.join('\n')}
+                      onChange={(e) => updateProposal({ exclusions: linesToItems(e.target.value) })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label className="block font-semibold text-slate-700">Payment milestones</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={
+                          MILESTONE_PRESETS.find(
+                            (preset) =>
+                              preset.milestones
+                                .map((m) => `${m.stage}:${m.percentage}`)
+                                .join('|') ===
+                              draftCompany.proposal.paymentMilestones
+                                .map((m) => `${m.stage}:${m.percentage}`)
+                                .join('|')
+                          )?.id ?? 'custom'
+                        }
+                        onChange={(e) => {
+                          const preset = MILESTONE_PRESETS.find((p) => p.id === e.target.value);
+                          if (preset) {
+                            updateProposal({
+                              paymentMilestones: preset.milestones.map((m) => ({ ...m }))
+                            });
+                          }
+                        }}
+                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs cursor-pointer"
+                      >
+                        <option value="custom">Custom</option>
+                        {MILESTONE_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                      <span
+                        className={`text-xs font-mono font-semibold ${
+                          Math.abs(milestonePercentTotal(draftCompany.proposal.paymentMilestones) - 100) < 0.01
+                            ? 'text-emerald-700'
+                            : 'text-red-600'
+                        }`}
+                      >
+                        Total {milestonePercentTotal(draftCompany.proposal.paymentMilestones)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {draftCompany.proposal.paymentMilestones.map((milestone, index) => (
+                    <div
+                      key={index}
+                      className="grid grid-cols-1 sm:grid-cols-[1.4fr_5rem_2fr_auto] gap-2 items-center"
+                    >
+                      <input
+                        type="text"
+                        aria-label="Milestone name"
+                        value={milestone.stage}
+                        onChange={(e) => updateMilestone(index, { stage: e.target.value })}
+                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs font-semibold"
+                      />
+                      <input
+                        type="number"
+                        aria-label="Milestone percentage"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={milestone.percentage}
+                        onChange={(e) => updateMilestone(index, { percentage: Number(e.target.value) })}
+                        className="min-h-[40px] px-2 border border-slate-200 rounded-lg bg-white text-xs"
+                      />
+                      <input
+                        type="text"
+                        aria-label="Milestone description"
+                        value={milestone.description}
+                        onChange={(e) => updateMilestone(index, { description: e.target.value })}
+                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeMilestone(index)}
+                        aria-label="Remove milestone"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-300 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={addMilestone}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add milestone
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Terms of trade (printed on every proposal)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={draftCompany.proposal.terms}
+                    onChange={(e) => updateProposal({ terms: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                  />
                 </div>
               </div>
 

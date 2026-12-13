@@ -129,6 +129,7 @@ import {
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import type { CompanySettings } from '../lib/companySettings';
 import { getSupplierBranchNames } from '../lib/companySettings';
+import { milestoneSplitError } from '../lib/proposalPreferences';
 
 function buildDefaultProposalCoverLetter(
   quote: Quote,
@@ -298,6 +299,18 @@ export const QuoteBuilder: React.FC<Props> = ({
   ]);
 
   const persistQuoteUpdate = (updated: Quote) => {
+    // The proposal prints these percentages, so a changed split that does not add
+    // up to 100% must never reach the quote.
+    const previous = quotes.find((q) => q.id === updated.id);
+    const before = JSON.stringify(previous?.proposalPaymentMilestones ?? null);
+    const after = JSON.stringify(updated.proposalPaymentMilestones ?? null);
+    if (before !== after) {
+      const splitError = milestoneSplitError(updated.proposalPaymentMilestones);
+      if (splitError) {
+        showMatrixToast(splitError, 'error');
+        return;
+      }
+    }
     const exists = quotes.some((q) => q.id === updated.id);
     if (exists) {
       onUpdateQuote(updated);
@@ -1296,31 +1309,6 @@ export const QuoteBuilder: React.FC<Props> = ({
     }
   };
 
-  // Holistic Architectural Proposal Presets & Standards
-  const DEFAULT_SCOPE_INCLUSIONS: string[] = [
-    'Precision continuous roll-forming of architectural standing seam trays manufactured to verified site lengths in specified 0.55mm coil substrate.',
-    'Workshop custom fabrication of all matching perimeter, ridge vent, barge roll, apron, abutment, and penetration flashings per NZMRM specifications.',
-    'Concealed marine-grade 316 stainless steel two-piece thermal expansion sliding clips allowing unrestricted expansion/contraction.',
-    'High-performance synthetic micro-porous breathable roof underlay membrane with 150mm taped laps for secondary condensation control.',
-    'Double-lock mechanical standing seam closing with calibrated trade tooling by qualified sheet metal craftsmen.',
-    'Auckland Council / Territorial Authority Producer Statement PS3 documentation provided upon completion for Code Compliance Certificate (CCC).'
-  ];
-
-  const DEFAULT_SCOPE_EXCLUSIONS: string[] = [
-    'Supply, installation, or structural framing remediation of CD plywood substrate, trusses, or timber purlins (by builder).',
-    'Electrical or plumbing disconnection, reconnection, or certification (e.g. solar PV panels, HVAC, heat pumps, TV aerials).',
-    'Territorial Authority Building Consent application, vetting, inspection, or council processing fees (by owner / architect).',
-    'Scaffolding or edge protection above standard 2-storey scope unless separately scheduled in Preliminaries.',
-    'Rectification of existing non-compliant roof framing pitch, drainage sumps, or framing falls below the 3° minimum requirement.'
-  ];
-
-  const DEFAULT_PAYMENT_MILESTONES = [
-    { stage: '1. Deposit & Coil Allocation', percentage: 20, description: 'Secures coil slit reservation from The Roofing Store & confirms manufacturing slot' },
-    { stage: '2. Site Delivery & Dry-in', percentage: 30, description: 'Trays delivered to site via specialized transport & underlay membrane installed' },
-    { stage: '3. Tray Laying & Mechanical Seaming', percentage: 35, description: 'All pans laid, sliding clips fastened, seams double-locked, and flashings fitted' },
-    { stage: '4. Final QA & Council PS3 Sign-off', percentage: 15, description: 'Producer Statement PS3 issued for Council CCC application upon snagging sign-off' }
-  ];
-
   // Helper to extract clean, professional titles and holistic architectural metadata
   const getHolisticSectionPresentation = (section: SpreadsheetSection, sectionRows: SpreadsheetRow[]) => {
     // Strips robotic numbering like "1. ", "Section 2 - ", "#1 ", etc.
@@ -1400,9 +1388,15 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [customizerActiveTab, setCustomizerActiveTab] = useState<'template' | 'letter' | 'inclusions' | 'milestones' | 'sections'>('template');
 
   // Editable Inclusions, Exclusions & Milestones State
-  const [scopeInclusions, setScopeInclusions] = useState<string[]>(activeQuote.proposalInclusions || DEFAULT_SCOPE_INCLUSIONS);
-  const [scopeExclusions, setScopeExclusions] = useState<string[]>(activeQuote.proposalExclusions || DEFAULT_SCOPE_EXCLUSIONS);
-  const [paymentMilestones, setPaymentMilestones] = useState(activeQuote.proposalPaymentMilestones || DEFAULT_PAYMENT_MILESTONES);
+  const [scopeInclusions, setScopeInclusions] = useState<string[]>(
+    activeQuote.proposalInclusions || companySettings.proposal.inclusions
+  );
+  const [scopeExclusions, setScopeExclusions] = useState<string[]>(
+    activeQuote.proposalExclusions || companySettings.proposal.exclusions
+  );
+  const [paymentMilestones, setPaymentMilestones] = useState(
+    activeQuote.proposalPaymentMilestones || companySettings.proposal.paymentMilestones
+  );
   const [newInclusionText, setNewInclusionText] = useState('');
   const [newExclusionText, setNewExclusionText] = useState('');
 
@@ -1428,9 +1422,9 @@ export const QuoteBuilder: React.FC<Props> = ({
   };
 
   const handleResetInclusionsExclusions = () => {
-    setScopeInclusions(DEFAULT_SCOPE_INCLUSIONS);
-    setScopeExclusions(DEFAULT_SCOPE_EXCLUSIONS);
-    setPaymentMilestones(DEFAULT_PAYMENT_MILESTONES);
+    setScopeInclusions(companySettings.proposal.inclusions);
+    setScopeExclusions(companySettings.proposal.exclusions);
+    setPaymentMilestones(companySettings.proposal.paymentMilestones);
     showMatrixToast('Scope inclusions and exclusions reset to standard architectural defaults.', 'info');
   };
 
@@ -1443,9 +1437,9 @@ export const QuoteBuilder: React.FC<Props> = ({
         : 'architectural');
     setProposalTemplate(nextTemplate);
     setCoverLetterText(buildDefaultProposalCoverLetter(activeQuote, companySettings.companyProfile));
-    setScopeInclusions(activeQuote.proposalInclusions || DEFAULT_SCOPE_INCLUSIONS);
-    setScopeExclusions(activeQuote.proposalExclusions || DEFAULT_SCOPE_EXCLUSIONS);
-    setPaymentMilestones(activeQuote.proposalPaymentMilestones || DEFAULT_PAYMENT_MILESTONES);
+    setScopeInclusions(activeQuote.proposalInclusions || companySettings.proposal.inclusions);
+    setScopeExclusions(activeQuote.proposalExclusions || companySettings.proposal.exclusions);
+    setPaymentMilestones(activeQuote.proposalPaymentMilestones || companySettings.proposal.paymentMilestones);
     setSwitchProfile(activeQuote.profile || 'Archtech Super Seam 38mm');
     setSwitchMaterial(activeQuote.material || 'The Roofing Store MagnaFlow®');
     setSwitchPanSizeMm((activeQuote as any).panWidthMm || 450);
@@ -1454,6 +1448,11 @@ export const QuoteBuilder: React.FC<Props> = ({
   }, [activeQuote.id]);
 
   const handleSaveProposalPreferences = () => {
+    const splitError = milestoneSplitError(paymentMilestones);
+    if (splitError) {
+      showMatrixToast(splitError, 'error');
+      return;
+    }
     persistQuoteUpdate({
       ...activeQuote,
       proposalTemplate,

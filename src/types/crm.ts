@@ -806,6 +806,7 @@ export interface Quote {
   issueDate?: string;
   validUntil?: string; // 30-day validity from issueDate
   clientToken?: string; // Secure unique link token
+  clientManageToken?: string; // Staff-only key that allows the server copy to change
   
   // Versioning linkage
   supersededById?: string;

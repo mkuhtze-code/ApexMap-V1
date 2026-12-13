@@ -81,6 +81,8 @@ import {
   getEffectiveQuoteStatus, 
   getDaysUntilExpiry,
   generateClientQuoteToken,
+  generateQuoteManageToken,
+  ensureQuoteManageToken,
   acceptQuoteByClient
 } from '../utils/quoteVersioning';
 import { publishClientQuote } from '../lib/clientQuoteApi';
@@ -331,8 +333,13 @@ export const QuoteBuilder: React.FC<Props> = ({
 
     // Keep the server copy current once a quote has a client link.
     if (savedQuote.clientToken && savedQuote.status !== 'draft') {
-      const project = projects.find((entry) => entry.id === savedQuote.projectId);
-      void publishClientQuote(savedQuote, project).catch((err) => {
+      const publishable = ensureQuoteManageToken(savedQuote);
+      if (publishable !== savedQuote) {
+        savedQuote = publishable;
+        onUpdateQuote(publishable);
+      }
+      const project = projects.find((entry) => entry.id === publishable.projectId);
+      void publishClientQuote(publishable, project).catch((err) => {
         console.warn('Client quote link was not refreshed:', err);
       });
     }
@@ -1021,6 +1028,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const token =
       activeQuote.clientToken ||
       generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
+    const manageToken =
+      activeQuote.clientManageToken ||
+      generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
     const updated: Quote = {
@@ -1028,7 +1038,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       status: 'sent',
       issueDate: activeQuote.issueDate || today,
       validUntil: activeQuote.validUntil || expiryDate,
-      clientToken: token
+      clientToken: token,
+      clientManageToken: manageToken
     };
     persistQuoteUpdate(updated);
 
@@ -1097,6 +1108,10 @@ export const QuoteBuilder: React.FC<Props> = ({
         ...linkedQuote,
         clientToken: generateClientQuoteToken(linkedQuote.id, linkedQuote.version || 1)
       };
+      persistQuoteUpdate(linkedQuote);
+    }
+    if (!linkedQuote.clientManageToken) {
+      linkedQuote = ensureQuoteManageToken(linkedQuote);
       persistQuoteUpdate(linkedQuote);
     }
 

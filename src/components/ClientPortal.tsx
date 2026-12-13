@@ -37,7 +37,7 @@ import {
   getEffectiveQuoteStatus,
   isQuoteExpired
 } from '../utils/quoteVersioning';
-import { acceptClientQuote, publishClientQuote } from '../lib/clientQuoteApi';
+import { acceptClientQuote } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
 import { ClientPortalRoofView } from './portal/ClientPortalRoofView';
 import { WeatherTightSequence } from './portal/WeatherTightSequence';
@@ -51,6 +51,7 @@ interface Props {
   quotes?: Quote[];
   activeQuoteId?: string;
   clientToken?: string;
+  hideStaffLink?: boolean;
   catalogue?: MasterPricingCatalogue;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote?: (updated: Quote) => void;
@@ -67,6 +68,7 @@ export const ClientPortal: React.FC<Props> = ({
   quotes = [],
   activeQuoteId,
   clientToken,
+  hideStaffLink = false,
   onUpdateProject,
   onUpdateQuote,
   onReturnToStaff
@@ -240,15 +242,6 @@ export const ClientPortal: React.FC<Props> = ({
       showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
       return;
     }
-    try {
-      await publishClientQuote(activeQuote, project);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'The quote could not be saved for sharing.',
-        'error'
-      );
-      return;
-    }
     const url = `${window.location.origin}/?quoteId=${activeQuote.id}&token=${token}`;
     navigator.clipboard
       ?.writeText(url)
@@ -275,7 +268,6 @@ export const ClientPortal: React.FC<Props> = ({
     }
 
     try {
-      await publishClientQuote(activeQuote, project);
       const shared = await acceptClientQuote({
         quoteId: activeQuote.id,
         token,
@@ -584,14 +576,16 @@ export const ClientPortal: React.FC<Props> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onReturnToStaff}
-              className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Staff</span>
-            </button>
+            {!hideStaffLink && (
+              <button
+                type="button"
+                onClick={onReturnToStaff}
+                className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Staff</span>
+              </button>
+            )}
           </div>
         </div>
       </header>

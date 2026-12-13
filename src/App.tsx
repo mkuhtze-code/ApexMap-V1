@@ -61,7 +61,7 @@ import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { ClientPortal } from './components/ClientPortal';
-import { fetchClientQuote } from './lib/clientQuoteApi';
+import { fetchClientQuote, fetchClientQuoteStatuses } from './lib/clientQuoteApi';
 import { OnsiteJobHub } from './components/OnsiteJobHub';
 import { ScheduleSiteHub } from './components/ScheduleSiteHub';
 import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
@@ -150,6 +150,11 @@ export default function App() {
     const saved = localStorage.getItem('archtech_quotes');
     return saved ? JSON.parse(saved) : INITIAL_QUOTES;
   });
+  const quotesRef = useRef<Quote[]>(quotes);
+
+  useEffect(() => {
+    quotesRef.current = quotes;
+  }, [quotes]);
 
   const [emailRules, setEmailRules] = useState<EmailAutomationRule[]>(() => {
     const saved = localStorage.getItem('archtech_email_rules');
@@ -185,6 +190,9 @@ export default function App() {
   const [activePortalQuoteId, setActivePortalQuoteId] = useState<string | undefined>(undefined);
   const [sharedQuoteState, setSharedQuoteState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [sharedQuoteError, setSharedQuoteError] = useState('');
+  const [sharedQuote, setSharedQuote] = useState<Quote | null>(null);
+  const [sharedProject, setSharedProject] = useState<Project | null>(null);
+  const [clientQuoteNotice, setClientQuoteNotice] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
@@ -404,16 +412,8 @@ export default function App() {
                 return;
               }
               setSharedQuoteState('idle');
-              setQuotes((prev) => {
-                const exists = prev.some((q) => q.id === shared.quote.id);
-                return exists
-                  ? prev.map((q) => (q.id === shared.quote.id ? shared.quote : q))
-                  : [shared.quote, ...prev];
-              });
-              setProjects((prev) => {
-                const exists = prev.some((p) => p.id === shared.project.id);
-                return exists ? prev : [shared.project, ...prev];
-              });
+              setSharedQuote(shared.quote);
+              setSharedProject(shared.project);
               setActivePortalProjectId(shared.project.id);
             })
             .catch((err) => {
@@ -452,10 +452,112 @@ export default function App() {
       ) {
         setActiveTab(tabParam);
       }
-    } catch {
+        } catch {
       // ignore
     }
   }, []);
+
+  // Keep the office copy in step with client views and acceptances.
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncClientActivity = async () => {
+      // A client link visitor has no staff quotes to sync.
+      if (
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('token')
+      ) {
+        return;
+      }
+
+      const published = quotesRef.current.filter(
+        (quote) => quote.clientToken && quote.status !== 'draft'
+      );
+      if (published.length === 0) return;
+
+      try {
+        const updates = await fetchClientQuoteStatuses(published.map((quote) => quote.id));
+        if (cancelled || updates.length === 0) return;
+
+        const acceptedNow = updates.filter(
+          (update) =>
+            update.status === 'accepted' &&
+            !quotesRef.current.some(
+              (quote) => quote.id === update.id && quote.status === 'accepted'
+            )
+        );
+
+        setQuotes((prev) =>
+          prev.map((quote) => {
+            const update = updates.find((item) => item.id === quote.id);
+            if (!update) return quote;
+            if (quote.status === 'accepted' || quote.status === 'declined') return quote;
+
+            if (update.status === 'accepted') {
+              return {
+                ...quote,
+                status: 'accepted',
+                isLocked: true,
+                acceptedBy: update.acceptedBy,
+                signedAt: update.acceptedAt?.slice(0, 10) || quote.signedAt,
+                clientSignature: update.acceptedBy?.name || quote.clientSignature
+              };
+            }
+            if (update.status === 'viewed_by_client' || update.status === 'viewed') {
+              return { ...quote, status: 'viewed_by_client' };
+            }
+            if (update.status === 'declined') {
+              return { ...quote, status: 'declined' };
+            }
+            return quote;
+          })
+        );
+
+        if (acceptedNow.length > 0) {
+          const accepted = acceptedNow[0];
+          const localQuote = quotesRef.current.find((quote) => quote.id === accepted.id);
+          setClientQuoteNotice(
+            `${localQuote?.quoteNumber || 'A quote'} was accepted by ${
+              accepted.acceptedBy?.name || localQuote?.clientName || 'the client'
+            }.`
+          );
+          if (localQuote?.projectId) {
+            setProjects((prev) =>
+              prev.map((project) =>
+                project.id === localQuote.projectId
+                  ? {
+                      ...project,
+                      currentAcceptedQuoteId: localQuote.id,
+                      contractValueNZD: localQuote.totalNZD,
+                      clientAccountActivated: true
+                    }
+                  : project
+              )
+            );
+          }
+        }
+      } catch {
+        // Keep working offline. The next focus or tick retries.
+      }
+    };
+
+    void syncClientActivity();
+    const timer = window.setInterval(syncClientActivity, 30000);
+    const onFocus = () => {
+      void syncClientActivity();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, []);
+
+
 
   // Dynamically sync Web App Manifest when viewing Exact Roofing Engine
   useEffect(() => {
@@ -711,12 +813,16 @@ export default function App() {
   };
 
   const handleOpenClientPortal = (projectId: string, quoteId?: string) => {
+    setSharedQuote(null);
+    setSharedProject(null);
     setActivePortalProjectId(projectId);
     setActivePortalQuoteId(quoteId);
     setIsClientPortalMode(true);
   };
 
   const handleOpenQuoteInPortal = (quoteId: string, projectId?: string) => {
+    setSharedQuote(null);
+    setSharedProject(null);
     setActivePortalQuoteId(quoteId);
     if (projectId) {
       setActivePortalProjectId(projectId);
@@ -1066,6 +1172,11 @@ export default function App() {
   }
 
   const inJobShell = !isClientPortalMode && activeTab === 'projects' && Boolean(activeProject);
+  const sharedLinkToken =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('token') || undefined
+      : undefined;
+  const sharedLinkMode = Boolean(sharedLinkToken);
 
   if (isClientPortalMode && sharedQuoteState !== 'idle') {
     return (
@@ -1080,18 +1191,20 @@ export default function App() {
             <>
               <div className="text-sm font-semibold text-rose-300">Quote link not available</div>
               <p className="text-xs text-slate-400">{sharedQuoteError}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSharedQuoteState('idle');
-                  setSharedQuoteError('');
-                  setIsClientPortalMode(false);
-                  window.history.replaceState({}, '', window.location.pathname);
-                }}
-                className="h-9 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
-              >
-                Back to app
-              </button>
+              {!sharedLinkMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSharedQuoteState('idle');
+                    setSharedQuoteError('');
+                    setIsClientPortalMode(false);
+                    window.history.replaceState({}, '', window.location.pathname);
+                  }}
+                  className="h-9 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Back to app
+                </button>
+              )}
             </>
           )}
         </div>
@@ -1100,20 +1213,59 @@ export default function App() {
   }
 
   if (isClientPortalMode) {
+    const localSharedQuote =
+      sharedLinkToken
+        ? quotes.find(
+            (quote) =>
+              quote.id === activePortalQuoteId && quote.clientToken === sharedLinkToken
+          )
+        : undefined;
+    const localSharedProject = localSharedQuote?.projectId
+      ? projects.find((project) => project.id === localSharedQuote.projectId)
+      : undefined;
+
+    const portalQuote = sharedQuote || (sharedLinkMode ? localSharedQuote : undefined);
+    const portalProject = sharedProject || (sharedLinkMode ? localSharedProject : undefined);
+    const portalQuotes = sharedLinkMode
+      ? portalQuote
+        ? [portalQuote]
+        : []
+      : quotes;
+    const portalProjects = sharedLinkMode
+      ? portalProject
+        ? [portalProject]
+        : []
+      : projects;
+
     return (
       <div className="min-h-screen min-h-[100dvh] bg-[#070b12] text-slate-100 font-sans antialiased">
         {gmpQuotaBanner}
         <ClientPortal
-          projects={projects}
-          activeProjectId={activePortalProjectId}
-          quotes={quotes}
-          activeQuoteId={activePortalQuoteId}
-          clientToken={new URLSearchParams(window.location.search).get('token') || undefined}
+          projects={portalProjects}
+          activeProjectId={portalProject?.id || activePortalProjectId}
+          quotes={portalQuotes}
+          activeQuoteId={portalQuote?.id || activePortalQuoteId}
+          clientToken={sharedLinkToken}
           catalogue={catalogue}
-          onUpdateProject={handleUpdateProject}
-          onUpdateQuote={handleUpdateQuote}
+          hideStaffLink={sharedLinkMode}
+          onUpdateProject={(updated) => {
+            if (sharedProject && updated.id === sharedProject.id) {
+              setSharedProject(updated);
+            } else {
+              handleUpdateProject(updated);
+            }
+          }}
+          onUpdateQuote={(updated) => {
+            if (sharedQuote && updated.id === sharedQuote.id) {
+              setSharedQuote(updated);
+            } else {
+              handleUpdateQuote(updated);
+            }
+          }}
           onAddQuote={handleAddQuote}
-          onReturnToStaff={() => setIsClientPortalMode(false)}
+          onReturnToStaff={() => {
+            if (!sharedLinkMode) setIsClientPortalMode(false);
+          }}
         />
         <OfflineIndicator />
       </div>
@@ -1204,6 +1356,18 @@ export default function App() {
               isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
             }`}
           >
+          {clientQuoteNotice && (
+            <div className="flex items-center justify-between gap-3 border-b border-success/30 bg-success-tint px-3 py-2 text-xs text-success">
+              <span>{clientQuoteNotice}</span>
+              <button
+                type="button"
+                onClick={() => setClientQuoteNotice(null)}
+                className="shrink-0 font-semibold underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {gmpQuotaBanner}
 
           {/* Persistent Active Job Shell (stays mounted across Field & Probe visits to keep 2D/3D canvas continuous) */}

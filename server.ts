@@ -42,8 +42,10 @@ import {
   ClientQuoteError,
   acceptClientQuote,
   getClientQuote,
-  publishClientQuote
+  publishClientQuote,
+  syncClientQuotes
 } from './src/server/quoteStore';
+import { requireStaffActor } from './src/server/staffAuth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2392,13 +2394,25 @@ app.post('/api/mcp/tools/:toolName', async (req, res) => {
 // CLIENT QUOTE LINKS (SERVER-SIDE QUOTE STORE + TOKEN CHECK)
 // ============================================================================
 
-app.post('/api/client-quotes', (req, res) => {
+function clientQuoteErrorStatus(error: ClientQuoteError): number {
+  if (error.code === 'not_found') return 404;
+  if (error.code === 'conflict') return 409;
+  if (error.code === 'storage') return 500;
+  return 400;
+}
+
+app.post('/api/client-quotes', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
+  }
+
   const body =
     req.body && typeof req.body === 'object' && !Array.isArray(req.body)
       ? (req.body as { quote?: unknown; project?: unknown })
       : {};
   try {
-    const record = publishClientQuote(
+    const record = await publishClientQuote(
       body.quote as Parameters<typeof publishClientQuote>[0],
       body.project as Parameters<typeof publishClientQuote>[1]
     );
@@ -2406,28 +2420,56 @@ app.post('/api/client-quotes', (req, res) => {
     return res.status(201).json({ ok: true, ...record });
   } catch (error) {
     if (error instanceof ClientQuoteError) {
-      return res
-        .status(error.code === 'conflict' ? 409 : 400)
-        .json({ ok: false, error: error.message });
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
     }
     console.error('Client quote publish error:', error);
     return res.status(500).json({ ok: false, error: 'The quote could not be saved.' });
   }
 });
 
-app.get('/api/client-quotes/:quoteId', (req, res) => {
-  const token = typeof req.query.token === 'string' ? req.query.token : '';
-  const record = getClientQuote(req.params.quoteId, token);
-  if (!record) {
-    return res
-      .status(404)
-      .json({ ok: false, error: 'This quote link is not valid. Ask for a new link.' });
+app.get('/api/client-quotes/sync', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
   }
-  res.setHeader('Cache-Control', 'no-store');
-  return res.json({ ok: true, ...record });
+
+  const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
+  const ids = rawIds.split(',').map((id) => id.trim()).filter(Boolean).slice(0, 100);
+
+  try {
+    const quotes = await syncClientQuotes(ids);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, quotes });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client quote sync error:', error);
+    return res.status(500).json({ ok: false, error: 'Client activity could not be loaded.' });
+  }
 });
 
-app.post('/api/client-quotes/:quoteId/accept', (req, res) => {
+app.get('/api/client-quotes/:quoteId', async (req, res) => {
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  try {
+    const record = await getClientQuote(req.params.quoteId, token);
+    if (!record) {
+      return res
+        .status(404)
+        .json({ ok: false, error: 'This quote link is not valid. Ask for a new link.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client quote load error:', error);
+    return res.status(500).json({ ok: false, error: 'The quote could not be loaded.' });
+  }
+});
+
+app.post('/api/client-quotes/:quoteId/accept', async (req, res) => {
   const body =
     req.body && typeof req.body === 'object' && !Array.isArray(req.body)
       ? (req.body as Record<string, unknown>)
@@ -2438,7 +2480,7 @@ app.post('/api/client-quotes/:quoteId/accept', (req, res) => {
   const notes = typeof body.notes === 'string' ? body.notes : undefined;
 
   try {
-    const record = acceptClientQuote({
+    const record = await acceptClientQuote({
       quoteId: req.params.quoteId,
       token,
       clientName,
@@ -2450,8 +2492,7 @@ app.post('/api/client-quotes/:quoteId/accept', (req, res) => {
     return res.json({ ok: true, ...record });
   } catch (error) {
     if (error instanceof ClientQuoteError) {
-      const status = error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : 400;
-      return res.status(status).json({ ok: false, error: error.message });
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
     }
     console.error('Client quote accept error:', error);
     return res.status(500).json({ ok: false, error: 'The quote could not be accepted.' });

@@ -68,3 +68,82 @@ export function buildClientProject(quote: Quote, source?: Project): Project {
 
   return project;
 }
+
+/**
+ * Keys that must never reach a client link. This covers cost, markup and
+ * margin data on the quote, its sections, rows and line items.
+ */
+const CLIENT_HIDDEN_KEYS = new Set([
+  'clientToken',
+  'clientManageToken',
+  'costTotalNZD',
+  'materialCostNZD',
+  'flashingsCostNZD',
+  'hardwareCostNZD',
+  'freightCostNZD',
+  'labourCostNZD',
+  'markupAmountNZD',
+  'markupPercent',
+  'marginPercent',
+  'markupMode',
+  'categoryMarkups',
+  'unitCostNZD',
+  'costNZD',
+  'costPerUnitNZD',
+  'internalNotes'
+]);
+
+function stripHiddenKeys(value: unknown): void {
+  if (Array.isArray(value)) {
+    for (const item of value) stripHiddenKeys(item);
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (CLIENT_HIDDEN_KEYS.has(key)) {
+      delete record[key];
+    } else {
+      stripHiddenKeys(record[key]);
+    }
+  }
+}
+
+/**
+ * Makes a quote safe to store and return through a client link.
+ * Staff-only keys, cost, markup and margin fields are removed at every level.
+ */
+export function buildClientQuote(source: Quote): Quote {
+  const quote = JSON.parse(JSON.stringify(source)) as Quote;
+  stripHiddenKeys(quote);
+
+  const clientActions = new Set([
+    'created',
+    'sent',
+    'viewed',
+    'accepted',
+    'declined',
+    'expired',
+    'superseded',
+    'amendment_requested',
+    'pricing_requested'
+  ]);
+
+  quote.auditTrail = (quote.auditTrail || [])
+    .filter((entry) => clientActions.has(entry.action))
+    .map((entry) => ({
+      id: entry.id,
+      timestamp: entry.timestamp,
+      action: entry.action,
+      actor: entry.actorType === 'client' ? entry.actor : 'Archtech',
+      actorType: entry.actorType,
+      details: entry.details,
+      versionNumber: entry.versionNumber,
+      ...(entry.actorType === 'client' && entry.ipAddress
+        ? { ipAddress: entry.ipAddress }
+        : {})
+    }));
+
+  return quote;
+}

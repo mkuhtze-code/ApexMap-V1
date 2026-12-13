@@ -561,7 +561,7 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
     category: 'Material',
     quantity: totalTrayLm,
     unit: 'lm',
-    wastagePercent: isStandardProfiled ? 5 : 8,
+    wastagePercent: 0,
     unitCostNZD: Math.round(trayRate.ratePerLm * 0.78 * 100) / 100,
     markupPercent: targetMarginPercent,
     unitSellNZD: trayRate.ratePerLm,
@@ -604,7 +604,7 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
       category: 'Material',
       quantity: wallLm,
       unit: 'lm',
-      wastagePercent: 10,
+      wastagePercent: 0,
       unitCostNZD: Math.round(wallRate.ratePerLm * 0.78 * 100) / 100,
       markupPercent: targetMarginPercent,
       unitSellNZD: wallRate.ratePerLm,
@@ -625,6 +625,10 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
   const ridgeLm = Math.round(eavesAndRidgeLengthLm * 0.45);
   const bargeLm = Math.round(eavesAndRidgeLengthLm * 0.55);
   const apronLm = Math.round(eavesAndRidgeLengthLm * 0.35);
+  const flashingWasteFactor = 1.08;
+  const ridgeOrderLm = Math.round(ridgeLm * flashingWasteFactor * 10) / 10;
+  const bargeOrderLm = Math.round(bargeLm * flashingWasteFactor * 10) / 10;
+  const apronOrderLm = Math.round(apronLm * flashingWasteFactor * 10) / 10;
   const totalFlashingLm = ridgeLm + bargeLm + apronLm;
 
   const ridgeRate = calculateDynamicFlashingRate('Ridge Cap Vent', preferredMaterial, '301-450mm', 4);
@@ -649,13 +653,13 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
         ? `Custom Profile-Matched Ridge Capping with Soft Edge / Foam Infill (301-450mm girth)`
         : `Ventilated Ridge Cap Flashing with Reticulated Insect Mesh (301-450mm girth)`,
       category: 'Flashings',
-      quantity: ridgeLm,
+      quantity: ridgeOrderLm,
       unit: 'lm',
-      wastagePercent: 8,
+      wastagePercent: 0,
       unitCostNZD: Math.round(ridgeRate.ratePerLm * 0.75 * 100) / 100,
       markupPercent: 25,
       unitSellNZD: ridgeRate.ratePerLm,
-      totalNZD: Math.round(ridgeLm * ridgeRate.ratePerLm * 100) / 100,
+      totalNZD: Math.round(ridgeOrderLm * ridgeRate.ratePerLm * 100) / 100,
       isMatrixItem: true,
       matrixType: 'flashing',
       material: preferredMaterial
@@ -668,13 +672,13 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
         ? `Custom Profiled Barge Roll Flashing (151-300mm girth)`
         : `Continuous Concealed Barge Roll Flashing & Secret Fix Hook (151-300mm girth)`,
       category: 'Flashings',
-      quantity: bargeLm,
+      quantity: bargeOrderLm,
       unit: 'lm',
-      wastagePercent: 8,
+      wastagePercent: 0,
       unitCostNZD: Math.round(bargeRate.ratePerLm * 0.75 * 100) / 100,
       markupPercent: 25,
       unitSellNZD: bargeRate.ratePerLm,
-      totalNZD: Math.round(bargeLm * bargeRate.ratePerLm * 100) / 100,
+      totalNZD: Math.round(bargeOrderLm * bargeRate.ratePerLm * 100) / 100,
       isMatrixItem: true,
       matrixType: 'flashing',
       material: preferredMaterial
@@ -685,13 +689,13 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
       itemCode: 'FL-APRON',
       description: `Wall Abutment & Apron Flashing with 150mm Upstand per NZBC E2/AS1 (151-300mm girth)`,
       category: 'Flashings',
-      quantity: apronLm,
+      quantity: apronOrderLm,
       unit: 'lm',
-      wastagePercent: 8,
+      wastagePercent: 0,
       unitCostNZD: Math.round(apronRate.ratePerLm * 0.75 * 100) / 100,
       markupPercent: 25,
       unitSellNZD: apronRate.ratePerLm,
-      totalNZD: Math.round(apronLm * apronRate.ratePerLm * 100) / 100,
+      totalNZD: Math.round(apronOrderLm * apronRate.ratePerLm * 100) / 100,
       isMatrixItem: true,
       matrixType: 'flashing',
       material: preferredMaterial
@@ -723,9 +727,9 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
         itemCode: 'RAIN-SPOUT-150',
         description: `${rainwaterType} with External Color-Matched Brackets & Expansion Outlets`,
         category: 'Rainwater',
-        quantity: rainwaterLengthLm,
+        quantity: Math.round(rainwaterLengthLm * 1.05 * 10) / 10,
         unit: 'lm',
-        wastagePercent: 5,
+        wastagePercent: 0,
         unitCostNZD: Math.round(rainRate.ratePerUnit * 0.72 * 100) / 100,
         markupPercent: 28,
         unitSellNZD: rainRate.ratePerUnit,
@@ -775,7 +779,7 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
     category: 'Hardware',
     quantity: underlayM2,
     unit: 'm2',
-    wastagePercent: 10,
+    wastagePercent: 0,
     unitCostNZD: 5.20,
     markupPercent: 25,
     unitSellNZD: 6.90,

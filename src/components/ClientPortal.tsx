@@ -33,11 +33,11 @@ import {
 } from '../types/crm';
 import { formatDate, formatNZD } from '../utils/formatters';
 import {
-  acceptQuoteByClient,
   getDaysUntilExpiry,
   getEffectiveQuoteStatus,
   isQuoteExpired
 } from '../utils/quoteVersioning';
+import { acceptClientQuote, publishClientQuote } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
 import { ClientPortalRoofView } from './portal/ClientPortalRoofView';
 import { WeatherTightSequence } from './portal/WeatherTightSequence';
@@ -66,6 +66,7 @@ export const ClientPortal: React.FC<Props> = ({
   activeProjectId,
   quotes = [],
   activeQuoteId,
+  clientToken,
   onUpdateProject,
   onUpdateQuote,
   onReturnToStaff
@@ -232,11 +233,23 @@ export const ClientPortal: React.FC<Props> = ({
     maxRunM: modelMetrics.maxRunM
   });
 
-  const handleCopySecureLink = () => {
+  const handleCopySecureLink = async () => {
     if (!activeQuote) return;
-    const url = `${window.location.origin}/?quoteId=${activeQuote.id}&token=${
-      activeQuote.clientToken || 'sec_token'
-    }`;
+    const token = clientToken || activeQuote.clientToken;
+    if (!token) {
+      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      return;
+    }
+    try {
+      await publishClientQuote(activeQuote, project);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'The quote could not be saved for sharing.',
+        'error'
+      );
+      return;
+    }
+    const url = `${window.location.origin}/?quoteId=${activeQuote.id}&token=${token}`;
     navigator.clipboard
       ?.writeText(url)
       .then(() => {
@@ -248,39 +261,44 @@ export const ClientPortal: React.FC<Props> = ({
   };
 
   // Acceptance Handler (preserves quote locking & price lock)
-  const handleConfirmAcceptQuote = (e: React.FormEvent) => {
+  const handleConfirmAcceptQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeQuote || !termsAgreed || !signerName.trim() || !signerEmail.trim()) {
       showToast('Please enter your name, email, and confirm terms.', 'error');
       return;
     }
 
+    const token = clientToken || activeQuote.clientToken;
+    if (!token) {
+      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      return;
+    }
+
     try {
-      const { updatedQuote, updatedProject } = acceptQuoteByClient(
-        activeQuote,
-        signerName.trim(),
-        signerEmail.trim(),
-        `Digitally Accepted by ${signerName.trim()}`,
-        project
-      );
+      await publishClientQuote(activeQuote, project);
+      const shared = await acceptClientQuote({
+        quoteId: activeQuote.id,
+        token,
+        clientName: signerName.trim(),
+        clientEmail: signerEmail.trim(),
+        notes: `Digitally Accepted by ${signerName.trim()}`
+      });
 
-      const activatedProject: Project = {
-        ...updatedProject,
+      if (onUpdateQuote) onUpdateQuote(shared.quote);
+      onUpdateProject({
+        ...shared.project,
         clientAccountActivated: true,
-        contractValueNZD: activeQuote.totalNZD,
-        currentAcceptedQuoteId: activeQuote.id
-      };
-
-      if (onUpdateQuote) onUpdateQuote(updatedQuote);
-      onUpdateProject(activatedProject);
+        contractValueNZD: shared.quote.totalNZD,
+        currentAcceptedQuoteId: shared.quote.id
+      });
 
       setIsAcceptModalOpen(false);
       showToast(
         `Quote ${activeQuote.quoteNumber} accepted & locked. Thank you!`,
         'success'
       );
-    } catch (err: any) {
-      showToast(err.message || 'Failed to accept quote.', 'error');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to accept quote.', 'error');
     }
   };
 

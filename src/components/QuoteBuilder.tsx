@@ -79,21 +79,23 @@ import {
   canApplyPriceMatrix, 
   isQuoteExpired, 
   getEffectiveQuoteStatus, 
-  getDaysUntilExpiry 
+  getDaysUntilExpiry,
+  generateClientQuoteToken,
+  acceptQuoteByClient
 } from '../utils/quoteVersioning';
+import { publishClientQuote } from '../lib/clientQuoteApi';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
   MODULAR_FLASHING_TYPES, 
   MODULAR_RAINWATER_PRODUCTS,
   PAN_SIZE_BANDS,
-  calculateDynamicTrayRate, 
-  calculateDynamicFlashingRate, 
   calculateDynamicRainwaterRate,
   regenerateQuoteVersionWithMatrix,
   compareQuoteVersions,
   getStoredPricingMatrix
 } from '../utils/pricingMatrix';
+import { resolveFlashingUnitRate, resolveTrayUnitRate } from '../utils/pricingSource';
 import { 
   runCodeComplianceAudit, 
   generateSmartScopeOfWorks, 
@@ -312,17 +314,27 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
     }
     const exists = quotes.some((q) => q.id === updated.id);
+    let savedQuote = updated;
     if (exists) {
       onUpdateQuote(updated);
     } else {
       const boundQuote: Quote = scopedProject
         ? { ...updated, projectId: updated.projectId || scopedProject.id }
         : updated;
+      savedQuote = boundQuote;
       onAddQuote(boundQuote);
       setSelectedQuoteId(boundQuote.id);
       if (prefillLead && onClearPrefillLead) {
         onClearPrefillLead();
       }
+    }
+
+    // Keep the server copy current once a quote has a client link.
+    if (savedQuote.clientToken && savedQuote.status !== 'draft') {
+      const project = projects.find((entry) => entry.id === savedQuote.projectId);
+      void publishClientQuote(savedQuote, project).catch((err) => {
+        console.warn('Client quote link was not refreshed:', err);
+      });
     }
   };
 
@@ -352,9 +364,6 @@ export const QuoteBuilder: React.FC<Props> = ({
   });
 
   // Client Portal State
-  const [clientSignerName, setClientSignerName] = useState('');
-  const [clientAgreedTerms, setClientAgreedTerms] = useState(false);
-  const [isSignedSuccess, setIsSignedSuccess] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
 
   // Versioning & Master Matrix Pricing State
@@ -519,10 +528,10 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   const handleAddDynamicMatrixItem = () => {
     if (matrixItemCategory === 'tray') {
-      const calc = calculateDynamicTrayRate(dynTrayProfile, dynTrayMaterial, dynTrayPanSizeMm);
+      const calc = resolveTrayUnitRate(dynTrayProfile, dynTrayMaterial, dynTrayPanSizeMm);
       const isM2 = dynTrayUnit === 'm2';
       const effectiveQty = isM2 ? Math.round(dynTrayQty * calc.linearFactor * 10) / 10 : dynTrayQty;
-      const effectiveUnitRate = Math.round(calc.ratePerLm * (1 + dynTrayMarkup / 100) * 100) / 100;
+      const effectiveUnitRate = Math.round(calc.costNZD * (1 + dynTrayMarkup / 100) * 100) / 100;
       const total = Math.round(effectiveQty * effectiveUnitRate * 100) / 100;
       const targetSec = sections.find(s => s.id === 'sec-1') || sections[0];
 
@@ -535,12 +544,12 @@ export const QuoteBuilder: React.FC<Props> = ({
         quantity: effectiveQty,
         unit: 'lm',
         wastagePercent: 5,
-        unitCostNZD: calc.ratePerLm,
+        unitCostNZD: calc.costNZD,
         markupPercent: dynTrayMarkup,
         unitSellNZD: effectiveUnitRate,
         totalNZD: total,
         formula: `=${effectiveQty} * ${effectiveUnitRate}`,
-        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm}mm, forming $${calc.formingCostPerLm}/lm, linear factor ${calc.linearFactor} lm/m².`,
+        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm}mm, linear factor ${calc.linearFactor} lm/m².`,
         supplier: 'The Roofing Store (Albany)'
       };
 
@@ -548,8 +557,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       setIsDynamicMatrixItemModalOpen(false);
       showMatrixToast(`Added dynamic ${dynTrayProfile} (${dynTrayPanSizeMm}mm) to quote at $${effectiveUnitRate}/lm!`, 'success');
     } else {
-      const calc = calculateDynamicFlashingRate(dynFlashingType, dynFlashingMaterial, dynFlashingGirthTier);
-      const effectiveUnitRate = Math.round(calc.ratePerLm * (1 + dynFlashingMarkup / 100) * 100) / 100;
+      const calc = resolveFlashingUnitRate(dynFlashingType, dynFlashingMaterial, dynFlashingGirthTier);
+      const effectiveUnitRate = Math.round(calc.costNZD * (1 + dynFlashingMarkup / 100) * 100) / 100;
       const total = Math.round(dynFlashingQty * effectiveUnitRate * 100) / 100;
       const targetSec = sections.find(s => s.id === 'sec-2') || sections[1] || sections[0];
 
@@ -562,7 +571,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         quantity: dynFlashingQty,
         unit: 'lm',
         wastagePercent: 5,
-        unitCostNZD: calc.ratePerLm,
+        unitCostNZD: calc.costNZD,
         markupPercent: dynFlashingMarkup,
         unitSellNZD: effectiveUnitRate,
         totalNZD: total,
@@ -599,9 +608,9 @@ export const QuoteBuilder: React.FC<Props> = ({
         const mat = (field === 'material' ? value : (updatedRow.material || activeQuote.material || 'The Roofing Store MagnaFlow®')) as CoilMaterial;
         const pan = Number(field === 'panSizeMm' ? value : (updatedRow.panSizeMm || (activeQuote as any).panWidthMm || 450));
         
-        const calc = calculateDynamicTrayRate(prof, mat, pan);
+        const calc = resolveTrayUnitRate(prof, mat, pan);
         const markup = updatedRow.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(updatedRow.quantity) || 0;
         const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -611,7 +620,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           profile: prof,
           material: mat,
           panSizeMm: pan,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: total,
           formula: `=${qty} * ${unitSell}`,
@@ -624,9 +633,9 @@ export const QuoteBuilder: React.FC<Props> = ({
         const mat = (field === 'material' ? value : (updatedRow.material || activeQuote.material || 'The Roofing Store MagnaFlow®')) as CoilMaterial;
         const gTier = (field === 'girthTier' ? value : (updatedRow.girthTier || '301-450mm')) as FlashingGirthTier;
 
-        const calc = calculateDynamicFlashingRate(fType, mat, gTier, updatedRow.foldsCount || 3);
+        const calc = resolveFlashingUnitRate(fType, mat, gTier, updatedRow.foldsCount || 3);
         const markup = updatedRow.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(updatedRow.quantity) || 0;
         const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -636,7 +645,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           flashingType: fType,
           material: mat,
           girthTier: gTier,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: total,
           formula: `=${qty} * ${unitSell}`,
@@ -696,14 +705,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const prof = r.profile || 'Archtech Super Seam 38mm';
         const pan = r.panSizeMm || 450;
-        const calc = calculateDynamicTrayRate(prof, newMaterial, pan);
+        const calc = resolveTrayUnitRate(prof, newMaterial, pan);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           material: newMaterial,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -714,14 +723,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'flashing' || r.category === 'Flashings') {
         const fType = r.flashingType || 'Ridge Cap Vent';
         const gTier = r.girthTier || '301-450mm';
-        const calc = calculateDynamicFlashingRate(fType, newMaterial, gTier, r.foldsCount || 3);
+        const calc = resolveFlashingUnitRate(fType, newMaterial, gTier, r.foldsCount || 3);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           material: newMaterial,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -766,14 +775,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const pan = r.panSizeMm || targetSec?.defaultPanSizeMm || 450;
         const mat = r.material || curMat;
-        const calc = calculateDynamicTrayRate(newProfile, mat, pan);
+        const calc = resolveTrayUnitRate(newProfile, mat, pan);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           profile: newProfile,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -801,14 +810,14 @@ export const QuoteBuilder: React.FC<Props> = ({
       if (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding') {
         const prof = r.profile || targetSec?.defaultProfile || 'Archtech Super Seam 38mm';
         const mat = r.material || curMat;
-        const calc = calculateDynamicTrayRate(prof, mat, newPanSizeMm);
+        const calc = resolveTrayUnitRate(prof, mat, newPanSizeMm);
         const markup = r.markupPercent || activeQuote.markupPercent || 25;
-        const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+        const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
         const qty = Number(r.quantity) || 0;
         return {
           ...r,
           panSizeMm: newPanSizeMm,
-          unitCostNZD: calc.ratePerLm,
+          unitCostNZD: calc.costNZD,
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
@@ -861,9 +870,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const prof = targetSec.defaultProfile || activeQuote.profile || 'Archtech Super Seam 38mm';
     const mat = targetSec.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®';
     const pan = targetSec.defaultPanSizeMm || 450;
-    const calc = calculateDynamicTrayRate(prof, mat, pan);
+    const calc = resolveTrayUnitRate(prof, mat, pan);
     const markup = activeQuote.markupPercent || 25;
-    const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+    const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
     const qty = customQty !== undefined ? customQty : (targetSec.totalM2 ? Math.round(targetSec.totalM2 * (1000 / pan) * 1.05 * 10) / 10 : 100);
     const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -876,7 +885,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       quantity: qty,
       unit: 'lm',
       wastagePercent: 5,
-      unitCostNZD: calc.ratePerLm,
+      unitCostNZD: calc.costNZD,
       markupPercent: markup,
       unitSellNZD: unitSell,
       totalNZD: total,
@@ -899,9 +908,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const fType: FlashingType = targetSec.sectionType === 'wall_cladding' ? 'Window Head / Jamb Flashing' : 'Ridge Cap Vent';
     const mat = targetSec.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®';
     const gTier: FlashingGirthTier = '301-450mm';
-    const calc = calculateDynamicFlashingRate(fType, mat, gTier, 4);
+    const calc = resolveFlashingUnitRate(fType, mat, gTier, 4);
     const markup = activeQuote.markupPercent || 25;
-    const unitSell = Math.round(calc.ratePerLm * (1 + markup / 100) * 100) / 100;
+    const unitSell = Math.round(calc.costNZD * (1 + markup / 100) * 100) / 100;
     const qty = 24;
     const total = Math.round(qty * unitSell * 100) / 100;
 
@@ -914,7 +923,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       quantity: qty,
       unit: 'lm',
       wastagePercent: 5,
-      unitCostNZD: calc.ratePerLm,
+      unitCostNZD: calc.costNZD,
       markupPercent: markup,
       unitSellNZD: unitSell,
       totalNZD: total,
@@ -1006,10 +1015,12 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast(`Quote draft saved successfully (${activeQuote.quoteNumber}).`);
   };
 
-  const handleIssueAndSend = () => {
+  const handleIssueAndSend = async () => {
     const today = new Date().toISOString().split('T')[0];
     const expiryDate = calculateValidityDate(today);
-    const token = activeQuote.clientToken || `token-${Date.now()}`;
+    const token =
+      activeQuote.clientToken ||
+      generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
     const updated: Quote = {
@@ -1021,28 +1032,51 @@ export const QuoteBuilder: React.FC<Props> = ({
     };
     persistQuoteUpdate(updated);
 
+    try {
+      await publishClientQuote(updated, projects.find((project) => project.id === updated.projectId));
+    } catch (err) {
+      showMatrixToast(
+        `Quote marked Sent on this device, but the client link could not be saved: ${
+          err instanceof Error ? err.message : 'server error'
+        }`,
+        'error'
+      );
+      return;
+    }
+
     navigator.clipboard?.writeText(url);
     showMatrixToast(`Quote issued and set to Sent! Secure client proposal link copied to clipboard.`, 'success');
   };
 
-  const handleMarkAccepted = (signerName: string) => {
-    const nowIso = new Date().toISOString();
-    const today = nowIso.split('T')[0];
-    const updated: Quote = {
-      ...activeQuote,
-      status: 'accepted',
-      isLocked: true,
-      signedAt: today,
-      clientSignature: signerName,
-      acceptedBy: {
-        name: signerName,
-        email: activeQuote.clientEmail || 'client@example.co.nz',
-        timestamp: nowIso
+  const handleMarkAccepted = (signerName: string): boolean => {
+    const project = projects.find((entry) => entry.id === activeQuote.projectId);
+    try {
+      const { updatedQuote, updatedProject } = acceptQuoteByClient(
+        activeQuote,
+        signerName,
+        activeQuote.clientEmail || '',
+        'Accepted in staff session',
+        project
+      );
+      persistQuoteUpdate(updatedQuote);
+      if (project && onUpdateProject) {
+        onUpdateProject({
+          ...updatedProject,
+          clientAccountActivated: true,
+          contractValueNZD: activeQuote.totalNZD,
+          currentAcceptedQuoteId: activeQuote.id
+        });
       }
-    };
-    persistQuoteUpdate(updated);
-    setIsAcceptModalOpen(false);
-    showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
+      setIsAcceptModalOpen(false);
+      showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
+      return true;
+    } catch (err) {
+      showMatrixToast(
+        err instanceof Error ? err.message : 'The quote could not be accepted.',
+        'error'
+      );
+      return false;
+    }
   };
 
   const handleMarkDeclined = (reason: string) => {
@@ -1056,12 +1090,36 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast(`Quote ${activeQuote.quoteNumber} marked as declined.`);
   };
 
-  const handleCopyClientLink = () => {
+  const handleCopyClientLink = async () => {
+    let linkedQuote = activeQuote;
+    if (!linkedQuote.clientToken) {
+      linkedQuote = {
+        ...linkedQuote,
+        clientToken: generateClientQuoteToken(linkedQuote.id, linkedQuote.version || 1)
+      };
+      persistQuoteUpdate(linkedQuote);
+    }
+
+    try {
+      await publishClientQuote(
+        linkedQuote,
+        projects.find((project) => project.id === linkedQuote.projectId)
+      );
+    } catch (err) {
+      showMatrixToast(
+        `The client link could not be saved: ${
+          err instanceof Error ? err.message : 'server error'
+        }`,
+        'error'
+      );
+      return;
+    }
+
     const origin = window.location.origin;
     const path = window.location.pathname;
-    const url = `${origin}${path}?quoteId=${activeQuote.id}&token=${activeQuote.clientToken || 'active'}`;
+    const url = `${origin}${path}?quoteId=${linkedQuote.id}&token=${linkedQuote.clientToken}`;
     navigator.clipboard?.writeText(url);
-    showMatrixToast(`Copied secure client portal link (${activeQuote.quoteNumber}) to clipboard!`, 'info');
+    showMatrixToast(`Copied secure client portal link (${linkedQuote.quoteNumber}) to clipboard!`, 'info');
   };
 
   // Matching Project & Takeoff Import Modal State (Scoped hard to initialProjectId when present)
@@ -2291,21 +2349,6 @@ export const QuoteBuilder: React.FC<Props> = ({
   const clientPortalSubtotal = subtotalNZD + upgradesTotal;
   const clientPortalGst = calculateGST(clientPortalSubtotal).gst;
   const clientPortalGrandTotal = clientPortalSubtotal + clientPortalGst;
-
-  // Handle Client Acceptance
-  const handleClientAcceptQuote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientSignerName.trim() || !clientAgreedTerms) return;
-
-    setIsSignedSuccess(true);
-    const updated: Quote = {
-      ...activeQuote,
-      status: 'accepted',
-      clientSignature: clientSignerName,
-      signedAt: new Date().toISOString()
-    };
-    persistQuoteUpdate(updated);
-  };
 
   const compareCandidates = useMemo(
     () =>
@@ -3662,16 +3705,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           project={projects?.find(p => p.id === activeQuote.projectId)}
           sections={sections}
           rows={rows}
-          onAcceptQuote={(signatureName) => {
-            const updated = {
-              ...activeQuote,
-              status: 'accepted' as const,
-              clientSignature: signatureName,
-              signedAt: new Date().toISOString()
-            };
-            persistQuoteUpdate(updated);
-            showMatrixToast(`Quote ${activeQuote.quoteNumber} accepted & digitally executed!`, 'success');
-          }}
+          onAcceptQuote={(signatureName) => handleMarkAccepted(signatureName)}
           onUpdateQuote={(updated) => {
             persistQuoteUpdate(updated);
             showMatrixToast('Proposal updated successfully', 'success');

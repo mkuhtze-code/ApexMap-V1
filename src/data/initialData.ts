@@ -1637,7 +1637,6 @@ export const INITIAL_QUOTES: Quote[] = [
       name: 'Julian Vance',
       email: 'julian.vance@nzvance.co.nz',
       timestamp: '2026-09-22T10:45:00Z',
-      ipAddress: '122.56.214.89 (Matakana, NZ)',
       notes: 'Accepted via digital portal link. Authorized to proceed with 30% deposit invoice.',
       signatureUrl: 'Julian Vance'
     },
@@ -1649,8 +1648,7 @@ export const INITIAL_QUOTES: Quote[] = [
         actor: 'Julian Vance (Client)',
         actorType: 'client',
         details: 'Quote accepted for $94,500.00 NZD. Immutable version locked. Client portal account activated.',
-        versionNumber: 2,
-        ipAddress: '122.56.214.89'
+        versionNumber: 2
       },
       {
         id: 'aud-01-v2-view',
@@ -1659,8 +1657,7 @@ export const INITIAL_QUOTES: Quote[] = [
         actor: 'Julian Vance (Client)',
         actorType: 'client',
         details: 'Quote viewed via secure client token link.',
-        versionNumber: 2,
-        ipAddress: '122.56.214.89'
+        versionNumber: 2
       },
       {
         id: 'aud-01-v2-crt',

@@ -40,7 +40,7 @@ export interface ProposalPreviewProps {
   project?: Project;
   sections: SpreadsheetSection[];
   rows: SpreadsheetRow[];
-  onAcceptQuote?: (signatureName: string) => void;
+  onAcceptQuote?: (signatureName: string) => boolean | void;
   onUpdateQuote?: (updatedQuote: Quote) => void;
   onSwitchToMatrix?: () => void;
   onOpenClientPortalQuote?: (quoteId: string, projectId: string) => void;
@@ -316,18 +316,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   const handleClientAccept = (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientSignerName.trim() || !isSignAgreementChecked) return;
+    if (!onAcceptQuote) return;
 
+    const accepted = onAcceptQuote(clientSignerName.trim());
+    if (accepted === false) return;
     setIsSignedSuccess(true);
-    if (onAcceptQuote) {
-      onAcceptQuote(clientSignerName.trim());
-    } else if (onUpdateQuote) {
-      onUpdateQuote({
-        ...quote,
-        status: 'accepted',
-        clientSignature: clientSignerName.trim(),
-        signedAt: new Date().toISOString()
-      });
-    }
   };
 
   return (

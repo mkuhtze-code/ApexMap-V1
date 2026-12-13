@@ -59,6 +59,7 @@ import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { ClientPortal } from './components/ClientPortal';
+import { fetchClientQuote } from './lib/clientQuoteApi';
 import { OnsiteJobHub } from './components/OnsiteJobHub';
 import { ScheduleSiteHub } from './components/ScheduleSiteHub';
 import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
@@ -181,6 +182,8 @@ export default function App() {
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
   const [activePortalQuoteId, setActivePortalQuoteId] = useState<string | undefined>(undefined);
+  const [sharedQuoteState, setSharedQuoteState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [sharedQuoteError, setSharedQuoteError] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
@@ -376,12 +379,52 @@ export default function App() {
       const pId = urlParams.get('projectId') || urlParams.get('portalProject');
       const tabParam = urlParams.get('tab');
       if (qId) {
+        const token = urlParams.get('token') || '';
+        const localQuote = quotes.find((q) => q.id === qId);
         setActivePortalQuoteId(qId);
-        const targetQ = quotes.find(q => q.id === qId);
-        if (targetQ?.projectId) {
-          setActivePortalProjectId(targetQ.projectId);
+        if (localQuote?.projectId) {
+          setActivePortalProjectId(localQuote.projectId);
         }
         setIsClientPortalMode(true);
+
+        if (token && localQuote?.clientToken && localQuote.clientToken !== token) {
+          setSharedQuoteError('This quote link is not valid. Ask Archtech for a new link.');
+          setSharedQuoteState('error');
+        } else if (token) {
+          if (!localQuote) setSharedQuoteState('loading');
+          void fetchClientQuote(qId, token)
+            .then((shared) => {
+              if (!shared) {
+                if (!localQuote) {
+                  setSharedQuoteError(
+                    'This quote link is not valid or has expired. Ask Archtech for a new link.'
+                  );
+                  setSharedQuoteState('error');
+                }
+                return;
+              }
+              setSharedQuoteState('idle');
+              setQuotes((prev) => {
+                const exists = prev.some((q) => q.id === shared.quote.id);
+                return exists
+                  ? prev.map((q) => (q.id === shared.quote.id ? shared.quote : q))
+                  : [shared.quote, ...prev];
+              });
+              setProjects((prev) => {
+                const exists = prev.some((p) => p.id === shared.project.id);
+                return exists ? prev : [shared.project, ...prev];
+              });
+              setActivePortalProjectId(shared.project.id);
+            })
+            .catch((err) => {
+              if (!localQuote) {
+                setSharedQuoteError(
+                  err instanceof Error ? err.message : 'The quote could not be loaded.'
+                );
+                setSharedQuoteState('error');
+              }
+            });
+        }
       } else if (pId) {
         setActivePortalProjectId(pId);
         setIsClientPortalMode(true);
@@ -1024,6 +1067,38 @@ export default function App() {
 
   const inJobShell = !isClientPortalMode && activeTab === 'projects' && Boolean(activeProject);
 
+  if (isClientPortalMode && sharedQuoteState !== 'idle') {
+    return (
+      <div className="min-h-screen bg-[#070b12] text-slate-100 font-sans flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0c1220] p-6 text-center space-y-4">
+          {sharedQuoteState === 'loading' ? (
+            <>
+              <div className="text-sm font-semibold text-white">Opening your quote…</div>
+              <p className="text-xs text-slate-400">Checking the secure link with Archtech.</p>
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-semibold text-rose-300">Quote link not available</div>
+              <p className="text-xs text-slate-400">{sharedQuoteError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSharedQuoteState('idle');
+                  setSharedQuoteError('');
+                  setIsClientPortalMode(false);
+                  window.history.replaceState({}, '', window.location.pathname);
+                }}
+                className="h-9 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
+              >
+                Back to app
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (isClientPortalMode) {
     return (
       <div className="min-h-screen min-h-[100dvh] bg-[#070b12] text-slate-100 font-sans antialiased">
@@ -1033,6 +1108,7 @@ export default function App() {
           activeProjectId={activePortalProjectId}
           quotes={quotes}
           activeQuoteId={activePortalQuoteId}
+          clientToken={new URLSearchParams(window.location.search).get('token') || undefined}
           catalogue={catalogue}
           onUpdateProject={handleUpdateProject}
           onUpdateQuote={handleUpdateQuote}

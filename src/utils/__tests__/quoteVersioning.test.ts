@@ -165,5 +165,23 @@ console.log(`Test 6: Digital Acceptance -> Quote Status: ${accQuote.status}, Loc
 if (accQuote.status !== 'accepted' || !accQuote.isLocked || accProj.contractValueNZD !== newQuote.totalNZD || !accProj.clientAccountActivated) {
   throw new Error('Acceptance lock or project activation mismatch');
 }
+if (accQuote.acceptedBy?.ipAddress !== undefined || accQuote.auditTrail?.[0]?.ipAddress !== undefined) {
+  throw new Error('Acceptance must not invent an IP address');
+}
+
+const withIp = acceptQuoteByClient(
+  newQuote,
+  'Julian Vance',
+  'julian@example.com',
+  'Julian Vance (Digital)',
+  mockProject,
+  { ipAddress: '203.0.113.9' }
+);
+if (
+  withIp.updatedQuote.acceptedBy?.ipAddress !== '203.0.113.9' ||
+  withIp.updatedQuote.auditTrail?.[0]?.ipAddress !== '203.0.113.9'
+) {
+  throw new Error('Acceptance must record the supplied IP address');
+}
 
 console.log('ALL 6 QUOTE VERSIONING & IMMUTABILITY TESTS PASSED DETERMINISTICALLY! ✓');

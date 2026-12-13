@@ -1,48 +1,52 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { 
-  calculateDynamicTrayPrice, 
-  calculateDynamicFlashingPrice, 
-  recalculateQuoteWithDynamicMatrix 
-} from '../pricingMatrix';
+import { recalculateQuoteWithDynamicMatrix } from '../pricingMatrix';
+import { resolveFlashingUnitRate, resolveTrayUnitRate } from '../pricingSource';
 import { INITIAL_PRICING_CATALOGUE } from '../../data/pricingCatalogue';
 import { Quote } from '../../types/crm';
 
 console.log('--- Starting Modular Dynamic Pricing Matrix Test Suite ---');
 
 // Test 1: Tray dynamic rate calculation for Super Seam 38mm in Vitor+ at 450mm
-const tray450 = calculateDynamicTrayPrice(
+const tray450 = resolveTrayUnitRate(
   'Archtech Super Seam 38mm' as any,
   'Kiwicolour® Vitor+ PVDF (The Roofing Store)' as any,
   450,
   INITIAL_PRICING_CATALOGUE
 );
+const tray450M2 = +(tray450.sellNZD * tray450.linearFactor).toFixed(2);
 console.log('Test 1: Tray at 450mm pan:', {
-  pricePerLm: tray450.pricePerLm,
-  pricePerM2: tray450.pricePerM2,
-  blankWidthMm: tray450.blankWidthMm
+  costPerLm: tray450.costNZD,
+  sellPerLm: tray450.sellNZD,
+  sellPerM2: tray450M2,
+  slitWidthMm: tray450.slitWidthMm,
+  source: tray450.source
 });
-assert.strictEqual(tray450.pricePerLm, 34.50, 'Standard 450mm tray should equal catalogue baseline $34.50');
-assert.strictEqual(tray450.blankWidthMm, 538, 'Blank width should be 450 + 88 = 538mm');
+assert.strictEqual(tray450.sellNZD, 34.50, 'Standard 450mm tray should equal the $34.50 price-book rate');
+assert.strictEqual(tray450.costNZD, 26.50, 'Standard 450mm tray should use the $26.50 price-book cost');
+assert.strictEqual(tray450.slitWidthMm, 540, 'Blank width should be 450 + 90 = 540mm');
+assert.strictEqual(tray450.source, 'price-book', 'Known tray must come from the price book');
 
-// Test 2: Changing pan size to 300mm recalculates pricePerLm and pricePerM2 automatically
-const tray300 = calculateDynamicTrayPrice(
+// Test 2: Changing pan size to 300mm recalculates the rate from the same source
+const tray300 = resolveTrayUnitRate(
   'Archtech Super Seam 38mm' as any,
   'Kiwicolour® Vitor+ PVDF (The Roofing Store)' as any,
   300,
   INITIAL_PRICING_CATALOGUE
 );
+const tray300M2 = +(tray300.sellNZD * tray300.linearFactor).toFixed(2);
 console.log('Test 2: Tray at 300mm pan:', {
-  pricePerLm: tray300.pricePerLm,
-  pricePerM2: tray300.pricePerM2,
-  blankWidthMm: tray300.blankWidthMm
+  costPerLm: tray300.costNZD,
+  sellPerLm: tray300.sellNZD,
+  sellPerM2: tray300M2,
+  slitWidthMm: tray300.slitWidthMm
 });
-assert.ok(tray300.pricePerLm < tray450.pricePerLm, '300mm tray should have lower linear metre cost due to narrower blank width');
-assert.strictEqual(tray300.blankWidthMm, 388, 'Blank width for 300mm pan should be 300 + 88 = 388mm');
-assert.ok(tray300.pricePerM2 > tray450.pricePerM2, '300mm tray requires more seams per m2 (3.33 lm/m2 vs 2.22 lm/m2), so m2 rate is higher');
+assert.ok(tray300.sellNZD < tray450.sellNZD, '300mm tray should have a lower linear metre rate due to narrower blank width');
+assert.strictEqual(tray300.slitWidthMm, 390, 'Blank width for 300mm pan should be 300 + 90 = 390mm');
+assert.ok(tray300M2 > tray450M2, '300mm tray needs more seams per m2, so the m2 rate is higher');
 
-// Test 3: Flashing dynamic rate calculation (Type + Material + Girth + Folds)
-const flashingApron = calculateDynamicFlashingPrice(
+// Test 3: Flashing rate comes from the same price-book source
+const flashingApron = resolveFlashingUnitRate(
   'Apron / Abutment Flashing' as any,
   'Kiwicolour® Vitor+ PVDF (The Roofing Store)' as any,
   '301-450mm',
@@ -50,10 +54,11 @@ const flashingApron = calculateDynamicFlashingPrice(
   INITIAL_PRICING_CATALOGUE
 );
 console.log('Test 3: Apron Flashing (301-450mm, 3 folds):', flashingApron);
-assert.strictEqual(flashingApron.baseRatePerLm, 39.00, 'Baseline 301-450mm Vitor+ flashing should be $39.00/lm');
-assert.strictEqual(flashingApron.extraFoldsAdder, 0, 'No extra folds for 3 folds');
+assert.strictEqual(flashingApron.sellNZD, 39.00, 'Baseline 301-450mm Vitor+ flashing should be $39.00/lm');
+assert.strictEqual(flashingApron.costNZD, 29.50, 'Baseline flashing cost should be $29.50/lm');
+assert.strictEqual(flashingApron.source, 'price-book', 'Known flashing must come from the price book');
 
-const flashingRidgeVent = calculateDynamicFlashingPrice(
+const flashingRidgeVent = resolveFlashingUnitRate(
   'Ridge Cap Vent' as any,
   'Kiwicolour® Vitor+ PVDF (The Roofing Store)' as any,
   '301-450mm',
@@ -61,9 +66,8 @@ const flashingRidgeVent = calculateDynamicFlashingPrice(
   INITIAL_PRICING_CATALOGUE
 );
 console.log('Test 3b: Ventilated Ridge Cap (301-450mm, 5 folds + vent mesh):', flashingRidgeVent);
-assert.strictEqual(flashingRidgeVent.extraFoldsAdder, 7.00, '2 extra folds at $3.50 each should equal $7.00');
-assert.strictEqual(flashingRidgeVent.specializedTypeAdder, 5.50, 'Ventilated ridge adds $5.50 for mesh baffle');
-assert.strictEqual(flashingRidgeVent.pricePerLm, 51.50, 'Total should be 39.00 + 7.00 + 5.50 = 51.50');
+assert.strictEqual(flashingRidgeVent.costNZD, 36.50, '2 extra folds at $3.50 each should add $7.00 cost');
+assert.strictEqual(flashingRidgeVent.sellNZD, 51.50, 'Total sell should be 39.00 + 7.00 + 5.50 = 51.50');
 
 // Test 4: Dynamic quote recalculation on an open quote creates a new dated version
 const mockQuote: any = {
@@ -150,6 +154,23 @@ assert.strictEqual(recalcResult.newQuote.version, 2, 'New quote must be version 
 assert.strictEqual(recalcResult.newQuote.quoteNumber, 'ARCH-Q-2026-999-v2', 'New quote number must end with -v2');
 assert.strictEqual(recalcResult.newQuote.material, 'The Roofing Store MagnaFlow®');
 assert.strictEqual(recalcResult.newQuote.roofAreaM2, 250, 'Raw roof area quantity must remain identical');
+
+// Test 4b: A pan switch reprices from the price book, not the old matrix.
+const panOnlyResult = recalculateQuoteWithDynamicMatrix(
+  mockQuote,
+  INITIAL_PRICING_CATALOGUE,
+  { panWidthMm: 300 }
+);
+assert.strictEqual(
+  panOnlyResult.newQuote.materialCostNZD,
+  15950,
+  '300mm pan must scale the $26.50 book cost by 390/540 and 1000/300 lm/m2'
+);
+assert.strictEqual(
+  panOnlyResult.newQuote.flashingsCostNZD,
+  590,
+  'Ridge flashing must use the $29.50 book cost, not the matrix bending rate'
+);
 
 // Test 5: Legal Lock on Accepted Quote
 const acceptedQuote: Quote = {

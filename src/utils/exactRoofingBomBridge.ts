@@ -1,4 +1,5 @@
 import {
+  AccessDifficulty,
   CoilMaterial,
   FlashingGirthTier,
   FlashingProfile,
@@ -35,11 +36,12 @@ import {
   WallPlan
 } from '../types/exactRoofing';
 import { LongRunProfileKey, RoofFacet } from '../types/longrun';
+import { MODULAR_TRAY_PROFILES } from './pricingMatrix';
 import {
-  calculateDynamicFlashingRate,
-  calculateDynamicTrayRate,
-  MODULAR_TRAY_PROFILES
-} from './pricingMatrix';
+  resolveFlashingUnitRate,
+  resolveLabourCostRate,
+  resolveTrayUnitRate
+} from './pricingSource';
 import { calculateGST } from './formatters';
 import {
   groupFlashingScheduleLines,
@@ -659,6 +661,8 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
   includeHardware?: boolean;
   includeUnderlay?: boolean;
   includeLabourEstimate?: boolean;
+  pitchDeg?: number;
+  accessDifficulty?: AccessDifficulty;
 }): {
   sections: SpreadsheetSection[];
   rows: SpreadsheetRow[];
@@ -684,10 +688,12 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
     markupPercent = 18,
     includeHardware = true,
     includeUnderlay = true,
-    includeLabourEstimate = true
+    includeLabourEstimate = true,
+    pitchDeg = 22.5,
+    accessDifficulty = 'Single Storey Easy'
   } = params;
 
-  const trayRate = calculateDynamicTrayRate(profile, material);
+  const trayRate = resolveTrayUnitRate(profile, material, 0);
   const profileDef = MODULAR_TRAY_PROFILES.find((p) => p.profile === profile) || MODULAR_TRAY_PROFILES[0];
   const panMm = profileDef.defaultPanSizeMm || 762;
   const mult = 1 + markupPercent / 100;
@@ -737,7 +743,7 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
   // Section 1: Long-run ordered sheets grouped by mill cut length
   if (bom.sheetGroups.length > 0) {
     bom.sheetGroups.forEach((grp) => {
-      const unitCost = +trayRate.ratePerLm.toFixed(2);
+      const unitCost = +trayRate.costNZD.toFixed(2);
       const unitSell = +(unitCost * mult).toFixed(2);
       const qtyLm = +grp.totalLm.toFixed(2);
       const totalSell = +(qtyLm * unitSell).toFixed(2);
@@ -764,18 +770,20 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
       });
     });
   } else if (bom.totalRoofAreaM2 > 0) {
-    const unitCost = +trayRate.ratePerM2.toFixed(2);
+    const unitCost = +(trayRate.costNZD * trayRate.linearFactor).toFixed(2);
     const unitSell = +(unitCost * mult).toFixed(2);
-    const qty = +bom.totalRoofAreaM2.toFixed(2);
+    // The ordered quantity carries the waste, so the cost and sell totals use
+    // the same number. The row itself must not apply waste a second time.
+    const qty = +(bom.totalRoofAreaM2 * (1 + bom.wastePercent / 100)).toFixed(2);
     rows.push({
       id: 'row-apex-area',
       sectionId: secSheetsId,
       itemCode: 'APEX-AREA',
-      description: `${profile} · ${colorName} (${bom.totalRoofAreaM2.toFixed(1)}m² modeled roof)`,
+      description: `${profile} · ${colorName} (${bom.totalRoofAreaM2.toFixed(1)}m² modeled roof + ${bom.wastePercent}% waste)`,
       category: 'Roof Cladding',
       quantity: qty,
       unit: 'm²',
-      wastagePercent: bom.wastePercent,
+      wastagePercent: 0,
       unitCostNZD: unitCost,
       markupPercent,
       unitSellNZD: unitSell,
@@ -792,8 +800,8 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
   bom.flashingAssignments.forEach((fl, idx) => {
     const flType = mapKindToFlashingType(fl.flashingKind);
     const girthTier = normalizeGirthTier(fl.girthTier, fl.developedBlankWidthMm);
-    const flRate = calculateDynamicFlashingRate(flType, material, girthTier, 4);
-    const unitCost = +flRate.ratePerLm.toFixed(2);
+    const flRate = resolveFlashingUnitRate(flType, material, girthTier, 4);
+    const unitCost = +flRate.costNZD.toFixed(2);
     const unitSell = +(unitCost * mult).toFixed(2);
     const qtyLm = +fl.totalLinearMetres.toFixed(2);
     const resolvedCode = resolveFlashingProductCode({
@@ -922,14 +930,16 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
       colorTag: '#6366f1',
       sectionType: 'labour'
     });
-    const labCostPerM2 = 42;
+    const labourRate = resolveLabourCostRate(profile, pitchDeg, accessDifficulty);
+    const labCostPerM2 = labourRate.costPerM2;
     const labSellPerM2 = +(labCostPerM2 * mult).toFixed(2);
     const areaQty = +bom.totalRoofAreaM2.toFixed(1);
+    const accessText = accessDifficulty.replace(' Storey', '-storey').replace(' / Cliffside / Complex', '');
     rows.push({
       id: 'row-apex-lab',
       sectionId: secLabourId,
       itemCode: 'LAB-ROOF-INST',
-      description: `LBP Long-Run Roof Installation & Flashing Fixings (${bom.totalSheetsCount} sheets)`,
+      description: `LBP Long-Run Roof Installation & Flashing Fixings (${bom.totalSheetsCount} sheets) · ${pitchDeg}° pitch × ${labourRate.pitchFactor} · ${accessText} × ${labourRate.accessFactor}`,
       category: 'Labour',
       quantity: areaQty,
       unit: 'm²',
@@ -990,6 +1000,8 @@ export function buildQuoteSections(
     includeHardware?: boolean;
     includeUnderlay?: boolean;
     includeLabourEstimate?: boolean;
+    pitchDeg?: number;
+    accessDifficulty?: AccessDifficulty;
   }
 ) {
   if (!snapshot || !snapshot.areaSanityOk || snapshot.bom?.areaSanityWarning) {
@@ -1006,7 +1018,9 @@ export function buildQuoteSections(
     markupPercent: opts?.markupPercent,
     includeHardware: opts?.includeHardware,
     includeUnderlay: opts?.includeUnderlay,
-    includeLabourEstimate: opts?.includeLabourEstimate
+    includeLabourEstimate: opts?.includeLabourEstimate,
+    pitchDeg: opts?.pitchDeg,
+    accessDifficulty: opts?.accessDifficulty
   });
 }
 
@@ -1038,6 +1052,11 @@ export function applyBomToQuoteObject(params: {
   }
 
   const effectiveBom = envelope.bom;
+  const structuralPlanes = (envelope.model.planes || []).filter((plane) => !plane.isVirtualAssetPlane);
+  const pitchDeg =
+    structuralPlanes.length > 0
+      ? Math.max(...structuralPlanes.map((plane) => plane.pitchDeg || 0))
+      : 22.5;
   const built = buildQuoteSections(envelope, {
     profile: quote.profile,
     material: quote.material,
@@ -1045,7 +1064,9 @@ export function applyBomToQuoteObject(params: {
     markupPercent: quote.markupPercent || 18,
     includeHardware,
     includeUnderlay,
-    includeLabourEstimate
+    includeLabourEstimate,
+    pitchDeg,
+    accessDifficulty: quote.accessDifficulty
   });
 
   const isApexSectionId = (id?: string) => Boolean(id && id.startsWith('sec-apex-'));
@@ -1070,14 +1091,33 @@ export function applyBomToQuoteObject(params: {
   const materialTotalNZD = sumRows(['Roof Cladding', 'Wall Cladding', 'Sheets']);
   const flashingsTotalNZD = sumRows(['Flashings']);
   const hardwareTotalNZD = sumRows(['Hardware', 'Underlay', 'Fixings']);
-  const freightTotalNZD = quote.freightTotalNZD || 0;
   const labourTotalNZD = sumRows(['Labour']);
 
-  const subtotalNZD = +(
-    nextRows.reduce((s, r) => s + r.totalNZD, 0) + freightTotalNZD
-  ).toFixed(2);
+  // Freight is either a row or a quote-level amount, never both. When a
+  // freight row exists it is the single source and the field is ignored.
+  const freightRows = nextRows.filter((row) => row.category === 'Freight');
+  const freightRowTotal = +freightRows.reduce((sum, row) => sum + (row.totalNZD || 0), 0).toFixed(2);
+  const freightRowCost = +freightRows
+    .reduce(
+      (sum, row) =>
+        sum + (row.unitCostNZD || 0) * (row.quantity || 0) * (1 + (row.wastagePercent || 0) / 100),
+      0
+    )
+    .toFixed(2);
+  const freightTotalNZD = freightRows.length > 0 ? freightRowTotal : quote.freightTotalNZD || 0;
+  const freightCostNZD = freightRows.length > 0 ? freightRowCost : quote.freightCostNZD || 0;
+  const goodsSubtotal = nextRows
+    .filter((row) => row.category !== 'Freight')
+    .reduce((sum, row) => sum + (row.totalNZD || 0), 0);
+
+  const subtotalNZD = +(goodsSubtotal + freightTotalNZD).toFixed(2);
+  const rowCost = nextRows.reduce(
+    (sum, row) =>
+      sum + (row.unitCostNZD || 0) * (row.quantity || 0) * (1 + (row.wastagePercent || 0) / 100),
+    0
+  );
   const costTotalNZD = +(
-    nextRows.reduce((s, r) => s + r.quantity * r.unitCostNZD, 0) + (quote.freightCostNZD || 0)
+    rowCost + (freightRows.length > 0 ? 0 : quote.freightCostNZD || 0)
   ).toFixed(2);
   const { gst, total } = calculateGST(subtotalNZD);
 
@@ -1106,6 +1146,8 @@ export function applyBomToQuoteObject(params: {
     hardwareTotalNZD,
     labourCostNZD: sumCost(['Labour']),
     labourTotalNZD,
+    freightCostNZD,
+    freightTotalNZD,
     costTotalNZD,
     markupAmountNZD: +(subtotalNZD - costTotalNZD).toFixed(2),
     subtotalNZD,

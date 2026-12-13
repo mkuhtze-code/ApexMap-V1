@@ -3,11 +3,11 @@ import {
   CoilMaterial, 
   FlashingGirthTier, 
   FlashingType, 
-  MasterPricingCatalogue,
   Quote,
   QuoteAuditEntry 
 } from '../types/crm';
 import { calculateQuoteValidUntil, generateClientQuoteToken } from './quoteVersioning';
+import { resolveFlashingUnitRate, resolveTrayUnitRate } from './pricingSource';
 import { getCommercialSettings } from '../lib/commercial';
 import {
   readCachedMatrix,
@@ -613,7 +613,7 @@ export interface RegenerateQuoteParams {
 /**
  * Generates a brand new dated quote version when a client or staff requests a material change,
  * pan-size change, or price matrix refresh.
- * Quantities remain identical; rates are recalculated dynamically from the matrix.
+ * Quantities remain identical; rates are recalculated from the shared rate source.
  */
 export function regenerateQuoteVersionWithMatrix({
   previousQuote,
@@ -638,33 +638,33 @@ export function regenerateQuoteVersionWithMatrix({
   const newQuoteNumber = `${baseNumber}-v${nextVersion}`;
   const newQuoteId = `q-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
-  // 1. Recalculate Tray Scope using Dynamic Matrix
-  const trayResult = calculateDynamicTrayRate(targetProfile, targetMaterial, targetPanSizeMm);
+  // 1. Recalculate Tray Scope from the shared rate source
+  const trayResult = resolveTrayUnitRate(targetProfile, targetMaterial, targetPanSizeMm || 0);
   const areaM2 = previousQuote.roofAreaM2 || 100;
-  const materialCost = Number((areaM2 * trayResult.ratePerM2).toFixed(2));
+  const materialCost = Number((areaM2 * trayResult.costNZD * trayResult.linearFactor).toFixed(2));
   const markupMult = 1 + markupPercent / 100;
   const materialTotal = Number((materialCost * markupMult).toFixed(2));
 
-  // 2. Recalculate Flashings using Dynamic Matrix (preserving all site measure lengths)
+  // 2. Recalculate Flashings from the shared rate source (preserving all site measure lengths)
   let flashingsTotal = 0;
   let flashingsCost = 0;
   const updatedFlashings = (previousQuote.flashings || []).map(fl => {
-    const flashResult = calculateDynamicFlashingRate(
+    const flashResult = resolveFlashingUnitRate(
       fl.type || 'Apron / Abutment Flashing',
       targetMaterial,
       fl.girthTier || '301-450mm',
       fl.foldsCount || 3
     );
     const length = fl.quantityLm || fl.lengthLm || 10;
-    const cost = Number((length * flashResult.ratePerLm).toFixed(2));
+    const cost = Number((length * flashResult.costNZD).toFixed(2));
     const total = Number((cost * markupMult).toFixed(2));
     flashingsCost += cost;
     flashingsTotal += total;
     return {
       ...fl,
       material: targetMaterial,
-      baseRatePerLm: flashResult.baseBendingRatePerLm,
-      calculatedRatePerLm: flashResult.ratePerLm,
+      baseRatePerLm: flashResult.costNZD,
+      calculatedRatePerLm: flashResult.costNZD,
       totalNZD: total
     };
   });
@@ -693,8 +693,8 @@ export function regenerateQuoteVersionWithMatrix({
       // Tray lines
       if (row.matrixType === 'tray' || row.sectionId === 'sec-1' || row.category === 'Roofing Trays' || row.category === 'Roll-Formed Trays') {
         const actualPan = targetPanSizeMm || row.panSizeMm || 450;
-        const trayCalc = calculateDynamicTrayRate(targetProfile, targetMaterial, actualPan);
-        const unitSell = Math.round(trayCalc.ratePerLm * markupMult * 100) / 100;
+        const trayCalc = resolveTrayUnitRate(targetProfile, targetMaterial, actualPan);
+        const unitSell = Math.round(trayCalc.costNZD * markupMult * 100) / 100;
         const lineTotal = Math.round((row.quantity || 0) * unitSell * 100) / 100;
         return {
           ...row,
@@ -704,7 +704,7 @@ export function regenerateQuoteVersionWithMatrix({
           material: targetMaterial,
           panSizeMm: actualPan,
           description: `${targetProfile} (${actualPan}mm pan, ${targetMaterial})`,
-          unitCostNZD: trayCalc.ratePerLm,
+          unitCostNZD: trayCalc.costNZD,
           markupPercent: markupPercent,
           unitSellNZD: unitSell,
           totalNZD: lineTotal,
@@ -716,8 +716,8 @@ export function regenerateQuoteVersionWithMatrix({
       if (row.matrixType === 'flashing' || row.sectionId === 'sec-2' || row.category === 'Flashings') {
         const fType = row.flashingType || (row.description.includes('Ridge') ? 'Ridge Cap Vent' : row.description.includes('Barge') ? 'Barge Flashing / Roll' : 'Apron / Abutment Flashing');
         const gTier = row.girthTier || '301-450mm';
-        const flashCalc = calculateDynamicFlashingRate(fType as any, targetMaterial, gTier, row.foldsCount || 3);
-        const unitSell = Math.round(flashCalc.ratePerLm * markupMult * 100) / 100;
+        const flashCalc = resolveFlashingUnitRate(fType as any, targetMaterial, gTier, row.foldsCount || 3);
+        const unitSell = Math.round(flashCalc.costNZD * markupMult * 100) / 100;
         const lineTotal = Math.round((row.quantity || 0) * unitSell * 100) / 100;
         return {
           ...row,
@@ -727,7 +727,7 @@ export function regenerateQuoteVersionWithMatrix({
           material: targetMaterial,
           girthTier: gTier,
           description: `${fType} (${gTier}, ${targetMaterial})`,
-          unitCostNZD: flashCalc.ratePerLm,
+          unitCostNZD: flashCalc.costNZD,
           markupPercent: markupPercent,
           unitSellNZD: unitSell,
           totalNZD: lineTotal,
@@ -746,7 +746,7 @@ export function regenerateQuoteVersionWithMatrix({
   const gst = Number((subtotal * (getCommercialSettings().gstPercent / 100)).toFixed(2));
   const total = Number((subtotal + gst).toFixed(2));
 
-  const defaultReason = `Specification re-priced: ${targetProfile} in ${targetMaterial} (${targetColor}) with dynamic matrix lookup. Quantities preserved.`;
+  const defaultReason = `Specification re-priced: ${targetProfile} in ${targetMaterial} (${targetColor}) from the shared rate source. Quantities preserved.`;
   const effectiveReason = reason || defaultReason;
 
   // Mark previous quote as superseded
@@ -823,98 +823,6 @@ export function regenerateQuoteVersionWithMatrix({
   };
 
   return { newQuote, updatedPreviousQuote };
-}
-
-// Backwards-compatible aliases for test suites and legacy callers
-export function calculateDynamicTrayPrice(
-  profile: RoofingProfile,
-  material: CoilMaterial,
-  panSizeMm: number = 450,
-  catalogue?: MasterPricingCatalogue
-) {
-  const actualPan = panSizeMm || 450;
-  const upstand = 88;
-  const blankWidthMm = actualPan + upstand;
-
-  const baseline = catalogue?.profileMaterialPrices?.find(
-    p => p.profile === profile && p.material === material
-  );
-
-  if (baseline && actualPan === (baseline.defaultPanWidthMm || 450)) {
-    const pricePerLm = baseline.pricePerLm;
-    const pricePerM2 = Number(((pricePerLm * 1000) / actualPan).toFixed(2));
-    return {
-      pricePerLm,
-      pricePerM2,
-      ratePerLm: pricePerLm,
-      ratePerM2: pricePerM2,
-      blankWidthMm,
-      slitWidthMm: blankWidthMm,
-      formingCostPerLm: 12.00,
-      coilCostPerLm: Number((pricePerLm - 12.00).toFixed(2)),
-      linearFactor: Number((1000 / actualPan).toFixed(2))
-    };
-  }
-
-  const baseRate = baseline ? baseline.pricePerLm : 34.50;
-  const defaultPan = baseline?.defaultPanWidthMm || 450;
-  const pricePerLm = Number(((baseRate * blankWidthMm) / (defaultPan + upstand)).toFixed(2));
-  const pricePerM2 = Number(((pricePerLm * 1000) / actualPan).toFixed(2));
-
-  return {
-    pricePerLm,
-    pricePerM2,
-    ratePerLm: pricePerLm,
-    ratePerM2: pricePerM2,
-    blankWidthMm,
-    slitWidthMm: blankWidthMm,
-    formingCostPerLm: 12.00,
-    coilCostPerLm: Number((pricePerLm - 12.00).toFixed(2)),
-    linearFactor: Number((1000 / actualPan).toFixed(2))
-  };
-}
-
-export function calculateDynamicFlashingPrice(
-  type: FlashingType,
-  material: CoilMaterial,
-  girthTier: FlashingGirthTier,
-  foldsCount: number = 3,
-  catalogue?: MasterPricingCatalogue
-) {
-  let baseRatePerLm = 39.00;
-  const girthEntry = (catalogue?.flashingGirthMatrix as any[])?.find(
-    (g: any) => g.girthTier === girthTier && g.material === material
-  );
-  if (girthEntry) {
-    baseRatePerLm = girthEntry.pricePerLm || girthEntry.baseRatePerLm || 39.00;
-  } else {
-    switch (girthTier) {
-      case '0-150mm': baseRatePerLm = 24.50; break;
-      case '151-300mm': baseRatePerLm = 31.50; break;
-      case '301-450mm': baseRatePerLm = 39.00; break;
-      case '451-600mm': baseRatePerLm = 47.00; break;
-      case '601-900mm': baseRatePerLm = 59.00; break;
-      case '901-1200mm': baseRatePerLm = 74.00; break;
-    }
-  }
-
-  const extraFolds = Math.max(0, foldsCount - 3);
-  const extraFoldsAdder = extraFolds * 3.50;
-  const isVentOrComplex = type === 'Ridge Cap Vent' || type === 'Custom Internal Box Gutter';
-  const specializedTypeAdder = isVentOrComplex ? 5.50 : 0;
-  const pricePerLm = Number((baseRatePerLm + extraFoldsAdder + specializedTypeAdder).toFixed(2));
-
-  return {
-    pricePerLm,
-    ratePerLm: pricePerLm,
-    baseRatePerLm,
-    extraFoldsAdder,
-    specializedTypeAdder,
-    maxGirthMm: GIRTH_TIER_MAX_MM[girthTier] || 450,
-    baseBendingRatePerLm: 14.50,
-    coilCostPerLm: baseRatePerLm - 14.50,
-    extraFoldCostPerLm: extraFoldsAdder
-  };
 }
 
 export function recalculateQuoteWithDynamicMatrix(
@@ -1051,8 +959,8 @@ export function pushMatrixUpdatesToOpenQuotes(
           const profile = row.profile || quote.profile || 'Archtech Super Seam 38mm';
           const material = row.material || quote.material || 'The Roofing Store MagnaFlow®';
           const panMm = row.panSizeMm || (quote as any).panWidthMm || 450;
-          const calc = calculateDynamicTrayRate(profile, material, panMm);
-          const unitSell = Math.round(calc.ratePerLm * markupMult * 100) / 100;
+          const calc = resolveTrayUnitRate(profile, material, panMm);
+          const unitSell = Math.round(calc.costNZD * markupMult * 100) / 100;
           const lineTotal = Math.round((row.quantity || 0) * unitSell * 100) / 100;
 
           if (row.unitSellNZD !== unitSell || row.totalNZD !== lineTotal) {
@@ -1064,7 +972,7 @@ export function pushMatrixUpdatesToOpenQuotes(
               profile,
               material,
               panSizeMm: panMm,
-              unitCostNZD: calc.ratePerLm,
+              unitCostNZD: calc.costNZD,
               unitSellNZD: unitSell,
               totalNZD: lineTotal,
               formula: `=${row.quantity} * ${unitSell}`
@@ -1077,8 +985,8 @@ export function pushMatrixUpdatesToOpenQuotes(
           const fType = row.flashingType || (row.description.includes('Ridge') ? 'Ridge Cap Vent' : 'Apron / Abutment Flashing');
           const material = row.material || quote.material || 'The Roofing Store MagnaFlow®';
           const gTier = row.girthTier || '301-450mm';
-          const calc = calculateDynamicFlashingRate(fType as any, material, gTier, row.foldsCount || 3);
-          const unitSell = Math.round(calc.ratePerLm * markupMult * 100) / 100;
+          const calc = resolveFlashingUnitRate(fType as any, material, gTier, row.foldsCount || 3);
+          const unitSell = Math.round(calc.costNZD * markupMult * 100) / 100;
           const lineTotal = Math.round((row.quantity || 0) * unitSell * 100) / 100;
 
           if (row.unitSellNZD !== unitSell || row.totalNZD !== lineTotal) {
@@ -1090,7 +998,7 @@ export function pushMatrixUpdatesToOpenQuotes(
               flashingType: fType as any,
               material,
               girthTier: gTier,
-              unitCostNZD: calc.ratePerLm,
+              unitCostNZD: calc.costNZD,
               unitSellNZD: unitSell,
               totalNZD: lineTotal,
               formula: `=${row.quantity} * ${unitSell}`

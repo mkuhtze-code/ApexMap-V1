@@ -190,6 +190,15 @@ function cleanMilestones(value: unknown, fallback: ProposalMilestone[]): Proposa
   return cleaned.length > 0 ? cleaned : fallback.map((m) => ({ ...m }));
 }
 
+/** Returns an error message when the split is not 100%, or null when it is valid. */
+export function milestoneSplitError(milestones: ProposalMilestone[] | null | undefined): string | null {
+  if (!milestones || milestones.length === 0) return null;
+  const total = milestonePercentTotal(milestones);
+  return Math.abs(total - 100) > 0.01
+    ? `Payment milestones must add up to 100%. They currently add up to ${total}%.`
+    : null;
+}
+
 export function milestonePercentTotal(milestones: ProposalMilestone[]): number {
   return Math.round(
     milestones.reduce((sum, m) => sum + (Number.isFinite(m.percentage) ? m.percentage : 0), 0) * 100

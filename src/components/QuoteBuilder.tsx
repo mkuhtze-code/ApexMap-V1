@@ -129,6 +129,7 @@ import {
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import type { CompanySettings } from '../lib/companySettings';
 import { getSupplierBranchNames } from '../lib/companySettings';
+import { milestoneSplitError } from '../lib/proposalPreferences';
 
 function buildDefaultProposalCoverLetter(
   quote: Quote,
@@ -298,6 +299,18 @@ export const QuoteBuilder: React.FC<Props> = ({
   ]);
 
   const persistQuoteUpdate = (updated: Quote) => {
+    // The proposal prints these percentages, so a changed split that does not add
+    // up to 100% must never reach the quote.
+    const previous = quotes.find((q) => q.id === updated.id);
+    const before = JSON.stringify(previous?.proposalPaymentMilestones ?? null);
+    const after = JSON.stringify(updated.proposalPaymentMilestones ?? null);
+    if (before !== after) {
+      const splitError = milestoneSplitError(updated.proposalPaymentMilestones);
+      if (splitError) {
+        showMatrixToast(splitError, 'error');
+        return;
+      }
+    }
     const exists = quotes.some((q) => q.id === updated.id);
     if (exists) {
       onUpdateQuote(updated);
@@ -1435,6 +1448,11 @@ export const QuoteBuilder: React.FC<Props> = ({
   }, [activeQuote.id]);
 
   const handleSaveProposalPreferences = () => {
+    const splitError = milestoneSplitError(paymentMilestones);
+    if (splitError) {
+      showMatrixToast(splitError, 'error');
+      return;
+    }
     persistQuoteUpdate({
       ...activeQuote,
       proposalTemplate,

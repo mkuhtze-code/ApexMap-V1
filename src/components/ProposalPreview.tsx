@@ -33,6 +33,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import { resolveProposalPreferences } from '../lib/proposalPreferences';
 
 export interface ProposalPreviewProps {
   quote: Quote;
@@ -82,17 +83,26 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
 }) => {
   const companySettings = useCompanySettings();
   const { tradeName, lbpSupervisorName, lbpNumber, warrantyYears } = companySettings.companyProfile;
+  const commercial = getCommercialSettings();
+
+  // Saved quote preferences win, then the company defaults.
+  const proposalPrefs = useMemo(
+    () => resolveProposalPreferences(quote, companySettings.proposal),
+    [quote, companySettings.proposal]
+  );
+
+  /** Writes a preference change back to the quote so it survives a reload. */
+  const saveProposalPrefs = (patch: Partial<Quote>) => {
+    if (!onUpdateQuote) return;
+    onUpdateQuote({ ...quote, ...patch });
+  };
 
   // Presentation Controls State
-  const [template, setTemplate] = useState<ProposalTemplate>(() => {
-    if (quote.proposalTemplate) return quote.proposalTemplate as ProposalTemplate;
-    if (quote.category === 'Residential Re-Roof' || quote.profile?.includes('Corrugate')) {
-      return 'residential_reroof';
-    }
-    return 'architectural';
-  });
+  const [template, setTemplate] = useState<ProposalTemplate>(() => proposalPrefs.template);
 
-  const [detailLevel, setDetailLevel] = useState<ProposalDetailLevel>('holistic');
+  const [detailLevel, setDetailLevel] = useState<ProposalDetailLevel>(
+    () => proposalPrefs.detailLevel
+  );
   const [isEditingCoverLetter, setIsEditingCoverLetter] = useState(false);
   const [coverLetterText, setCoverLetterText] = useState(
     quote.proposalCoverLetter ||
@@ -285,36 +295,23 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   }, [selectedOptionalUpgrades, optionalUpgradesList]);
 
   const contractSubtotal = baseSubtotalNZD + upgradesTotal;
-  const contractGst = Math.round(contractSubtotal * (getCommercialSettings().gstPercent / 100) * 100) / 100;
+  const contractGst = Math.round(contractSubtotal * (commercial.gstPercent / 100) * 100) / 100;
   const contractGrandTotal = contractSubtotal + contractGst;
 
-  // Inclusions & Exclusions
-  const scopeInclusions = [
-    'Complete supply and precision roll-forming of specified profiled metal roofing and cladding',
-    'Heavy-duty micro-porous synthetic breather underlay installed with 150mm taped laps',
-    'Concealed marine-grade fixing cleats / fasteners with allowance for thermal movement',
-    'Custom workshop-folded flashings with safety hem edges and 85mm upstands (NZBC E2/AS1)',
-    'WorkSafe NZ certified perimeter edge protection / tubular scaffolding where scheduled',
-    'Producer Statement PS3 (Construction) issued by Licensed Building Practitioner Marcus Kuhtze (BP134821)',
-    'The Roofing Store 25-Year to 35-Year manufacturer substrate and coating performance warranty',
-    'Archtech 10-Year Workmanship and Weathertightness Guarantee'
-  ];
+  // Inclusions, exclusions, milestones and terms from the saved quote or company settings.
+  const scopeInclusions = proposalPrefs.inclusions;
+  const scopeExclusions = proposalPrefs.exclusions;
+  const paymentMilestones = proposalPrefs.paymentMilestones;
 
-  const scopeExclusions = [
-    'Supply and installation of structural timber framing, trusses, or plywood substrate (by Builder)',
-    'Internal electrical, plumbing, insulation, or painting works',
-    'Building consent council application fees and processing charges',
-    'Structural steel framing modifications or substrate remedial work not explicitly scheduled',
-    'Connection to underground stormwater mains beyond downpipe shoe level'
-  ];
-
-  // Statutory Payment Milestones (NZ CCA 2002)
-  const paymentMilestones = [
-    { stage: 'Deposit / Coil Commitment', percentage: 30, description: 'Upon signing to secure raw coil allocation at The Roofing Store' },
-    { stage: 'Substrate & Underlay Complete', percentage: 30, description: 'Following site measure, moisture check & underlay install' },
-    { stage: 'Profile Trays & Cladding Fixed', percentage: 30, description: 'Upon completion of tray fixing and mechanical double-seaming' },
-    { stage: 'Practical Completion & PS3', percentage: 10, description: 'Upon flashing completion, final inspection and PS3 issuance' }
-  ];
+  const handleToggleCoverLetterEdit = () => {
+    if (isEditingCoverLetter) {
+      const next = coverLetterText.trim();
+      if (next && next !== (quote.proposalCoverLetter || '')) {
+        saveProposalPrefs({ proposalCoverLetter: next });
+      }
+    }
+    setIsEditingCoverLetter(!isEditingCoverLetter);
+  };
 
   const handleClientAccept = (e: React.FormEvent) => {
     e.preventDefault();
@@ -351,7 +348,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
               <div className="bg-slate-100 p-1 rounded-xl border border-slate-200 flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setTemplate('architectural')}
+                  onClick={() => {
+                    setTemplate('architectural');
+                    saveProposalPrefs({ proposalTemplate: 'architectural' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     template === 'architectural'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
@@ -362,7 +362,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTemplate('residential_reroof')}
+                  onClick={() => {
+                    setTemplate('residential_reroof');
+                    saveProposalPrefs({ proposalTemplate: 'residential_reroof' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     template === 'residential_reroof'
                       ? 'bg-amber-600 text-white shadow-2xs font-bold'
@@ -373,7 +376,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTemplate('modern_minimal')}
+                  onClick={() => {
+                    setTemplate('modern_minimal');
+                    saveProposalPrefs({ proposalTemplate: 'modern_minimal' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     template === 'modern_minimal'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
@@ -384,7 +390,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTemplate('commercial_tender')}
+                  onClick={() => {
+                    setTemplate('commercial_tender');
+                    saveProposalPrefs({ proposalTemplate: 'commercial_tender' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     template === 'commercial_tender'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
@@ -405,7 +414,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
               <div className="bg-slate-100 p-1 rounded-xl border border-slate-200 flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setDetailLevel('holistic')}
+                  onClick={() => {
+                    setDetailLevel('holistic');
+                    saveProposalPrefs({ proposalDetailLevel: 'holistic' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     detailLevel === 'holistic'
                       ? 'bg-slate-900 text-white shadow-2xs font-bold'
@@ -417,7 +429,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDetailLevel('itemized_no_rates')}
+                  onClick={() => {
+                    setDetailLevel('itemized_no_rates');
+                    saveProposalPrefs({ proposalDetailLevel: 'itemized_no_rates' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     detailLevel === 'itemized_no_rates'
                       ? 'bg-slate-900 text-white shadow-2xs font-bold'
@@ -429,7 +444,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDetailLevel('itemized_rates')}
+                  onClick={() => {
+                    setDetailLevel('itemized_rates');
+                    saveProposalPrefs({ proposalDetailLevel: 'itemized_rates' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     detailLevel === 'itemized_rates'
                       ? 'bg-slate-900 text-white shadow-2xs font-bold'
@@ -441,7 +459,10 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDetailLevel('section_summary')}
+                  onClick={() => {
+                    setDetailLevel('section_summary');
+                    saveProposalPrefs({ proposalDetailLevel: 'section_summary' });
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     detailLevel === 'section_summary'
                       ? 'bg-slate-900 text-white shadow-2xs font-bold'
@@ -532,7 +553,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 <span className="font-bold text-white text-xs">{formatDate(quote.createdAt)}</span>
               </div>
               <div className="pt-1">
-                <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Validity (30 Days)</span>
+                <span className="text-slate-400 text-[10px] uppercase tracking-wider block">Validity ({commercial.quoteValidityDays} Days)</span>
                 <span className="font-semibold text-amber-400 text-xs">{formatDate(quote.expiresAt)}</span>
               </div>
               <div className="text-[10px] text-emerald-400 font-bold pt-1">
@@ -712,7 +733,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => setIsEditingCoverLetter(!isEditingCoverLetter)}
+                onClick={handleToggleCoverLetterEdit}
                 className="text-[11px] text-sky-700 hover:text-sky-900 font-semibold cursor-pointer print:hidden flex items-center gap-1"
               >
                 <Pencil className="w-3 h-3" />
@@ -1074,6 +1095,23 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
             </div>
           </div>
 
+          {/* Terms of Trade & Payment */}
+          {proposalPrefs.terms.trim() && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  Terms of Trade &amp; Payment
+                </h4>
+                <span className="text-[10px] font-mono text-slate-400">Company standard terms</span>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-[11px] text-slate-700 leading-relaxed whitespace-pre-line">
+                  {proposalPrefs.terms}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Final Financial Totals Block */}
           <div className="bg-slate-900 text-white rounded-2xl p-6 space-y-3 font-mono shadow-md">
             <div className="flex items-center justify-between text-xs text-slate-300">
@@ -1091,11 +1129,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
               <span className="font-bold">{formatNZD(contractSubtotal)}</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>New Zealand Goods &amp; Services Tax (15% GST):</span>
+              <span>New Zealand Goods &amp; Services Tax ({commercial.gstPercent}% GST):</span>
               <span>{formatNZD(contractGst)}</span>
             </div>
             <div className="flex items-center justify-between text-lg sm:text-xl font-bold text-emerald-400 pt-3 border-t border-slate-700">
-              <span>Total Contract Investment (Incl. 15% GST):</span>
+              <span>Total Contract Investment (Incl. {commercial.gstPercent}% GST):</span>
               <span>{formatNZD(contractGrandTotal)}</span>
             </div>
           </div>

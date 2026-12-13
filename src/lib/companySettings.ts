@@ -15,6 +15,12 @@ import {
   normalizeCommercialSettings
 } from './commercial';
 import { canManageCompanySettings, STAGE_ORDER } from './authority';
+import {
+  DEFAULT_PROPOSAL_PREFERENCES,
+  milestonePercentTotal,
+  normalizeProposalPreferences,
+  ProposalPreferences
+} from './proposalPreferences';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { UserPreferences } from './userPreferences';
 import { DEFAULT_SUPPLIERS, normalizeSuppliers, Supplier, supplierBranchNames } from './suppliers';
@@ -114,6 +120,8 @@ export interface CompanySettings {
     weatherTightSequenceNote: string;
   };
   commercial: CommercialSettings;
+  /** Default inclusions, exclusions, payment milestones and terms for proposals. */
+  proposal: ProposalPreferences;
 }
 
 export const SUPPLIER_BRANCH_OPTIONS: string[] = [
@@ -327,7 +335,13 @@ export function getDefaults(): CompanySettings {
       weatherTightSequenceNote:
         'Dry-in synthetic underlay and flashings prior to tray clip-down; seal lap zones daily.'
     },
-    commercial: { ...DEFAULT_COMMERCIAL_SETTINGS }
+    commercial: { ...DEFAULT_COMMERCIAL_SETTINGS },
+    proposal: {
+      ...DEFAULT_PROPOSAL_PREFERENCES,
+      inclusions: [...DEFAULT_PROPOSAL_PREFERENCES.inclusions],
+      exclusions: [...DEFAULT_PROPOSAL_PREFERENCES.exclusions],
+      paymentMilestones: DEFAULT_PROPOSAL_PREFERENCES.paymentMilestones.map((m) => ({ ...m }))
+    }
   };
 }
 
@@ -349,6 +363,7 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
   const gd = (raw.geometryDefaults || {}) as Partial<CompanySettings['geometryDefaults']>;
   const sd = (raw.siteDefaults || {}) as Partial<CompanySettings['siteDefaults']>;
   const cm = (raw.commercial || {}) as Partial<CommercialSettings>;
+  const pp = (raw.proposal || {}) as Partial<ProposalPreferences>;
   const nextColours =
     Array.isArray(cd.colours) && cd.colours.length > 0
       ? Array.from(
@@ -510,7 +525,8 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
       ...base.siteDefaults,
       ...sd
     },
-    commercial: normalizeCommercialSettings({ ...base.commercial, ...cm })
+    commercial: normalizeCommercialSettings({ ...base.commercial, ...cm }),
+    proposal: normalizeProposalPreferences(pp, base.proposal)
   };
 }
 
@@ -623,6 +639,15 @@ export function validateCompanySettings(settings: CompanySettings): {
   });
   if (!settings.catalogueDefaults.colours.some((colour) => colour.trim())) {
     errors.push('Keep at least one colour in the company colour list.');
+  }
+
+  if (settings.proposal) {
+    const milestoneTotal = milestonePercentTotal(settings.proposal.paymentMilestones);
+    if (Math.abs(milestoneTotal - 100) > 0.01) {
+      errors.push(
+        `Proposal payment milestones must add up to 100%. They currently add up to ${milestoneTotal}%.`
+      );
+    }
   }
 
   if (!settings.commercial) {

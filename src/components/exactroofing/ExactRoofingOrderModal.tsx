@@ -52,14 +52,15 @@ import {
   getDefaultDeliveryMethod,
   getDeliveryEtaLabel,
   getEnabledDeliveryMethods,
-  SUPPLIER_BRANCH_OPTIONS
+  getSupplierBranchNames
 } from '../../lib/companySettings';
 import { buildOrderPackViaPipeline } from '../../utils/roofPipeline';
 import {
   MODULAR_COIL_MATERIALS,
   MODULAR_TRAY_PROFILES
 } from '../../utils/pricingMatrix';
-import { formatNZDWithDecimals } from '../../utils/formatters';
+import { formatNZD, formatNZDWithDecimals } from '../../utils/formatters';
+import { findSupplierBranch } from '../../lib/suppliers';
 import { useAuth } from '../../contexts/AuthContext';
 import { getGoogleDriveAccessToken } from '../../lib/googleAuth';
 import { uploadJobFile } from '../../lib/googleDrive';
@@ -205,6 +206,18 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   const [supplier, setSupplier] = useState<OnsiteMaterialOrder['supplier']>(
     companySettings.catalogueDefaults.defaultSupplier
   );
+  const supplierBranchOptions = Array.from(
+    new Set([
+      ...getSupplierBranchNames(companySettings),
+      ...(companySettings.catalogueDefaults.defaultSupplier
+        ? [companySettings.catalogueDefaults.defaultSupplier]
+        : [])
+    ])
+  );
+  const selectedSupplierBranch = findSupplierBranch(
+    companySettings.supplierRegister,
+    supplier
+  )?.branch;
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<string>(
     defaultDeliveryMethod.id
   );
@@ -738,6 +751,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
       project,
       orderedBy: activeMemberName,
       supplier,
+      supplierBranch: selectedSupplierBranch,
       urgency,
       deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
       bom,
@@ -2181,12 +2195,21 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         }
                         className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white outline-none"
                       >
-                        {SUPPLIER_BRANCH_OPTIONS.map((branch) => (
+                        {supplierBranchOptions.map((branch) => (
                           <option key={branch} value={branch}>
                             {branch}
                           </option>
                         ))}
                       </select>
+                      {selectedSupplierBranch && (
+                        <div className="mt-1 text-[10px] text-slate-400">
+                          {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
+                          {formatNZD(selectedSupplierBranch.freightNZD)}
+                          {selectedSupplierBranch.freeFreightOverNZD > 0
+                            ? ` · free over ${formatNZD(selectedSupplierBranch.freeFreightOverNZD)}`
+                            : ''}
+                        </div>
+                      )}
                     </div>
 
                     <div>

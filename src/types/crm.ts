@@ -35,7 +35,9 @@ export type RoofingProfile =
   | 'Archtech Weatherboard Step Panels'
   | 'Archtech Flat Lock Panels'
   // Compatibility alias
-  | 'TRS Corrugate / Plumbdeck 0.55';
+  | 'TRS Corrugate / Plumbdeck 0.55'
+  // Staff-added profile from the pricing catalogue
+  | (string & {});
 
 export type CoilMaterial = 
   | 'Kiwicolour® Vitor+ 0.40mm (Residential Long-Run)'
@@ -49,7 +51,9 @@ export type CoilMaterial =
   | 'Architectural Copper (0.6mm)'
   | 'Terne-Coated Stainless Steel'
   | 'VMZinc® Anthra-Zinc'
-  | 'Weathering Steel (CORTEN)';
+  | 'Weathering Steel (CORTEN)'
+  // Staff-added material from the pricing catalogue
+  | (string & {});
 
 export type LeadStage = 
   | 'new_inquiry'
@@ -854,6 +858,9 @@ export interface Quote {
 
   // Fallbacks & compatibility line items
   items?: QuoteLineItem[];
+  /** Supplier branch whose freight and lead time apply to this quote. */
+  supplierBranch?: string;
+  supplierLeadDays?: number;
   roofAreaM2: number;
   profile: RoofingProfile;
   material: CoilMaterial;
@@ -1130,7 +1137,7 @@ export interface OnsiteMaterialOrder {
   projectId: string;
   projectNumber: string;
   orderedBy: string;
-  supplier: 'The Roofing Store (Albany)' | 'The Roofing Store (East Tamaki)' | 'The Roofing Store (Highbrook)' | 'The Roofing Store (Hamilton)';
+  supplier: string;
   orderDate: string;
   urgency: 'Standard Delivery' | 'Urgent Same-Day HIAB' | 'Foreman Branch Collection';
   items: {
@@ -1144,6 +1151,10 @@ export interface OnsiteMaterialOrder {
   deliverySiteAddress: string;
   status: 'Draft' | 'Sent to The Roofing Store' | 'Dispatched / In Transit' | 'Received On Site';
   deliveryEta?: string;
+  /** Branch lead time in days, from the supplier register. */
+  leadTimeDays?: number;
+  /** Branch freight for this order, from the supplier register. */
+  freightNZD?: number;
   trspoReference?: string;
 }
 

@@ -132,6 +132,15 @@ export function canAccessSettings(role: AppRoleName): boolean {
   return role !== 'client';
 }
 
+/** Pricing rates are commercially sensitive: only Admin and Estimator change them. */
+export function canEditPricingCatalogue(role: AppRoleName): boolean {
+  return role === 'admin' || role === 'estimator';
+}
+
+export function canViewPricingCatalogue(role: AppRoleName): boolean {
+  return role !== 'client';
+}
+
 export function canUploadDriveFiles(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).upload_files;
 }

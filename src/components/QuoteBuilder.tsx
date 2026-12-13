@@ -12,6 +12,12 @@ import {
   FlashingType
 } from '../types/crm';
 import { formatNZD, formatNZDWithDecimals, calculateGST, formatDate } from '../utils/formatters';
+import { calculateValidityDate } from '../lib/commercial';
+import {
+  findSupplierBranch,
+  formatBranchLead,
+  freightForBranch
+} from '../lib/suppliers';
 import { evaluateFormula, exportToCSV, copyTableForExcel } from '../utils/excelExporter';
 import { OneDriveSyncModal } from './OneDriveSyncModal';
 import { 
@@ -122,6 +128,7 @@ import {
 } from '../utils/projectScoping';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import type { CompanySettings } from '../lib/companySettings';
+import { getSupplierBranchNames } from '../lib/companySettings';
 
 function buildDefaultProposalCoverLetter(
   quote: Quote,
@@ -988,7 +995,7 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   const handleIssueAndSend = () => {
     const today = new Date().toISOString().split('T')[0];
-    const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const expiryDate = calculateValidityDate(today);
     const token = activeQuote.clientToken || `token-${Date.now()}`;
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
@@ -1866,6 +1873,112 @@ export const QuoteBuilder: React.FC<Props> = ({
     persistQuoteUpdate(updated);
   };
 
+  /**
+   * Replace the quote's freight with the selected branch's freight.
+   * Freight depends on the goods value, so the branch is stored on the quote.
+   */
+  const applyBranchFreight = (branchName: string) => {
+    const match = findSupplierBranch(companySettings.supplierRegister, branchName);
+    const goodsRows = rows.filter((row) => row.category !== 'Freight');
+    const goodsValue = goodsRows.reduce((acc, row) => acc + (row.totalNZD || 0), 0);
+    const freight = match ? freightForBranch(match.branch, goodsValue) : 0;
+    const freightSection =
+      sections.find((section) => /freight/i.test(section.title)) || sections[sections.length - 1];
+    const existingFreightRow = rows.find((row) => row.category === 'Freight');
+    const freeThresholdMet = Boolean(
+      match && match.branch.freeFreightOverNZD > 0 && goodsValue >= match.branch.freeFreightOverNZD
+    );
+
+    const freightRow: SpreadsheetRow = {
+      id: existingFreightRow?.id || `row-freight-${Date.now()}`,
+      sectionId: freightSection?.id || 'sec-7',
+      itemCode: 'FRT-BRANCH',
+      description: match
+        ? `Freight — ${match.supplier.name} (${match.branch.name})`
+        : 'Freight',
+      category: 'Freight',
+      quantity: 1,
+      unit: 'delivery',
+      wastagePercent: 0,
+      unitCostNZD: freight,
+      markupPercent: 0,
+      unitSellNZD: freight,
+      totalNZD: freight,
+      formula: '=1 * branch freight',
+      notes: match
+        ? `${formatBranchLead(match.branch)} lead.${freeThresholdMet ? ' Free freight threshold met.' : ''}`
+        : 'No supplier branch selected.',
+      supplier: match?.supplier.name
+    };
+
+    const nextRows = [...goodsRows, freightRow];
+    const newSubtotal = nextRows.reduce((acc, row) => acc + (row.totalNZD || 0), 0);
+    const newCost = nextRows.reduce(
+      (acc, row) =>
+        acc + (row.unitCostNZD || 0) * (row.quantity || 0) * (1 + (row.wastagePercent || 0) / 100),
+      0
+    );
+    const newGst = calculateGST(newSubtotal).gst;
+
+    persistQuoteUpdate({
+      ...activeQuote,
+      supplierBranch: match ? match.branch.name : branchName,
+      supplierLeadDays: match?.branch.leadTimeDays,
+      freightTotalNZD: freight,
+      freightCostNZD: freight,
+      freightItems: match
+        ? [
+            {
+              id: freightRow.id,
+              description: freightRow.description,
+              carrier: match.supplier.name,
+              unit: 'delivery',
+              quantity: 1,
+              costNZD: freight,
+              sellRateNZD: freight,
+              totalNZD: freight
+            }
+          ]
+        : [],
+      spreadsheetRows: nextRows,
+      quoteRows: nextRows,
+      subtotalNZD: newSubtotal,
+      costTotalNZD: newCost,
+      gstNZD: newGst,
+      totalNZD: newSubtotal + newGst,
+      markupPercent: newCost > 0 ? Math.round(((newSubtotal - newCost) / newCost) * 100) : 0,
+      marginPercent:
+        newSubtotal > 0 ? Math.round(((newSubtotal - newCost) / newSubtotal) * 100) : 0
+    });
+
+    showMatrixToast(
+      match
+        ? `Freight set from ${match.branch.name}: ${formatNZD(freight)} (${formatBranchLead(match.branch)} lead).`
+        : 'Freight cleared. Add manual freight rows if needed.',
+      'success'
+    );
+  };
+
+  // Apply the default branch freight once when a saved quote has no freight at all.
+  const branchFreightAppliedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!quotes.some((quote) => quote.id === activeQuote.id)) return;
+    if (activeQuote.status === 'accepted' || activeQuote.status === 'superseded') return;
+    if (branchFreightAppliedRef.current.has(activeQuote.id)) return;
+    branchFreightAppliedRef.current.add(activeQuote.id);
+    if (activeQuote.supplierBranch) return;
+    const quoteRows = activeQuote.spreadsheetRows || [];
+    const hasGoods = quoteRows.some((row) => row.category !== 'Freight' && (row.totalNZD || 0) > 0);
+    const hasFreight = quoteRows.some((row) => row.category === 'Freight' && (row.totalNZD || 0) > 0);
+    if (!hasGoods || hasFreight) return;
+    applyBranchFreight(companySettings.catalogueDefaults.defaultSupplier);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQuote.id, activeQuote.supplierBranch, activeQuote.spreadsheetRows, quotes]);
+
+  const activeSupplierBranch = activeQuote.supplierBranch
+    ? findSupplierBranch(companySettings.supplierRegister, activeQuote.supplierBranch)
+    : null;
+
   // Cell Edit Handler (Real Excel inline editing)
   const handleCellChange = (rowId: string, field: keyof SpreadsheetRow, value: any) => {
     const updatedRows = rows.map(r => {
@@ -2266,6 +2379,42 @@ export const QuoteBuilder: React.FC<Props> = ({
               >
                 · {activeQuote.status === 'accepted' ? 'Accepted & Locked' : activeQuote.status === 'superseded' ? 'Superseded' : activeQuote.status === 'expired' || isQuoteExpired(activeQuote) ? 'Expired' : activeQuote.status}
               </span>
+            </div>
+
+            {/* Supplier branch drives freight and lead time for this quote. */}
+            <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
+              <span className="font-semibold text-slate-600">Supplier branch</span>
+              <select
+                aria-label="Quote supplier branch"
+                value={activeQuote.supplierBranch || ''}
+                onChange={(e) => applyBranchFreight(e.target.value)}
+                className="bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer max-w-[260px]"
+              >
+                <option value="">Manual freight rows</option>
+                {getSupplierBranchNames(companySettings).map((branchName) => (
+                  <option key={branchName} value={branchName}>
+                    {branchName}
+                  </option>
+                ))}
+              </select>
+              {activeQuote.supplierBranch && (
+                <button
+                  type="button"
+                  onClick={() => applyBranchFreight(activeQuote.supplierBranch || '')}
+                  className="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                  title="Recalculate freight against the current goods value"
+                >
+                  Refresh freight
+                </button>
+              )}
+              {activeSupplierBranch && (
+                <span className="text-slate-500 tabular-nums">
+                  {formatBranchLead(activeSupplierBranch.branch)} lead ·{' '}
+                  {activeQuote.freightTotalNZD
+                    ? `Freight ${formatNZD(activeQuote.freightTotalNZD)}`
+                    : 'Free freight'}
+                </span>
+              )}
             </div>
           </div>
 

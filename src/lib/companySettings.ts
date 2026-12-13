@@ -9,9 +9,15 @@ import {
   WindZone
 } from '../types/crm';
 import { AppRoleName } from '../types/database';
+import {
+  CommercialSettings,
+  DEFAULT_COMMERCIAL_SETTINGS,
+  normalizeCommercialSettings
+} from './commercial';
 import { canManageCompanySettings, STAGE_ORDER } from './authority';
 import { isSupabaseConfigured, supabase } from './supabase';
 import { UserPreferences } from './userPreferences';
+import { DEFAULT_SUPPLIERS, normalizeSuppliers, Supplier, supplierBranchNames } from './suppliers';
 
 export const COMPANY_SETTINGS_STORAGE_KEY = 'archtech_company_settings_v1';
 export const COMPANY_SETTINGS_EVENT = 'archtech-company-settings-updated';
@@ -91,8 +97,12 @@ export interface CompanySettings {
   catalogueDefaults: {
     defaultProfile: RoofingProfile;
     defaultMaterial: CoilMaterial;
-    defaultSupplier: OnsiteMaterialOrder['supplier'];
+    defaultSupplier: string;
+    /** Colour names offered in job and quote colour pickers. */
+    colours: string[];
   };
+  /** Suppliers and their branches, lead days and freight. */
+  supplierRegister: Supplier[];
   geometryDefaults: {
     defaultPitchDeg: number;
     pitchUnit: 'deg' | 'slope_ratio';
@@ -103,9 +113,10 @@ export interface CompanySettings {
     includeEdgeProtectionDefault: boolean;
     weatherTightSequenceNote: string;
   };
+  commercial: CommercialSettings;
 }
 
-export const SUPPLIER_BRANCH_OPTIONS: OnsiteMaterialOrder['supplier'][] = [
+export const SUPPLIER_BRANCH_OPTIONS: string[] = [
   'The Roofing Store (Albany)',
   'The Roofing Store (East Tamaki)',
   'The Roofing Store (Highbrook)',
@@ -290,8 +301,21 @@ export function getDefaults(): CompanySettings {
     catalogueDefaults: {
       defaultProfile: 'Archtech Super Seam 38mm',
       defaultMaterial: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
-      defaultSupplier: 'The Roofing Store (Albany)'
+      defaultSupplier: 'The Roofing Store (Albany)',
+      colours: [
+        'FlaxPod',
+        'Ebony',
+        'Ironsand',
+        'Grey Friars',
+        'Titania',
+        'Sandstone Grey',
+        'Karaka',
+        'Gull Grey',
+        'New Denim Blue',
+        'Weathered Zinc'
+      ]
     },
+    supplierRegister: DEFAULT_SUPPLIERS.map((s) => ({ ...s, branches: s.branches.map((b) => ({ ...b })) })),
     geometryDefaults: {
       defaultPitchDeg: 22.5,
       pitchUnit: 'deg',
@@ -302,7 +326,8 @@ export function getDefaults(): CompanySettings {
       includeEdgeProtectionDefault: true,
       weatherTightSequenceNote:
         'Dry-in synthetic underlay and flashings prior to tray clip-down; seal lap zones daily.'
-    }
+    },
+    commercial: { ...DEFAULT_COMMERCIAL_SETTINGS }
   };
 }
 
@@ -323,6 +348,17 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
   const cd = (raw.catalogueDefaults || {}) as Partial<CompanySettings['catalogueDefaults']>;
   const gd = (raw.geometryDefaults || {}) as Partial<CompanySettings['geometryDefaults']>;
   const sd = (raw.siteDefaults || {}) as Partial<CompanySettings['siteDefaults']>;
+  const cm = (raw.commercial || {}) as Partial<CommercialSettings>;
+  const nextColours =
+    Array.isArray(cd.colours) && cd.colours.length > 0
+      ? Array.from(
+          new Set(
+            cd.colours
+              .map((colour) => String(colour).trim())
+              .filter(Boolean)
+          )
+        )
+      : base.catalogueDefaults.colours;
 
   const nextJobTypes =
     Array.isArray(jp.jobTypes) && jp.jobTypes.length > 0
@@ -449,8 +485,16 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
     },
     catalogueDefaults: {
       ...base.catalogueDefaults,
-      ...cd
+      ...cd,
+      defaultSupplier:
+        typeof cd.defaultSupplier === 'string' && cd.defaultSupplier.trim()
+          ? cd.defaultSupplier.trim()
+          : base.catalogueDefaults.defaultSupplier,
+      colours: nextColours
     },
+    supplierRegister: normalizeSuppliers(
+      Array.isArray(raw.supplierRegister) ? raw.supplierRegister : base.supplierRegister
+    ),
     geometryDefaults: {
       ...base.geometryDefaults,
       ...gd,
@@ -465,7 +509,8 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
     siteDefaults: {
       ...base.siteDefaults,
       ...sd
-    }
+    },
+    commercial: normalizeCommercialSettings({ ...base.commercial, ...cm })
   };
 }
 
@@ -552,6 +597,59 @@ export function validateCompanySettings(settings: CompanySettings): {
     settings.geometryDefaults.defaultPitchDeg > 65
   ) {
     errors.push('Company default pitch must be between 1° and 65°.');
+  }
+
+  const branchNames = new Set<string>();
+  settings.supplierRegister.forEach((supplier) => {
+    if (!supplier.name.trim()) {
+      errors.push('Every supplier needs a name.');
+    }
+    supplier.branches.forEach((branch) => {
+      const key = branch.name.trim().toLowerCase();
+      if (!key) {
+        errors.push(`Supplier "${supplier.name || 'Unnamed'}" has a branch without a name.`);
+      } else if (branchNames.has(key)) {
+        errors.push(`Branch name "${branch.name}" is used more than once.`);
+      } else {
+        branchNames.add(key);
+      }
+      if (!Number.isFinite(branch.leadTimeDays) || branch.leadTimeDays < 0 || branch.leadTimeDays > 365) {
+        errors.push(`Lead time for "${branch.name || 'branch'}" must be between 0 and 365 days.`);
+      }
+      if (!Number.isFinite(branch.freightNZD) || branch.freightNZD < 0) {
+        errors.push(`Freight for "${branch.name || 'branch'}" cannot be negative.`);
+      }
+    });
+  });
+  if (!settings.catalogueDefaults.colours.some((colour) => colour.trim())) {
+    errors.push('Keep at least one colour in the company colour list.');
+  }
+
+  if (!settings.commercial) {
+    errors.push('Commercial settings are missing.');
+  } else {
+    const c = settings.commercial;
+    if (!Number.isFinite(c.gstPercent) || c.gstPercent < 0 || c.gstPercent > 50) {
+      errors.push('GST rate must be between 0% and 50%.');
+    }
+    if (!Number.isFinite(c.quoteValidityDays) || c.quoteValidityDays < 1 || c.quoteValidityDays > 365) {
+      errors.push('Quote validity must be between 1 and 365 days.');
+    }
+    if (!c.quoteNumberPrefix.trim()) {
+      errors.push('Quote number prefix is required.');
+    }
+    if (!Number.isFinite(c.quoteNumberNext) || c.quoteNumberNext < 1) {
+      errors.push('Next quote number must be 1 or higher.');
+    }
+    if (!Number.isFinite(c.defaultMarkupPercent) || c.defaultMarkupPercent < 0 || c.defaultMarkupPercent > 300) {
+      errors.push('Default markup must be between 0% and 300%.');
+    }
+    if (!Number.isFinite(c.defaultMarginPercent) || c.defaultMarginPercent < 0 || c.defaultMarginPercent >= 100) {
+      errors.push('Default margin must be between 0% and 99%.');
+    }
+    if (!Number.isFinite(c.depositPercent) || c.depositPercent < 0 || c.depositPercent > 100) {
+      errors.push('Deposit must be between 0% and 100%.');
+    }
   }
 
   return {
@@ -704,7 +802,7 @@ export async function saveCompanySettings(
         ok: true,
         settings: next,
         source: 'local',
-        error: `Saved locally (${error.message})`
+        error: `Saved on this device only. The company copy was not updated: ${error.message}`
       };
     }
 
@@ -714,7 +812,9 @@ export async function saveCompanySettings(
       ok: true,
       settings: next,
       source: 'local',
-      error: err instanceof Error ? err.message : 'Saved locally.'
+      error: err instanceof Error
+        ? `Saved on this device only. The company copy was not updated: ${err.message}`
+        : 'Saved on this device only. The company copy was not updated.'
     };
   }
 }
@@ -722,6 +822,11 @@ export async function saveCompanySettings(
 // ---------------------------------------------------------------------------
 // Consumer Helper Selectors
 // ---------------------------------------------------------------------------
+
+export function getSupplierBranchNames(settings: CompanySettings): string[] {
+  const names = supplierBranchNames(settings.supplierRegister);
+  return names.length > 0 ? names : SUPPLIER_BRANCH_OPTIONS;
+}
 
 export function getActiveJobTypes(settings: CompanySettings): CompanyJobTypeOption[] {
   const active = settings.jobsPipeline.jobTypes.filter((jt) => jt.active);

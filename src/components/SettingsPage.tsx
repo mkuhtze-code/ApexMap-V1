@@ -44,7 +44,7 @@ import {
   readCachedCompanySettings,
   saveCompanySettings,
   ScheduleCalendarViewMode,
-  SUPPLIER_BRANCH_OPTIONS,
+  getSupplierBranchNames,
   validateCompanySettings,
   WORKING_DAY_LABELS
 } from '../lib/companySettings';
@@ -53,6 +53,7 @@ import {
   saveUserPreferences,
   UserPreferences
 } from '../lib/userPreferences';
+import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
 
 export type SettingsSectionId =
   | 'personal'
@@ -257,7 +258,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return def ? def.label : 'Configure methods';
       }
       case 'catalogue':
-        return draftCompany.catalogueDefaults.defaultSupplier;
+        return `${draftCompany.catalogueDefaults.defaultSupplier} · GST ${draftCompany.commercial.gstPercent}%`;
       case 'geometry':
         return `${draftCompany.geometryDefaults.defaultPitchDeg}° · ${draftCompany.geometryDefaults.defaultProfileFamily}`;
     }
@@ -288,6 +289,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleSave = async () => {
     setSaving(true);
     setSaveNotice(null);
+    let savedTo: 'supabase' | 'local' = companySource;
+    let saveWarning: string | null = null;
 
     try {
       if (personalDirty) {
@@ -330,12 +333,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         setSavedCompany(res.settings);
         setDraftCompany(res.settings);
         setCompanySource(res.source);
+        savedTo = res.source;
+        saveWarning = res.error || null;
       }
 
-      setSaveNotice({
-        type: 'ok',
-        text: companySource === 'supabase' ? 'Settings saved & synced.' : 'Settings saved.'
-      });
+      if (saveWarning) {
+        setSaveNotice({ type: 'err', text: saveWarning });
+      } else if (savedTo === 'supabase') {
+        setSaveNotice({ type: 'ok', text: 'Settings saved & synced for all staff.' });
+      } else {
+        setSaveNotice({ type: 'ok', text: 'Settings saved on this device only (no company session).' });
+      }
     } finally {
       setSaving(false);
     }
@@ -362,7 +370,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         case 'delivery':
           return { ...prev, delivery: defaults.delivery };
         case 'catalogue':
-          return { ...prev, catalogueDefaults: defaults.catalogueDefaults };
+          return {
+            ...prev,
+            catalogueDefaults: defaults.catalogueDefaults,
+            supplierRegister: defaults.supplierRegister
+          };
         case 'geometry':
           return {
             ...prev,
@@ -380,6 +392,80 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setMobileView('detail');
     setSaveNotice(null);
   };
+
+  const updateCommercial = (patch: Partial<CompanySettings['commercial']>) =>
+    setDraftCompany((c) => ({ ...c, commercial: { ...c.commercial, ...patch } }));
+
+  const updateSupplierRegister = (next: CompanySettings['supplierRegister']) =>
+    setDraftCompany((c) => ({ ...c, supplierRegister: next }));
+
+  const addSupplier = () =>
+    updateSupplierRegister([
+      ...draftCompany.supplierRegister,
+      {
+        id: `sup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: 'New supplier',
+        active: true,
+        branches: []
+      }
+    ]);
+
+  const addBranch = (supplierId: string) =>
+    updateSupplierRegister(
+      draftCompany.supplierRegister.map((supplier) =>
+        supplier.id === supplierId
+          ? {
+              ...supplier,
+              branches: [
+                ...supplier.branches,
+                {
+                  id: `br-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  name: '',
+                  region: '',
+                  leadTimeDays: 2,
+                  freightNZD: 0,
+                  freeFreightOverNZD: 0,
+                  pickup: false
+                }
+              ]
+            }
+          : supplier
+      )
+    );
+
+  const updateBranch = (
+    supplierId: string,
+    branchId: string,
+    patch: Partial<CompanySettings['supplierRegister'][number]['branches'][number]>
+  ) =>
+    updateSupplierRegister(
+      draftCompany.supplierRegister.map((supplier) =>
+        supplier.id === supplierId
+          ? {
+              ...supplier,
+              branches: supplier.branches.map((branch) =>
+                branch.id === branchId ? { ...branch, ...patch } : branch
+              )
+            }
+          : supplier
+      )
+    );
+
+  const removeBranch = (supplierId: string, branchId: string) =>
+    updateSupplierRegister(
+      draftCompany.supplierRegister.map((supplier) =>
+        supplier.id === supplierId
+          ? { ...supplier, branches: supplier.branches.filter((branch) => branch.id !== branchId) }
+          : supplier
+      )
+    );
+
+  const removeSupplier = (supplierId: string) =>
+    updateSupplierRegister(
+      draftCompany.supplierRegister.filter((supplier) => supplier.id !== supplierId)
+    );
+
+  const supplierBranchOptions = getSupplierBranchNames(draftCompany);
 
   const currentSectionMeta =
     SECTION_DEFS.find((s) => s.id === activeSection) || SECTION_DEFS[0];
@@ -1775,13 +1861,338 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     }
                     className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
                   >
-                    {SUPPLIER_BRANCH_OPTIONS.map((s) => (
+                    {supplierBranchOptions.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Commercial defaults: GST, validity, numbering, margins */}
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div>
+                  <div className="font-semibold text-slate-900">Commercial defaults</div>
+                  <div className="text-slate-500">
+                    GST, quote validity, quote numbering, margin and deposit used by every quote and proposal.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">GST Rate (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      step={0.5}
+                      value={draftCompany.commercial.gstPercent}
+                      onChange={(e) => updateCommercial({ gstPercent: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Quote Validity (days)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      step={1}
+                      value={draftCompany.commercial.quoteValidityDays}
+                      onChange={(e) => updateCommercial({ quoteValidityDays: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Deposit (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={draftCompany.commercial.depositPercent}
+                      onChange={(e) => updateCommercial({ depositPercent: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Quote Number Prefix</label>
+                    <input
+                      type="text"
+                      value={draftCompany.commercial.quoteNumberPrefix}
+                      onChange={(e) => updateCommercial({ quoteNumberPrefix: e.target.value })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Next Quote Number</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999999}
+                      step={1}
+                      value={draftCompany.commercial.quoteNumberNext}
+                      onChange={(e) => updateCommercial({ quoteNumberNext: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Price Rounding</label>
+                    <select
+                      value={draftCompany.commercial.roundingMode}
+                      onChange={(e) => updateCommercial({ roundingMode: e.target.value as RoundingMode })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    >
+                      {(Object.keys(ROUNDING_MODE_LABELS) as RoundingMode[]).map((mode) => (
+                        <option key={mode} value={mode}>
+                          {ROUNDING_MODE_LABELS[mode]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Default Markup (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={300}
+                      step={0.5}
+                      value={draftCompany.commercial.defaultMarkupPercent}
+                      onChange={(e) => updateCommercial({ defaultMarkupPercent: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Default Margin (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={95}
+                      step={0.5}
+                      value={draftCompany.commercial.defaultMarginPercent}
+                      onChange={(e) => updateCommercial({ defaultMarginPercent: Number(e.target.value) })}
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                    />
+                  </div>
+
+                  <label className="flex items-end gap-2 pb-2 cursor-pointer min-h-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={draftCompany.commercial.showCents}
+                      onChange={(e) => updateCommercial({ showCents: e.target.checked })}
+                      className="w-4 h-4 accent-slate-900 cursor-pointer"
+                    />
+                    <span className="text-slate-700 font-semibold">Show cents on quote totals</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Supplier register: branches, lead days and freight */}
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">Suppliers, branches &amp; freight</div>
+                    <div className="text-slate-500">
+                      Branch names become the supplier options on material orders. Lead days and freight
+                      travel with each branch.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addSupplier}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add supplier
+                  </button>
+                </div>
+
+                {draftCompany.supplierRegister.length === 0 && (
+                  <div className="text-xs text-slate-500 border border-dashed border-slate-300 rounded-lg p-4 text-center">
+                    No suppliers yet. Add one to set branch lead days and freight.
+                  </div>
+                )}
+
+                {draftCompany.supplierRegister.map((supplier) => (
+                  <div key={supplier.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={supplier.name}
+                        aria-label="Supplier name"
+                        onChange={(e) =>
+                          updateSupplierRegister(
+                            draftCompany.supplierRegister.map((s) =>
+                              s.id === supplier.id ? { ...s, name: e.target.value } : s
+                            )
+                          )
+                        }
+                        className="flex-1 min-w-[160px] min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                      />
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={supplier.active}
+                          onChange={(e) =>
+                            updateSupplierRegister(
+                              draftCompany.supplierRegister.map((s) =>
+                                s.id === supplier.id ? { ...s, active: e.target.checked } : s
+                              )
+                            )
+                          }
+                          className="w-4 h-4 accent-slate-900 cursor-pointer"
+                        />
+                        Active
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => addBranch(supplier.id)}
+                        className="min-h-[36px] px-2.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        Add branch
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSupplier(supplier.id)}
+                        aria-label={`Remove ${supplier.name || 'supplier'}`}
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {supplier.branches.length === 0 && (
+                      <div className="text-[11px] text-slate-500">No branches yet.</div>
+                    )}
+
+                    {supplier.branches.map((branch) => (
+                      <div
+                        key={branch.id}
+                        className="rounded-md border border-slate-200 bg-white p-2 space-y-2"
+                      >
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <label className="col-span-2 sm:col-span-1 text-[10px] font-semibold text-slate-500">
+                            Branch name
+                            <input
+                              type="text"
+                              value={branch.name}
+                              onChange={(e) => updateBranch(supplier.id, branch.id, { name: e.target.value })}
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs text-slate-800"
+                            />
+                          </label>
+                          <label className="text-[10px] font-semibold text-slate-500">
+                            Region
+                            <input
+                              type="text"
+                              value={branch.region}
+                              onChange={(e) => updateBranch(supplier.id, branch.id, { region: e.target.value })}
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs text-slate-800"
+                            />
+                          </label>
+                          <label className="text-[10px] font-semibold text-slate-500">
+                            Lead days
+                            <input
+                              type="number"
+                              min={0}
+                              max={365}
+                              value={branch.leadTimeDays}
+                              onChange={(e) =>
+                                updateBranch(supplier.id, branch.id, { leadTimeDays: Number(e.target.value) })
+                              }
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
+                          <label className="text-[10px] font-semibold text-slate-500">
+                            Freight ($)
+                            <input
+                              type="number"
+                              min={0}
+                              step={5}
+                              value={branch.freightNZD}
+                              onChange={(e) =>
+                                updateBranch(supplier.id, branch.id, { freightNZD: Number(e.target.value) })
+                              }
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                            />
+                          </label>
+                          <label className="text-[10px] font-semibold text-slate-500">
+                            Free freight over ($)
+                            <input
+                              type="number"
+                              min={0}
+                              step={50}
+                              value={branch.freeFreightOverNZD}
+                              onChange={(e) =>
+                                updateBranch(supplier.id, branch.id, {
+                                  freeFreightOverNZD: Number(e.target.value)
+                                })
+                              }
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                            />
+                          </label>
+                          <div className="flex items-center gap-2 min-h-[36px]">
+                            <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={branch.pickup}
+                                onChange={(e) => updateBranch(supplier.id, branch.id, { pickup: e.target.checked })}
+                                className="w-4 h-4 accent-slate-900 cursor-pointer"
+                              />
+                              Pickup
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => removeBranch(supplier.id, branch.id)}
+                              aria-label={`Remove branch ${branch.name || ''}`}
+                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded border border-slate-200 text-slate-400 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+
+              {/* Colour list */}
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <div className="font-semibold text-slate-900">Colour list</div>
+                <div className="text-slate-500">
+                  One colour per line. These colours appear in the job colour picker and on quotes.
+                </div>
+                <textarea
+                  rows={6}
+                  value={draftCompany.catalogueDefaults.colours.join('\n')}
+                  onChange={(e) =>
+                    setDraftCompany((c) => ({
+                      ...c,
+                      catalogueDefaults: {
+                        ...c.catalogueDefaults,
+                        colours: Array.from(
+                          new Set(
+                            e.target.value
+                              .split('\n')
+                              .map((colour) => colour.trim())
+                              .filter(Boolean)
+                          )
+                        )
+                      }
+                    }))
+                  }
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono text-xs"
+                />
               </div>
             </div>
           )}

@@ -140,6 +140,15 @@ export type McpApiKeyRow = {
   revoked_at: string | null;
 };
 
+export type PricingCatalogueRow = {
+  id: string;
+  catalogue: Record<string, unknown> | null;
+  matrix: Record<string, unknown> | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type CompanySettingsRow = {
   id: string;
   version: number;
@@ -324,6 +333,24 @@ export type Database = {
         Update: {
           version?: number;
           settings?: Record<string, unknown>;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      pricing_catalogue: {
+        Row: PricingCatalogueRow;
+        Insert: {
+          id?: string;
+          catalogue?: Record<string, unknown> | null;
+          matrix?: Record<string, unknown> | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          catalogue?: Record<string, unknown> | null;
+          matrix?: Record<string, unknown> | null;
           updated_by?: string | null;
           updated_at?: string;
         };

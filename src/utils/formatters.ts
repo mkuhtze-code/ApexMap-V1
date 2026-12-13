@@ -1,3 +1,5 @@
+import { calculateConfiguredGst } from '../lib/commercial';
+
 export const formatNZD = (amount: number): string => {
   return new Intl.NumberFormat('en-NZ', {
     style: 'currency',
@@ -45,7 +47,6 @@ export const formatTimeAgo = (dateString: string): string => {
 };
 
 export const calculateGST = (subtotal: number): { subtotal: number; gst: number; total: number } => {
-  const gst = Math.round(subtotal * 0.15 * 100) / 100; // 15% NZ GST
-  const total = Math.round((subtotal + gst) * 100) / 100;
-  return { subtotal, gst, total };
+  // GST rate comes from company settings (Commercial tab); 15% NZ default.
+  return calculateConfiguredGst(subtotal);
 };

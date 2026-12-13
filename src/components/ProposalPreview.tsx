@@ -10,6 +10,7 @@ import {
 import { ArchtechLogo } from './ArchtechLogo';
 import { ArchitecturalSvgDiagram } from './ArchitecturalSvgDiagram';
 import { formatDate, formatNZD } from '../utils/formatters';
+import { getCommercialSettings } from '../lib/commercial';
 import {
   Printer,
   Send,
@@ -284,7 +285,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   }, [selectedOptionalUpgrades, optionalUpgradesList]);
 
   const contractSubtotal = baseSubtotalNZD + upgradesTotal;
-  const contractGst = Math.round(contractSubtotal * 0.15 * 100) / 100;
+  const contractGst = Math.round(contractSubtotal * (getCommercialSettings().gstPercent / 100) * 100) / 100;
   const contractGrandTotal = contractSubtotal + contractGst;
 
   // Inclusions & Exclusions

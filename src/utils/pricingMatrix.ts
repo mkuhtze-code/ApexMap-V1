@@ -8,6 +8,12 @@ import {
   QuoteAuditEntry 
 } from '../types/crm';
 import { calculateQuoteValidUntil, generateClientQuoteToken } from './quoteVersioning';
+import { getCommercialSettings } from '../lib/commercial';
+import {
+  readCachedMatrix,
+  schedulePricingSync,
+  writeCachedMatrix
+} from '../lib/pricingCatalogueStore';
 
 // ============================================================================
 // MODULAR & DYNAMIC PRICING MATRIX SPECIFICATIONS
@@ -737,7 +743,7 @@ export function regenerateQuoteVersionWithMatrix({
   }
 
   const subtotal = Number(finalSubtotal.toFixed(2));
-  const gst = Number((subtotal * 0.15).toFixed(2));
+  const gst = Number((subtotal * (getCommercialSettings().gstPercent / 100)).toFixed(2));
   const total = Number((subtotal + gst).toFixed(2));
 
   const defaultReason = `Specification re-priced: ${targetProfile} in ${targetMaterial} (${targetColor}) with dynamic matrix lookup. Quantities preserved.`;
@@ -977,13 +983,11 @@ export function parsePanSizeMm(size: number | string | undefined, defaultMm: num
 // STORED MATRIX & ADMIN MAINTENANCE STATE
 // ============================================================================
 
-const MATRIX_STORAGE_KEY = 'archtech_dynamic_pricing_matrix';
-
-export function getStoredPricingMatrix() {
+export function getStoredPricingMatrix(): any {
   try {
-    const raw = localStorage.getItem(MATRIX_STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
+    const raw = readCachedMatrix();
+    if (raw && Array.isArray(raw.trayProfiles)) {
+      return raw;
     }
   } catch (err) {
     console.error('Error reading stored pricing matrix:', err);
@@ -1011,8 +1015,8 @@ export function getStoredPricingMatrix() {
 
 export function saveStoredPricingMatrix(state: any) {
   try {
-    localStorage.setItem(MATRIX_STORAGE_KEY, JSON.stringify(state));
-    window.dispatchEvent(new Event('archtech_matrix_updated'));
+    writeCachedMatrix(state);
+    schedulePricingSync({ matrix: state });
   } catch (err) {
     console.error('Error saving stored pricing matrix:', err);
   }
@@ -1100,7 +1104,7 @@ export function pushMatrixUpdatesToOpenQuotes(
       if (hasChanges || !quote.spreadsheetRows) {
         const newSubtotal = updatedRows.reduce((sum, r) => sum + (r.totalNZD || 0), 0);
         const newCost = updatedRows.reduce((sum, r) => sum + ((r.unitCostNZD || 0) * (r.quantity || 0) * (1 + (r.wastagePercent || 0) / 100)), 0);
-        const newGst = Math.round(newSubtotal * 0.15 * 100) / 100;
+        const newGst = Math.round(newSubtotal * (getCommercialSettings().gstPercent / 100) * 100) / 100;
         const newTotal = newSubtotal + newGst;
 
         const auditItem: QuoteAuditEntry = {

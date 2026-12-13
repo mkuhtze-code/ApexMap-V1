@@ -150,6 +150,8 @@ export type ClientQuoteRow = {
   updated_at: string;
   accepted_at: string | null;
   viewed_at: string | null;
+  expires_at: string;
+  revoked_at: string | null;
 };
 
 export type PricingCatalogueRow = {
@@ -362,6 +364,8 @@ export type Database = {
           updated_at?: string;
           accepted_at?: string | null;
           viewed_at?: string | null;
+          expires_at?: string;
+          revoked_at?: string | null;
         };
         Update: {
           client_token_hash?: string;
@@ -371,6 +375,8 @@ export type Database = {
           updated_at?: string;
           accepted_at?: string | null;
           viewed_at?: string | null;
+          expires_at?: string;
+          revoked_at?: string | null;
         };
         Relationships: [];
       };

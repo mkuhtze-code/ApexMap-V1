@@ -13,6 +13,8 @@ export interface ClientQuoteStatusUpdate {
   acceptedBy?: Quote['acceptedBy'];
   viewedAt?: string;
   updatedAt: string;
+  expiresAt: string;
+  revokedAt?: string;
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -97,6 +99,28 @@ export async function acceptClientQuote(params: {
     throw new Error(String(body.error || 'The quote could not be accepted.'));
   }
   return { quote: body.quote as Quote, project: body.project as Project };
+}
+
+/** Staff-only: revoke a client link. The old link stops working. */
+export async function revokeClientQuote(
+  quoteId: string,
+  manageToken: string
+): Promise<void> {
+  const response = await fetch(
+    `/api/client-quotes/${encodeURIComponent(quoteId)}/revoke`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(await authHeaders())
+      },
+      body: JSON.stringify({ manageToken })
+    }
+  );
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(String(body.error || 'The client link could not be revoked.'));
+  }
 }
 
 /** Staff-only: read client activity for published quotes. */

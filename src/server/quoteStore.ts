@@ -24,8 +24,10 @@ export interface StoredClientQuote {
   project: Project;
   publishedAt: string;
   updatedAt: string;
+  expiresAt: string;
   viewedAt?: string;
   acceptedAt?: string;
+  revokedAt?: string;
 }
 
 export interface ClientQuoteStatus {
@@ -35,9 +37,17 @@ export interface ClientQuoteStatus {
   acceptedBy?: Quote['acceptedBy'];
   viewedAt?: string;
   updatedAt: string;
+  expiresAt: string;
+  revokedAt?: string;
 }
 
-export type ClientQuoteErrorCode = 'invalid' | 'not_found' | 'conflict' | 'storage';
+export type ClientQuoteErrorCode =
+  | 'invalid'
+  | 'not_found'
+  | 'conflict'
+  | 'storage'
+  | 'expired'
+  | 'revoked';
 
 export class ClientQuoteError extends Error {
   code: ClientQuoteErrorCode;
@@ -67,6 +77,33 @@ function storePath(): string {
     process.env.CLIENT_QUOTE_STORE ||
     join(process.cwd(), '.data', 'client-quotes.json')
   );
+}
+
+function dateOnly(value?: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return date.toISOString().slice(0, 10);
+}
+
+function defaultExpiry(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + 30);
+  return date.toISOString().slice(0, 10);
+}
+
+function isExpired(expiresAt: string): boolean {
+  const end = new Date(`${expiresAt}T23:59:59.999Z`).getTime();
+  return Number.isFinite(end) && Date.now() > end;
+}
+
+function assertUsable(record: StoredClientQuoteRecord): void {
+  if (record.revokedAt) {
+    throw new ClientQuoteError('revoked', 'This quote link was revoked. Ask for a new link.');
+  }
+  if (isExpired(record.expiresAt)) {
+    throw new ClientQuoteError('expired', 'This quote link has expired. Ask for a new link.');
+  }
 }
 
 function hashToken(token: string): string {
@@ -123,6 +160,11 @@ function normalizeFileRecord(value: unknown): StoredClientQuoteRecord | null {
   if (!project || typeof project !== 'object') return null;
 
   const legacyToken = typeof quote.clientToken === 'string' ? quote.clientToken : '';
+  const expiresAt =
+    dateOnly(typeof raw.expiresAt === 'string' ? raw.expiresAt : undefined) ||
+    dateOnly(quote.validUntil) ||
+    dateOnly(quote.expiresAt) ||
+    defaultExpiry();
   return {
     quote,
     project,
@@ -130,8 +172,10 @@ function normalizeFileRecord(value: unknown): StoredClientQuoteRecord | null {
       typeof raw.publishedAt === 'string' ? raw.publishedAt : new Date().toISOString(),
     updatedAt:
       typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    expiresAt,
     ...(typeof raw.viewedAt === 'string' ? { viewedAt: raw.viewedAt } : {}),
     ...(typeof raw.acceptedAt === 'string' ? { acceptedAt: raw.acceptedAt } : {}),
+    ...(typeof raw.revokedAt === 'string' ? { revokedAt: raw.revokedAt } : {}),
     clientTokenHash:
       typeof raw.clientTokenHash === 'string'
         ? raw.clientTokenHash
@@ -150,14 +194,22 @@ function rowToRecord(row: ClientQuoteRow): StoredClientQuoteRecord {
 
   const viewedAt = payload.viewedAt || row.viewed_at || undefined;
   const acceptedAt = payload.acceptedAt || row.accepted_at || undefined;
+  const revokedAt = payload.revokedAt || row.revoked_at || undefined;
+  const expiresAt =
+    dateOnly(payload.expiresAt) ||
+    dateOnly(row.expires_at || undefined) ||
+    dateOnly(payload.quote.validUntil) ||
+    defaultExpiry();
 
   return {
     quote: payload.quote,
     project: payload.project,
     publishedAt: payload.publishedAt || row.published_at,
     updatedAt: payload.updatedAt || row.updated_at,
+    expiresAt,
     ...(viewedAt ? { viewedAt } : {}),
     ...(acceptedAt ? { acceptedAt } : {}),
+    ...(revokedAt ? { revokedAt } : {}),
     clientTokenHash: row.client_token_hash,
     manageTokenHash: row.manage_token_hash
   };
@@ -169,8 +221,10 @@ function recordPayload(record: StoredClientQuoteRecord): Record<string, unknown>
     project: record.project,
     publishedAt: record.publishedAt,
     updatedAt: record.updatedAt,
+    expiresAt: record.expiresAt,
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
-    ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {})
+    ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
   };
 }
 
@@ -180,8 +234,10 @@ function toPublicRecord(record: StoredClientQuoteRecord): StoredClientQuote {
     project: buildClientProject(record.quote, record.project),
     publishedAt: record.publishedAt,
     updatedAt: record.updatedAt,
+    expiresAt: record.expiresAt,
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
-    ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {})
+    ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
   };
 }
 
@@ -273,7 +329,9 @@ async function writeRecord(record: StoredClientQuoteRecord): Promise<void> {
         published_at: record.publishedAt,
         updated_at: record.updatedAt,
         accepted_at: record.acceptedAt || null,
-        viewed_at: record.viewedAt || null
+        viewed_at: record.viewedAt || null,
+        expires_at: record.expiresAt,
+        revoked_at: record.revokedAt || null
       },
       { onConflict: 'quote_id' }
     );
@@ -355,24 +413,39 @@ export async function publishClientQuote(
         'This quote link belongs to another copy. Open the latest version and try again.'
       );
     }
-    if (existing.manageTokenHash && !safeEqualHash(existing.clientTokenHash, clientTokenHash)) {
-      throw new ClientQuoteError('conflict', 'The client link token does not match this quote.');
-    }
+  }
+
+  const expiresAt =
+    dateOnly(quote.validUntil) ||
+    dateOnly(quote.expiresAt) ||
+    existing?.expiresAt ||
+    defaultExpiry();
+  if (isExpired(expiresAt) && quote.status !== 'accepted') {
+    throw new ClientQuoteError(
+      'expired',
+      'This quote has passed its validity date. Set a new date before you share it.'
+    );
   }
 
   const now = new Date().toISOString();
   const acceptedAt =
     existing?.acceptedAt ||
     (quote.status === 'accepted' ? quote.acceptedBy?.timestamp || now : undefined);
+  const revokedAt =
+    existing?.revokedAt && existing.clientTokenHash === clientTokenHash
+      ? existing.revokedAt
+      : undefined;
   const record: StoredClientQuoteRecord = {
     quote: buildClientQuote(quote),
     project: buildClientProject(quote, project),
     publishedAt: existing?.publishedAt || now,
     updatedAt: now,
+    expiresAt,
     ...(existing?.viewedAt ? { viewedAt: existing.viewedAt } : {}),
     ...(acceptedAt ? { acceptedAt } : {}),
-    clientTokenHash: existing?.clientTokenHash || clientTokenHash,
-    manageTokenHash: existing?.manageTokenHash || manageTokenHash
+    ...(revokedAt ? { revokedAt } : {}),
+    clientTokenHash,
+    manageTokenHash
   };
 
   await writeRecord(record);
@@ -387,6 +460,11 @@ export async function getClientQuote(
 
   const record = await readRecord(quoteId);
   if (!record || !tokensMatch(record.clientTokenHash, token)) return null;
+
+  if (record.acceptedAt || record.quote.status === 'accepted') {
+    return toPublicRecord(record);
+  }
+  assertUsable(record);
 
   if (!record.viewedAt) {
     const now = new Date().toISOString();
@@ -423,6 +501,7 @@ export async function acceptClientQuote(params: {
   if (record.quote.status === 'declined') {
     throw new ClientQuoteError('conflict', 'This quote was already declined.');
   }
+  assertUsable(record);
   assertOpen(record);
 
   let accepted: ReturnType<typeof acceptQuoteByClient>;
@@ -446,14 +525,48 @@ export async function acceptClientQuote(params: {
     project: buildClientProject(accepted.updatedQuote, accepted.updatedProject),
     publishedAt: record.publishedAt,
     updatedAt: now,
+    expiresAt: record.expiresAt,
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     acceptedAt: now,
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
     clientTokenHash: record.clientTokenHash,
     manageTokenHash: record.manageTokenHash
   };
 
   await writeRecord(next);
   return toPublicRecord(next);
+}
+
+export async function revokeClientQuote(params: {
+  quoteId: string;
+  manageToken: string;
+}): Promise<ClientQuoteStatus> {
+  const record = await readRecord(params.quoteId);
+  if (!record) {
+    throw new ClientQuoteError('not_found', 'This quote link is not valid.');
+  }
+  if (
+    !record.manageTokenHash ||
+    !safeEqualHash(record.manageTokenHash, hashToken(params.manageToken))
+  ) {
+    throw new ClientQuoteError('conflict', 'The staff key does not match this quote.');
+  }
+  if (record.acceptedAt || record.quote.status === 'accepted') {
+    throw new ClientQuoteError('conflict', 'An accepted quote cannot be revoked.');
+  }
+
+  const now = new Date().toISOString();
+  record.revokedAt = now;
+  record.updatedAt = now;
+  await writeRecord(record);
+
+  return {
+    id: record.quote.id,
+    status: record.quote.status,
+    updatedAt: now,
+    expiresAt: record.expiresAt,
+    revokedAt: now
+  };
 }
 
 /** Returns client activity for staff quote ids. It never returns quote content. */
@@ -469,6 +582,8 @@ export async function syncClientQuotes(quoteIds: string[]): Promise<ClientQuoteS
     updatedAt: record.updatedAt,
     ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
     ...(record.quote.acceptedBy ? { acceptedBy: record.quote.acceptedBy } : {}),
-    ...(record.viewedAt ? { viewedAt: record.viewedAt } : {})
+    ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
+    expiresAt: record.expiresAt,
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
   }));
 }

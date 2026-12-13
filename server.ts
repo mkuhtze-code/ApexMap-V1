@@ -43,6 +43,7 @@ import {
   acceptClientQuote,
   getClientQuote,
   publishClientQuote,
+  revokeClientQuote,
   syncClientQuotes
 } from './src/server/quoteStore';
 import { requireStaffActor } from './src/server/staffAuth';
@@ -2397,8 +2398,24 @@ app.post('/api/mcp/tools/:toolName', async (req, res) => {
 function clientQuoteErrorStatus(error: ClientQuoteError): number {
   if (error.code === 'not_found') return 404;
   if (error.code === 'conflict') return 409;
+  if (error.code === 'expired' || error.code === 'revoked') return 410;
   if (error.code === 'storage') return 500;
   return 400;
+}
+
+const clientQuoteAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function allowClientQuoteAttempt(key: string): boolean {
+  const now = Date.now();
+  if (clientQuoteAttempts.size > 2000) clientQuoteAttempts.clear();
+  const entry = clientQuoteAttempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    clientQuoteAttempts.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= 60) return false;
+  entry.count += 1;
+  return true;
 }
 
 app.post('/api/client-quotes', async (req, res) => {
@@ -2451,6 +2468,11 @@ app.get('/api/client-quotes/sync', async (req, res) => {
 
 app.get('/api/client-quotes/:quoteId', async (req, res) => {
   const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!allowClientQuoteAttempt(`load:${req.ip}:${req.params.quoteId}`)) {
+    return res
+      .status(429)
+      .json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
   try {
     const record = await getClientQuote(req.params.quoteId, token);
     if (!record) {
@@ -2479,6 +2501,12 @@ app.post('/api/client-quotes/:quoteId/accept', async (req, res) => {
   const clientEmail = typeof body.clientEmail === 'string' ? body.clientEmail : '';
   const notes = typeof body.notes === 'string' ? body.notes : undefined;
 
+  if (!allowClientQuoteAttempt(`accept:${req.ip}:${req.params.quoteId}`)) {
+    return res
+      .status(429)
+      .json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
+
   try {
     const record = await acceptClientQuote({
       quoteId: req.params.quoteId,
@@ -2496,6 +2524,34 @@ app.post('/api/client-quotes/:quoteId/accept', async (req, res) => {
     }
     console.error('Client quote accept error:', error);
     return res.status(500).json({ ok: false, error: 'The quote could not be accepted.' });
+  }
+});
+
+app.post('/api/client-quotes/:quoteId/revoke', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
+  }
+
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const manageToken = typeof body.manageToken === 'string' ? body.manageToken : '';
+
+  try {
+    const status = await revokeClientQuote({
+      quoteId: req.params.quoteId,
+      manageToken
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...status });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client quote revoke error:', error);
+    return res.status(500).json({ ok: false, error: 'The client link could not be revoked.' });
   }
 });
 

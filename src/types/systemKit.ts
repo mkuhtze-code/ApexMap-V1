@@ -123,7 +123,9 @@ export interface ResolvedKitLine {
   quantity: number;
   unit: string;
   rateNZD: number;
+  unitCostNZD: number;
   totalNZD: number;
+  costNZD: number;
   formula: string;
 }
 

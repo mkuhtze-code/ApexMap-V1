@@ -99,6 +99,19 @@ html, body, #root {
   overscroll-behavior: none;
 }
 
+/* Print only the proposal preview, never the staff app shell. */
+@media print {
+  body.proposal-preview-open #root {
+    display: none !important;
+  }
+
+  body.proposal-preview-open .proposal-print-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+}
+
 /* Custom Scrollbar for busy trade views */
 ::-webkit-scrollbar {
   width: 6px;

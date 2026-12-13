@@ -1081,7 +1081,12 @@ export function applyBomToQuoteObject(params: {
     : quote.spreadsheetRows || [];
 
   const nextSections = [...built.sections, ...baseSections];
-  const nextRows = [...built.rows, ...baseRows];
+  const autoRows = built.rows.map((row) => ({
+    ...row,
+    autoFilled: true,
+    autoSource: row.autoSource || 'Takeoff'
+  }));
+  const nextRows = [...autoRows, ...baseRows];
 
   const sumRows = (cats: string[]) =>
     +nextRows.filter((r) => cats.includes(r.category)).reduce((s, r) => s + r.totalNZD, 0).toFixed(2);
@@ -1153,7 +1158,9 @@ export function applyBomToQuoteObject(params: {
     subtotalNZD,
     gstNZD: gst,
     totalNZD: total,
-    roofPlanModel: attachedModel
+    roofPlanModel: attachedModel,
+    lastTakeoffAppliedAt: new Date().toISOString(),
+    lastTakeoffSource: 'takeoff'
   };
 }
 

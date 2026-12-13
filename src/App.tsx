@@ -1180,17 +1180,17 @@ export default function App() {
 
   if (isClientPortalMode && sharedQuoteState !== 'idle') {
     return (
-      <div className="min-h-screen bg-[#070b12] text-slate-100 font-sans flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0c1220] p-6 text-center space-y-4">
+      <div className="min-h-screen bg-paper text-ink font-sans flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-lg border border-line bg-surface p-6 text-center space-y-4">
           {sharedQuoteState === 'loading' ? (
             <>
-              <div className="text-sm font-semibold text-white">Opening your quote…</div>
-              <p className="text-xs text-slate-400">Checking the secure link with Archtech.</p>
+              <div className="text-sm font-semibold text-ink">Opening your quote…</div>
+              <p className="text-xs text-muted">Checking the secure link with Archtech.</p>
             </>
           ) : (
             <>
-              <div className="text-sm font-semibold text-rose-300">Quote link not available</div>
-              <p className="text-xs text-slate-400">{sharedQuoteError}</p>
+              <div className="text-sm font-semibold text-danger">Quote link not available</div>
+              <p className="text-xs text-muted">{sharedQuoteError}</p>
               {!sharedLinkMode && (
                 <button
                   type="button"
@@ -1200,7 +1200,7 @@ export default function App() {
                     setIsClientPortalMode(false);
                     window.history.replaceState({}, '', window.location.pathname);
                   }}
-                  className="h-9 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-cobalt hover:bg-cobalt-hover text-xs font-semibold text-white cursor-pointer"
                 >
                   Back to app
                 </button>
@@ -1238,7 +1238,7 @@ export default function App() {
       : projects;
 
     return (
-      <div className="min-h-screen min-h-[100dvh] bg-[#070b12] text-slate-100 font-sans antialiased">
+      <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased">
         {gmpQuotaBanner}
         <ClientPortal
           projects={portalProjects}
@@ -1703,6 +1703,10 @@ export default function App() {
             activeStage={activeJobStage}
             inJobShell={inJobShell}
             onSelectTool={(toolId) => handleSelectTool(toolId)}
+            onNavigateTab={(tab) => {
+              setIsClientPortalMode(false);
+              setActiveTab(tab);
+            }}
             onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
             onNavigateCompanyTab={(tab) => {
               setIsClientPortalMode(false);

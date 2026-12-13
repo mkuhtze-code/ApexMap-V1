@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Quote } from '../../types/crm';
@@ -8,6 +8,7 @@ import {
   acceptClientQuote,
   getClientQuote,
   publishClientQuote,
+  revokeClientQuote,
   syncClientQuotes
 } from '../quoteStore';
 
@@ -24,7 +25,7 @@ const quote: Quote = {
   clientToken: 'sec_qshare1_v1_0123456789abcdef',
   clientManageToken: manageToken,
   issueDate: '2026-12-01',
-  validUntil: '2026-12-31',
+  validUntil: '2099-12-31',
   clientName: 'Aroha Brown',
   clientEmail: 'aroha@example.com',
   clientPhone: '021 555 0100',
@@ -234,8 +235,103 @@ async function main() {
     'A locked server copy must not reopen'
   );
 
+  const lifecycleQuote: Quote = {
+    ...quote,
+    id: 'q-share-3',
+    quoteNumber: 'QT-2042-v1',
+    clientToken: 'sec_qshare3_v1_0123456789abcdef',
+    clientManageToken: 'mg_qshare3_v1_0123456789abcdef0123456789abcdef'
+  };
+  await publishClientQuote(lifecycleQuote, undefined);
+
+  await assert.rejects(
+    async () =>
+      revokeClientQuote({
+        quoteId: lifecycleQuote.id,
+        manageToken: 'mg_qshare3_v1_ffffffffffffffffffffffffffffffff'
+      }),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'conflict',
+    'A wrong staff key must not revoke a link'
+  );
+
+  const revoked = await revokeClientQuote({
+    quoteId: lifecycleQuote.id,
+    manageToken: lifecycleQuote.clientManageToken!
+  });
+  assert.ok(revoked.revokedAt, 'Revoke must record a timestamp');
+  await assert.rejects(
+    async () => getClientQuote(lifecycleQuote.id, lifecycleQuote.clientToken!),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'revoked',
+    'A revoked link must not load'
+  );
+  await assert.rejects(
+    async () =>
+      acceptClientQuote({
+        quoteId: lifecycleQuote.id,
+        token: lifecycleQuote.clientToken!,
+        clientName: 'Aroha Brown',
+        clientEmail: 'aroha@example.com'
+      }),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'revoked',
+    'A revoked link must not accept'
+  );
+
+  const reissuedToken = 'sec_qshare3_v1_fedcba9876543210';
+  const reissued = await publishClientQuote(
+    { ...lifecycleQuote, clientToken: reissuedToken },
+    undefined
+  );
+  assert.equal(reissued.revokedAt, undefined, 'A reissue must clear the revoke');
+  assert.equal(
+    await getClientQuote(lifecycleQuote.id, lifecycleQuote.clientToken!),
+    null,
+    'The old link must stop working after a reissue'
+  );
+  assert.equal(
+    (await getClientQuote(lifecycleQuote.id, reissuedToken))?.quote.id,
+    lifecycleQuote.id,
+    'The new link must work after a reissue'
+  );
+
+  await assert.rejects(
+    async () =>
+      publishClientQuote(
+        {
+          ...quote,
+          id: 'q-share-expired',
+          quoteNumber: 'QT-2043-v1',
+          clientToken: 'sec_qshareexp_v1_0123456789abcdef',
+          clientManageToken: 'mg_qshareexp_v1_0123456789abcdef0123456789abcdef',
+          validUntil: '2020-01-01'
+        },
+        undefined
+      ),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'expired',
+    'A quote past its validity date must not publish'
+  );
+
+  const expiryQuote: Quote = {
+    ...quote,
+    id: 'q-share-4',
+    quoteNumber: 'QT-2044-v1',
+    clientToken: 'sec_qshare4_v1_0123456789abcdef',
+    clientManageToken: 'mg_qshare4_v1_0123456789abcdef0123456789abcdef'
+  };
+  await publishClientQuote(expiryQuote, undefined);
+  const fileStore = JSON.parse(readFileSync(storePath, 'utf8')) as Record<
+    string,
+    { expiresAt?: string }
+  >;
+  fileStore[expiryQuote.id].expiresAt = '2020-01-01';
+  writeFileSync(storePath, JSON.stringify(fileStore, null, 2), 'utf8');
+  await assert.rejects(
+    async () => getClientQuote(expiryQuote.id, expiryQuote.clientToken!),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'expired',
+    'An expired link must not load'
+  );
+
   if (existsSync(storePath)) unlinkSync(storePath);
-  console.log('✓ Client quote store, safe payload, manage token and sync checks passed');
+  console.log('✓ Client quote store, safe payload, manage token, sync and link life cycle checks passed');
 }
 
 main().catch((error) => {

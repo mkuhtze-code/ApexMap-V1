@@ -58,10 +58,19 @@ export function getDaysUntilExpiry(quote: Quote): number {
 }
 
 /**
- * Generates unique secure client link token
+ * Generates a unique client link token from a cryptographic random source.
+ * The token is the only secret that protects a shared quote.
  */
 export function generateClientQuoteToken(quoteId: string, version: number): string {
-  const randomSuffix = Math.random().toString(36).substring(2, 10);
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const randomSuffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `sec_${quoteId.replace(/[^a-zA-Z0-9]/g, '')}_v${version}_${randomSuffix}`;
 }
 
@@ -209,7 +218,8 @@ export function acceptQuoteByClient(
   clientName: string,
   clientEmail: string,
   notes?: string,
-  project?: Project
+  project?: Project,
+  context?: { ipAddress?: string }
 ): { updatedQuote: Quote; updatedProject: Project } {
   if (isQuoteExpired(quote)) {
     const days = getCommercialSettings().quoteValidityDays;
@@ -217,6 +227,7 @@ export function acceptQuoteByClient(
   }
 
   const nowIso = new Date().toISOString();
+  const ipAddress = context?.ipAddress?.trim() || undefined;
   const auditEntry: QuoteAuditEntry = {
     id: `aud-${Date.now()}-acc`,
     timestamp: nowIso,
@@ -225,7 +236,7 @@ export function acceptQuoteByClient(
     actorType: 'client',
     details: `Quote ${quote.quoteNumber} (Version ${quote.version || 1}) digitally accepted for $${quote.totalNZD.toLocaleString('en-NZ', { minimumFractionDigits: 2 })} NZD. Quote locked.`,
     versionNumber: quote.version || 1,
-    ipAddress: '122.56.214.89 (Auckland, NZ)'
+    ...(ipAddress ? { ipAddress } : {})
   };
 
   const updatedQuote: Quote = {
@@ -238,7 +249,7 @@ export function acceptQuoteByClient(
       name: clientName,
       email: clientEmail,
       timestamp: nowIso,
-      ipAddress: '122.56.214.89 (Client Verified Session)',
+      ...(ipAddress ? { ipAddress } : {}),
       notes
     },
     auditTrail: [auditEntry, ...(quote.auditTrail || [])]

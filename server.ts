@@ -38,12 +38,21 @@ import { executeMcpTool } from './src/mcp/executor';
 import { getMcpDiscoveryPayload } from './src/mcp/registry';
 import { createMcpStore, createServerSupabaseAdminClient } from './src/mcp/store';
 import { McpError, STAFF_ROLES } from './src/mcp/types';
+import {
+  ClientQuoteError,
+  acceptClientQuote,
+  getClientQuote,
+  publishClientQuote
+} from './src/server/quoteStore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
+
+// The app runs behind a proxy. Trust one hop so req.ip is the client address.
+app.set('trust proxy', 1);
 
 app.use(express.json({ limit: '10mb' }));
 
@@ -2377,6 +2386,76 @@ app.post('/api/mcp/tools/:toolName', async (req, res) => {
     store: mcpStore
   });
   return res.status(result.httpStatus).json(result.body);
+});
+
+// ============================================================================
+// CLIENT QUOTE LINKS (SERVER-SIDE QUOTE STORE + TOKEN CHECK)
+// ============================================================================
+
+app.post('/api/client-quotes', (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as { quote?: unknown; project?: unknown })
+      : {};
+  try {
+    const record = publishClientQuote(
+      body.quote as Parameters<typeof publishClientQuote>[0],
+      body.project as Parameters<typeof publishClientQuote>[1]
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      return res
+        .status(error.code === 'conflict' ? 409 : 400)
+        .json({ ok: false, error: error.message });
+    }
+    console.error('Client quote publish error:', error);
+    return res.status(500).json({ ok: false, error: 'The quote could not be saved.' });
+  }
+});
+
+app.get('/api/client-quotes/:quoteId', (req, res) => {
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  const record = getClientQuote(req.params.quoteId, token);
+  if (!record) {
+    return res
+      .status(404)
+      .json({ ok: false, error: 'This quote link is not valid. Ask for a new link.' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, ...record });
+});
+
+app.post('/api/client-quotes/:quoteId/accept', (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const token = typeof body.token === 'string' ? body.token : '';
+  const clientName = typeof body.clientName === 'string' ? body.clientName : '';
+  const clientEmail = typeof body.clientEmail === 'string' ? body.clientEmail : '';
+  const notes = typeof body.notes === 'string' ? body.notes : undefined;
+
+  try {
+    const record = acceptClientQuote({
+      quoteId: req.params.quoteId,
+      token,
+      clientName,
+      clientEmail,
+      notes,
+      ipAddress: req.ip
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : 400;
+      return res.status(status).json({ ok: false, error: error.message });
+    }
+    console.error('Client quote accept error:', error);
+    return res.status(500).json({ ok: false, error: 'The quote could not be accepted.' });
+  }
 });
 
 // ============================================================================

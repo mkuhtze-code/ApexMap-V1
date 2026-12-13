@@ -133,6 +133,56 @@ assert.ok(
   'GST must match 15% NZ GST'
 );
 
+// Labour must come from the labour matrix, not a flat rate.
+const labourRow = quoteBuilt.rows.find((row) => row.category === 'Labour');
+assert.ok(labourRow, 'Quote must contain a labour row');
+assert.equal(
+  labourRow.unitCostNZD,
+  46.20,
+  '22.5° single-storey labour must be $44.00 × 1.05 = $46.20/m²'
+);
+assert.equal(
+  labourRow.unitSellNZD,
+  55.44,
+  'Labour sell rate must apply the quote markup to the matrix cost'
+);
+assert.ok(
+  labourRow.description.includes('22.5° pitch × 1.05'),
+  'Labour description must show the pitch factor used'
+);
+
+const areaOnlyBom = {
+  ...bom,
+  sheetGroups: [],
+  totalRoofAreaM2: 100,
+  wastePercent: 10
+};
+const areaBuilt = buildQuoteSpreadsheetFromRoofBom({ bom: areaOnlyBom, markupPercent: 20 });
+const areaRow = areaBuilt.rows.find((row) => row.id === 'row-apex-area');
+assert.ok(areaRow, 'Area fallback row must exist when there are no sheet groups');
+assert.equal(areaRow.quantity, 110, 'Area fallback quantity must include the 10% waste');
+assert.equal(areaRow.wastagePercent, 0, 'Area fallback must not apply waste a second time');
+assert.equal(
+  areaRow.totalNZD,
+  +(areaRow.quantity * areaRow.unitSellNZD).toFixed(2),
+  'Area fallback sell total must match its quantity'
+);
+
+const steepTwoStorey = buildQuoteSpreadsheetFromRoofBom({
+  bom,
+  markupPercent: 20,
+  pitchDeg: 32,
+  accessDifficulty: 'Two Storey Standard'
+});
+const steepLabour = steepTwoStorey.rows.find((row) => row.category === 'Labour');
+assert.ok(steepLabour, 'Steep quote must contain a labour row');
+assert.equal(
+  steepLabour.unitCostNZD,
+  63.25,
+  '32° two-storey labour must be $44.00 × 1.25 × 1.15 = $63.25/m²'
+);
+assert.equal(steepLabour.unitSellNZD, 75.90, 'Steep labour sell rate must apply 20% markup');
+
 // 4. RoofFacet conversion & CSV output test
 const facets = convertExactLayoutToRoofFacets({ planes, layout });
 assert.equal(facets.length, planes.length, 'Converted RoofFacets should match planes count');
@@ -460,6 +510,7 @@ console.log('✓ exactRoofingBomBridge unit tests passed');
     colorName: 'FlaxPod',
     roofAreaM2: 140,
     markupPercent: 18,
+    accessDifficulty: 'Two Storey Standard',
     status: 'draft',
     version: 1,
     createdAt: '2026-11-26',
@@ -512,6 +563,68 @@ console.log('✓ exactRoofingBomBridge unit tests passed');
     1,
     'Attached Quote roofPlanModel retains EnvelopeSnapshot'
   );
+  const pushedLabour = pushedOnce.spreadsheetRows?.find((row) => row.category === 'Labour');
+  assert.ok(pushedLabour, 'Pushed quote must contain a labour row');
+  assert.equal(
+    pushedLabour.unitCostNZD,
+    53.13,
+    'Pushed quote must use the two-storey access factor from the quote'
+  );
+
+  // Freight row + quote-level freight must count once, not twice.
+  const freightQuote: Quote = {
+    ...baseQuoteWithManual,
+    freightTotalNZD: 450,
+    freightCostNZD: 450,
+    spreadsheetRows: [
+      ...(baseQuoteWithManual.spreadsheetRows || []),
+      {
+        id: 'row-manual-freight',
+        sectionId: 'sec-manual-scaff',
+        itemCode: 'FRT-TEST',
+        description: 'Test freight',
+        category: 'Freight',
+        quantity: 1,
+        unit: 'delivery',
+        wastagePercent: 0,
+        unitCostNZD: 450,
+        markupPercent: 0,
+        unitSellNZD: 450,
+        totalNZD: 450
+      }
+    ]
+  };
+  const pushedFreight = applyBomToQuoteObject({
+    quote: freightQuote,
+    envelope: snapEst1,
+    replaceExistingSections: true
+  });
+  const freightRows = (pushedFreight.spreadsheetRows || []).filter(
+    (row) => row.category === 'Freight'
+  );
+  assert.equal(freightRows.length, 1, 'One freight row must survive a BOM push');
+  const allRowTotal = +(pushedFreight.spreadsheetRows || [])
+    .reduce((sum, row) => sum + (row.totalNZD || 0), 0)
+    .toFixed(2);
+  assert.equal(
+    pushedFreight.subtotalNZD,
+    allRowTotal,
+    'Freight must be counted once in the subtotal'
+  );
+  assert.equal(
+    pushedFreight.freightTotalNZD,
+    450,
+    'Quote freight total must match the single freight row'
+  );
+  const allRowCost = +(pushedFreight.spreadsheetRows || [])
+    .reduce(
+      (sum, row) =>
+        sum +
+        (row.unitCostNZD || 0) * (row.quantity || 0) * (1 + (row.wastagePercent || 0) / 100),
+      0
+    )
+    .toFixed(2);
+  assert.equal(pushedFreight.costTotalNZD, allRowCost, 'Cost must count freight and waste once');
 
   // 8d. Lifecycle revisions & measured history cap (5)
   const measuredRev2 = buildEnvelopeSnapshot({

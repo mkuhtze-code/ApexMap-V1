@@ -3,7 +3,6 @@ import {
   CoilMaterial, 
   FlashingGirthTier, 
   FlashingType, 
-  MasterPricingCatalogue,
   Quote,
   QuoteAuditEntry 
 } from '../types/crm';
@@ -823,98 +822,6 @@ export function regenerateQuoteVersionWithMatrix({
   };
 
   return { newQuote, updatedPreviousQuote };
-}
-
-// Backwards-compatible aliases for test suites and legacy callers
-export function calculateDynamicTrayPrice(
-  profile: RoofingProfile,
-  material: CoilMaterial,
-  panSizeMm: number = 450,
-  catalogue?: MasterPricingCatalogue
-) {
-  const actualPan = panSizeMm || 450;
-  const upstand = 88;
-  const blankWidthMm = actualPan + upstand;
-
-  const baseline = catalogue?.profileMaterialPrices?.find(
-    p => p.profile === profile && p.material === material
-  );
-
-  if (baseline && actualPan === (baseline.defaultPanWidthMm || 450)) {
-    const pricePerLm = baseline.pricePerLm;
-    const pricePerM2 = Number(((pricePerLm * 1000) / actualPan).toFixed(2));
-    return {
-      pricePerLm,
-      pricePerM2,
-      ratePerLm: pricePerLm,
-      ratePerM2: pricePerM2,
-      blankWidthMm,
-      slitWidthMm: blankWidthMm,
-      formingCostPerLm: 12.00,
-      coilCostPerLm: Number((pricePerLm - 12.00).toFixed(2)),
-      linearFactor: Number((1000 / actualPan).toFixed(2))
-    };
-  }
-
-  const baseRate = baseline ? baseline.pricePerLm : 34.50;
-  const defaultPan = baseline?.defaultPanWidthMm || 450;
-  const pricePerLm = Number(((baseRate * blankWidthMm) / (defaultPan + upstand)).toFixed(2));
-  const pricePerM2 = Number(((pricePerLm * 1000) / actualPan).toFixed(2));
-
-  return {
-    pricePerLm,
-    pricePerM2,
-    ratePerLm: pricePerLm,
-    ratePerM2: pricePerM2,
-    blankWidthMm,
-    slitWidthMm: blankWidthMm,
-    formingCostPerLm: 12.00,
-    coilCostPerLm: Number((pricePerLm - 12.00).toFixed(2)),
-    linearFactor: Number((1000 / actualPan).toFixed(2))
-  };
-}
-
-export function calculateDynamicFlashingPrice(
-  type: FlashingType,
-  material: CoilMaterial,
-  girthTier: FlashingGirthTier,
-  foldsCount: number = 3,
-  catalogue?: MasterPricingCatalogue
-) {
-  let baseRatePerLm = 39.00;
-  const girthEntry = (catalogue?.flashingGirthMatrix as any[])?.find(
-    (g: any) => g.girthTier === girthTier && g.material === material
-  );
-  if (girthEntry) {
-    baseRatePerLm = girthEntry.pricePerLm || girthEntry.baseRatePerLm || 39.00;
-  } else {
-    switch (girthTier) {
-      case '0-150mm': baseRatePerLm = 24.50; break;
-      case '151-300mm': baseRatePerLm = 31.50; break;
-      case '301-450mm': baseRatePerLm = 39.00; break;
-      case '451-600mm': baseRatePerLm = 47.00; break;
-      case '601-900mm': baseRatePerLm = 59.00; break;
-      case '901-1200mm': baseRatePerLm = 74.00; break;
-    }
-  }
-
-  const extraFolds = Math.max(0, foldsCount - 3);
-  const extraFoldsAdder = extraFolds * 3.50;
-  const isVentOrComplex = type === 'Ridge Cap Vent' || type === 'Custom Internal Box Gutter';
-  const specializedTypeAdder = isVentOrComplex ? 5.50 : 0;
-  const pricePerLm = Number((baseRatePerLm + extraFoldsAdder + specializedTypeAdder).toFixed(2));
-
-  return {
-    pricePerLm,
-    ratePerLm: pricePerLm,
-    baseRatePerLm,
-    extraFoldsAdder,
-    specializedTypeAdder,
-    maxGirthMm: GIRTH_TIER_MAX_MM[girthTier] || 450,
-    baseBendingRatePerLm: 14.50,
-    coilCostPerLm: baseRatePerLm - 14.50,
-    extraFoldCostPerLm: extraFoldsAdder
-  };
 }
 
 export function recalculateQuoteWithDynamicMatrix(

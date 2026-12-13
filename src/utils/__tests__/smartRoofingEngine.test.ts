@@ -113,4 +113,26 @@ if (takeoffResult.recommendedPanWidthMm > 450) {
 
 console.log('✓ Test 3 Passed: Smart Takeoff Engine generated complete architectural scope with correct wind optimization.');
 
+// Test 4: Generated rows carry waste in the quantity once, never in both fields.
+for (const row of takeoffResult.rows) {
+  if (row.id === 'row-smart-tray' || row.id === 'row-smart-wall' || row.id === 'row-smart-underlay') {
+    if (row.wastagePercent !== 0) {
+      throw new Error(`${row.id} already includes waste in its quantity; wastagePercent must be 0`);
+    }
+  }
+  if (row.category === 'Flashings') {
+    if (row.wastagePercent !== 0) {
+      throw new Error(`${row.id} flashing quantity already includes 8% waste; wastagePercent must be 0`);
+    }
+    if (Math.abs(row.totalNZD - row.quantity * row.unitSellNZD) > 0.02) {
+      throw new Error(`${row.id} sell total does not match its ordered quantity`);
+    }
+  }
+}
+const smartFreight = takeoffResult.rows.find((row) => row.category === 'Freight');
+if (!smartFreight || smartFreight.quantity !== 1 || smartFreight.totalNZD <= 0) {
+  throw new Error('Smart takeoff must contain one freight row');
+}
+console.log('✓ Test 4 Passed: Waste is counted once in generated quantities and freight has one row.');
+
 console.log('ALL SMART ROOFING ENGINE & AUDIT TESTS PASSED DETERMINISTICALLY! ✓');

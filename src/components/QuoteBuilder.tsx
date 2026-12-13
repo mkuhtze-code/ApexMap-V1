@@ -79,8 +79,11 @@ import {
   canApplyPriceMatrix, 
   isQuoteExpired, 
   getEffectiveQuoteStatus, 
-  getDaysUntilExpiry 
+  getDaysUntilExpiry,
+  generateClientQuoteToken,
+  acceptQuoteByClient
 } from '../utils/quoteVersioning';
+import { publishClientQuote } from '../lib/clientQuoteApi';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
@@ -312,17 +315,27 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
     }
     const exists = quotes.some((q) => q.id === updated.id);
+    let savedQuote = updated;
     if (exists) {
       onUpdateQuote(updated);
     } else {
       const boundQuote: Quote = scopedProject
         ? { ...updated, projectId: updated.projectId || scopedProject.id }
         : updated;
+      savedQuote = boundQuote;
       onAddQuote(boundQuote);
       setSelectedQuoteId(boundQuote.id);
       if (prefillLead && onClearPrefillLead) {
         onClearPrefillLead();
       }
+    }
+
+    // Keep the server copy current once a quote has a client link.
+    if (savedQuote.clientToken && savedQuote.status !== 'draft') {
+      const project = projects.find((entry) => entry.id === savedQuote.projectId);
+      void publishClientQuote(savedQuote, project).catch((err) => {
+        console.warn('Client quote link was not refreshed:', err);
+      });
     }
   };
 
@@ -352,9 +365,6 @@ export const QuoteBuilder: React.FC<Props> = ({
   });
 
   // Client Portal State
-  const [clientSignerName, setClientSignerName] = useState('');
-  const [clientAgreedTerms, setClientAgreedTerms] = useState(false);
-  const [isSignedSuccess, setIsSignedSuccess] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
 
   // Versioning & Master Matrix Pricing State
@@ -1006,10 +1016,12 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast(`Quote draft saved successfully (${activeQuote.quoteNumber}).`);
   };
 
-  const handleIssueAndSend = () => {
+  const handleIssueAndSend = async () => {
     const today = new Date().toISOString().split('T')[0];
     const expiryDate = calculateValidityDate(today);
-    const token = activeQuote.clientToken || `token-${Date.now()}`;
+    const token =
+      activeQuote.clientToken ||
+      generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
     const updated: Quote = {
@@ -1021,28 +1033,51 @@ export const QuoteBuilder: React.FC<Props> = ({
     };
     persistQuoteUpdate(updated);
 
+    try {
+      await publishClientQuote(updated, projects.find((project) => project.id === updated.projectId));
+    } catch (err) {
+      showMatrixToast(
+        `Quote marked Sent on this device, but the client link could not be saved: ${
+          err instanceof Error ? err.message : 'server error'
+        }`,
+        'error'
+      );
+      return;
+    }
+
     navigator.clipboard?.writeText(url);
     showMatrixToast(`Quote issued and set to Sent! Secure client proposal link copied to clipboard.`, 'success');
   };
 
-  const handleMarkAccepted = (signerName: string) => {
-    const nowIso = new Date().toISOString();
-    const today = nowIso.split('T')[0];
-    const updated: Quote = {
-      ...activeQuote,
-      status: 'accepted',
-      isLocked: true,
-      signedAt: today,
-      clientSignature: signerName,
-      acceptedBy: {
-        name: signerName,
-        email: activeQuote.clientEmail || 'client@example.co.nz',
-        timestamp: nowIso
+  const handleMarkAccepted = (signerName: string): boolean => {
+    const project = projects.find((entry) => entry.id === activeQuote.projectId);
+    try {
+      const { updatedQuote, updatedProject } = acceptQuoteByClient(
+        activeQuote,
+        signerName,
+        activeQuote.clientEmail || '',
+        'Accepted in staff session',
+        project
+      );
+      persistQuoteUpdate(updatedQuote);
+      if (project && onUpdateProject) {
+        onUpdateProject({
+          ...updatedProject,
+          clientAccountActivated: true,
+          contractValueNZD: activeQuote.totalNZD,
+          currentAcceptedQuoteId: activeQuote.id
+        });
       }
-    };
-    persistQuoteUpdate(updated);
-    setIsAcceptModalOpen(false);
-    showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
+      setIsAcceptModalOpen(false);
+      showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
+      return true;
+    } catch (err) {
+      showMatrixToast(
+        err instanceof Error ? err.message : 'The quote could not be accepted.',
+        'error'
+      );
+      return false;
+    }
   };
 
   const handleMarkDeclined = (reason: string) => {
@@ -1056,12 +1091,36 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast(`Quote ${activeQuote.quoteNumber} marked as declined.`);
   };
 
-  const handleCopyClientLink = () => {
+  const handleCopyClientLink = async () => {
+    let linkedQuote = activeQuote;
+    if (!linkedQuote.clientToken) {
+      linkedQuote = {
+        ...linkedQuote,
+        clientToken: generateClientQuoteToken(linkedQuote.id, linkedQuote.version || 1)
+      };
+      persistQuoteUpdate(linkedQuote);
+    }
+
+    try {
+      await publishClientQuote(
+        linkedQuote,
+        projects.find((project) => project.id === linkedQuote.projectId)
+      );
+    } catch (err) {
+      showMatrixToast(
+        `The client link could not be saved: ${
+          err instanceof Error ? err.message : 'server error'
+        }`,
+        'error'
+      );
+      return;
+    }
+
     const origin = window.location.origin;
     const path = window.location.pathname;
-    const url = `${origin}${path}?quoteId=${activeQuote.id}&token=${activeQuote.clientToken || 'active'}`;
+    const url = `${origin}${path}?quoteId=${linkedQuote.id}&token=${linkedQuote.clientToken}`;
     navigator.clipboard?.writeText(url);
-    showMatrixToast(`Copied secure client portal link (${activeQuote.quoteNumber}) to clipboard!`, 'info');
+    showMatrixToast(`Copied secure client portal link (${linkedQuote.quoteNumber}) to clipboard!`, 'info');
   };
 
   // Matching Project & Takeoff Import Modal State (Scoped hard to initialProjectId when present)
@@ -2291,21 +2350,6 @@ export const QuoteBuilder: React.FC<Props> = ({
   const clientPortalSubtotal = subtotalNZD + upgradesTotal;
   const clientPortalGst = calculateGST(clientPortalSubtotal).gst;
   const clientPortalGrandTotal = clientPortalSubtotal + clientPortalGst;
-
-  // Handle Client Acceptance
-  const handleClientAcceptQuote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientSignerName.trim() || !clientAgreedTerms) return;
-
-    setIsSignedSuccess(true);
-    const updated: Quote = {
-      ...activeQuote,
-      status: 'accepted',
-      clientSignature: clientSignerName,
-      signedAt: new Date().toISOString()
-    };
-    persistQuoteUpdate(updated);
-  };
 
   const compareCandidates = useMemo(
     () =>
@@ -3662,16 +3706,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           project={projects?.find(p => p.id === activeQuote.projectId)}
           sections={sections}
           rows={rows}
-          onAcceptQuote={(signatureName) => {
-            const updated = {
-              ...activeQuote,
-              status: 'accepted' as const,
-              clientSignature: signatureName,
-              signedAt: new Date().toISOString()
-            };
-            persistQuoteUpdate(updated);
-            showMatrixToast(`Quote ${activeQuote.quoteNumber} accepted & digitally executed!`, 'success');
-          }}
+          onAcceptQuote={(signatureName) => handleMarkAccepted(signatureName)}
           onUpdateQuote={(updated) => {
             persistQuoteUpdate(updated);
             showMatrixToast('Proposal updated successfully', 'success');

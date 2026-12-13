@@ -170,7 +170,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                 <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
                   ApexMap™ AI Engineering Copilot
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-mono font-bold border border-blue-500/30">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-mono font-bold border border-blue-500/30">
                   Gemini 3.8 Logic
                 </span>
               </div>
@@ -253,7 +253,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
 
                 {/* Quick Prompts */}
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[10px] text-slate-500 font-bold uppercase">Quick Samples:</span>
+                  <span className="text-[11px] text-slate-500 font-bold uppercase">Quick Samples:</span>
                   {[
                     '16m x 10m L-shape with 6m wing at 25° pitch',
                     '14m x 10m pavilion with central 4m ridge',
@@ -263,7 +263,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                     <button
                       key={sample}
                       onClick={() => setPromptText(sample)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white text-[10px] font-medium border border-slate-700/60"
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white text-[11px] font-medium border border-slate-700/60"
                     >
                       {sample}
                     </button>
@@ -301,7 +301,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                   </p>
 
                   <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-slate-400 space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-slate-500">Polygon Vertices:</div>
+                    <div className="text-[11px] uppercase font-bold text-slate-500">Polygon Vertices:</div>
                     <div className="flex flex-wrap gap-2">
                       {generatedCadResult.points.map((p, idx) => (
                         <span key={idx} className="bg-slate-900 px-2 py-0.5 rounded text-white border border-slate-800">
@@ -336,7 +336,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                           <span className="text-base font-extrabold text-white">
                             Status: {auditData.overallStatus}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[11px]">
                             {auditData.complianceScore}/100 Score
                           </span>
                         </div>
@@ -362,7 +362,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                         className="bg-slate-950/60 border border-slate-800 p-3.5 rounded-xl flex items-start gap-3"
                       >
                         <span
-                          className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] shrink-0 ${
+                          className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] shrink-0 ${
                             item.status === 'PASS'
                               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                               : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
@@ -409,25 +409,25 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                   {/* Order Specs */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Total Ordered Blanks</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Total Ordered Blanks</div>
                       <div className="text-lg font-black text-white font-mono mt-0.5">
                         {stagingData.totalOrderedBlanks} pcs
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Total Ordered Run</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Total Ordered Run</div>
                       <div className="text-lg font-black text-sky-400 font-mono mt-0.5">
                         {stagingData.totalOrderedMetres} m
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Lineal Metres Saved</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Lineal Metres Saved</div>
                       <div className="text-lg font-black text-emerald-400 font-mono mt-0.5">
                         +{stagingData.savedMetres} m
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Batch Reference</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Batch Reference</div>
                       <div className="text-xs font-black text-purple-300 font-mono mt-1">
                         {stagingData.coilBatchNumber}
                       </div>
@@ -453,7 +453,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                               />
                               {pack.packId}
                             </span>
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                            <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
                               ~{pack.weightKgEstimate} kg ({pack.sheetsCount} sheets)
                             </span>
                           </div>
@@ -497,25 +497,25 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                   {/* Financial KPI Summary */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Roof Surface Area</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Roof Surface Area</div>
                       <div className="text-lg font-black text-white font-mono mt-0.5">
                         {bomData.totalAreaM2} m²
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Coil Run Ordered</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Coil Run Ordered</div>
                       <div className="text-lg font-black text-sky-400 font-mono mt-0.5">
                         {bomData.totalOrderedMetres} lm
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Estimated Steel Cost</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Estimated Steel Cost</div>
                       <div className="text-lg font-black text-white font-mono mt-0.5">
                         ${bomData.estimatedSteelCostNZD?.toLocaleString()}
                       </div>
                     </div>
                     <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Offcut Savings Value</div>
+                      <div className="text-[11px] text-slate-400 uppercase font-bold">Offcut Savings Value</div>
                       <div className="text-lg font-black text-emerald-400 font-mono mt-0.5">
                         ${bomData.estimatedSavingsNZD?.toLocaleString()}
                       </div>
@@ -525,7 +525,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                   {/* Line Items Table */}
                   <div className="border border-slate-800 rounded-2xl overflow-hidden bg-slate-950/60">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-800/80 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                      <thead className="bg-slate-800/80 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
                         <tr>
                           <th className="py-2.5 px-3">Category</th>
                           <th className="py-2.5 px-3">Item Specification</th>
@@ -540,7 +540,7 @@ export const RoofingAiCopilotModal: React.FC<Props> = ({
                             <td className="py-2.5 px-3 font-bold text-white">{row.category}</td>
                             <td className="py-2.5 px-3 text-slate-300">
                               <div>{row.item}</div>
-                              <div className="text-[10px] text-slate-500">{row.notes}</div>
+                              <div className="text-[11px] text-slate-500">{row.notes}</div>
                             </td>
                             <td className="py-2.5 px-3 font-mono text-white">{row.quantity}</td>
                             <td className="py-2.5 px-3 font-mono text-slate-400">{row.unitCost}</td>

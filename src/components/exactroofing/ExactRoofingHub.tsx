@@ -145,6 +145,8 @@ import {
   runDeterministicRoofAudit
 } from '../../utils/exactRoofingAiBridge';
 import { ExactRoofingCanvas } from './ExactRoofingCanvas';
+import { MeasureToolbar } from './MeasureToolbar';
+import type { MeasureViewTab } from './MeasureToolbar';
 import { ExactRoofing3DViewer } from './ExactRoofing3DViewer';
 import { ExactRoofingInspectorDrawer } from './ExactRoofingInspectorDrawer';
 import { WallPlanWorkspace } from './WallPlanWorkspace';
@@ -679,7 +681,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     () => !isMobile && resolvedInitialStage !== 'installing'
   );
   const [isMeasureExpanded, setIsMeasureExpanded] = useState<boolean>(false);
-  const [measureRightTab, setMeasureRightTab] = useState<'checklist' | 'inspect'>('checklist');
+  const [isMeasureInspectorOpen, setIsMeasureInspectorOpen] = useState<boolean>(false);
   const [isPresetsExpanded, setIsPresetsExpanded] = useState<boolean>(false);
 
   // Sync default dock/inspector state when crossing mobile/desktop breakpoint
@@ -2165,9 +2167,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (planeId) setSelectedWallFacetId(null);
     if (planeId && !isMobile && lifecycleStage !== 'installing') {
       if (!isInspectorOpen) setIsInspectorOpen(true);
-      if (lifecycleStage === 'measuring' && activeTab === 'measure_check' && !isMeasureExpanded) {
-        setMeasureRightTab('inspect');
-      }
+
     }
   };
 
@@ -2180,9 +2180,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
     if (facetId && !isMobile) {
       if (!isInspectorOpen) setIsInspectorOpen(true);
-      if (lifecycleStage === 'measuring' && activeTab === 'measure_check' && !isMeasureExpanded) {
-        setMeasureRightTab('inspect');
-      }
+
     }
   };
 
@@ -2333,9 +2331,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (assetId) setSelectedWallFacetId(null);
     if (assetId) {
       if (!isInspectorOpen) setIsInspectorOpen(true);
-      if (!isMobile && lifecycleStage === 'measuring' && activeTab === 'measure_check' && !isMeasureExpanded) {
-        setMeasureRightTab('inspect');
-      }
+
     }
   };
 
@@ -2345,9 +2341,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (pbId) setSelectedWallFacetId(null);
     if (pbId) {
       if (!isInspectorOpen) setIsInspectorOpen(true);
-      if (!isMobile && lifecycleStage === 'measuring' && activeTab === 'measure_check' && !isMeasureExpanded) {
-        setMeasureRightTab('inspect');
-      }
+
     }
   };
 
@@ -5138,7 +5132,6 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setLifecycleStage('measuring');
     setActiveTab('measure_check');
     setIsMeasureExpanded(false);
-    setMeasureRightTab('checklist');
     if (!isMobile) {
       setIsToolsDockOpen(true);
       setIsInspectorOpen(true);
@@ -5249,8 +5242,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     } else if (nextStage === 'measuring') {
       setActiveTab('measure_check');
       setIsMeasureExpanded(false);
-      setMeasureRightTab('checklist');
-      if (!isMobile) {
+        if (!isMobile) {
         setIsInspectorOpen(true);
         if (prevStage === 'installing') {
           setIsToolsDockOpen(true);
@@ -5527,7 +5519,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   const templateDropdownMenu = isTemplateDropdownOpen && (
     <div className="absolute top-full left-0 mt-1.5 w-64 bg-[#0e1526] border border-slate-750 rounded-2xl p-1.5 shadow-2xl z-50 animate-in fade-in slide-in-from-top-1 space-y-0.5 max-h-[75vh] overflow-y-auto">
-      <div className="px-2 py-1 text-[10px] font-mono uppercase text-slate-400 font-bold">
+      <div className="px-2 py-1 text-[11px] font-mono uppercase text-slate-400 font-bold">
         Actions &amp; Tools
       </div>
       {!isReadOnlyGeometry && (
@@ -5544,7 +5536,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             <span>{wallPlan?.facets.length ? 'Refresh walls from roof' : 'Build walls from roof'}</span>
           </span>
           {wallPlan && wallPlan.facets.length > 0 && (
-            <span className="text-[10px] font-mono text-amber-400">{wallPlan.facets.length}</span>
+            <span className="text-[11px] font-mono text-amber-400">{wallPlan.facets.length}</span>
           )}
         </button>
       )}
@@ -5667,7 +5659,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             <Undo2 className="w-3.5 h-3.5" />
             <span>Undo Last Edit</span>
           </span>
-          <span className="text-[10px] font-mono text-slate-500">⌘Z</span>
+          <span className="text-[11px] font-mono text-slate-500">⌘Z</span>
         </button>
       )}
 
@@ -5675,7 +5667,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         <>
           <div className="my-1 border-t border-slate-800" />
 
-          <div className="px-2 py-1 text-[10px] font-mono uppercase text-slate-400 font-bold">
+          <div className="px-2 py-1 text-[11px] font-mono uppercase text-slate-400 font-bold">
             Roof Presets
           </div>
           {[
@@ -5696,7 +5688,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               }`}
             >
               <span>{item.label}</span>
-              {selectedPreset === item.key && <span className="text-[10px]">✓</span>}
+              {selectedPreset === item.key && <span className="text-[11px]">✓</span>}
             </button>
           ))}
 
@@ -5874,7 +5866,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   <div className="absolute top-full left-0 mt-1.5 w-72 max-w-[calc(100vw-20px)] bg-[var(--bench-elevated)] backdrop-blur-md border border-[color:var(--bench-border-active)] rounded-2xl p-2.5 shadow-2xl space-y-2.5 z-50 animate-in fade-in slide-in-from-top-1 max-h-[75dvh] overflow-y-auto overscroll-contain">
                     {/* 1. Stage Switcher */}
                     <div className="space-y-1">
-                      <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
+                      <div className="text-[11px] font-mono uppercase text-slate-300 font-bold px-1">
                         Job Stage
                       </div>
                       <div className="grid grid-cols-3 gap-1 p-0.5 bg-[var(--bench-input)] rounded-xl border border-[color:var(--bench-border)]">
@@ -5992,7 +5984,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     {/* 2. Active Job Context (Locked when entered from Job Home; selectable only in standalone) */}
                     {project && onBackToJob && !embedded ? (
                       <div className="space-y-1">
-                        <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
+                        <div className="text-[11px] font-mono uppercase text-slate-300 font-bold px-1">
                           Active Job
                         </div>
                         <div className="px-2.5 py-2 rounded-xl bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs font-bold text-slate-200 truncate">
@@ -6003,7 +5995,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       projects.length > 0 &&
                       onSelectProject && (
                         <div className="space-y-1">
-                          <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
+                          <div className="text-[11px] font-mono uppercase text-slate-300 font-bold px-1">
                             Active Job
                           </div>
                           <select
@@ -6055,7 +6047,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     {/* 3. Roof Templates & Import (when editable) */}
                     {!isReadOnlyGeometry && (
                       <div className="space-y-1.5 pt-1.5 border-t border-[color:var(--bench-border)]">
-                        <div className="text-[10px] font-mono uppercase text-slate-300 font-bold px-1">
+                        <div className="text-[11px] font-mono uppercase text-slate-300 font-bold px-1">
                           Shapes &amp; Import
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
@@ -6359,8 +6351,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         <main className="flex-1 min-h-0 relative overflow-hidden p-0 flex flex-col">
           {activeTab === 'canvas_plan' && renderAerialSeedStatusBar()}
           {activeTab === 'canvas_plan' && (
-            <ExactRoofingCanvas
-              outline={outline}
+                        <ExactRoofingCanvas
+      theme={embedded ? 'paper' : 'dark'}
+      outline={outline}
               skeleton={skeleton}
               planes={planes}
               levels={levels}
@@ -6826,7 +6819,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   {!measureLocked && (
                     <div className="p-2.5 rounded-2xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-300 font-bold">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-slate-300 font-bold">
                           Flashing Spec &amp; Rules
                         </span>
                         <button
@@ -7582,13 +7575,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
   // DESKTOP / LARGE TABLET CAD WORKSPACE
   // ============================================================================
   const desktopRootClass = isFullscreen
-    ? 'fixed inset-0 z-[75] h-[100dvh] w-full bg-[#070b14] p-2 flex flex-col gap-2 font-sans select-none overflow-hidden text-white'
+    ? 'fixed inset-0 z-[75] h-[100dvh] w-full bg-paper p-2 flex flex-col gap-2 font-sans select-none overflow-hidden text-ink'
     : embedded
-    ? 'w-full h-[calc(100dvh-130px)] min-h-[600px] flex flex-col gap-2 font-sans select-none overflow-hidden text-white'
-    : 'w-full flex-1 min-h-0 h-full flex flex-col gap-2 font-sans select-none overflow-hidden text-white';
+    ? 'w-full h-full min-h-0 flex flex-col font-sans select-none overflow-hidden bg-paper text-ink'
+    : 'w-full flex-1 min-h-0 h-full flex flex-col font-sans select-none overflow-hidden bg-paper text-ink';
 
   const isMeasureSplitDesktop =
-    lifecycleStage === 'measuring' && activeTab === 'measure_check' && !isMeasureExpanded;
+    lifecycleStage === 'measuring' && (embedded || activeTab === 'measure_check') && !isMeasureExpanded;
   const isCanvasHeroMode =
     activeTab === 'canvas_plan' || activeTab === 'view_3d' || isMeasureSplitDesktop;
 
@@ -7721,6 +7714,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       {renderAerialSeedStatusBar()}
       <div className="flex-1 min-h-0 min-w-0 flex flex-col">
         <ExactRoofingCanvas
+      theme={embedded ? 'paper' : 'dark'}
       outline={outline}
       skeleton={skeleton}
       planes={planes}
@@ -7770,7 +7764,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       onOpenAiAssistant={() => setIsAiDrawerOpen(true)}
       onOpenInspector={() => {
         setIsInspectorOpen(true);
-        if (isMeasureSplitDesktop) setMeasureRightTab('inspect');
+        if (isMeasureSplitDesktop) setIsMeasureInspectorOpen(true);
       }}
       planUnderlay={planUnderlay}
       projectPlans={projectPlans}
@@ -7899,7 +7893,52 @@ export const ExactRoofingHub: React.FC<Props> = ({
         </div>
       )}
 
-      {/* 1. FULL-WIDTH TOP WORKSPACE BAR */}
+      {embedded ? (
+        <MeasureToolbar
+        activeTab={activeTab as MeasureViewTab}
+        blockersCount={completenessReport.blockersCount}
+        canUndo={canUndo}
+        isFullscreen={isFullscreen}
+        onSelectView={(view: MeasureViewTab) => {
+          if (view === "layout_results") {
+            handleGenerateLayoutClick();
+            setActiveTab("layout_results");
+            return;
+          }
+          if (view === "wall_plan") {
+            handleOpenWallElevationVerb();
+            return;
+          }
+          setActiveTab(view);
+          if (view === "measure_check") {
+            setIsMeasureExpanded(false);
+            setIsInspectorOpen(true);
+          }
+        }}
+        onUndo={handleUndo}
+        onSave={handleSaveToProject}
+        onToggleFullscreen={() => setIsFullscreen((value) => !value)}
+        onOpenOrderPack={() => {
+          setOrderModalTab("orders");
+          setIsOrderModalOpen(true);
+        }}
+        onOpenAssistant={() => setIsAiDrawerOpen(true)}
+        onBuildWalls={handleBuildWallFaces}
+        onBuildFaces={handleBuildFacesFromClassification}
+        onRunTakeoff={handleRunTakeoffPlaybook}
+        onAssignFlashings={() => handleAssignStandardFlashings()}
+        onPlanScale={() => {
+          setActiveTab("canvas_plan");
+          setOpenPlanModalSignal((value) => value + 1);
+        }}
+        onPlanTriage={() => setIsPlanTriageOpen(true)}
+        onAerial={() => setIsAerialModalOpen(true)}
+        onImport={() => setIsImportModalOpen(true)}
+        onStartBlank={handleStartBlank}
+        onOpenRules={() => setIsFlashingRulesModalOpen(true)}
+        onSelectPreset={handleSelectPreset}
+        />
+      ) : (
       <div className="bg-[#0b101d] border border-slate-800 rounded-xl px-3 py-2 text-white shadow-xl shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Zone 1: Back to Job (if opened from Job) + Tools Dock Toggle (lg+) + 3 Primary Modes + Project */}
@@ -8059,7 +8098,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
                   {isInstallViewsOpen && (
                     <div className="absolute top-full left-0 mt-1.5 w-52 bg-[#0e1526] border border-slate-750 rounded-2xl p-1.5 shadow-2xl z-50 space-y-0.5 animate-in fade-in slide-in-from-top-1">
-                      <div className="px-2 py-1 text-[10px] font-mono uppercase text-slate-400 font-bold">
+                      <div className="px-2 py-1 text-[11px] font-mono uppercase text-slate-400 font-bold">
                         Read-Only Site Views
                       </div>
                       <button
@@ -8173,7 +8212,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       <ClipboardCheck className="w-3.5 h-3.5" />
                       <span>Check</span>
                       {completenessReport.blockersCount > 0 && (
-                        <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-rose-600 text-white tabular-nums">
+                        <span className="font-mono text-[11px] px-1.5 py-0.2 rounded bg-rose-600 text-white tabular-nums">
                           {completenessReport.blockersCount}
                         </span>
                       )}
@@ -8410,14 +8449,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
         </div>
       </div>
 
+      )}
       {/* 2. FULL-VIEWPORT MULTI-COLUMN CAD WORKSPACE */}
-      <div className="flex-1 min-h-0 flex flex-row w-full relative overflow-hidden rounded-2xl border border-slate-800 bg-[#070b14] shadow-2xl">
+      <div className="flex-1 min-h-0 flex flex-row w-full relative overflow-hidden bg-paper">
         {/* LEFT PERSISTENT TOOLS DOCK (Desktop lg+, hidden in Install stage for purity) */}
-        {isToolsDockOpen && lifecycleStage !== 'installing' && (
+        {!embedded && isToolsDockOpen && lifecycleStage !== 'installing' && (
           <aside className="hidden lg:flex w-52 xl:w-56 shrink-0 bg-[#0b101d] border-r border-slate-800 flex-col h-full min-h-0 overflow-y-auto p-2.5 gap-3">
             {/* Workspace Views */}
             <div className="space-y-1">
-              <div className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+              <div className="px-2 py-0.5 text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
                 Workspace
               </div>
               <button
@@ -8440,8 +8480,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     setActiveTab('measure_check');
                     setIsMeasureExpanded(false);
                     setIsInspectorOpen(true);
-                    setMeasureRightTab('checklist');
-                  }}
+                                  }}
                   className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     activeTab === 'measure_check'
                       ? 'bg-emerald-600 text-white shadow-xs'
@@ -8453,7 +8492,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <span className="truncate">Measure Checklist</span>
                   </span>
                   {completenessReport.blockersCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-mono text-[10px] tabular-nums shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-mono text-[11px] tabular-nums shrink-0">
                       {completenessReport.blockersCount}
                     </span>
                   )}
@@ -8516,7 +8555,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             {/* Site Actions (Verbs) */}
             {!isReadOnlyGeometry && (
               <div className="space-y-1 pt-2 border-t border-slate-800/80">
-                <div className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+                <div className="px-2 py-0.5 text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
                   Site Actions
                 </div>
                 <button
@@ -8531,7 +8570,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     </span>
                   </span>
                   {wallPlan && wallPlan.facets.length > 0 && (
-                    <span className="text-[10px] font-mono text-amber-400 tabular-nums shrink-0">
+                    <span className="text-[11px] font-mono text-amber-400 tabular-nums shrink-0">
                       {wallPlan.facets.length}
                     </span>
                   )}
@@ -8547,7 +8586,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <span className="truncate">Build faces from edges</span>
                   </span>
                   {planes.length > 0 && (
-                    <span className="text-[10px] font-mono text-sky-400 tabular-nums shrink-0">
+                    <span className="text-[11px] font-mono text-sky-400 tabular-nums shrink-0">
                       {planes.length}
                     </span>
                   )}
@@ -8574,7 +8613,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <span className="truncate">Assign flashings</span>
                   </span>
                   {flashingAssignments.length > 0 && (
-                    <span className="text-[10px] font-mono text-amber-400 tabular-nums shrink-0">
+                    <span className="text-[11px] font-mono text-amber-400 tabular-nums shrink-0">
                       {flashingAssignments.length}
                     </span>
                   )}
@@ -8583,13 +8622,13 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 {!measureLocked && (
                   <div className="mt-1 p-2 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
                         Rule Context
                       </span>
                       <button
                         type="button"
                         onClick={() => setIsFlashingRulesModalOpen(true)}
-                        className="text-[10px] font-extrabold text-sky-400 hover:text-sky-300 cursor-pointer"
+                        className="text-[11px] font-extrabold text-sky-400 hover:text-sky-300 cursor-pointer"
                       >
                         Flashing rules
                       </button>
@@ -8640,7 +8679,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     <Undo2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span>Undo Edit</span>
                   </span>
-                  <span className="text-[10px] font-mono text-slate-500">⌘Z</span>
+                  <span className="text-[11px] font-mono text-slate-500">⌘Z</span>
                 </button>
 
                 <button
@@ -8699,7 +8738,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsPresetsExpanded((v) => !v)}
-                  className="w-full px-2 py-1 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-white font-bold cursor-pointer"
+                  className="w-full px-2 py-1 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-slate-400 hover:text-white font-bold cursor-pointer"
                 >
                   <span>Roof Presets</span>
                   <ChevronDown
@@ -8729,7 +8768,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         }`}
                       >
                         <span className="truncate">{item.label}</span>
-                        {selectedPreset === item.key && <span className="text-[10px]">✓</span>}
+                        {selectedPreset === item.key && <span className="text-[11px]">✓</span>}
                       </button>
                     ))}
                   </div>
@@ -8750,7 +8789,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           >
             {activeTab === 'canvas_plan' && renderPlanCanvas()}
 
-            {isMeasureSplitDesktop && (
+            {isMeasureSplitDesktop && activeTab === 'measure_check' && (
               <>
                 <div className="hidden lg:flex flex-1 min-h-0 min-w-0 flex-col">
                   {renderPlanCanvas()}
@@ -8965,56 +9004,33 @@ export const ExactRoofingHub: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Quiet Desktop Status Strip */}
-          <div className="hidden lg:flex shrink-0 items-center justify-between gap-4 px-3 py-1.5 bg-[#0b101d] border-t border-slate-800/90 text-[11px] text-slate-400 tabular-nums">
-            <div className="flex items-center gap-2 min-w-0 truncate">
-              <span className="font-bold text-slate-200">
-                {lifecycleStage === 'quoting'
-                  ? 'Quote · Draft'
-                  : lifecycleStage === 'measuring'
+          <div className="hidden h-7 shrink-0 items-center justify-between gap-3 border-t border-line bg-surface px-3 text-[11px] tabular-nums text-ink-2 lg:flex">
+            <div className="flex min-w-0 items-center gap-2 truncate">
+              <span className="font-semibold text-ink">
+                {lifecycleStage === "quoting"
+                  ? "Quote · Draft"
+                  : lifecycleStage === "measuring"
                   ? measureLocked
-                    ? 'Measure · Locked'
-                    : 'Measure · Open'
+                    ? "Measure · Locked"
+                    : "Measure · Open"
                   : measureLocked
-                  ? 'Install · Locked'
-                  : 'Install'}
+                  ? "Install · Locked"
+                  : "Install"}
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-muted">·</span>
               <span>
-                {(isUsingFrozenMeasured ? installLevels : levels).length}{' '}
-                {(isUsingFrozenMeasured ? installLevels : levels).length === 1 ? 'tier' : 'tiers'} ·{' '}
-                {(isUsingFrozenMeasured ? installPlanes : planes).length} roof{' '}
-                {(isUsingFrozenMeasured ? installPlanes : planes).length === 1 ? 'face' : 'faces'} ·{' '}
-                {(isUsingFrozenMeasured ? installWallPlan : wallPlan)?.facets.length || 0} walls
+                {levels.length} {levels.length === 1 ? "tier" : "tiers"} · {planes.length}{" "}
+                {planes.length === 1 ? "face" : "faces"} · {wallPlan?.facets.length || 0} walls
               </span>
-              <span className="text-slate-600">·</span>
-              <span>
-                {(isUsingFrozenMeasured ? installBom.sheetOrderMode ?? sheetOrderMode : sheetOrderMode) ===
-                'practical'
-                  ? 'Practical cuts'
-                  : 'Optimized cuts'}{' '}
-                ({(isUsingFrozenMeasured ? installBom : roofBom).totalOrderedLm.toFixed(1)} m)
+              <span className="hidden text-muted xl:inline">·</span>
+              <span className="hidden xl:inline">
+                {sheetOrderMode === "practical" ? "Practical cuts" : "Optimized cuts"} ·{" "}
+                {roofBom.totalOrderedLm.toFixed(1)} m
               </span>
-              {!areaSanity.ok && (
-                <span
-                  className="ml-1 px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/45 text-amber-300 font-bold"
-                  title={areaSanity.warning}
-                >
-                  Area check: {areaSanity.modeledAreaM2.toFixed(1)}m² vs {areaSanity.footprintAreaM2.toFixed(1)}m² plan
-                </span>
-              )}
             </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {recomputeSeq > 0 && (
-                <span
-                  key={`strip-settle-${recomputeSeq}`}
-                  className="bench-settle-flash px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono"
-                >
-                  Synced
-                </span>
-              )}
-              <span className={hasAnySelection ? 'text-sky-300 font-semibold' : 'text-slate-500'}>
+            <div className="flex shrink-0 items-center gap-2">
+              <span>{areaSanity.modeledAreaM2.toFixed(1)} m²</span>
+              <span className={hasAnySelection ? "font-semibold text-cobalt" : "text-muted"}>
                 {selectionSummaryLabel}
               </span>
               {hasAnySelection && (
@@ -9027,7 +9043,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     setSelectedPitchBreakId(null);
                     setSelectedWallFacetId(null);
                   }}
-                  className="text-slate-400 hover:text-white font-bold cursor-pointer"
+                  className="font-semibold text-muted hover:text-ink"
                 >
                   Clear
                 </button>
@@ -9036,79 +9052,51 @@ export const ExactRoofingHub: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* RIGHT DOCK: Tabbed Checklist + Inspector in Measure Split View (lg+); Standard Inspector otherwise */}
+        {/* RIGHT DOCK: Always-on Check panel in Measure split view (lg+); standard inspector otherwise */}
         {isMeasureSplitDesktop ? (
           <>
             <AnimatePresence>
-              {isInspectorOpen && (
                 <motion.aside
                   variants={inspectorDrawerVariants}
                   initial={reduced ? false : 'closed'}
                   animate="open"
                   exit={reduced ? undefined : 'closed'}
-                  className="hidden lg:flex w-88 xl:w-[400px] shrink-0 bg-[#0b101d] border-l border-slate-800 flex-col h-full min-h-0 z-20"
+                  className="hidden lg:flex w-80 shrink-0 bg-surface border-l border-line flex-col h-full min-h-0 z-20"
                 >
-                  <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-[#090d16]">
-                  <div className="flex items-center p-0.5 bg-[#070b14] rounded-lg border border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setMeasureRightTab('checklist')}
-                      className={`px-2.5 py-1 rounded-md text-xs font-extrabold cursor-pointer flex items-center gap-1.5 ${
-                        measureRightTab === 'checklist'
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <span>Checklist</span>
-                      {completenessReport.blockersCount > 0 && (
-                        <span className="px-1 py-0.2 rounded bg-rose-600 text-white font-mono text-[10px] tabular-nums">
-                          {completenessReport.blockersCount}
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMeasureRightTab('inspect')}
-                      className={`px-2.5 py-1 rounded-md text-xs font-extrabold cursor-pointer ${
-                        measureRightTab === 'inspect'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      Inspect
-                    </button>
+                  <div className="px-3 py-2 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted">
+                      Check
+                    </span>
+                    {completenessReport.blockersCount > 0 && (
+                      <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-rose-700">
+                        {completenessReport.blockersCount}
+                      </span>
+                    )}
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setIsMeasureExpanded(true)}
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-raised hover:bg-raised border border-line text-[11px] font-bold text-ink-2 hover:text-ink cursor-pointer"
                   >
                     Full Tables
                   </button>
                 </div>
 
-                {measureRightTab === 'inspect' ? (
-                  <ExactRoofingInspectorDrawer
-                    {...desktopInspectorProps}
-                    isOpen={true}
-                    embeddedInRightPanel={true}
-                    onClose={() => setMeasureRightTab('checklist')}
-                  />
-                ) : (
-                  <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-xs">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-xs">
                     {/* Readiness & Lock Summary */}
                     <div
                       className={`p-3 rounded-xl border space-y-2 ${
                         measureLocked
-                          ? 'bg-amber-950/25 border-amber-500/40'
+                          ? 'bg-amber-50 border-amber-200'
                           : completenessReport.blockersCount > 0
-                          ? 'bg-rose-950/25 border-rose-500/45'
-                          : 'bg-emerald-950/20 border-emerald-500/40'
+                          ? 'bg-rose-50 border-rose-200'
+                          : 'bg-emerald-50 border-emerald-200'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="font-extrabold text-white flex items-center gap-1.5">
+                        <div className="font-extrabold text-ink flex items-center gap-1.5">
                           {measureLocked ? (
                             <Lock className="w-3.5 h-3.5 text-amber-400" />
                           ) : completenessReport.blockersCount > 0 ? (
@@ -9124,65 +9112,66 @@ export const ExactRoofingHub: React.FC<Props> = ({
                               : 'Ready to Lock Measure'}
                           </span>
                         </div>
-                        <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
                           {completenessReport.warningsCount} warn
                         </span>
                       </div>
 
                       {!areaSanity.ok && areaSanity.warning && (
-                        <div className="p-2 rounded-lg bg-rose-950/60 border border-rose-500/45 text-[11px] font-bold text-rose-200 flex items-start gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 flex items-start gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                           <span>{areaSanity.warning}</span>
                         </div>
                       )}
 
-                      {!measureLocked && (
-                        <button
-                          type="button"
-                          disabled={!completenessReport.canLockMeasure || !areaSanity.ok}
-                          onClick={handleRequestLockMeasure}
-                          className={`w-full py-2 rounded-lg text-xs font-extrabold text-white flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${
-                            completenessReport.blockersCount > 0 || !areaSanity.ok
-                              ? 'bg-rose-700 hover:bg-rose-600'
-                              : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer'
-                          }`}
-                        >
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>
-                            {completenessReport.blockersCount > 0 || !areaSanity.ok
-                              ? `Resolve ${Math.max(1, completenessReport.blockersCount)} Blocker${completenessReport.blockersCount === 1 ? '' : 's'}`
-                              : 'Confirm & lock'}
-                          </span>
-                        </button>
-                      )}
+                      {!measureLocked &&
+                        (completenessReport.blockersCount > 0 || !areaSanity.ok ? (
+                          <div className="flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {completenessReport.blockersCount > 0
+                                ? `Fix ${completenessReport.blockersCount} blocker${completenessReport.blockersCount === 1 ? '' : 's'} to lock this measure.`
+                                : 'Resolve the area check to lock this measure.'}
+                            </span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleRequestLockMeasure}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-cobalt py-2 text-xs font-extrabold text-white transition-colors hover:bg-cobalt-hover"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Confirm &amp; lock</span>
+                          </button>
+                        ))}
                     </div>
 
                     {/* Completeness Issues */}
                     {!measureLocked && completenessReport.issues.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-muted font-bold">
                           Completeness Items ({completenessReport.issues.length})
                         </div>
                         <div className="space-y-1.5">
                           {completenessReport.issues.map((issue) => (
                             <div
                               key={issue.id}
-                              className="p-2.5 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2"
+                              className="p-2.5 rounded-xl bg-raised border border-line flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-100 truncate">
+                                <div className="font-bold text-ink line-clamp-2 leading-snug">
                                   <span
                                     className={
                                       issue.severity === 'blocker'
-                                        ? 'text-rose-400 mr-1'
-                                        : 'text-amber-300 mr-1'
+                                        ? 'text-rose-700 mr-1'
+                                        : 'text-amber-700 mr-1'
                                     }
                                   >
                                     [{issue.severity === 'blocker' ? 'Blocker' : 'Warn'}]
                                   </span>
                                   {issue.title}
                                 </div>
-                                <div className="text-[11px] text-slate-400 truncate">
+                                <div className="text-[11px] text-muted line-clamp-2 leading-snug">
                                   {issue.detail}
                                 </div>
                               </div>
@@ -9203,7 +9192,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     {!measureLocked && deterministicAuditReport.recommendedPatches.length > 0 && (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono uppercase tracking-wider text-sky-400 font-bold">
+                          <span className="text-[11px] font-mono uppercase tracking-wider text-cobalt font-bold">
                             Safe System Fixes ({deterministicAuditReport.recommendedPatches.length})
                           </span>
                           {deterministicAuditReport.recommendedPatches.length > 1 && (
@@ -9214,7 +9203,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                                   deterministicAuditReport.recommendedPatches
                                 )
                               }
-                              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-extrabold cursor-pointer"
                             >
                               Apply All
                             </button>
@@ -9224,18 +9213,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
                           {deterministicAuditReport.recommendedPatches.map((patch) => (
                             <div
                               key={patch.id}
-                              className="p-2.5 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2"
+                              className="p-2.5 rounded-xl bg-raised border border-line flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-100 truncate">{patch.label}</div>
-                                <div className="text-[11px] text-slate-400 truncate">
+                                <div className="font-bold text-ink line-clamp-2 leading-snug">{patch.label}</div>
+                                <div className="text-[11px] text-muted line-clamp-2 leading-snug">
                                   {patch.reason}
                                 </div>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => handleApplyDeterministicPatches([patch])}
-                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-sky-600 text-sky-200 hover:text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                                className="px-2 py-1 rounded-lg bg-raised hover:bg-cobalt text-sky-200 hover:text-ink text-[11px] font-extrabold cursor-pointer shrink-0"
                               >
                                 Apply
                               </button>
@@ -9246,18 +9235,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     )}
 
                     {/* Sheet Cut Mode & Totals */}
-                    <div className="p-3 rounded-xl bg-[#070b14] border border-slate-800 space-y-2">
+                    <div className="p-3 rounded-xl bg-raised border border-line space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-muted font-bold">
                           Sheet Lengths
                         </span>
-                        <span className="font-mono font-bold text-sky-300 tabular-nums">
+                        <span className="font-mono font-bold text-cobalt tabular-nums">
                           {(isUsingFrozenMeasured ? installBom : roofBom).totalSheetsCount} sheets ·{' '}
                           {(isUsingFrozenMeasured ? installBom : roofBom).totalOrderedLm.toFixed(1)} m
                         </span>
                       </div>
                       {!measureLocked && (
-                        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#0b101d] border border-slate-800">
+                        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-surface border border-line">
                           {(['practical', 'optimized'] as const).map((mode) => (
                             <button
                               key={mode}
@@ -9265,8 +9254,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
                               onClick={() => handleChangeSheetOrderMode(mode)}
                               className={`py-1 rounded-md text-[11px] font-bold cursor-pointer ${
                                 sheetOrderMode === mode
-                                  ? 'bg-sky-600 text-white'
-                                  : 'text-slate-400 hover:text-white'
+                                  ? 'bg-cobalt text-white'
+                                  : 'text-muted hover:text-ink'
                               }`}
                             >
                               {mode === 'practical' ? 'Practical' : 'Optimized'}
@@ -9277,34 +9266,84 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setIsMeasureExpanded(true)}
-                        className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer"
+                        className="w-full py-1.5 rounded-lg bg-raised hover:bg-raised border border-line text-[11px] font-bold text-ink-2 cursor-pointer"
                       >
                         Open Full Sheet &amp; Line Tables
                       </button>
                     </div>
 
+                    {!measureLocked && (
+                      <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted">
+                            Rule context
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsFlashingRulesModalOpen(true)}
+                            className="text-[11px] font-semibold text-cobalt hover:underline"
+                          >
+                            Flashing rules
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            value={windZoneCode}
+                            onChange={(e) => setWindZoneCode(e.target.value as WindZoneCode)}
+                            className="h-8 rounded border border-line bg-raised px-1.5 text-[11px] font-semibold text-ink"
+                            aria-label="Wind Zone"
+                          >
+                            {(["L", "M", "H", "VH", "EH"] as const).map((wz) => (
+                              <option key={wz} value={wz}>Wind {wz}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={ventedRidge}
+                            onChange={(e) => setVentedRidge(e.target.value as VentedRidgeOption)}
+                            className="h-8 rounded border border-line bg-raised px-1.5 text-[11px] font-semibold text-ink"
+                            aria-label="Vented Ridge"
+                          >
+                            <option value="none">Std ridge</option>
+                            <option value="RV10P">RV10P</option>
+                          </select>
+                        </div>
+                        <select
+                          value={roofProfileFamily}
+                          onChange={(e) =>
+                            setRoofProfileFamily(e.target.value as Exclude<RoofProfileFamily, "*">)
+                          }
+                          className="h-8 w-full rounded border border-line bg-raised px-1.5 text-[11px] font-semibold text-ink"
+                          aria-label="Roof Profile Family"
+                        >
+                          <option value="corrugate">Profile: Corrugate</option>
+                          <option value="trapezoidal">Profile: Trapezoidal</option>
+                          <option value="standing_seam">Profile: Standing Seam</option>
+                        </select>
+                      </div>
+                    )}
+
                     {/* Unassigned Structural Flashings */}
                     {missingStructuralFlashings.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-amber-700 font-bold">
                           Unassigned Flashings ({missingStructuralFlashings.length})
                         </div>
                         <div className="space-y-1">
                           {missingStructuralFlashings.slice(0, 6).map((line) => (
                             <div
                               key={line.lineId}
-                              className="px-2.5 py-2 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2"
+                              className="px-2.5 py-2 rounded-xl bg-raised border border-line flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
-                                <div className="font-bold text-slate-100 truncate">{line.label}</div>
-                                <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                                <div className="font-bold text-ink line-clamp-2 leading-snug">{line.label}</div>
+                                <div className="text-[11px] text-muted font-mono tabular-nums">
                                   {line.trueSlopeLengthM.toFixed(2)} m
                                 </div>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => setActiveFlashingLineId(line.lineId)}
-                                className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                                className="px-2 py-1 rounded-lg bg-cobalt hover:bg-sky-500 text-ink text-[11px] font-extrabold cursor-pointer shrink-0"
                               >
                                 Assign
                               </button>
@@ -9314,10 +9353,16 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       </div>
                     )}
                   </div>
-                )}
                 </motion.aside>
-              )}
             </AnimatePresence>
+
+            {isMeasureInspectorOpen && (
+              <ExactRoofingInspectorDrawer
+                {...desktopInspectorProps}
+                isOpen={true}
+                onClose={() => setIsMeasureInspectorOpen(false)}
+              />
+            )}
 
             <div className="lg:hidden contents">
               <ExactRoofingInspectorDrawer
@@ -9703,7 +9748,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   <div className="min-w-0">
                     <div className="font-bold text-slate-100 flex items-center gap-1.5 truncate">
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold uppercase shrink-0 ${
                           issue.severity === 'blocker'
                             ? 'bg-rose-600 text-white'
                             : 'bg-amber-500/20 text-amber-300'

@@ -71,20 +71,32 @@ export const RoofSpecimenSvg: React.FC<{
   signal: JobSignal;
   project?: Project;
   swatchHex: string;
-}> = ({ signal, project, swatchHex }) => {
+  variant?: 'dark' | 'paper';
+}> = ({ signal, project, swatchHex, variant = 'dark' }) => {
+  const isPaper = variant === 'paper';
   const planes = (project?.roofPlanModel?.planes || []) as RoofPlane[];
   const hasRealPolygons = planes.some(
     (p) => Array.isArray(p.planPolygon) && p.planPolygon.length >= 3
   );
   const hasConflicts = signal.geometryConflictCount > 0 || signal.flashingConflictCount > 0;
 
-  const strokeColor = hasConflicts
+  const strokeColor = isPaper
+    ? hasConflicts
+      ? '#b42318'
+      : signal.timeSeverity === 'overdue'
+      ? '#b54708'
+      : '#3d434a'
+    : hasConflicts
     ? '#fb7185'
     : signal.timeSeverity === 'overdue'
     ? '#fbbf24'
     : signal.hasGeometry
     ? '#38bdf8'
     : '#7dd3fc';
+  const fillOpacity = isPaper ? 0.26 : 0.58;
+  const secondaryFillOpacity = isPaper ? 0.18 : 0.36;
+  const groundLine = isPaper ? '#bdb6a8' : '#334155';
+  const ridgeLine = isPaper ? '#16181b' : '#e0f2fe';
 
   if (hasRealPolygons) {
     let minX = Infinity;
@@ -128,7 +140,7 @@ export const RoofSpecimenSvg: React.FC<{
               key={plane.id || idx}
               points={pts}
               fill={swatchHex}
-              fillOpacity={0.58}
+              fillOpacity={fillOpacity}
               stroke={strokeColor}
               strokeWidth={1.25}
               strokeLinejoin="round"
@@ -154,7 +166,7 @@ export const RoofSpecimenSvg: React.FC<{
         <polygon
           points={`30,${leftY} 170,${rightY} 158,${rightY + 10} 20,${leftY + 10}`}
           fill={swatchHex}
-          fillOpacity={0.55}
+          fillOpacity={fillOpacity}
           stroke={strokeColor}
           strokeWidth={1.25}
           strokeLinejoin="round"
@@ -181,7 +193,7 @@ export const RoofSpecimenSvg: React.FC<{
           y1={57}
           x2={180}
           y2={57}
-          stroke="#334155"
+          stroke={groundLine}
           strokeDasharray="2 3"
           strokeWidth={0.9}
         />
@@ -200,7 +212,7 @@ export const RoofSpecimenSvg: React.FC<{
       <polygon
         points={`${eaveLeftX},${eaveY} ${ridgeX},${peakY} ${ridgeX + 18},${peakY - 6} ${eaveLeftX + 18},${eaveY - 6}`}
         fill={swatchHex}
-        fillOpacity={0.5}
+        fillOpacity={fillOpacity}
         stroke={strokeColor}
         strokeWidth={1.2}
         strokeLinejoin="round"
@@ -208,7 +220,7 @@ export const RoofSpecimenSvg: React.FC<{
       <polygon
         points={`${ridgeX},${peakY} ${eaveRightX},${eaveY} ${eaveRightX - 10},${eaveY + 4} ${ridgeX},${peakY + 4}`}
         fill={swatchHex}
-        fillOpacity={0.36}
+        fillOpacity={secondaryFillOpacity}
         stroke={strokeColor}
         strokeWidth={1.2}
         strokeLinejoin="round"
@@ -235,7 +247,7 @@ export const RoofSpecimenSvg: React.FC<{
         y1={peakY}
         x2={ridgeX + 18}
         y2={peakY - 6}
-        stroke="#e0f2fe"
+        stroke={ridgeLine}
         strokeOpacity={0.85}
         strokeWidth={1.4}
       />
@@ -244,7 +256,7 @@ export const RoofSpecimenSvg: React.FC<{
         y1={57}
         x2={178}
         y2={57}
-        stroke="#334155"
+        stroke={groundLine}
         strokeDasharray="2 3"
         strokeWidth={0.9}
       />

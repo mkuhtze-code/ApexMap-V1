@@ -1,0 +1,287 @@
+SYSTEM KIT BILLS
+Kit: Super Seam 38mm — Vitor+ 450mm pan (KIT-SS38-VIT v1.2.0)
+Rules version: 2026-12-13
+
+LABOUR MULTIPLIERS
+ Base rate from the price book: $44.00/m²
+ Pitch: 3-10° ×1 · 11-25° ×1.05 · 26-35° ×1.25 · over 35° ×1.5
+ Access: 1 storey ×1 · 2 storeys ×1.15 · 3+ storeys ×1.35
+
+ STEEP, TWO-STOREY CHECK — same hip roof at 32°, 2 storeys
+   Tray labour $44.00/m² × 1.25 pitch × 1.15 access = $63.25/m² · 180 m² → $11,385.00
+   Flashing labour $22.00/lm × 1.25 pitch × 1.15 access = $31.63/lm · 78 lm → $2,467.14
+
+================================================================================================
+ SYSTEM KIT BILL — Simple hip roof
+ Super Seam 38mm — Vitor+ 450mm pan · kit 1.2.0 · rules 2026-12-13
+ Facts: 180 m² · 20° · ridge 12 lm · hip 24 lm · valley 0 lm · barge 0 lm · eave 42 lm · abutment 0 lm · penetrations 2 · outlets 4 · 1 storey
+================================================================================================
+RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
+ * = assumption, listed below
+SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         432.00  lm                   $34.50   $14,904.00
+         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm + 8% waste = 432 lm · TRS-SS38-VIT
+SS38-02* 316 stainless sliding clips (2 per tray lm)       2.00  boxes (500 pcs)     $245.00      $490.00
+         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm × 2 ÷ 500 + 2% waste = 2 boxes (500 pcs) · TRS-CLIP-316S
+SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
+         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+SS38-04* Breather underlay, laps included                  5.00  rolls (50m²)        $295.00    $1,475.00
+         ↳ roofAreaM2 = 180 · area 180 m² × 1.15 ÷ 50 = 5 rolls (50m²) · TRS-UND-BRTH
+SS38-06* Class 4 colour-matched washer screws (8 per …     2.00  tubs (1000 pcs)     $135.00      $270.00
+         ↳ roofAreaM2 = 180 · area 180 m² × 8 ÷ 1000 + 5% waste = 2 tubs (1000 pcs) · SCR-KC-CL4
+SS38-07* Continuous eaves secret cleat                    44.10  lm                   $12.80      $564.48
+         ↳ eaveLm = 42 · Eaves length 42 lm + 5% waste = 44.1 lm · TRS-CLEAT-CONT
+SS38-08* Ventilated ridge cap, 301-450mm girth            12.96  lm                   $39.00      $505.44
+         ↳ ridgeLm = 12 · Ridge length 12 lm + 8% waste = 12.96 lm · FL-G301-450-VIT
+SS38-09* Hip capping, 301-450mm girth                     25.92  lm                   $39.00    $1,010.88
+         ↳ hipLm = 24 · Hip length 24 lm + 8% waste = 25.92 lm · FL-G301-450-VIT
+SS38-11* Eaves starter flashing, 0-150mm girth            45.36  lm                   $18.50      $839.16
+         ↳ eaveLm = 42 · Eaves length 42 lm + 8% waste = 45.36 lm · FL-G0-150-VIT
+SS38-14* Penetration saddle, 301-450mm girth (1.2 lm …     2.59  lm                   $39.00      $101.01
+         ↳ penetrationCount = 2 · 2 penetrations × 1.2 + 8% waste = 2.59 lm · FL-G301-450-VIT
+SS38-15* Ridge and hip foam infill strip                  37.80  lm                   $18.50      $699.30
+         ↳ ridgeHipLm = 36 · ridge 12 + hip 24 = 36 lm + 5% waste = 37.8 lm · FRP-FOAM-VENT
+SS38-16* MS polymer sealant (1 cartridge per 12.5 lm)      7.00  cartridges           $26.00      $182.00
+         ↳ flashingLm = 78 · flashing total 78 lm × 0.08 = 7 cartridges · SLT-MS-POLY
+SS38-17  Butyl flashing lap tape (1 roll per 20 lm)        4.00  rolls                $39.00      $156.00
+         ↳ flashingLm = 78 · flashing total 78 lm × 0.05 = 4 rolls · TPE-BUTYL-50
+SS38-18* 150mm half-round spouting                        44.10  lm                   $34.00    $1,499.40
+         ↳ eaveLm = 42 · Eaves length 42 lm + 5% waste = 44.1 lm · RW-SP-150HR
+SS38-19* 80mm round downpipe, 3m lengths                   4.00  length               $61.00      $244.00
+         ↳ downpipeLm = 12 · 4 outlets × 1 storeys × 3 m = 12 lm ÷ 3 = 4 length · DP-RND-80
+SS38-20  Downpipe dropper outlet nozzle                    4.00  ea                   $18.00       $72.00
+         ↳ outletCount = 4 · 4 outlets = 4 ea · RW-DP-DROP
+SS38-21* Spouting brackets at 500mm centres               84.00  ea                    $8.50      $714.00
+         ↳ eaveLm = 42 · Eaves length 42 lm × 2 = 84 ea · RW-BRK-500
+SS38-22  Tray installation labour, LBP and mechanical…   180.00  m2                   $46.20    $8,316.00
+         ↳ roofAreaM2 = 180 · area 180 m² × $44.00 base × pitch 20° × 1.05 × 1 storey × 1 = 180 m2 · LBR-SS38-INST
+SS38-23  Flashing seaming and penetration labour          78.00  lm                   $23.10    $1,801.80
+         ↳ flashingLm = 78 · flashing total 78 lm × $22.00 base × pitch 20° × 1.05 × 1 storey × 1 = 78 lm · LBR-FL-SEAM
+SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
+         ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
+SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00
+         ↳ job = 1 · per job = 1 trip · FRT-TRS-HIAB-AKL
+SS38-26  Coil pallet and cradle return                     1.00  trip                $215.00      $215.00
+         ↳ job = 1 · per job = 1 trip · FRT-RETURN-PALLET
+
+ ASSUMPTIONS TO CONFIRM (marked * above):
+   SS38-01  Super Seam 38mm tray, 450mm pan, Vitor+ — 8% cutting allowance. Confirm against the measured run lengths.
+   SS38-02  316 stainless sliding clips (2 per tray lm) — 2 clips per tray lm assumes purlins at 500mm centres. Confirm purlin spacing.
+   SS38-03  Fixed restraint clips at ridge and eaves — 1 fixed clip per 5 tray lm. Confirm the wind uplift schedule.
+   SS38-04  Breather underlay, laps included — 15% for laps and cuts. Confirm the underlay manufacturer's lap table.
+   SS38-06  Class 4 colour-matched washer screws (8 per … — 8 screws per m². Confirm the purlin and clip fixing schedule.
+   SS38-07  Continuous eaves secret cleat — 5% cutting allowance.
+   SS38-08  Ventilated ridge cap, 301-450mm girth — 8% cutting allowance.
+   SS38-09  Hip capping, 301-450mm girth — 8% cutting allowance.
+   SS38-11  Eaves starter flashing, 0-150mm girth — 8% cutting allowance.
+   SS38-14  Penetration saddle, 301-450mm girth (1.2 lm … — 1.2 lm per penetration. Confirm each penetration size.
+   SS38-15  Ridge and hip foam infill strip — 5% cutting allowance. Confirm the ridge vent detail.
+   SS38-16  MS polymer sealant (1 cartridge per 12.5 lm) — 1 cartridge per 12.5 lm. Confirm joint length and cartridge coverage.
+   SS38-18  150mm half-round spouting — 5% cutting allowance.
+   SS38-19  80mm round downpipe, 3m lengths — 3m drop per storey per outlet. Confirm wall height.
+   SS38-21  Spouting brackets at 500mm centres — Brackets at 500mm centres. Confirm the spouting manufacturer's spacing.
+
+ NOT FIRED (conditions were checked, so nothing is silently missing):
+   SS38-05  Self-adhesive vapour barrier, low pitch — Pitch < 5 is false (value 20)
+   SS38-10  Barge roll flashing, 151-300mm girth — Barge length > 0 is false (value 0)
+   SS38-12  Apron / abutment flashing, 151-300mm girth — Wall abutment length > 0 is false (value 0)
+   SS38-13  Valley gutter, 451-600mm girth — Valley length > 0 is false (value 0)
+
+ NEEDS YOUR INPUT:
+   none — every fact this kit needs was given
+
+ STOP / CHECK:
+   none
+
+   Roof envelope                     $17,888.48
+   Flashings                          $3,493.79
+   Rainwater                          $2,529.40
+   Labour                            $13,967.80
+   Logistics                            $600.00
+   --------------------------------------------
+   Subtotal ex GST                   $38,479.47
+   GST 15%                            $5,771.92
+   Total inc GST                     $44,251.39
+
+================================================================================================
+ SYSTEM KIT BILL — Mono-pitch roof
+ Super Seam 38mm — Vitor+ 450mm pan · kit 1.2.0 · rules 2026-12-13
+ Facts: 96 m² · 6° · ridge 0 lm · hip 0 lm · valley 0 lm · barge 10 lm · eave 12 lm · abutment 8 lm · penetrations 1 · outlets 2 · 1 storey
+================================================================================================
+RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
+ * = assumption, listed below
+SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         230.40  lm                   $34.50    $7,948.80
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm + 8% waste = 230.4 lm · TRS-SS38-VIT
+SS38-02* 316 stainless sliding clips (2 per tray lm)       1.00  boxes (500 pcs)     $245.00      $245.00
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm × 2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-316S
+SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+SS38-04* Breather underlay, laps included                  3.00  rolls (50m²)        $295.00      $885.00
+         ↳ roofAreaM2 = 96 · area 96 m² × 1.15 ÷ 50 = 3 rolls (50m²) · TRS-UND-BRTH
+SS38-06* Class 4 colour-matched washer screws (8 per …     1.00  tubs (1000 pcs)     $135.00      $135.00
+         ↳ roofAreaM2 = 96 · area 96 m² × 8 ÷ 1000 + 5% waste = 1 tubs (1000 pcs) · SCR-KC-CL4
+SS38-07* Continuous eaves secret cleat                    12.60  lm                   $12.80      $161.28
+         ↳ eaveLm = 12 · Eaves length 12 lm + 5% waste = 12.6 lm · TRS-CLEAT-CONT
+SS38-10* Barge roll flashing, 151-300mm girth             10.80  lm                   $28.50      $307.80
+         ↳ bargeLm = 10 · Barge length 10 lm + 8% waste = 10.8 lm · FL-G151-300-VIT
+SS38-11* Eaves starter flashing, 0-150mm girth            12.96  lm                   $18.50      $239.76
+         ↳ eaveLm = 12 · Eaves length 12 lm + 8% waste = 12.96 lm · FL-G0-150-VIT
+SS38-12* Apron / abutment flashing, 151-300mm girth        8.64  lm                   $28.50      $246.24
+         ↳ abutmentLm = 8 · Wall abutment length 8 lm + 8% waste = 8.64 lm · FL-G151-300-VIT
+SS38-14* Penetration saddle, 301-450mm girth (1.2 lm …     1.30  lm                   $39.00       $50.70
+         ↳ penetrationCount = 1 · 1 penetrations × 1.2 + 8% waste = 1.3 lm · FL-G301-450-VIT
+SS38-16* MS polymer sealant (1 cartridge per 12.5 lm)      3.00  cartridges           $26.00       $78.00
+         ↳ flashingLm = 30 · flashing total 30 lm × 0.08 = 3 cartridges · SLT-MS-POLY
+SS38-17  Butyl flashing lap tape (1 roll per 20 lm)        2.00  rolls                $39.00       $78.00
+         ↳ flashingLm = 30 · flashing total 30 lm × 0.05 = 2 rolls · TPE-BUTYL-50
+SS38-18* 150mm half-round spouting                        12.60  lm                   $34.00      $428.40
+         ↳ eaveLm = 12 · Eaves length 12 lm + 5% waste = 12.6 lm · RW-SP-150HR
+SS38-19* 80mm round downpipe, 3m lengths                   2.00  length               $61.00      $122.00
+         ↳ downpipeLm = 6 · 2 outlets × 1 storeys × 3 m = 6 lm ÷ 3 = 2 length · DP-RND-80
+SS38-20  Downpipe dropper outlet nozzle                    2.00  ea                   $18.00       $36.00
+         ↳ outletCount = 2 · 2 outlets = 2 ea · RW-DP-DROP
+SS38-21* Spouting brackets at 500mm centres               24.00  ea                    $8.50      $204.00
+         ↳ eaveLm = 12 · Eaves length 12 lm × 2 = 24 ea · RW-BRK-500
+SS38-22  Tray installation labour, LBP and mechanical…    96.00  m2                   $44.00    $4,224.00
+         ↳ roofAreaM2 = 96 · area 96 m² × $44.00 base × pitch 6° × 1 × 1 storey × 1 = 96 m2 · LBR-SS38-INST
+SS38-23  Flashing seaming and penetration labour          30.00  lm                   $22.00      $660.00
+         ↳ flashingLm = 30 · flashing total 30 lm × $22.00 base × pitch 6° × 1 × 1 storey × 1 = 30 lm · LBR-FL-SEAM
+SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
+         ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
+SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00
+         ↳ job = 1 · per job = 1 trip · FRT-TRS-HIAB-AKL
+SS38-26  Coil pallet and cradle return                     1.00  trip                $215.00      $215.00
+         ↳ job = 1 · per job = 1 trip · FRT-RETURN-PALLET
+
+ ASSUMPTIONS TO CONFIRM (marked * above):
+   SS38-01  Super Seam 38mm tray, 450mm pan, Vitor+ — 8% cutting allowance. Confirm against the measured run lengths.
+   SS38-02  316 stainless sliding clips (2 per tray lm) — 2 clips per tray lm assumes purlins at 500mm centres. Confirm purlin spacing.
+   SS38-03  Fixed restraint clips at ridge and eaves — 1 fixed clip per 5 tray lm. Confirm the wind uplift schedule.
+   SS38-04  Breather underlay, laps included — 15% for laps and cuts. Confirm the underlay manufacturer's lap table.
+   SS38-06  Class 4 colour-matched washer screws (8 per … — 8 screws per m². Confirm the purlin and clip fixing schedule.
+   SS38-07  Continuous eaves secret cleat — 5% cutting allowance.
+   SS38-10  Barge roll flashing, 151-300mm girth — 8% cutting allowance.
+   SS38-11  Eaves starter flashing, 0-150mm girth — 8% cutting allowance.
+   SS38-12  Apron / abutment flashing, 151-300mm girth — 8% cutting allowance.
+   SS38-14  Penetration saddle, 301-450mm girth (1.2 lm … — 1.2 lm per penetration. Confirm each penetration size.
+   SS38-16  MS polymer sealant (1 cartridge per 12.5 lm) — 1 cartridge per 12.5 lm. Confirm joint length and cartridge coverage.
+   SS38-18  150mm half-round spouting — 5% cutting allowance.
+   SS38-19  80mm round downpipe, 3m lengths — 3m drop per storey per outlet. Confirm wall height.
+   SS38-21  Spouting brackets at 500mm centres — Brackets at 500mm centres. Confirm the spouting manufacturer's spacing.
+
+ NOT FIRED (conditions were checked, so nothing is silently missing):
+   SS38-05  Self-adhesive vapour barrier, low pitch — Pitch < 5 is false (value 6)
+   SS38-08  Ventilated ridge cap, 301-450mm girth — Ridge length > 0 is false (value 0)
+   SS38-09  Hip capping, 301-450mm girth — Hip length > 0 is false (value 0)
+   SS38-13  Valley gutter, 451-600mm girth — Valley length > 0 is false (value 0)
+   SS38-15  Ridge and hip foam infill strip — driver > 0 is false (value 0)
+
+ NEEDS YOUR INPUT:
+   none — every fact this kit needs was given
+
+ STOP / CHECK:
+   none
+
+   Roof envelope                      $9,560.08
+   Flashings                          $1,000.50
+   Rainwater                            $790.40
+   Labour                             $8,734.00
+   Logistics                            $600.00
+   --------------------------------------------
+   Subtotal ex GST                   $20,684.98
+   GST 15%                            $3,102.75
+   Total inc GST                     $23,787.73
+
+================================================================================================
+ SYSTEM KIT BILL — Roof with valleys
+ Super Seam 38mm — Vitor+ 450mm pan · kit 1.2.0 · rules 2026-12-13
+ Facts: 260 m² · 25° · ridge 18 lm · hip 0 lm · valley 14 lm · barge 12 lm · eave 40 lm · abutment 10 lm · penetrations 3 · outlets 5 · 2 storeys
+================================================================================================
+RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
+ * = assumption, listed below
+SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         624.00  lm                   $34.50   $21,528.00
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm + 8% waste = 624 lm · TRS-SS38-VIT
+SS38-02* 316 stainless sliding clips (2 per tray lm)       3.00  boxes (500 pcs)     $245.00      $735.00
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm × 2 ÷ 500 + 2% waste = 3 boxes (500 pcs) · TRS-CLIP-316S
+SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+SS38-04* Breather underlay, laps included                  6.00  rolls (50m²)        $295.00    $1,770.00
+         ↳ roofAreaM2 = 260 · area 260 m² × 1.15 ÷ 50 = 6 rolls (50m²) · TRS-UND-BRTH
+SS38-06* Class 4 colour-matched washer screws (8 per …     3.00  tubs (1000 pcs)     $135.00      $405.00
+         ↳ roofAreaM2 = 260 · area 260 m² × 8 ÷ 1000 + 5% waste = 3 tubs (1000 pcs) · SCR-KC-CL4
+SS38-07* Continuous eaves secret cleat                    42.00  lm                   $12.80      $537.60
+         ↳ eaveLm = 40 · Eaves length 40 lm + 5% waste = 42 lm · TRS-CLEAT-CONT
+SS38-08* Ventilated ridge cap, 301-450mm girth            19.44  lm                   $39.00      $758.16
+         ↳ ridgeLm = 18 · Ridge length 18 lm + 8% waste = 19.44 lm · FL-G301-450-VIT
+SS38-10* Barge roll flashing, 151-300mm girth             12.96  lm                   $28.50      $369.36
+         ↳ bargeLm = 12 · Barge length 12 lm + 8% waste = 12.96 lm · FL-G151-300-VIT
+SS38-11* Eaves starter flashing, 0-150mm girth            43.20  lm                   $18.50      $799.20
+         ↳ eaveLm = 40 · Eaves length 40 lm + 8% waste = 43.2 lm · FL-G0-150-VIT
+SS38-12* Apron / abutment flashing, 151-300mm girth       10.80  lm                   $28.50      $307.80
+         ↳ abutmentLm = 10 · Wall abutment length 10 lm + 8% waste = 10.8 lm · FL-G151-300-VIT
+SS38-13* Valley gutter, 451-600mm girth                   15.40  lm                   $52.00      $800.80
+         ↳ valleyLm = 14 · Valley length 14 lm + 10% waste = 15.4 lm · FL-G451-600-VIT
+SS38-14* Penetration saddle, 301-450mm girth (1.2 lm …     3.89  lm                   $39.00      $151.71
+         ↳ penetrationCount = 3 · 3 penetrations × 1.2 + 8% waste = 3.89 lm · FL-G301-450-VIT
+SS38-15* Ridge and hip foam infill strip                  18.90  lm                   $18.50      $349.65
+         ↳ ridgeHipLm = 18 · ridge 18 + hip 0 = 18 lm + 5% waste = 18.9 lm · FRP-FOAM-VENT
+SS38-16* MS polymer sealant (1 cartridge per 12.5 lm)      8.00  cartridges           $26.00      $208.00
+         ↳ flashingLm = 94 · flashing total 94 lm × 0.08 = 8 cartridges · SLT-MS-POLY
+SS38-17  Butyl flashing lap tape (1 roll per 20 lm)        5.00  rolls                $39.00      $195.00
+         ↳ flashingLm = 94 · flashing total 94 lm × 0.05 = 5 rolls · TPE-BUTYL-50
+SS38-18* 150mm half-round spouting                        42.00  lm                   $34.00    $1,428.00
+         ↳ eaveLm = 40 · Eaves length 40 lm + 5% waste = 42 lm · RW-SP-150HR
+SS38-19* 80mm round downpipe, 3m lengths                  10.00  length               $61.00      $610.00
+         ↳ downpipeLm = 30 · 5 outlets × 2 storeys × 3 m = 30 lm ÷ 3 = 10 length · DP-RND-80
+SS38-20  Downpipe dropper outlet nozzle                    5.00  ea                   $18.00       $90.00
+         ↳ outletCount = 5 · 5 outlets = 5 ea · RW-DP-DROP
+SS38-21* Spouting brackets at 500mm centres               80.00  ea                    $8.50      $680.00
+         ↳ eaveLm = 40 · Eaves length 40 lm × 2 = 80 ea · RW-BRK-500
+SS38-22  Tray installation labour, LBP and mechanical…   260.00  m2                   $53.13   $13,813.80
+         ↳ roofAreaM2 = 260 · area 260 m² × $44.00 base × pitch 25° × 1.05 × 2 storey × 1.15 = 260 m2 · LBR-SS38-INST
+SS38-23  Flashing seaming and penetration labour          94.00  lm                   $26.57    $2,497.58
+         ↳ flashingLm = 94 · flashing total 94 lm × $22.00 base × pitch 25° × 1.05 × 2 storey × 1.15 = 94 lm · LBR-FL-SEAM
+SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
+         ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
+SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00
+         ↳ job = 1 · per job = 1 trip · FRT-TRS-HIAB-AKL
+SS38-26  Coil pallet and cradle return                     1.00  trip                $215.00      $215.00
+         ↳ job = 1 · per job = 1 trip · FRT-RETURN-PALLET
+
+ ASSUMPTIONS TO CONFIRM (marked * above):
+   SS38-01  Super Seam 38mm tray, 450mm pan, Vitor+ — 8% cutting allowance. Confirm against the measured run lengths.
+   SS38-02  316 stainless sliding clips (2 per tray lm) — 2 clips per tray lm assumes purlins at 500mm centres. Confirm purlin spacing.
+   SS38-03  Fixed restraint clips at ridge and eaves — 1 fixed clip per 5 tray lm. Confirm the wind uplift schedule.
+   SS38-04  Breather underlay, laps included — 15% for laps and cuts. Confirm the underlay manufacturer's lap table.
+   SS38-06  Class 4 colour-matched washer screws (8 per … — 8 screws per m². Confirm the purlin and clip fixing schedule.
+   SS38-07  Continuous eaves secret cleat — 5% cutting allowance.
+   SS38-08  Ventilated ridge cap, 301-450mm girth — 8% cutting allowance.
+   SS38-10  Barge roll flashing, 151-300mm girth — 8% cutting allowance.
+   SS38-11  Eaves starter flashing, 0-150mm girth — 8% cutting allowance.
+   SS38-12  Apron / abutment flashing, 151-300mm girth — 8% cutting allowance.
+   SS38-13  Valley gutter, 451-600mm girth — 10% cutting allowance for valley cuts.
+   SS38-14  Penetration saddle, 301-450mm girth (1.2 lm … — 1.2 lm per penetration. Confirm each penetration size.
+   SS38-15  Ridge and hip foam infill strip — 5% cutting allowance. Confirm the ridge vent detail.
+   SS38-16  MS polymer sealant (1 cartridge per 12.5 lm) — 1 cartridge per 12.5 lm. Confirm joint length and cartridge coverage.
+   SS38-18  150mm half-round spouting — 5% cutting allowance.
+   SS38-19  80mm round downpipe, 3m lengths — 3m drop per storey per outlet. Confirm wall height.
+   SS38-21  Spouting brackets at 500mm centres — Brackets at 500mm centres. Confirm the spouting manufacturer's spacing.
+
+ NOT FIRED (conditions were checked, so nothing is silently missing):
+   SS38-05  Self-adhesive vapour barrier, low pitch — Pitch < 5 is false (value 25)
+   SS38-09  Hip capping, 301-450mm girth — Hip length > 0 is false (value 0)
+
+ NEEDS YOUR INPUT:
+   none — every fact this kit needs was given
+
+ STOP / CHECK:
+   none
+
+   Roof envelope                     $25,160.60
+   Flashings                          $3,939.68
+   Rainwater                          $2,808.00
+   Labour                            $20,161.38
+   Logistics                            $600.00
+   --------------------------------------------
+   Subtotal ex GST                   $52,669.66
+   GST 15%                            $7,900.45
+   Total inc GST                     $60,570.11

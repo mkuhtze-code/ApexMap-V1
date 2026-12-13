@@ -4,8 +4,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
-  Compass,
-  FileUp,
   Send,
   Smartphone,
   Truck,
@@ -36,7 +34,7 @@ import {
   computeJobSummaryStats,
   JobStageId
 } from '../utils/jobStages';
-import { StageRail } from './StageRail';
+import { JobBar } from './JobBar';
 import { SiteContextStage } from './SiteContextStage';
 import { ExactRoofingHub } from './exactroofing/ExactRoofingHub';
 import { FlashingsStreamShell, FlashingStreamMode } from './flashing/FlashingsStreamShell';
@@ -54,7 +52,7 @@ import {
   getEnabledDeliveryMethods,
   resolveDeliveryMethodById
 } from '../lib/companySettings';
-import { getPressableProps, recomputeSettleVariants, toolSwitchVariants } from '../ui/motion';
+import { getPressableProps, toolSwitchVariants } from '../ui/motion';
 import { BENCH_BORDERS, BENCH_FOCUS_RING, BENCH_SURFACES, BENCH_TEXT } from '../ui/tokens';
 
 interface Props {
@@ -265,20 +263,6 @@ export const JobShell: React.FC<Props> = ({
 
   const effectiveIntake = initialIntakeMode ?? measureIntakeOverride;
 
-  const handlePrimaryCta = () => {
-    if (activeStage === 'site_context') {
-      onSelectStage('measure_model');
-      return;
-    }
-    if (activeStage === 'takeoff_order') {
-      handleQuickPushBomToQuote();
-      return;
-    }
-    if (activeStage === 'quote_proposal' || activeStage === 'site_install') {
-      onOpenClientPortal(project.id, stats.activeQuote?.id);
-    }
-  };
-
   const handlePublishTodaysPlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!todayPlanText.trim()) return;
@@ -368,301 +352,46 @@ export const JobShell: React.FC<Props> = ({
   };
 
   const isMeasureCanvasActive = isShellActive && activeStage === 'measure_model';
-  const totalConflicts =
-    jobSignal.geometryConflictCount + jobSignal.flashingConflictCount;
-  const severityColors =
-    jobSignal.severity === 'blocked'
-      ? { dot: 'bg-rose-500', text: 'text-rose-300', border: 'border-rose-500/35' }
-      : jobSignal.severity === 'attention'
-      ? { dot: 'bg-amber-400', text: 'text-amber-300', border: BENCH_BORDERS.subtle }
-      : { dot: 'bg-emerald-400', text: 'text-emerald-300', border: BENCH_BORDERS.subtle };
-
-  const handleOpenStreamMode = (
-    mode:
-      | 'measure'
-      | 'aerial'
-      | 'plan_triage'
-      | 'flashings'
-      | 'order'
-      | 'quote'
-      | 'site'
-      | 'brief'
-  ) => {
-    if (mode === 'aerial') {
-      setMeasureIntakeOverride('aerial');
-      onSelectStage('measure_model');
+  const handleNextAction = () => {
+    if (
+      jobSignal.nextAction.code === "set_delivery" ||
+      jobSignal.nextAction.code === "schedule_install"
+    ) {
+      openLogisticsSheet();
       return;
     }
-    if (mode === 'plan_triage') {
-      setMeasureIntakeOverride('plan_triage');
-      onSelectStage('measure_model');
-      return;
-    }
-    if (mode === 'measure') {
+    if (jobSignal.nextAction.intakeMode) {
+      setMeasureIntakeOverride(jobSignal.nextAction.intakeMode);
+    } else {
       setMeasureIntakeOverride(null);
-      onSelectStage('measure_model');
-      return;
     }
-    if (mode === 'flashings') onSelectStage('flashings');
-    else if (mode === 'order') onSelectStage('takeoff_order');
-    else if (mode === 'quote') onSelectStage('quote_proposal');
-    else if (mode === 'site') onSelectStage('site_install');
-    else if (mode === 'brief') onSelectStage('site_context');
+    if (jobSignal.nextAction.flashingModeHint) {
+      setFlashingMode(jobSignal.nextAction.flashingModeHint);
+    }
+    onSelectStage(jobSignal.nextAction.targetTool);
   };
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[var(--bench-canvas)] overflow-hidden">
-      <StageRail
+      <JobBar
         project={project}
-        projects={projects}
-        quotes={quotes}
-        activeStage={activeStage}
-        stats={stats}
-        jobSignal={jobSignal}
-        recentProjectIds={recentProjectIds}
-        jobPickerOpenSignal={jobPickerOpenSignal}
-        onSelectStage={onSelectStage}
-        onSelectJob={onSelectJob}
-        onBackToOperation={onBackToOperation}
-        onQuickNewJob={onQuickNewJob}
-        onPrimaryCta={handlePrimaryCta}
-        onOpenCommandPalette={onOpenCommandPalette}
-        onOpenClientPortal={() =>
-          onOpenClientPortal(project.id, stats.activeQuote?.id)
-        }
-        onOpenAllJobs={onOpenAllJobs}
-        onOpenSettings={onOpenSettings}
-        onOpenAccount={onOpenAccount}
+        stageLabel={jobSignal.stageLabel}
+        severity={jobSignal.severity}
+        nextActionLabel={jobSignal.nextAction.label}
+        contractValueNZD={stats.contractTotalNZD}
+        pendingApprovalsCount={pendingApprovalsCount}
+        onBack={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
+        onNextAction={handleNextAction}
+        onSearch={onOpenCommandPalette}
+        onOpenClientPortal={() => onOpenClientPortal(project.id, stats.activeQuote?.id)}
+        onOpenSiteApprovals={onOpenSiteApprovals}
+        onOpenLogistics={openLogisticsSheet}
         onOpenLogTime={onOpenLogTime}
         onOpenOneDrive={onOpenOneDrive}
-        onOpenSiteApprovals={onOpenSiteApprovals}
+        onOpenAllJobs={onOpenAllJobs}
+        onOpenSettings={onOpenSettings}
         onSwitchPersona={onSwitchPersona}
-        pendingApprovalsCount={pendingApprovalsCount}
       />
-
-      {/* Level 1 Signal Strip + Continuous Stream Mode Slots */}
-      <motion.div
-        key={`${project.id}-${jobSignal.severity}-${totalConflicts}-${jobSignal.completenessBlockerCount}-${jobSignal.nextAction.code}`}
-        variants={recomputeSettleVariants}
-        initial={reduced ? false : 'initial'}
-        animate="settled"
-        className={`${BENCH_SURFACES.chrome} border-b ${severityColors.border} px-2 sm:px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
-      >
-        {/* Live Deterministic Signal Readout + Primary Next Action */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold shrink-0">
-            <span
-              aria-hidden="true"
-              className={`w-2 h-2 rounded-[2px] ${severityColors.dot}`}
-            />
-            <span className={severityColors.text}>{jobSignal.severityLabel}</span>
-          </span>
-
-          <div className={`flex flex-wrap items-center gap-x-1.5 text-xs ${BENCH_TEXT.secondary} ${BENCH_TEXT.numeric}`}>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className={totalConflicts > 0 ? 'text-rose-300 font-semibold' : BENCH_TEXT.muted}>
-              {totalConflicts} conflict{totalConflicts === 1 ? '' : 's'}
-            </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span
-              className={
-                jobSignal.completenessBlockerCount > 0
-                  ? 'text-amber-300 font-semibold'
-                  : BENCH_TEXT.muted
-              }
-            >
-              {jobSignal.completenessBlockerCount} blocker
-              {jobSignal.completenessBlockerCount === 1 ? '' : 's'}
-            </span>
-            {jobSignal.quoteStatus && jobSignal.quoteStatus !== 'none' && (
-              <>
-                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
-                <span className="hidden sm:inline font-sans text-slate-300">
-                  Quote: {jobSignal.quoteStatus.replace(/_/g, ' ')}
-                </span>
-              </>
-            )}
-            {jobSignal.deliveryLabel ? (
-              <>
-                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
-                <span
-                  className={`hidden sm:inline font-sans ${
-                    jobSignal.logisticsFlags.missingSiteAccessNote
-                      ? 'text-amber-300'
-                      : jobSignal.logisticsFlags.requiresCrane
-                      ? 'text-sky-300'
-                      : 'text-slate-300'
-                  }`}
-                >
-                  {jobSignal.deliveryLabel}
-                  {jobSignal.logisticsFlags.missingSiteAccessNote ? ' (no access note)' : ''}
-                </span>
-              </>
-            ) : jobSignal.logisticsFlags.missingDeliveryMethod ? (
-              <>
-                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
-                <span className="hidden sm:inline font-sans text-amber-300">
-                  Delivery unset
-                </span>
-              </>
-            ) : null}
-            {jobSignal.timeSummaryLabel ? (
-              <>
-                <span aria-hidden="true" className="text-slate-600 hidden md:inline">·</span>
-                <span
-                  className={`hidden md:inline ${
-                    jobSignal.timeSeverity === 'overdue'
-                      ? 'text-rose-300 font-semibold'
-                      : jobSignal.timeSeverity === 'due_soon'
-                      ? 'text-sky-300'
-                      : 'text-emerald-300'
-                  }`}
-                >
-                  {jobSignal.timeSummaryLabel}
-                </span>
-              </>
-            ) : jobSignal.scheduleLabel ? (
-              <>
-                <span aria-hidden="true" className="text-slate-600 hidden md:inline">·</span>
-                <span className="hidden md:inline font-sans text-emerald-300">
-                  {jobSignal.scheduleLabel}
-                </span>
-              </>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (
-                jobSignal.nextAction.code === 'set_delivery' ||
-                jobSignal.nextAction.code === 'schedule_install'
-              ) {
-                openLogisticsSheet();
-                return;
-              }
-              if (jobSignal.nextAction.intakeMode) {
-                setMeasureIntakeOverride(jobSignal.nextAction.intakeMode);
-              } else {
-                setMeasureIntakeOverride(null);
-              }
-              if (jobSignal.nextAction.flashingModeHint) {
-                setFlashingMode(jobSignal.nextAction.flashingModeHint);
-              }
-              onSelectStage(jobSignal.nextAction.targetTool);
-            }}
-            className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2.5 rounded-md border ${
-              jobSignal.severity === 'blocked'
-                ? 'bg-rose-600/20 border-rose-500/50 text-rose-200 hover:bg-rose-600/30'
-                : 'bg-sky-600/20 border-sky-500/45 text-sky-200 hover:bg-sky-600/30'
-            } text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${BENCH_FOCUS_RING}`}
-          >
-            <span>{jobSignal.nextAction.label}</span>
-            <ArrowRight className="w-3 h-3 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={openLogisticsSheet}
-            title="Edit delivery method, roll-form due date & site dates"
-            className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2 rounded-md border ${BENCH_SURFACES.surface} ${
-              jobSignal.logisticsFlags.missingDeliveryMethod ||
-              jobSignal.logisticsFlags.missingSiteAccessNote
-                ? 'border-amber-500/45 text-amber-200'
-                : `${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary}`
-            } hover:text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${BENCH_FOCUS_RING}`}
-          >
-            <Truck className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xl:inline">Logistics</span>
-          </button>
-        </div>
-
-        {/* Stream Mode Bar (Desktop full strip; Mobile keeps Aerial + Plan 1-tap alongside bottom rail) */}
-        <div className="flex items-center gap-1 overflow-x-auto max-w-full">
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('measure')}
-            className={`hidden sm:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'measure_model'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Measure
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('aerial')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer border transition-colors ${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} text-cyan-200 hover:text-white hover:border-cyan-400/50 ${BENCH_FOCUS_RING}`}
-          >
-            <Compass className="w-3.5 h-3.5 shrink-0" />
-            <span>Aerial</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('plan_triage')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer border transition-colors ${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} text-sky-200 hover:text-white hover:border-sky-400/50 ${BENCH_FOCUS_RING}`}
-          >
-            <FileUp className="w-3.5 h-3.5 shrink-0" />
-            <span>Plan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('flashings')}
-            className={`hidden sm:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'flashings'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Flashings
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('order')}
-            className={`hidden sm:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'takeoff_order'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Order
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('quote')}
-            className={`hidden sm:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'quote_proposal'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Quote
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('site')}
-            className={`hidden sm:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'site_install'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Site
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenStreamMode('brief')}
-            className={`hidden lg:inline-flex h-7 px-2.5 rounded-md text-xs font-medium items-center cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
-              activeStage === 'site_context'
-                ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-            }`}
-          >
-            Brief
-          </button>
-        </div>
-      </motion.div>
 
       {/* Embedded Workspace: Measure canvas stays persistently mounted via CSS visibility */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
@@ -771,21 +500,21 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4 space-y-2.5"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4 space-y-2.5"
           >
-            <div className={`max-w-7xl mx-auto ${BENCH_SURFACES.chrome} border ${BENCH_BORDERS.hairline} rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs`}>
+            <div className="max-w-7xl mx-auto bg-surface border border-line rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-semibold text-white">Quote Stream</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className={`${BENCH_TEXT.numeric} ${BENCH_TEXT.secondary}`}>
-                  {jobSignal.areaM2}m²
+                <span className="font-semibold text-ink">Quote</span>
+                <span aria-hidden="true" className="text-muted">·</span>
+                <span className="font-mono tabular-nums text-ink-2">
+                  {jobSignal.areaM2} m²
                 </span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className={`${BENCH_TEXT.secondary} truncate`}>{project.profile}</span>
+                <span aria-hidden="true" className="text-muted">·</span>
+                <span className="text-ink-2 truncate">{project.profile}</span>
                 {jobSignal.deliveryLabel && (
                   <>
-                    <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
-                    <span className="hidden sm:inline text-sky-300">{jobSignal.deliveryLabel}</span>
+                    <span aria-hidden="true" className="text-muted hidden sm:inline">·</span>
+                    <span className="hidden sm:inline text-cobalt">{jobSignal.deliveryLabel}</span>
                   </>
                 )}
               </div>
@@ -793,21 +522,21 @@ export const JobShell: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onSelectStage('measure_model')}
-                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white font-medium cursor-pointer`}
+                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
                 >
                   Measure
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectStage('takeoff_order')}
-                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-lg ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white font-medium cursor-pointer`}
+                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
                 >
                   Order
                 </button>
               </div>
             </div>
 
-            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5">
+            <div className="max-w-7xl mx-auto bg-paper text-ink rounded-md p-2.5 sm:p-5">
               <QuoteBuilder
                 quotes={quotes}
                 leads={leads}
@@ -1021,7 +750,7 @@ export const JobShell: React.FC<Props> = ({
                             )
                           )
                         }
-                        className="text-[10px] text-sky-300 hover:text-white cursor-pointer"
+                        className="text-[11px] text-sky-300 hover:text-white cursor-pointer"
                       >
                         Auto (-{companySettings.rollForming.defaultLeadDays}d)
                       </button>

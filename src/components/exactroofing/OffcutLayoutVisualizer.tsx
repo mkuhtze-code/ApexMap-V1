@@ -1406,7 +1406,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                   <div className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-500/35 space-y-1 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-black text-white truncate">{projectName}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] shrink-0 flex items-center gap-1">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[11px] shrink-0 flex items-center gap-1">
                         <Lock className="w-2.5 h-2.5" /> Spec Locked
                       </span>
                     </div>
@@ -1416,7 +1416,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <span className="truncate">{siteAddress}</span>
                       </div>
                     )}
-                    <div className="text-slate-300 font-mono text-[10px] flex flex-wrap gap-x-2 gap-y-0.5">
+                    <div className="text-slate-300 font-mono text-[11px] flex flex-wrap gap-x-2 gap-y-0.5">
                       {roofProfileLabel && <span>Profile: <strong className="text-white">{roofProfileLabel}</strong></span>}
                       {coilColorLabel && <span>Colour: <strong className="text-white">{coilColorLabel}</strong></span>}
                       {windZoneLabel && <span>Wind: <strong className="text-amber-300">{windZoneLabel}</strong></span>}
@@ -1431,25 +1431,25 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <div className="text-sm font-extrabold text-white font-mono tabular-nums">
                           {roofingPacks.length}
                         </div>
-                        <div className="text-[10px] text-slate-400">Faces</div>
+                        <div className="text-[11px] text-slate-400">Faces</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-sky-400 font-mono tabular-nums">
                           {layout.parents.length}
                         </div>
-                        <div className="text-[10px] text-slate-400">Sheets</div>
+                        <div className="text-[11px] text-slate-400">Sheets</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-white font-mono tabular-nums">
                           {layout.totalOffcutsReused}
                         </div>
-                        <div className="text-[10px] text-slate-400">Repressed</div>
+                        <div className="text-[11px] text-slate-400">Repressed</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-emerald-400 font-mono tabular-nums truncate">
                           {completedSet.size}/{roofingPacks.length}
                         </div>
-                        <div className="text-[10px] text-slate-400">Done</div>
+                        <div className="text-[11px] text-slate-400">Done</div>
                       </div>
                     </>
                   ) : (
@@ -1458,25 +1458,25 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <div className="text-sm font-extrabold text-white font-mono tabular-nums">
                           {layout.parents.length}
                         </div>
-                        <div className="text-[10px] text-slate-400">Ordered Sht</div>
+                        <div className="text-[11px] text-slate-400">Ordered Sht</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-sky-400 font-mono tabular-nums">
                           {reconciledTotalOrderedLm.toFixed(1)}m
                         </div>
-                        <div className="text-[10px] text-slate-400">Total lm</div>
+                        <div className="text-[11px] text-slate-400">Total lm</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-emerald-400 font-mono tabular-nums">
                           {layout.totalOffcutsReused}
                         </div>
-                        <div className="text-[10px] text-slate-400">Repressed</div>
+                        <div className="text-[11px] text-slate-400">Repressed</div>
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-white font-mono tabular-nums truncate">
                           {100 - layout.wastePercent}%
                         </div>
-                        <div className="text-[10px] text-slate-400">Yield</div>
+                        <div className="text-[11px] text-slate-400">Yield</div>
                       </div>
                     </>
                   )}
@@ -1484,7 +1484,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
 
                 {orderedSheetGroups.length > 0 && (
                   <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
                       <span>
                         Ordered Sheets ·{' '}
                         <span className="text-sky-300">
@@ -1500,7 +1500,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onChangeSheetOrderMode('practical')}
-                          className={`py-1 px-2 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                          className={`py-1 px-2 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                             activeOrderMode === 'practical'
                               ? 'bg-sky-600 text-white'
                               : 'text-slate-400 hover:text-white'
@@ -1511,7 +1511,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onChangeSheetOrderMode('optimized')}
-                          className={`py-1 px-2 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                          className={`py-1 px-2 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                             activeOrderMode === 'optimized'
                               ? 'bg-sky-600 text-white'
                               : 'text-slate-400 hover:text-white'
@@ -1531,7 +1531,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         </div>
                       ))}
                     </div>
-                    <div className="pt-1 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
+                    <div className="pt-1 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400 font-mono tabular-nums">
                       <span>Offcuts repressed: {layout.totalOffcutsReused} pcs</span>
                       <span className="text-emerald-400">+{layout.savedMetres} lm saved</span>
                     </div>
@@ -1540,7 +1540,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
 
                 {orderedPlanes.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+                    <div className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">
                       Laying Sequence
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -1693,15 +1693,15 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <div className="text-xs font-extrabold text-white truncate flex items-center gap-1.5 tabular-nums">
                           <span>Face {activeMobilePack.code}</span>
                           {layDir && (
-                            <span className="text-[10px] font-mono text-slate-300">
+                            <span className="text-[11px] font-mono text-slate-300">
                               {layDir}
                             </span>
                           )}
-                          <span className="text-[10px] font-mono text-emerald-300 font-bold">
+                          <span className="text-[11px] font-mono text-emerald-300 font-bold">
                             {summary?.orderedCount ?? activeMobilePack.freshSheetCount} ord
                           </span>
                           {summary && summary.offcutCount > 0 && (
-                            <span className="text-[10px] font-mono text-sky-300">
+                            <span className="text-[11px] font-mono text-sky-300">
                               +{summary.offcutCount} rep
                             </span>
                           )}
@@ -1992,7 +1992,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                 <div className="bg-[#0b101d] border border-emerald-500/40 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-black uppercase tracking-wider flex items-center gap-1">
                         <Lock className="w-3 h-3" />
                         <span>Site Brief · Locked Spec</span>
                       </span>
@@ -2173,7 +2173,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     <h3 className="text-xs font-bold text-slate-200 tracking-tight">
                       Ordered Sheets Schedule
                     </h3>
-                    <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[11px] font-bold">
                       {activeOrderMode === 'practical' ? 'Practical (Site Cut List)' : 'Optimized (Tight Nest)'}
                     </span>
                   </div>
@@ -2238,7 +2238,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                               <button
                                 type="button"
                                 onClick={() => setExpandedGroupMm(isExpanded ? null : g.lengthMm)}
-                                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-sans font-semibold text-sky-300 cursor-pointer flex items-center gap-1"
+                                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-sans font-semibold text-sky-300 cursor-pointer flex items-center gap-1"
                               >
                                 <span>{isExpanded ? 'Hide cuts' : `Cut breakdown (${g.cutDetails.length})`}</span>
                                 {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -2257,7 +2257,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                   {d.qty} × <strong className="text-white">{d.requiredCutMm} mm</strong>{' '}
                                   <span className="font-sans text-slate-400">({d.faceCode} · {d.faceName})</span>
                                 </span>
-                                <span className="text-[10px] font-sans text-sky-300">
+                                <span className="text-[11px] font-sans text-sky-300">
                                   {d.requiredCutMm < g.lengthMm - 2
                                     ? `cut from ${g.lengthMm}mm`
                                     : `full ${g.lengthMm}mm run`}
@@ -2359,7 +2359,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         {isDone ? (
                           <Check className="w-3 h-3 text-emerald-400" />
                         ) : (
-                          isStart && <span className="text-[9px] text-emerald-300 font-black">★</span>
+                          isStart && <span className="text-[11px] text-emerald-300 font-black">★</span>
                         )}
                       </button>
                       {idx < orderedPlanes.length - 1 && (
@@ -2402,7 +2402,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     />
                     <span className="tabular-nums">#{idx + 1} {p.code}</span>
                     {rxZones.length > 0 && (
-                      <span className="text-[10px] text-slate-400 font-mono">
+                      <span className="text-[11px] text-slate-400 font-mono">
                         ({rxZones.map((z) => `+${z.sourceCode}`).join(',')})
                       </span>
                     )}
@@ -2719,7 +2719,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                     </span>
                                   </span>
                                   {(idx > 0 || p.orientation === 'flipped180') && (
-                                    <span className="text-[10px] text-purple-300 font-semibold">
+                                    <span className="text-[11px] text-purple-300 font-semibold">
                                       {p.orientation === 'flipped180' ? 'Repressed 180°' : 'Repressed tail'}
                                     </span>
                                   )}
@@ -2728,7 +2728,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                             })}
                           </div>
 
-                          <div className="pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+                          <div className="pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
                             <span>
                               Drop: {sheet.remaining > 0.02 ? `${sheet.remaining.toFixed(2)}m` : '0m'}
                             </span>
@@ -2744,7 +2744,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
               {/* Desktop Table */}
               <div className="hidden md:block border border-slate-800 rounded-2xl overflow-hidden bg-slate-950/40">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-800/80 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                  <thead className="bg-slate-800/80 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
                     <tr>
                       <th className="py-2.5 px-3">Stock Length</th>
                       <th className="py-2.5 px-3">Ordered Blank</th>
@@ -2801,7 +2801,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                   <span className="font-mono font-bold text-white tabular-nums">
                                     {Math.round(p.length * 1000)}mm
                                   </span>
-                                  <span className="text-[10px] text-slate-400">➔ {p.facetName}</span>
+                                  <span className="text-[11px] text-slate-400">➔ {p.facetName}</span>
                                 </div>
                               );
                             })}

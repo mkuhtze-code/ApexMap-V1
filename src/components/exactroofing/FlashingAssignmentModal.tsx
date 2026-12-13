@@ -407,7 +407,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-                    <span className="text-[10px] text-slate-500 truncate">
+                    <span className="text-[11px] text-slate-500 truncate">
                       {profile.segments.length} legs · {profile.category || 'Custom'}
                     </span>
                     <button
@@ -436,13 +436,13 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                   Order Cut Spec · {selectedProfile.name}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-slate-400">Auto-split max stick:</span>
+                  <span className="text-[11px] text-slate-400">Auto-split max stick:</span>
                   {[3.0, 4.0, 6.0].map((maxLen) => (
                     <button
                       key={maxLen}
                       type="button"
                       onClick={() => handleRecalcForStickCap(maxLen)}
-                      className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-mono font-bold text-sky-300 cursor-pointer"
+                      className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-sky-300 cursor-pointer"
                     >
                       {maxLen.toFixed(0)}m
                     </button>
@@ -452,7 +452,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
                     Stick Length (m)
                   </label>
                   <input
@@ -467,7 +467,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
                     Quantity (pcs)
                   </label>
                   <input
@@ -482,7 +482,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
                     Colour Finish
                   </label>
                   <input
@@ -495,7 +495,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 </div>
 
                 <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex flex-col justify-center">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                  <span className="text-[11px] font-bold uppercase text-slate-400">
                     Total Order Run
                   </span>
                   <span className="text-sm font-mono font-extrabold text-emerald-400 tabular-nums">
@@ -505,7 +505,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
                   End Mitres &amp; Fabrication Notes
                 </label>
                 <input

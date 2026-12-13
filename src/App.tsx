@@ -43,6 +43,8 @@ import {
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { JobShell } from './components/JobShell';
+import { AppTopBar } from './components/AppTopBar';
+import { ToolRail } from './components/ToolRail';
 import { ArchtechLogo } from './components/ArchtechLogo';
 import { JobPickerPopover } from './components/JobPickerPopover';
 import {
@@ -92,7 +94,7 @@ import {
 import { RoofingProfile, CoilMaterial } from './types/crm';
 import { useAuth } from './contexts/AuthContext';
 import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
-import { canCreateProject, canManageUsers } from './lib/authority';
+import { canCreateProject, canManageUsers, ROLE_LABELS } from './lib/authority';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
 import {
   buildOperationPulseFromProjects,
@@ -102,7 +104,6 @@ import {
 } from './ops/signals';
 import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
 import { OpsField } from './components/ops/OpsField';
-import { FieldContextRail } from './components/ops/FieldContextRail';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -191,7 +192,6 @@ export default function App() {
   const [initialFlashingMode, setInitialFlashingMode] = useState<'assign' | 'designer' | 'workshop' | null>(null);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
   const [opsFieldFilter, setOpsFieldFilter] = useState<OpsFieldFilter>('all');
-  const [isContextRailOpen, setIsContextRailOpen] = useState<boolean>(true);
   const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
   const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
   const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
@@ -1161,68 +1161,54 @@ export default function App() {
         data-ui-density={userPrefs.uiDensity}
         className={
           isFullscreenCanvas
-            ? 'h-[100dvh] w-full bg-[var(--bench-canvas)] text-slate-100 flex font-sans antialiased overflow-hidden'
-            : 'min-h-screen bg-slate-50 text-slate-900 flex font-sans antialiased overflow-x-hidden'
+            ? 'h-[100dvh] w-full bg-paper text-ink flex flex-col font-sans antialiased overflow-hidden'
+            : 'min-h-screen bg-paper text-ink flex flex-col font-sans antialiased overflow-x-hidden'
         }
       >
-        {/* Desktop Slim First-Class Tool Rail */}
         {!isMobile && (
-          <JobRail
-            variant="rail"
-            projects={projects}
-            selectedProjectId={activeProject?.id || ''}
-            activeTab={activeTab}
-            activeStage={activeJobStage}
-            inJobShell={inJobShell}
-            onSelectTool={(toolId) => handleSelectTool(toolId)}
-            onNavigateCompanyTab={(tab) => {
-              setIsClientPortalMode(false);
-              setActiveTab(tab);
+          <AppTopBar
+            project={activeProject}
+            userName={profile?.full_name || teamMembers[0]?.name}
+            onOpenJob={() => {
+              if (activeProject) handleOpenProjectDetails(activeProject.id);
             }}
-            onOpenClientPortal={(projId) =>
-              handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
-            }
-            onQuickNewJob={() => setIsNewJobModalOpen(true)}
+            onOpenJobs={() => {
+              setIsClientPortalMode(false);
+              setActiveTab('status_board');
+            }}
+            onOpenSearch={() => setIsCommandPaletteOpen(true)}
+            onOpenAccount={() => {
+              setIsClientPortalMode(false);
+              setActiveTab('account');
+            }}
           />
         )}
 
-        {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
-        <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-            isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
-          }`}
-        >
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {!isMobile && (
+            <ToolRail
+              activeTab={activeTab}
+              activeStage={activeJobStage}
+              inJobShell={inJobShell}
+              onNavigate={(tab) => {
+                setIsClientPortalMode(false);
+                setActiveTab(tab);
+              }}
+              onSelectTool={(toolId) => handleSelectTool(toolId)}
+            />
+          )}
+
+          {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
+          <div
+            className={`flex flex-1 flex-col min-w-0 min-h-0 ${
+              isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
+            }`}
+          >
           {gmpQuotaBanner}
 
           {/* Persistent Active Job Shell (stays mounted across Field & Probe visits to keep 2D/3D canvas continuous) */}
           {activeProject && (
             <div className={inJobShell ? 'flex-1 flex min-w-0 min-h-0' : 'hidden'}>
-              {!isMobile &&
-                (isContextRailOpen ? (
-                  <FieldContextRail
-                    pulse={operationPulse}
-                    focusedJobId={activeProject.id}
-                    onFocusJob={handleFocusJobFromSignal}
-                    onCollapseToField={() => {
-                      setIsClientPortalMode(false);
-                      setActiveTab('operation');
-                    }}
-                    onHideRail={() => setIsContextRailOpen(false)}
-                  />
-                ) : (
-                  <div className="hidden xl:flex w-8 bg-[#04070d] border-r border-[color:var(--bench-border-subtle)] flex-col items-center pt-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setIsContextRailOpen(true)}
-                      title="Expand Ops Field context rail"
-                      aria-label="Expand Ops Field context rail"
-                      className="w-6 h-7 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white inline-flex items-center justify-center cursor-pointer"
-                    >
-                      <PanelLeftOpen className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-
               <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 <JobShell
                   project={activeProject}
@@ -1301,73 +1287,13 @@ export default function App() {
           {!inJobShell && (
             /* Level 0 Stark Ops Field (home), Secondary Probes & Company Utility Views */
             <>
-              {activeTab !== 'operation' && (
-                <header className="h-11 px-2 sm:px-3.5 bg-[var(--bench-chrome)] border-b border-[color:var(--bench-border)] text-slate-100 flex items-center justify-between gap-2 shrink-0 select-none">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('operation')}
-                      className="h-8 px-2.5 rounded-md bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors text-xs font-semibold text-sky-300 hover:text-white"
-                      title="Collapse back to Ops Field"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-                      <Activity className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span>Ops Field</span>
-                    </button>
-
-                    <span className="text-xs font-semibold text-slate-300 truncate">
-                      / {COMPANY_TAB_LABELS[activeTab] || 'Company'}
-                    </span>
-
-                    {activeProject && (
-                      <div className="hidden md:block">
-                        <JobPickerPopover
-                          activeProject={activeProject}
-                          projects={projects}
-                          quotes={quotes}
-                          recentProjectIds={recentNav.recentProjectIds}
-                          externalOpenSignal={!inJobShell ? jobPickerOpenSignal : 0}
-                          onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                          onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setIsCommandPaletteOpen(true)}
-                      className="h-8 px-2 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      title="Search jobs & tools (Cmd/Ctrl+K)"
-                    >
-                      <Search className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline text-[10px] font-mono text-slate-400">⌘K</span>
-                    </button>
-                    {activeProject && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('projects')}
-                        className="h-8 px-2.5 sm:px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap truncate max-w-[140px] sm:max-w-[200px]"
-                        title={`Focus ${activeProject.siteAddress}`}
-                      >
-                        <span className="sm:hidden">Focus</span>
-                        <span className="hidden sm:inline">
-                          Focus {activeProject.siteAddress.split(',')[0]}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                </header>
-              )}
-
               <main
                 className={
                   isLensTab
-                    ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-[var(--bench-canvas)]'
+                    ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-paper'
                     : activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
                     ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
-                    : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto'
+                    : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto bg-paper'
                 }
               >
               {activeTab === 'operation' && (
@@ -1600,6 +1526,7 @@ export default function App() {
             </main>
             </>
           )}
+          </div>
         </div>
 
         {/* Mobile Sticky Bottom Tool Bar */}

@@ -210,3 +210,33 @@ export function resolveLabourCostRate(
     profile: rule.profile
   };
 }
+/** Resolve a price-book item to a sell rate without a second calculation path. */
+export function resolvePriceBookItemRate(
+  itemCode: string,
+  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+): { unit: string; rateNZD: number; source: UnitRateSource } | null {
+  const item = catalogue.priceBook.find((entry) => entry.itemCode === itemCode);
+  if (!item) return null;
+
+  if (item.category === 'Roll-Formed Profiles' && item.profile && item.material) {
+    const baseline = catalogue.profileMaterialPrices.find(
+      (entry) => entry.profile === item.profile && entry.material === item.material
+    );
+    const panMm = baseline?.defaultPanWidthMm || 450;
+    const resolved = resolveTrayUnitRate(item.profile, item.material, panMm, catalogue);
+    return { unit: item.unit, rateNZD: resolved.sellNZD, source: resolved.source };
+  }
+
+  if (item.category === 'Folded Flashings' && item.girthTier && item.material) {
+    const resolved = resolveFlashingUnitRate(
+      'Apron / Abutment Flashing',
+      item.material,
+      item.girthTier,
+      3,
+      catalogue
+    );
+    return { unit: item.unit, rateNZD: resolved.sellNZD, source: resolved.source };
+  }
+
+  return { unit: item.unit, rateNZD: item.sellPriceNZD, source: 'price-book' };
+}

@@ -17,11 +17,11 @@ Scope: system kits, client-link life cycle, phone navigation, light client porta
 | 7 | Reissue and revoke actions are visible | Pass (UI) | `shots/quote-actions-link.png`; live revoke not clicked |
 | 8 | Expiry, revoke, reissue, 410 and rate limit | Pass (unit) | `src/server/__tests__/quoteStore.test.ts` |
 | 9 | Phone nav order Field, Jobs, Measure, Quote, More | Pass | `shots/phone-nav-390.png`; no horizontal overflow at 390 |
-| 10 | More sheet has Job tools | Not visually verified | Code in `JobRail.tsx`; Playwright click timed out |
+| 10 | More sheet has Job tools | Pass | `shots/phone-more-sheet-390.png`; Flashings, Order and Site show; Site and Order switch the active stage (`shots/phone-more-site-390.png`, `shots/phone-more-order-390.png`) |
 | 11 | Client portal light theme | Pass | `shots/client-portal-light-full.png`, `shots/client-portal-light-phone-2.png` |
 | 12 | Auto marks on kit lines | Pass | `shots/quote-v3-kit-expanded.png` |
 | 13 | "What changed" banner | Not triggered | Logic added; the model was older than the kit apply |
-| 14 | Print/PDF layout | Pass (layout) | `shots/quote-print-3.png`; staff shell and preview chrome hidden; proposal flows across pages; PDF not generated |
+| 14 | Print/PDF layout | Pass (layout) | `shots/quote-print-fixed.png`, `shots/quote-print-total.png`; staff shell and preview chrome hidden; proposal flows across pages; printed total $73,927 matches the quote; PDF not generated |
 | 15 | No horizontal overflow at 390 | Pass | Phone screenshot; `scrollWidth` = 390 |
 | 16 | Phone nav bar height | Pass | Nav bar is 56 px high in the 390 screenshot |
 
@@ -33,11 +33,12 @@ Scope: system kits, client-link life cycle, phone navigation, light client porta
 
 ## Findings
 
-- The printed proposal total is $80,819. It includes $5,903 of selected architectural enhancements. The quote summary total is $73,927 and does not include them. This is pre-existing proposal total behavior; this pass did not change it.
+- The printed proposal totals now come from the saved quote: subtotal $64,284, GST $9,643, total $73,927. The earlier $80,819 included optional enhancements that were not quote lines.
+- Payment milestones now use the same saved quote total.
+- Optional enhancements are still listed on screen as extras. They are marked "not included" and do not change the total.
 
 ## Limits
 
 - The Supabase service-role path was not runtime-tested: `SUPABASE_SERVICE_ROLE_KEY` is not set in the VM.
-- The More sheet was not opened in the browser. The code is present and typechecked.
 - The print check used print-media emulation, not a physical printer or a PDF file.
 - The "what changed" banner was not triggered in the browser.

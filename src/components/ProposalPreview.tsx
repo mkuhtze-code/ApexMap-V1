@@ -294,9 +294,20 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
     }, 0);
   }, [selectedOptionalUpgrades, optionalUpgradesList]);
 
-  const contractSubtotal = baseSubtotalNZD + upgradesTotal;
-  const contractGst = Math.round(contractSubtotal * (commercial.gstPercent / 100) * 100) / 100;
-  const contractGrandTotal = contractSubtotal + contractGst;
+  // The printed proposal must state the same money as the saved quote.
+  // Optional extras below are not quote lines, so they never add to the total.
+  const quoteSubtotalNZD =
+    typeof quote.subtotalNZD === 'number' && Number.isFinite(quote.subtotalNZD)
+      ? quote.subtotalNZD
+      : baseSubtotalNZD;
+  const quoteGstNZD =
+    typeof quote.gstNZD === 'number' && Number.isFinite(quote.gstNZD)
+      ? quote.gstNZD
+      : Math.round(quoteSubtotalNZD * (commercial.gstPercent / 100) * 100) / 100;
+  const quoteTotalNZD =
+    typeof quote.totalNZD === 'number' && Number.isFinite(quote.totalNZD)
+      ? quote.totalNZD
+      : quoteSubtotalNZD + quoteGstNZD;
 
   // Inclusions, exclusions, milestones and terms from the saved quote or company settings.
   const scopeInclusions = proposalPrefs.inclusions;
@@ -1019,11 +1030,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                   Optional Architectural Scope Enhancements
                 </h4>
                 <p className="text-[11px] text-sky-800">
-                  Select optional upgrades to include in this contract. Total recalculates dynamically.
+                  Optional extras only. They are not in the quote total. Ask us to add one to a new quote.
                 </p>
               </div>
               <span className="font-mono font-bold text-sky-900 text-xs">
-                +{formatNZD(upgradesTotal)} Selected
+                +{formatNZD(upgradesTotal)} selected, not included
               </span>
             </div>
 
@@ -1080,7 +1091,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 <div key={mIdx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                   <span className="text-slate-500 block text-[10px] font-semibold">{m.stage} ({m.percentage}%)</span>
                   <span className="font-bold text-slate-900 text-sm block">
-                    {formatNZD(contractGrandTotal * (m.percentage / 100))}
+                    {formatNZD(quoteTotalNZD * (m.percentage / 100))}
                   </span>
                   <span className="text-[10px] text-slate-400 font-sans block">{m.description}</span>
                 </div>
@@ -1109,25 +1120,19 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
           <div className="bg-slate-900 text-white rounded-2xl p-6 space-y-3 font-mono shadow-md">
             <div className="flex items-center justify-between text-xs text-slate-300">
               <span>Base Contract Scope Subtotal:</span>
-              <span>{formatNZD(baseSubtotalNZD)}</span>
+              <span>{formatNZD(quoteSubtotalNZD)}</span>
             </div>
-            {upgradesTotal > 0 && (
-              <div className="flex items-center justify-between text-xs text-sky-400">
-                <span>Selected Architectural Scope Enhancements:</span>
-                <span>+{formatNZD(upgradesTotal)}</span>
-              </div>
-            )}
             <div className="flex items-center justify-between text-xs text-slate-300 pt-2 border-t border-slate-800">
               <span>Total Scope Value (Excl. GST):</span>
-              <span className="font-bold">{formatNZD(contractSubtotal)}</span>
+              <span className="font-bold">{formatNZD(quoteSubtotalNZD)}</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
               <span>New Zealand Goods &amp; Services Tax ({commercial.gstPercent}% GST):</span>
-              <span>{formatNZD(contractGst)}</span>
+              <span>{formatNZD(quoteGstNZD)}</span>
             </div>
             <div className="flex items-center justify-between text-lg sm:text-xl font-bold text-emerald-400 pt-3 border-t border-slate-700">
               <span>Total Contract Investment (Incl. {commercial.gstPercent}% GST):</span>
-              <span>{formatNZD(contractGrandTotal)}</span>
+              <span>{formatNZD(quoteTotalNZD)}</span>
             </div>
           </div>
 

@@ -1,0 +1,1780 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  Box,
+  ChevronDown,
+  ChevronUp,
+  Cloud,
+  Layers,
+  Moon,
+  Rotate3d,
+  RotateCcw,
+  Sun,
+  Sunset
+} from 'lucide-react';
+import {
+  AssignableRoofLine,
+  EaveHeightConstraintConflict,
+  FlashingRebuildConflict,
+  PitchBreakLine,
+  PitchRuleConflict,
+  RoofAsset,
+  RoofFlashingAssignment,
+  RoofLevel,
+  RoofOutline,
+  RoofPlane,
+  SkeletonLine,
+  WallFilterMode,
+  WallPlan
+} from '../../types/exactRoofing';
+import {
+  COLORSTEEL_SWATCHES,
+  createArchitecturalEnvironment,
+  createContactShadowTexture,
+  createProfileTextureSet,
+  createSiteTerrainTexture,
+  createWallCladdingTextureSet,
+  ProceduralRoofTextureSet,
+  resolveColorsteelSwatch,
+  resolveProfileKey,
+  Roof3DEnvironmentMode,
+  Roof3DLightingMode,
+  Roof3DProfileKey,
+  Roof3DShadingMode,
+  Roof3DWeatheringMode,
+  WallCladdingTextureSet
+} from './three/roofMaterials';
+import {
+  buildRoofSceneGroup,
+  computeRoof3DBounds,
+  Roof3DBounds
+} from './three/roofMeshBuilder';
+import {
+  computeWallFacetMetrics,
+  getWallCladdingMeta
+} from '../../utils/wallCladdingEngine';
+import { useDeviceDetection } from '../../hooks/useDeviceDetection';
+
+interface Props {
+  outline: RoofOutline;
+  skeleton: SkeletonLine[];
+  planes: RoofPlane[];
+  levels?: RoofLevel[];
+  assets?: RoofAsset[];
+  pitchBreaks?: PitchBreakLine[];
+  wallPlan?: WallPlan | null;
+  selectedPlaneId?: string | null;
+  onSelectPlane?: (planeId: string | null) => void;
+  selectedWallFacetId?: string | null;
+  onSelectWallFacet?: (facetId: string | null) => void;
+  wallFilterMode?: WallFilterMode;
+  onChangeWallFilterMode?: (mode: WallFilterMode) => void;
+  roofProfileName?: string;
+  coilColorName?: string;
+  eaveHeightConflicts?: EaveHeightConstraintConflict[];
+  flashingConflicts?: FlashingRebuildConflict[];
+  pitchConflicts?: PitchRuleConflict[];
+  flashingAssignments?: RoofFlashingAssignment[];
+  assignableLines?: AssignableRoofLine[];
+  selectedFlashingLineId?: string | null;
+  onSelectFlashingLine?: (lineId: string | null) => void;
+  portalMode?: boolean;
+  portalTitle?: string;
+}
+
+type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
+
+interface LightingPreset {
+  skyBg: string;
+  skyZenith: string;
+  skyHorizon: string;
+  skySunColor: string;
+  skySunStrength: number;
+  skyCloudStrength: number;
+  fogDensity: number;
+  groundColor: string;
+  onsiteGroundColor: string;
+  gridOpacity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  keyColor: string;
+  keyIntensity: number;
+  fillColor: string;
+  fillIntensity: number;
+  rimColor: string;
+  rimIntensity: number;
+  envIntensity: number;
+  exposure: number;
+  contactOpacity: number;
+  glassEmissiveColor: string;
+  glassEmissiveIntensity: number;
+}
+
+const LIGHTING_PRESETS: Record<Roof3DLightingMode, LightingPreset> = {
+  day: {
+    skyBg: '#cad9e8',
+    skyZenith: '#2a6cb5',
+    skyHorizon: '#d3e4f4',
+    skySunColor: '#fff6e0',
+    skySunStrength: 2.2,
+    skyCloudStrength: 0.24,
+    fogDensity: 0.0042,
+    groundColor: '#bac6d4',
+    onsiteGroundColor: '#eef3ea',
+    gridOpacity: 0.36,
+    hemiSky: '#f0f7ff',
+    hemiGround: '#64748b',
+    hemiIntensity: 0.92,
+    keyColor: '#fff8ed',
+    keyIntensity: 2.95,
+    fillColor: '#dbeafe',
+    fillIntensity: 0.58,
+    rimColor: '#bae6fd',
+    rimIntensity: 0.68,
+    envIntensity: 1.05,
+    exposure: 1.04,
+    contactOpacity: 0.56,
+    glassEmissiveColor: '#000000',
+    glassEmissiveIntensity: 0.0
+  },
+  overcast: {
+    skyBg: '#c8d6e4',
+    skyZenith: '#8398ad',
+    skyHorizon: '#d5dfe8',
+    skySunColor: '#f1f5f9',
+    skySunStrength: 0.55,
+    skyCloudStrength: 0.45,
+    fogDensity: 0.0046,
+    groundColor: '#adbac8',
+    onsiteGroundColor: '#dde4dc',
+    gridOpacity: 0.34,
+    hemiSky: '#eef4fa',
+    hemiGround: '#6c7987',
+    hemiIntensity: 1.32,
+    keyColor: '#f8fafc',
+    keyIntensity: 1.12,
+    fillColor: '#e2e8f0',
+    fillIntensity: 0.78,
+    rimColor: '#cbd5e1',
+    rimIntensity: 0.56,
+    envIntensity: 1.18,
+    exposure: 1.05,
+    contactOpacity: 0.44,
+    glassEmissiveColor: '#000000',
+    glassEmissiveIntensity: 0.0
+  },
+  dusk: {
+    skyBg: '#1e273e',
+    skyZenith: '#182442',
+    skyHorizon: '#e5925b',
+    skySunColor: '#ffad5c',
+    skySunStrength: 2.8,
+    skyCloudStrength: 0.3,
+    fogDensity: 0.0068,
+    groundColor: '#161f32',
+    onsiteGroundColor: '#998982',
+    gridOpacity: 0.4,
+    hemiSky: '#fdba74',
+    hemiGround: '#1e293b',
+    hemiIntensity: 0.68,
+    keyColor: '#ffedd5',
+    keyIntensity: 2.15,
+    fillColor: '#93c5fd',
+    fillIntensity: 0.42,
+    rimColor: '#60a5fa',
+    rimIntensity: 0.88,
+    envIntensity: 0.72,
+    exposure: 1.05,
+    contactOpacity: 0.72,
+    glassEmissiveColor: '#f59e0b',
+    glassEmissiveIntensity: 0.38
+  },
+  night: {
+    skyBg: '#060b16',
+    skyZenith: '#050b18',
+    skyHorizon: '#12213d',
+    skySunColor: '#a8c8f5',
+    skySunStrength: 0.9,
+    skyCloudStrength: 0.1,
+    fogDensity: 0.0086,
+    groundColor: '#091222',
+    onsiteGroundColor: '#35423d',
+    gridOpacity: 0.46,
+    hemiSky: '#436494',
+    hemiGround: '#172236',
+    hemiIntensity: 0.66,
+    keyColor: '#bfdbfe',
+    keyIntensity: 1.24,
+    fillColor: '#3b82f6',
+    fillIntensity: 0.32,
+    rimColor: '#60a5fa',
+    rimIntensity: 0.86,
+    envIntensity: 0.48,
+    exposure: 1.02,
+    contactOpacity: 0.8,
+    glassEmissiveColor: '#fbbf24',
+    glassEmissiveIntensity: 0.85
+  }
+};
+
+export const ExactRoofing3DViewer: React.FC<Props> = ({
+  outline,
+  skeleton,
+  planes,
+  levels,
+  assets = [],
+  pitchBreaks = [],
+  wallPlan,
+  selectedPlaneId,
+  onSelectPlane,
+  selectedWallFacetId,
+  onSelectWallFacet,
+  wallFilterMode: propWallFilterMode,
+  onChangeWallFilterMode,
+  roofProfileName,
+  coilColorName,
+  eaveHeightConflicts = [],
+  flashingConflicts = [],
+  pitchConflicts = [],
+  flashingAssignments = [],
+  assignableLines = [],
+  selectedFlashingLineId,
+  onSelectFlashingLine,
+  portalMode = false,
+  portalTitle
+}) => {
+  const { isMobile } = useDeviceDetection();
+  const mountRef = useRef<HTMLDivElement>(null);
+
+  const [shadingMode, setShadingMode] = useState<Roof3DShadingMode>('studio_finish');
+  const [lightingMode, setLightingMode] = useState<Roof3DLightingMode>('day');
+  const [envMode, setEnvMode] = useState<Roof3DEnvironmentMode>(() =>
+    portalMode ? 'onsite' : 'studio'
+  );
+  const [weatheringMode, setWeatheringMode] = useState<Roof3DWeatheringMode>('new');
+  const [profileKey, setProfileKey] = useState<Roof3DProfileKey>(() =>
+    resolveProfileKey(roofProfileName)
+  );
+  const [swatchId, setSwatchId] = useState<string>(() =>
+    resolveColorsteelSwatch(coilColorName).id
+  );
+  const [showFlashings, setShowFlashings] = useState<boolean>(true);
+  const [showWalls, setShowWalls] = useState<boolean>(true);
+  const [showSheetSeams, setShowSheetSeams] = useState<boolean>(true);
+  const [localWallFilter, setLocalWallFilter] = useState<WallFilterMode>('all');
+  const activeWallFilter = propWallFilterMode ?? localWallFilter;
+  const setActiveWallFilter = (m: WallFilterMode) => {
+    setLocalWallFilter(m);
+    onChangeWallFilterMode?.(m);
+  };
+  const [sunAzimuthDeg, setSunAzimuthDeg] = useState<number>(38);
+  const [isAutoRotating, setIsAutoRotating] = useState<boolean>(false);
+  const [isDockOpen, setIsDockOpen] = useState<boolean>(() => !isMobile && !portalMode);
+  const [compassDeg, setCompassDeg] = useState<number>(-42);
+  const [hoveredPlaneId, setHoveredPlaneId] = useState<string | null>(null);
+  const [hoveredWallFacetId, setHoveredWallFacetId] = useState<string | null>(null);
+  const [hoveredFlashingLineId, setHoveredFlashingLineId] = useState<string | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  // Sync defaults if parent project changes
+  useEffect(() => {
+    if (roofProfileName) setProfileKey(resolveProfileKey(roofProfileName));
+  }, [roofProfileName]);
+  useEffect(() => {
+    if (coilColorName) setSwatchId(resolveColorsteelSwatch(coilColorName).id);
+  }, [coilColorName]);
+
+  const activeSwatch = useMemo(
+    () => COLORSTEEL_SWATCHES.find((s) => s.id === swatchId) || COLORSTEEL_SWATCHES[0],
+    [swatchId]
+  );
+
+  const allLevels = useMemo<RoofLevel[]>(() => {
+    if (levels && levels.length > 0) return levels;
+    return [
+      {
+        id: outline.levelId || 'level-1',
+        code: 'L1',
+        name: 'Main Roof',
+        eaveHeightM: 2.7,
+        outline,
+        skeleton
+      }
+    ];
+  }, [levels, outline, skeleton]);
+
+  const bounds = useMemo<Roof3DBounds>(
+    () => computeRoof3DBounds(allLevels, planes, wallPlan),
+    [allLevels, planes, wallPlan]
+  );
+
+  const selectedPlane = useMemo(
+    () => planes.find((p) => p.id === selectedPlaneId) || null,
+    [planes, selectedPlaneId]
+  );
+
+  const selectedWallFacet = useMemo(
+    () => wallPlan?.facets.find((f) => f.id === selectedWallFacetId) || null,
+    [wallPlan, selectedWallFacetId]
+  );
+
+  // Mutable Three.js refs kept isolated from React render cycle
+  const sceneCtxRef = useRef<{
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    renderer: THREE.WebGLRenderer;
+    controls: OrbitControls;
+    keyLight: THREE.DirectionalLight;
+    fillLight: THREE.DirectionalLight;
+    rimLight: THREE.DirectionalLight;
+    roofContainer: THREE.Group;
+    groundShadow: THREE.Mesh;
+    groundGrid: THREE.GridHelper;
+    skyDomeMesh: THREE.Mesh;
+    skyUniforms: {
+      uZenith: { value: THREE.Color };
+      uHorizon: { value: THREE.Color };
+      uSunColor: { value: THREE.Color };
+      uSunDir: { value: THREE.Vector3 };
+      uSunStrength: { value: number };
+      uCloudStrength: { value: number };
+    };
+    selectableMeshes: THREE.Mesh[];
+    planeMeshById: Map<string, THREE.Mesh[]>;
+    glazingMaterials: THREE.MeshPhysicalMaterial[];
+    builtDispose: (() => void) | null;
+    envDispose: (() => void) | null;
+    profileTextures: ProceduralRoofTextureSet | null;
+    wallTextures: WallCladdingTextureSet;
+    isSoftwareGl: boolean;
+    requestRender: () => void;
+    applyCameraPreset: (preset: CameraPreset) => void;
+    setLightingTarget: (mode: Roof3DLightingMode) => void;
+    setEnvironmentMode: (env: Roof3DEnvironmentMode, mode: Roof3DLightingMode, sunDir: THREE.Vector3) => void;
+    rebuildEnvIbl: (mode: Roof3DLightingMode, env: Roof3DEnvironmentMode, sunDir: THREE.Vector3) => void;
+    syncGlazingToCurrentLighting: (mats: THREE.MeshPhysicalMaterial[]) => void;
+    setSpinActive: (active: boolean) => void;
+  } | null>(null);
+
+  const onSelectPlaneRef = useRef(onSelectPlane);
+  onSelectPlaneRef.current = onSelectPlane;
+  const onSelectWallFacetRef = useRef(onSelectWallFacet);
+  onSelectWallFacetRef.current = onSelectWallFacet;
+  const onSelectFlashingLineRef = useRef(onSelectFlashingLine);
+  onSelectFlashingLineRef.current = onSelectFlashingLine;
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
+  const allLevelsRef = useRef(allLevels);
+  allLevelsRef.current = allLevels;
+  const planesRef = useRef(planes);
+  planesRef.current = planes;
+  const wallPlanRef = useRef(wallPlan);
+  wallPlanRef.current = wallPlan;
+
+  // 1. Initialize Three.js WebGL Studio Renderer, Environment IBL, 3-Point Lights & Controls
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    let isDisposed = false;
+    let renderer: THREE.WebGLRenderer;
+
+    let isSoftwareGl = false;
+    try {
+      const probeCanvas = document.createElement('canvas');
+      const probeGl =
+        probeCanvas.getContext('webgl2') ||
+        probeCanvas.getContext('webgl');
+      if (probeGl) {
+        const dbg = probeGl.getExtension('WEBGL_debug_renderer_info');
+        const unmasked = dbg ? probeGl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
+        if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(String(unmasked))) {
+          isSoftwareGl = true;
+        }
+      } else {
+        setWebglError('WebGL graphics context unavailable on this browser.');
+        return;
+      }
+    } catch {
+      // Proceed with default WebGL creation attempt
+    }
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+        alpha: false,
+        preserveDrawingBuffer: true
+      });
+    } catch {
+      setWebglError('Unable to initialize 3D WebGL viewport.');
+      return;
+    }
+
+    setWebglError(null);
+    const width = Math.max(320, container.clientWidth);
+    const height = Math.max(240, container.clientHeight);
+    const getTargetDpr = () =>
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+
+    const initPreset = LIGHTING_PRESETS.day;
+
+    renderer.setPixelRatio(getTargetDpr());
+    renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = initPreset.exposure;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.setAttribute('data-apex-canvas', '3d');
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const bgColor = new THREE.Color(initPreset.skyBg);
+    scene.background = bgColor.clone();
+    const sceneFog = new THREE.FogExp2(initPreset.skyBg, initPreset.fogDensity);
+    scene.fog = sceneFog;
+
+    // Procedural HDR-style Sky + Sun + Studio Bounce PMREM environment for realistic metallic reflections
+    const initSunDir = new THREE.Vector3(18, 26, 16).normalize();
+    let activeEnv = createArchitecturalEnvironment(renderer, 'day', initSunDir, 'studio');
+    scene.environment = activeEnv.envTarget.texture;
+    scene.environmentIntensity = initPreset.envIntensity;
+
+    // On-Site Architectural Sky Dome Backdrop (visible when envMode === 'onsite')
+    const skyUniforms = {
+      uZenith: { value: new THREE.Color(initPreset.skyZenith) },
+      uHorizon: { value: new THREE.Color(initPreset.skyHorizon) },
+      uSunColor: { value: new THREE.Color(initPreset.skySunColor) },
+      uSunDir: { value: initSunDir.clone() },
+      uSunStrength: { value: initPreset.skySunStrength },
+      uCloudStrength: { value: initPreset.skyCloudStrength }
+    };
+    const skyDomeGeo = new THREE.SphereGeometry(140, 32, 20);
+    const skyDomeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: skyUniforms,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunDir;
+        uniform float uSunStrength;
+        uniform float uCloudStrength;
+        varying vec3 vDir;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        void main() {
+          vec3 dir = normalize(vDir);
+          float h = max(dir.y, 0.0);
+          vec3 col = mix(uHorizon, uZenith, pow(h, 0.52));
+          if (dir.y > 0.01) {
+            vec2 cuv = dir.xz / (dir.y + 0.28) * 1.5;
+            float cl = noise(cuv) * 0.65 + noise(cuv * 2.2 + 3.7) * 0.35;
+            float mask = smoothstep(0.46, 0.84, cl) * smoothstep(0.04, 0.3, dir.y);
+            col = mix(col, mix(uHorizon, vec3(1.0), 0.72), mask * uCloudStrength);
+          } else {
+            col = mix(uHorizon, uHorizon * 0.7, clamp(-dir.y * 4.0, 0.0, 1.0));
+          }
+          float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+          float corona = pow(sunCos, 18.0) * 0.25 + pow(sunCos, 220.0) * uSunStrength;
+          float disc = smoothstep(0.9988, 0.9996, sunCos) * uSunStrength * 2.0;
+          col += uSunColor * (corona + disc);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    const skyDomeMesh = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+    skyDomeMesh.visible = false;
+    scene.add(skyDomeMesh);
+
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.15, 280);
+    const targetY = Math.max(1.2, bounds.midZ * 0.72);
+    const distInit = Math.max(15, bounds.span * 1.48);
+    camera.position.set(distInit * 0.72, distInit * 0.62, distInit * 0.78);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, targetY, 0);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.065;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.minDistance = 4;
+    controls.maxDistance = 95;
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 0.95;
+    controls.panSpeed = 0.75;
+    controls.update();
+
+    // 4-Point Architectural Lighting Rig (Hemisphere + Key Sun + Opposite Sky Bounce Fill + Rim)
+    const hemiLight = new THREE.HemisphereLight(
+      initPreset.hemiSky,
+      initPreset.hemiGround,
+      initPreset.hemiIntensity
+    );
+    hemiLight.position.set(0, 32, 0);
+    scene.add(hemiLight);
+
+    const shadowMapRes = isMobile ? 1024 : 2048;
+    const keyLight = new THREE.DirectionalLight(initPreset.keyColor, initPreset.keyIntensity);
+    keyLight.position.set(18, 26, 16);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
+    keyLight.shadow.bias = -0.00025;
+    keyLight.shadow.normalBias = 0.025;
+    keyLight.shadow.radius = isMobile ? 2.4 : 3.2;
+    scene.add(keyLight);
+    scene.add(keyLight.target);
+
+    const fillLight = new THREE.DirectionalLight(initPreset.fillColor, initPreset.fillIntensity);
+    fillLight.position.set(-16, 14, -14);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(initPreset.rimColor, initPreset.rimIntensity);
+    rimLight.position.set(-18, 12, -20);
+    scene.add(rimLight);
+
+    // Architectural Stage Ground, Site Terrain Texture & Contact Shadow
+    const siteTerrainTex = createSiteTerrainTexture(renderer.capabilities.getMaxAnisotropy());
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: initPreset.groundColor,
+      roughness: 0.94,
+      metalness: 0.04
+    });
+    const groundMesh = new THREE.Mesh(new THREE.CircleGeometry(72, 64), groundMat);
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.position.y = -0.004;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    const shadowTex = createContactShadowTexture();
+    const contactMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: initPreset.contactOpacity
+    });
+    const groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), contactMat);
+    groundShadow.rotation.x = -Math.PI / 2;
+    groundShadow.position.y = 0.002;
+    scene.add(groundShadow);
+
+    const groundGrid = new THREE.GridHelper(60, 30, 0x64748b, 0x94a3b8);
+    groundGrid.position.y = 0.005;
+    const gridMat = groundGrid.material as THREE.Material;
+    gridMat.transparent = true;
+    gridMat.opacity = initPreset.gridOpacity;
+    scene.add(groundGrid);
+
+    const roofContainer = new THREE.Group();
+    scene.add(roofContainer);
+
+    const wallTextures = createWallCladdingTextureSet(
+      renderer.capabilities.getMaxAnisotropy()
+    );
+
+    // Mutable Lighting & Environment Transition State (smooth exponential damping)
+    let targetLightingMode: Roof3DLightingMode = 'day';
+    let activeEnvMode: Roof3DEnvironmentMode = 'studio';
+    let lightingTransitionActive = false;
+    let curHemiIntensity = initPreset.hemiIntensity;
+    let curKeyIntensity = initPreset.keyIntensity;
+    let curFillIntensity = initPreset.fillIntensity;
+    let curRimIntensity = initPreset.rimIntensity;
+    let curEnvIntensity = initPreset.envIntensity;
+    let curExposure = initPreset.exposure;
+    let curFogDensity = initPreset.fogDensity;
+    let curContactOpacity = initPreset.contactOpacity;
+    let curGridOpacity = initPreset.gridOpacity;
+    let curGlassEmissiveInt = initPreset.glassEmissiveIntensity;
+    const curGlassEmissiveColor = new THREE.Color(initPreset.glassEmissiveColor);
+    const tmpTargetColor = new THREE.Color();
+
+    // Smooth camera preset transition state (cancelled immediately when user orbits/zooms)
+    let camTransitionActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    const syncGlazingToCurrentLighting = (mats: THREE.MeshPhysicalMaterial[]) => {
+      mats.forEach((m) => {
+        m.emissive.copy(curGlassEmissiveColor);
+        m.emissiveIntensity = curGlassEmissiveInt;
+      });
+    };
+
+    const stepLightingTransition = (dt: number): boolean => {
+      const target = LIGHTING_PRESETS[targetLightingMode];
+      const lambda = 6.8;
+      const colorAlpha = 1 - Math.exp(-lambda * dt);
+
+      curHemiIntensity = THREE.MathUtils.damp(curHemiIntensity, target.hemiIntensity, lambda, dt);
+      curKeyIntensity = THREE.MathUtils.damp(curKeyIntensity, target.keyIntensity, lambda, dt);
+      curFillIntensity = THREE.MathUtils.damp(curFillIntensity, target.fillIntensity, lambda, dt);
+      curRimIntensity = THREE.MathUtils.damp(curRimIntensity, target.rimIntensity, lambda, dt);
+      curEnvIntensity = THREE.MathUtils.damp(curEnvIntensity, target.envIntensity, lambda, dt);
+      curExposure = THREE.MathUtils.damp(curExposure, target.exposure, lambda, dt);
+      curFogDensity = THREE.MathUtils.damp(curFogDensity, target.fogDensity, lambda, dt);
+      curContactOpacity = THREE.MathUtils.damp(curContactOpacity, target.contactOpacity, lambda, dt);
+      curGridOpacity = THREE.MathUtils.damp(curGridOpacity, target.gridOpacity, lambda, dt);
+      curGlassEmissiveInt = THREE.MathUtils.damp(
+        curGlassEmissiveInt,
+        target.glassEmissiveIntensity,
+        lambda,
+        dt
+      );
+
+      hemiLight.intensity = curHemiIntensity;
+      keyLight.intensity = curKeyIntensity;
+      fillLight.intensity = curFillIntensity;
+      rimLight.intensity = curRimIntensity;
+      scene.environmentIntensity = curEnvIntensity;
+      renderer.toneMappingExposure = curExposure;
+      sceneFog.density = curFogDensity;
+      contactMat.opacity = curContactOpacity;
+      gridMat.opacity = curGridOpacity;
+
+      if (scene.background instanceof THREE.Color) {
+        tmpTargetColor.set(activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg);
+        scene.background.lerp(tmpTargetColor, colorAlpha);
+        sceneFog.color.copy(scene.background);
+      }
+      tmpTargetColor.set(activeEnvMode === 'onsite' ? target.onsiteGroundColor : target.groundColor);
+      groundMat.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.skyZenith);
+      skyUniforms.uZenith.value.lerp(tmpTargetColor, colorAlpha);
+      tmpTargetColor.set(target.skyHorizon);
+      skyUniforms.uHorizon.value.lerp(tmpTargetColor, colorAlpha);
+      tmpTargetColor.set(target.skySunColor);
+      skyUniforms.uSunColor.value.lerp(tmpTargetColor, colorAlpha);
+      skyUniforms.uSunStrength.value = THREE.MathUtils.damp(
+        skyUniforms.uSunStrength.value,
+        target.skySunStrength,
+        lambda,
+        dt
+      );
+      skyUniforms.uCloudStrength.value = THREE.MathUtils.damp(
+        skyUniforms.uCloudStrength.value,
+        target.skyCloudStrength,
+        lambda,
+        dt
+      );
+
+      tmpTargetColor.set(target.hemiSky);
+      hemiLight.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.hemiGround);
+      hemiLight.groundColor.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.keyColor);
+      keyLight.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.fillColor);
+      fillLight.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.rimColor);
+      rimLight.color.lerp(tmpTargetColor, colorAlpha);
+
+      tmpTargetColor.set(target.glassEmissiveColor);
+      curGlassEmissiveColor.lerp(tmpTargetColor, colorAlpha);
+
+      const ctx = sceneCtxRef.current;
+      if (ctx) {
+        syncGlazingToCurrentLighting(ctx.glazingMaterials);
+      }
+
+      const maxDiff = Math.max(
+        Math.abs(curKeyIntensity - target.keyIntensity),
+        Math.abs(curHemiIntensity - target.hemiIntensity),
+        Math.abs(curFillIntensity - target.fillIntensity),
+        Math.abs(curGlassEmissiveInt - target.glassEmissiveIntensity),
+        Math.abs(curExposure - target.exposure),
+        scene.background instanceof THREE.Color
+          ? Math.abs(
+              scene.background.r -
+                tmpTargetColor.set(activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg).r
+            )
+          : 0
+      );
+
+      if (maxDiff < 0.0025) {
+        hemiLight.intensity = target.hemiIntensity;
+        keyLight.intensity = target.keyIntensity;
+        fillLight.intensity = target.fillIntensity;
+        rimLight.intensity = target.rimIntensity;
+        scene.environmentIntensity = target.envIntensity;
+        renderer.toneMappingExposure = target.exposure;
+        sceneFog.density = target.fogDensity;
+        contactMat.opacity = target.contactOpacity;
+        gridMat.opacity = target.gridOpacity;
+        if (scene.background instanceof THREE.Color) {
+          const bgHex = activeEnvMode === 'onsite' ? target.skyHorizon : target.skyBg;
+          scene.background.set(bgHex);
+          sceneFog.color.set(bgHex);
+        }
+        groundMat.color.set(
+          activeEnvMode === 'onsite' ? target.onsiteGroundColor : target.groundColor
+        );
+        skyUniforms.uZenith.value.set(target.skyZenith);
+        skyUniforms.uHorizon.value.set(target.skyHorizon);
+        skyUniforms.uSunColor.value.set(target.skySunColor);
+        skyUniforms.uSunStrength.value = target.skySunStrength;
+        skyUniforms.uCloudStrength.value = target.skyCloudStrength;
+        hemiLight.color.set(target.hemiSky);
+        hemiLight.groundColor.set(target.hemiGround);
+        keyLight.color.set(target.keyColor);
+        fillLight.color.set(target.fillColor);
+        rimLight.color.set(target.rimColor);
+        curGlassEmissiveInt = target.glassEmissiveIntensity;
+        curGlassEmissiveColor.set(target.glassEmissiveColor);
+        if (ctx) {
+          syncGlazingToCurrentLighting(ctx.glazingMaterials);
+        }
+        lightingTransitionActive = false;
+        return false;
+      }
+
+      return true;
+    };
+
+    // Coalesced On-Demand Render Loop with Software-GL Pacing & Visibility Pause
+    let rafId: number | null = null;
+    let swTimerId: number | null = null;
+    let renderQueued = false;
+    let spinActive = false;
+    let lastFrameMs = performance.now();
+
+    const clearScheduled = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (swTimerId !== null) {
+        window.clearTimeout(swTimerId);
+        swTimerId = null;
+      }
+    };
+
+    const flushFrame = (now: number) => {
+      rafId = null;
+      if (isDisposed || document.hidden) return;
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+      lastFrameMs = now;
+
+      const az = Math.atan2(
+        camera.position.x - controls.target.x,
+        camera.position.z - controls.target.z
+      );
+      const deg = Math.round((az * 180) / Math.PI);
+      setCompassDeg((prev) => (prev === deg ? prev : deg));
+
+      if (camTransitionActive) {
+        const camAlpha = 1 - Math.exp(-8.5 * dt);
+        camera.position.lerp(camTargetPos, camAlpha);
+        controls.target.lerp(camTargetLook, camAlpha);
+        if (
+          camera.position.distanceToSquared(camTargetPos) < 0.002 &&
+          controls.target.distanceToSquared(camTargetLook) < 0.0005
+        ) {
+          camera.position.copy(camTargetPos);
+          controls.target.copy(camTargetLook);
+          camTransitionActive = false;
+        }
+      }
+
+      const stillLighting = lightingTransitionActive ? stepLightingTransition(dt) : false;
+      const needsDampingTick = controls.enableDamping && controls.update();
+
+      const tDraw0 = isSoftwareGl ? performance.now() : 0;
+      renderer.render(scene, camera);
+      const drawDurationMs = isSoftwareGl ? performance.now() - tDraw0 : 0;
+
+      if (renderQueued || needsDampingTick || spinActive || stillLighting || camTransitionActive) {
+        renderQueued = false;
+        if (isSoftwareGl && (spinActive || stillLighting || camTransitionActive)) {
+          swTimerId = window.setTimeout(() => {
+            swTimerId = null;
+            scheduleFrame();
+          }, Math.max(18, Math.min(90, Math.round(drawDurationMs * 1.35))));
+        } else {
+          scheduleFrame();
+        }
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (isDisposed || document.hidden || rafId !== null || swTimerId !== null) return;
+      rafId = requestAnimationFrame(flushFrame);
+    };
+
+    const requestRender = () => {
+      renderQueued = true;
+      scheduleFrame();
+    };
+
+    const cancelCameraTransition = () => {
+      camTransitionActive = false;
+    };
+
+    controls.addEventListener('change', requestRender);
+    controls.addEventListener('start', cancelCameraTransition);
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        clearScheduled();
+      } else {
+        lastFrameMs = performance.now();
+        if (spinActive || lightingTransitionActive || camTransitionActive || renderQueued) {
+          requestRender();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Smooth Damped Camera Presets (uses current ref bounds including WallPlan footprint)
+    const applyCameraPreset = (preset: CameraPreset) => {
+      const b = computeRoof3DBounds(
+        allLevelsRef.current,
+        planesRef.current,
+        wallPlanRef.current
+      );
+      const tY = Math.max(1.2, b.midZ * 0.72);
+      const d = Math.max(14, b.span * 1.48);
+      camTargetLook.set(0, tY, 0);
+
+      switch (preset) {
+        case 'top':
+          camTargetPos.set(0.01, d * 1.38, 0.01);
+          break;
+        case 'north':
+          camTargetPos.set(0, tY + d * 0.35, -d * 1.05);
+          break;
+        case 'south':
+          camTargetPos.set(0, tY + d * 0.35, d * 1.05);
+          break;
+        case 'east':
+          camTargetPos.set(d * 1.05, tY + d * 0.35, 0);
+          break;
+        case 'west':
+          camTargetPos.set(-d * 1.05, tY + d * 0.35, 0);
+          break;
+        case 'iso':
+        default:
+          camTargetPos.set(d * 0.72, d * 0.62, d * 0.78);
+          break;
+      }
+
+      if (isSoftwareGl) {
+        camera.position.copy(camTargetPos);
+        controls.target.copy(camTargetLook);
+        controls.update();
+      } else {
+        camTransitionActive = true;
+        lastFrameMs = performance.now();
+      }
+      requestRender();
+    };
+
+    const rebuildEnvIbl = (
+      mode: Roof3DLightingMode,
+      env: Roof3DEnvironmentMode,
+      sunDir: THREE.Vector3
+    ) => {
+      if (isDisposed) return;
+      activeEnv.dispose();
+      activeEnv = createArchitecturalEnvironment(renderer, mode, sunDir, env);
+      scene.environment = activeEnv.envTarget.texture;
+      requestRender();
+    };
+
+    const setEnvironmentMode = (
+      env: Roof3DEnvironmentMode,
+      mode: Roof3DLightingMode,
+      sunDir: THREE.Vector3
+    ) => {
+      activeEnvMode = env;
+      const target = LIGHTING_PRESETS[mode];
+      const isOnsite = env === 'onsite';
+      skyDomeMesh.visible = isOnsite;
+      groundGrid.visible = !isOnsite;
+      groundMat.map = isOnsite ? siteTerrainTex : null;
+      groundMat.color.set(isOnsite ? target.onsiteGroundColor : target.groundColor);
+      groundMat.roughness = isOnsite ? 0.96 : 0.94;
+      groundMat.needsUpdate = true;
+      if (scene.background instanceof THREE.Color) {
+        const bgHex = isOnsite ? target.skyHorizon : target.skyBg;
+        scene.background.set(bgHex);
+        sceneFog.color.set(bgHex);
+      }
+      rebuildEnvIbl(mode, env, sunDir);
+    };
+
+    sceneCtxRef.current = {
+      scene,
+      camera,
+      renderer,
+      controls,
+      keyLight,
+      fillLight,
+      rimLight,
+      roofContainer,
+      groundShadow,
+      groundGrid,
+      skyDomeMesh,
+      skyUniforms,
+      selectableMeshes: [],
+      planeMeshById: new Map(),
+      glazingMaterials: [],
+      builtDispose: null,
+      envDispose: () => activeEnv.dispose(),
+      profileTextures: null,
+      wallTextures,
+      isSoftwareGl,
+      requestRender,
+      applyCameraPreset,
+      setLightingTarget: (mode: Roof3DLightingMode) => {
+        targetLightingMode = mode;
+        lightingTransitionActive = true;
+        lastFrameMs = performance.now();
+        requestRender();
+      },
+      setEnvironmentMode,
+      rebuildEnvIbl,
+      syncGlazingToCurrentLighting,
+      setSpinActive: (active: boolean) => {
+        spinActive = active;
+        controls.autoRotate = active && !isSoftwareGl;
+        controls.autoRotateSpeed = 1.65;
+        if (active) requestRender();
+      }
+    };
+
+    // Raycaster Click & Hover Selection (suppress click if user dragged to orbit)
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downPt = { x: 0, y: 0 };
+
+    const getHitTarget = (
+      clientX: number,
+      clientY: number
+    ): {
+      planeId: string | null;
+      wallFacetId: string | null;
+      flashingLineId: string | null;
+    } => {
+      const ctx = sceneCtxRef.current;
+      if (!ctx || ctx.selectableMeshes.length === 0) {
+        return { planeId: null, wallFacetId: null, flashingLineId: null };
+      }
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(ctx.selectableMeshes, false);
+      if (hits.length === 0) return { planeId: null, wallFacetId: null, flashingLineId: null };
+      const ud = hits[0].object.userData || {};
+      return {
+        planeId: (ud.planeId as string) || null,
+        wallFacetId: (ud.wallFacetId as string) || null,
+        flashingLineId: (ud.flashingLineId as string) || null
+      };
+    };
+
+    const handlePointerDown = (ev: PointerEvent) => {
+      downPt = { x: ev.clientX, y: ev.clientY };
+    };
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      if (ev.buttons > 0) return;
+      const hit = getHitTarget(ev.clientX, ev.clientY);
+      renderer.domElement.style.cursor =
+        hit.flashingLineId || hit.planeId || hit.wallFacetId ? 'pointer' : 'grab';
+      setHoveredFlashingLineId((prev) =>
+        prev === hit.flashingLineId ? prev : hit.flashingLineId
+      );
+      setHoveredPlaneId((prev) => (prev === hit.planeId ? prev : hit.planeId));
+      setHoveredWallFacetId((prev) => (prev === hit.wallFacetId ? prev : hit.wallFacetId));
+    };
+
+    const handlePointerUp = (ev: PointerEvent) => {
+      const moved = Math.hypot(ev.clientX - downPt.x, ev.clientY - downPt.y);
+      if (moved > 7) return;
+      const hit = getHitTarget(ev.clientX, ev.clientY);
+      if (hit.flashingLineId) {
+        onSelectFlashingLineRef.current?.(hit.flashingLineId);
+      } else if (hit.wallFacetId) {
+        onSelectWallFacetRef.current?.(hit.wallFacetId);
+      } else if (hit.planeId) {
+        onSelectPlaneRef.current?.(hit.planeId);
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
+
+    // ResizeObserver keeps viewport razor-sharp at any desktop/mobile split size
+    // Skip hidden (display:none -> 0x0) updates so persistent canvas keeps crisp size on return
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry || isDisposed) return;
+      if (entry.contentRect.width < 20 || entry.contentRect.height < 20) return;
+      const w = Math.floor(entry.contentRect.width);
+      const h = Math.floor(entry.contentRect.height);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(getTargetDpr());
+      renderer.setSize(w, h);
+      requestRender();
+    });
+    resizeObserver.observe(container);
+
+    // WebGL Context Loss safety
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      clearScheduled();
+    };
+    const handleContextRestored = () => {
+      requestRender();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
+
+    requestRender();
+
+    return () => {
+      isDisposed = true;
+      clearScheduled();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      resizeObserver.disconnect();
+      controls.removeEventListener('change', requestRender);
+      controls.removeEventListener('start', cancelCameraTransition);
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      controls.dispose();
+      sceneCtxRef.current?.builtDispose?.();
+      sceneCtxRef.current?.profileTextures?.dispose();
+      wallTextures.dispose();
+      siteTerrainTex.dispose();
+      shadowTex.dispose();
+      contactMat.dispose();
+      groundMat.dispose();
+      groundMesh.geometry.dispose();
+      groundShadow.geometry.dispose();
+      skyDomeGeo.dispose();
+      skyDomeMat.dispose();
+      groundGrid.dispose();
+      activeEnv.dispose();
+      renderer.dispose();
+      sceneCtxRef.current = null;
+    };
+    // Intentionally initialize renderer once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 2. Sync Auto-Spin State
+  useEffect(() => {
+    sceneCtxRef.current?.setSpinActive(isAutoRotating);
+  }, [isAutoRotating]);
+
+  // 3. Smoothly cross-fade Day / Overcast / Dusk / Night Lighting & Rebuild PMREM IBL
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    ctx.setLightingTarget(lightingMode);
+    const rad = (sunAzimuthDeg * Math.PI) / 180;
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunDir = new THREE.Vector3(Math.cos(rad), elevScale / 1.8, Math.sin(rad)).normalize();
+    ctx.rebuildEnvIbl(lightingMode, envMode, sunDir);
+  }, [lightingMode, envMode]);
+
+  // 3b. Sync Studio vs On-Site Environment Backdrop & Ground
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    const rad = (sunAzimuthDeg * Math.PI) / 180;
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunDir = new THREE.Vector3(Math.cos(rad), elevScale / 1.8, Math.sin(rad)).normalize();
+    ctx.setEnvironmentMode(envMode, lightingMode, sunDir);
+  }, [envMode]);
+
+  // 4. Rebuild Procedural Profile Textures when profile or weathering switches
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    ctx.profileTextures?.dispose();
+    ctx.profileTextures = createProfileTextureSet(
+      profileKey,
+      ctx.renderer.capabilities.getMaxAnisotropy(),
+      weatheringMode
+    );
+  }, [profileKey, weatheringMode]);
+
+  // 5. Rebuild 3D Roof Scene Geometry cleanly whenever roof model / materials change
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+
+    if (!ctx.profileTextures) {
+      ctx.profileTextures = createProfileTextureSet(
+        profileKey,
+        ctx.renderer.capabilities.getMaxAnisotropy(),
+        weatheringMode
+      );
+    }
+
+    ctx.builtDispose?.();
+    ctx.roofContainer.clear();
+
+    const built = buildRoofSceneGroup({
+      outline,
+      skeleton,
+      planes,
+      levels,
+      assets,
+      pitchBreaks,
+      wallPlan,
+      selectedPlaneId,
+      selectedWallFacetId,
+      selectedFlashingLineId,
+      flashingAssignments,
+      flashingConflicts,
+      pitchConflicts,
+      eaveHeightConflicts,
+      wallFilterMode: activeWallFilter,
+      shadingMode,
+      swatch: activeSwatch,
+      profileKey,
+      weathering: weatheringMode,
+      textures: ctx.profileTextures,
+      wallTextures: ctx.wallTextures,
+      showFlashings,
+      showWalls,
+      showSheetSeams,
+      isSoftwareGl: ctx.isSoftwareGl
+    });
+
+    ctx.roofContainer.add(built.rootGroup);
+    ctx.selectableMeshes = built.selectableMeshes;
+    ctx.planeMeshById = built.planeMeshById;
+    ctx.glazingMaterials = built.glazingMaterials;
+    ctx.syncGlazingToCurrentLighting(built.glazingMaterials);
+    ctx.builtDispose = built.dispose;
+
+    // Fit Ground Shadow & Light Shadow Frustum tightly to model span
+    const pad = Math.max(12, built.bounds.span * 1.45);
+    ctx.groundShadow.scale.set(pad * 1.15, pad * 1.15, 1);
+
+    const d = Math.max(10, built.bounds.span * 0.9);
+    ctx.keyLight.shadow.camera.left = -d;
+    ctx.keyLight.shadow.camera.right = d;
+    ctx.keyLight.shadow.camera.top = d;
+    ctx.keyLight.shadow.camera.bottom = -d;
+    ctx.keyLight.shadow.camera.near = 1;
+    ctx.keyLight.shadow.camera.far = Math.max(60, d * 5);
+    ctx.keyLight.shadow.camera.updateProjectionMatrix();
+
+    ctx.requestRender();
+  }, [
+    outline,
+    skeleton,
+    planes,
+    levels,
+    assets,
+    pitchBreaks,
+    wallPlan,
+    selectedPlaneId,
+    selectedWallFacetId,
+    selectedFlashingLineId,
+    flashingAssignments,
+    flashingConflicts,
+    pitchConflicts,
+    eaveHeightConflicts,
+    activeWallFilter,
+    shadingMode,
+    activeSwatch,
+    profileKey,
+    weatheringMode,
+    showFlashings,
+    showWalls,
+    showSheetSeams
+  ]);
+
+  // 6. Update Sun / Moon Key & Fill Light Angle smoothly + debounced IBL sun reflection sync
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    const rad = (sunAzimuthDeg * Math.PI) / 180;
+    const radius = Math.max(22, bounds.span * 1.8);
+    const elevScale =
+      lightingMode === 'dusk' ? 0.92 : lightingMode === 'night' ? 1.45 : lightingMode === 'overcast' ? 1.85 : 1.65;
+    const sunY = Math.max(14, bounds.span * elevScale);
+    ctx.keyLight.position.set(
+      Math.cos(rad) * radius,
+      sunY,
+      Math.sin(rad) * radius
+    );
+    // Opposite secondary sky/bounce fill light for shadow-side wall & eave clarity
+    ctx.fillLight.position.set(
+      -Math.cos(rad) * radius * 0.85,
+      Math.max(8, sunY * 0.55),
+      -Math.sin(rad) * radius * 0.85
+    );
+    ctx.skyUniforms.uSunDir.value.copy(ctx.keyLight.position).normalize();
+    ctx.requestRender();
+
+    const timer = window.setTimeout(() => {
+      const curCtx = sceneCtxRef.current;
+      if (!curCtx) return;
+      curCtx.rebuildEnvIbl(lightingMode, envMode, curCtx.keyLight.position.clone().normalize());
+    }, 120);
+
+    return () => window.clearTimeout(timer);
+  }, [sunAzimuthDeg, bounds.span, lightingMode, envMode]);
+
+  // 7. Lightweight Hover Highlight Lift (mutates material emissive without rebuilding meshes)
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (!ctx) return;
+    ctx.selectableMeshes.forEach((mesh) => {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (!mat) return;
+      const isHovered =
+        (hoveredFlashingLineId && mesh.userData?.flashingLineId === hoveredFlashingLineId) ||
+        (hoveredPlaneId && mesh.userData?.planeId === hoveredPlaneId) ||
+        (hoveredWallFacetId && mesh.userData?.wallFacetId === hoveredWallFacetId);
+      const baseHex = mesh.userData?.baseEmissiveHex || '#000000';
+      const baseInt = mesh.userData?.baseEmissiveIntensity || 0;
+      if (isHovered && baseInt === 0) {
+        mat.emissive.set(mesh.userData?.flashingLineId ? '#38bdf8' : '#1d4ed8');
+        mat.emissiveIntensity = mesh.userData?.flashingLineId ? 0.42 : 0.22;
+      } else {
+        mat.emissive.set(baseHex);
+        mat.emissiveIntensity = baseInt;
+      }
+    });
+    ctx.requestRender();
+  }, [hoveredPlaneId, hoveredWallFacetId, hoveredFlashingLineId]);
+
+  const hoveredPlane = useMemo(
+    () => planes.find((p) => p.id === hoveredPlaneId) || null,
+    [planes, hoveredPlaneId]
+  );
+  const hoveredWallFacet = useMemo(
+    () => wallPlan?.facets.find((f) => f.id === hoveredWallFacetId) || null,
+    [wallPlan, hoveredWallFacetId]
+  );
+  const badgeFlashingId = hoveredFlashingLineId || selectedFlashingLineId || null;
+  const badgeFlashingLine = useMemo(
+    () => (badgeFlashingId ? assignableLines.find((l) => l.lineId === badgeFlashingId) || null : null),
+    [assignableLines, badgeFlashingId]
+  );
+  const badgeFlashingAssign = useMemo(
+    () => (badgeFlashingId ? flashingAssignments.find((a) => a.lineId === badgeFlashingId) || null : null),
+    [flashingAssignments, badgeFlashingId]
+  );
+  const badgeFlashingConflict = useMemo(
+    () => (badgeFlashingId ? flashingConflicts.find((c) => c.lineId === badgeFlashingId) || null : null),
+    [flashingConflicts, badgeFlashingId]
+  );
+  const badgePlane = !hoveredFlashingLineId ? hoveredPlane || (!hoveredWallFacet ? selectedPlane : null) : null;
+  const badgeWallFacet = !hoveredFlashingLineId
+    ? hoveredWallFacet || (!hoveredPlane && !selectedPlane ? selectedWallFacet : null)
+    : null;
+
+  return (
+    <div className="relative w-full h-full flex-1 min-w-0 min-h-[300px] rounded-xl overflow-hidden bg-[#cad9e8] border border-slate-800 shadow-2xl select-none">
+      {/* Dedicated Empty WebGL Canvas Container */}
+      <div ref={mountRef} className="w-full h-full touch-none" />
+
+      {/* Non-WebGL Graceful Fallback */}
+      {webglError && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09101e] p-6 text-center z-20">
+          <Box className="w-10 h-10 text-sky-400 mb-3" />
+          <div className="text-sm font-extrabold text-white mb-1">3D Viewport Unavailable</div>
+          <p className="text-xs text-slate-400 max-w-sm">{webglError}</p>
+        </div>
+      )}
+
+      {/* Minimal Top-Left Viewport Identity & Active Face Readout */}
+      <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[75%]">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0b101d]/92 border border-slate-700/80 shadow-lg w-fit">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+            style={{ backgroundColor: activeSwatch.hex }}
+          />
+          <span className="text-xs font-extrabold text-white tracking-tight">
+            {portalMode
+              ? portalTitle || 'Proposed Roof'
+              : allLevels.length > 1
+              ? `${allLevels.length}-Tier 3D Model`
+              : 'Architectural 3D Studio'}
+          </span>
+          <span className="text-[11px] font-mono text-slate-300 hidden sm:inline">
+            · {activeSwatch.name}
+          </span>
+        </div>
+
+        {!portalMode && badgePlane && (
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border border-sky-500/40 text-[11px] font-bold text-slate-100 shadow-md w-fit">
+            <span
+              className="w-2.5 h-2.5 rounded-xs shrink-0"
+              style={{ backgroundColor: badgePlane.color || '#3b82f6' }}
+            />
+            <span className="truncate">
+              Area {badgePlane.code} · {badgePlane.name} ({badgePlane.pitchDeg}° ·{' '}
+              {(badgePlane.slopeLength || 0).toFixed(2)}m)
+            </span>
+          </div>
+        )}
+
+        {!portalMode && badgeWallFacet && (() => {
+          const wallMeta = getWallCladdingMeta(badgeWallFacet.claddingType);
+          const metrics = computeWallFacetMetrics(badgeWallFacet);
+          const regionLabel =
+            badgeWallFacet.regions && badgeWallFacet.regions.length > 0
+              ? `${badgeWallFacet.regions.length} zones`
+              : wallMeta.shortLabel;
+          return (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border border-amber-500/45 text-[11px] font-bold text-slate-100 shadow-md w-fit tabular-nums">
+              <span
+                className="w-2.5 h-2.5 rounded-xs shrink-0 border border-white/25"
+                style={{ backgroundColor: wallMeta.hex }}
+              />
+              <span className="truncate">
+                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)}m · {regionLabel} · {metrics.netCladdingAreaM2.toFixed(1)} m² net
+              </span>
+            </div>
+          );
+        })()}
+
+        {!portalMode && (badgeFlashingLine || badgeFlashingAssign || badgeFlashingConflict) && (
+          <div
+            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border text-[11px] font-bold shadow-md w-fit max-w-md ${
+              badgeFlashingConflict
+                ? 'border-amber-500/65 text-amber-100'
+                : 'border-emerald-500/45 text-slate-100'
+            }`}
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-xs shrink-0 ${
+                badgeFlashingConflict
+                  ? 'bg-amber-400'
+                  : badgeFlashingAssign
+                  ? 'bg-emerald-400'
+                  : 'bg-sky-400'
+              }`}
+            />
+            <span className="truncate tabular-nums">
+              {badgeFlashingLine?.label || badgeFlashingAssign?.lineLabel || badgeFlashingConflict?.lineLabel}
+              {' · '}
+              {badgeFlashingConflict
+                ? 'Override conflict'
+                : badgeFlashingAssign
+                ? `${badgeFlashingAssign.profileName} · ${badgeFlashingAssign.quantity}×${badgeFlashingAssign.pieceLengthLm}m`
+                : badgeFlashingLine
+                ? `${badgeFlashingLine.trueSlopeLengthM.toFixed(2)}m · Unassigned (click to assign)`
+                : ''}
+            </span>
+          </div>
+        )}
+
+        {!portalMode && flashingConflicts.length > 0 && (
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-950/92 border border-amber-500/60 text-[11px] font-bold text-amber-100 shadow-md max-w-md">
+            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+            <span className="truncate">
+              {flashingConflicts.length} flashing override conflict{flashingConflicts.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        )}
+
+        {!portalMode && eaveHeightConflicts.length > 0 && (
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/92 border border-rose-500/60 text-[11px] font-bold text-rose-100 shadow-md max-w-md">
+            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+            <span className="truncate">
+              Height pin conflict ({eaveHeightConflicts.length}): {eaveHeightConflicts[0].message}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Top-Right Compass Rose */}
+      <div
+        className="absolute top-3 right-3 z-10 pointer-events-none w-12 h-12 rounded-full bg-[#0b101d]/92 border border-slate-700/80 shadow-lg flex items-center justify-center"
+        title="True North Orientation"
+      >
+        <svg viewBox="-24 -24 48 48" className="w-10 h-10">
+          <g transform={`rotate(${compassDeg})`}>
+            <polygon points="0,-18 4,-3 -4,-3" fill="#ef4444" />
+            <polygon points="0,18 4,3 -4,3" fill="#64748b" />
+            <circle r="2.2" fill="#f8fafc" />
+            <text
+              x="0"
+              y="-8"
+              textAnchor="middle"
+              fill="#f87171"
+              fontSize="7"
+              fontWeight="900"
+              fontFamily="sans-serif"
+            >
+              N
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      {/* Collapsible Bottom Studio Control Dock (Zero Side Card Clutter) */}
+      <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-col items-center pointer-events-none">
+        <div className="pointer-events-auto max-w-4xl w-full sm:w-auto bg-[#0b101d]/95 border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden">
+          {/* Compact Primary Strip */}
+          <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 flex-wrap">
+            {/* Camera Presets */}
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'iso', label: 'Iso' },
+                  { id: 'top', label: 'Top' },
+                  { id: 'north', label: 'N' },
+                  { id: 'east', label: 'E' },
+                  { id: 'south', label: 'S' },
+                  { id: 'west', label: 'W' }
+                ] as const
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => sceneCtxRef.current?.applyCameraPreset(cam.id)}
+                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-bold text-slate-200 hover:text-white cursor-pointer transition-colors"
+                >
+                  {cam.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => sceneCtxRef.current?.applyCameraPreset('iso')}
+                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white cursor-pointer"
+                title="Reset View"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Day/Overcast/Dusk/Night, Shading, Spin & Studio Drawer Toggle */}
+            <div className="flex items-center gap-1 flex-wrap">
+              <div
+                className="flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800"
+                role="group"
+                aria-label="Scene Lighting Mode"
+              >
+                {(
+                  [
+                    { id: 'day', label: 'Day', Icon: Sun },
+                    { id: 'overcast', label: 'Cloud', Icon: Cloud },
+                    { id: 'dusk', label: 'Dusk', Icon: Sunset },
+                    { id: 'night', label: 'Night', Icon: Moon }
+                  ] as const
+                ).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setLightingMode(id)}
+                    aria-pressed={lightingMode === id}
+                    title={id === 'overcast' ? 'Soft Overcast Daylight' : `${label} Lighting`}
+                    className={`px-2 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
+                      lightingMode === id
+                        ? id === 'day'
+                          ? 'bg-amber-400 text-slate-950'
+                          : id === 'overcast'
+                          ? 'bg-slate-200 text-slate-900'
+                          : id === 'dusk'
+                          ? 'bg-orange-500 text-white'
+                          : 'bg-indigo-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {!portalMode && (
+                <>
+                  <div className="flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+                    {(
+                      [
+                        { id: 'studio_finish', label: 'Shaded' },
+                        { id: 'facet_zones', label: 'Faces' },
+                        { id: 'wireframe', label: 'CAD' }
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setShadingMode(mode.id)}
+                        className={`px-2 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                          shadingMode === mode.id
+                            ? 'bg-sky-600 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsAutoRotating((v) => !v)}
+                className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                  isAutoRotating
+                    ? 'bg-purple-600 border-purple-500 text-white'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+              >
+                <Rotate3d className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline">Spin</span>
+              </button>
+
+              {!portalMode && (
+                <button
+                  type="button"
+                  onClick={() => setIsDockOpen((v) => !v)}
+                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                  title="Toggle Material & Layer Studio Controls"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Studio</span>
+                  {isDockOpen ? (
+                    <ChevronDown className="w-3 h-3" />
+                  ) : (
+                    <ChevronUp className="w-3 h-3" />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Expandable Architectural Materials & Lighting Controls */}
+          {!portalMode && isDockOpen && (
+            <div className="px-3 py-2 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+              {/* Profile Selector */}
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold mr-0.5">
+                  Profile
+                </span>
+                {(
+                  [
+                    { id: 'corrugate', label: 'Corrugate' },
+                    { id: 'trapezoidal', label: '5-Rib' },
+                    { id: 'standing_seam', label: 'Standing Seam' }
+                  ] as const
+                ).map((prof) => (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    onClick={() => setProfileKey(prof.id)}
+                    className={`px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors ${
+                      profileKey === prof.id
+                        ? 'bg-blue-600/25 border-blue-500/60 text-blue-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {prof.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Colorsteel Coil Swatches */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold">
+                  Finish
+                </span>
+                <div className="flex items-center gap-1">
+                  {COLORSTEEL_SWATCHES.map((sw) => (
+                    <button
+                      key={sw.id}
+                      type="button"
+                      onClick={() => {
+                        setSwatchId(sw.id);
+                        setShadingMode('studio_finish');
+                      }}
+                      title={sw.name}
+                      aria-label={`Colorsteel ${sw.name}`}
+                      className={`w-5 h-5 rounded-md border transition-transform cursor-pointer ${
+                        swatchId === sw.id && shadingMode === 'studio_finish'
+                          ? 'border-sky-400 scale-110 ring-1 ring-sky-400'
+                          : 'border-slate-600 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: sw.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Environment Stage & Surface Weathering */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                  {(
+                    [
+                      { id: 'studio', label: 'Studio' },
+                      { id: 'onsite', label: 'On-Site' }
+                    ] as const
+                  ).map((env) => (
+                    <button
+                      key={env.id}
+                      type="button"
+                      onClick={() => setEnvMode(env.id)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                        envMode === env.id
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {env.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                  {(
+                    [
+                      { id: 'new', label: 'New' },
+                      { id: 'weathered', label: 'Weathered' }
+                    ] as const
+                  ).map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setWeatheringMode(w.id)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                        weatheringMode === w.id
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Layer & Sun/Moon Azimuth Controls */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowFlashings((v) => !v)}
+                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
+                    showFlashings
+                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  Flashings
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWalls((v) => !v)}
+                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
+                    showWalls
+                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  Walls
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSheetSeams((v) => !v)}
+                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
+                    showSheetSeams
+                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  Seams
+                </button>
+                {wallPlan && wallPlan.facets.length > 0 && showWalls && (
+                  <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 gap-0.5">
+                    {(
+                      [
+                        { id: 'all', label: 'All Walls' },
+                        { id: 'undetailed', label: 'Needs Detail' },
+                        { id: 'returns', label: 'Returns' },
+                        { id: 'parapets', label: 'Parapets' },
+                        { id: 'secondary', label: 'Secondary' },
+                        { id: 'wings', label: 'Wings' }
+                      ] as const
+                    ).map((fOpt) => (
+                      <button
+                        key={fOpt.id}
+                        type="button"
+                        onClick={() => setActiveWallFilter(fOpt.id)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                          activeWallFilter === fOpt.id
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {fOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <label className="flex items-center gap-1.5 text-slate-400 font-bold">
+                  {lightingMode === 'night' ? (
+                    <Moon className="w-3.5 h-3.5 text-sky-300" />
+                  ) : (
+                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  )}
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={sunAzimuthDeg}
+                    onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
+                    className="w-16 accent-amber-400 cursor-pointer"
+                    aria-label="Sun or Moon Azimuth Angle"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

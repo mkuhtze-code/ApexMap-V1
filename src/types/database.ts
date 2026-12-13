@@ -1,0 +1,373 @@
+import { JobWorkflowStage, Project } from './crm';
+
+export type AppRoleName =
+  | 'admin'
+  | 'pm'
+  | 'estimator'
+  | 'site_lead'
+  | 'lbp'
+  | 'client';
+
+export type RolePermissions = {
+  view_all_projects: boolean;
+  create_project: boolean;
+  change_stage: boolean;
+  manage_members: boolean;
+  upload_files: boolean;
+  approve_items: boolean;
+  manage_roles: boolean;
+  manage_learning?: boolean;
+};
+
+export type RoleRow = {
+  id: string;
+  name: AppRoleName;
+  permissions: RolePermissions;
+  created_at: string;
+};
+
+export type ProfileRow = {
+  id: string;
+  full_name: string;
+  email: string;
+  avatar_url: string | null;
+  role_default: AppRoleName;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProjectRow = {
+  id: string;
+  project_number: string;
+  name: string;
+  client_name: string;
+  site_address: string;
+  stage: JobWorkflowStage;
+  status: Project['status'];
+  drive_folder_id: string | null;
+  roof_area_m2: number;
+  metadata: Record<string, unknown>;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProjectMemberRow = {
+  id: string;
+  project_id: string;
+  user_id: string;
+  role_id: string;
+  added_at: string;
+  profile?: Pick<ProfileRow, 'id' | 'full_name' | 'email' | 'avatar_url' | 'role_default'>;
+  role?: Pick<RoleRow, 'id' | 'name'>;
+};
+
+export type OperationalEventType =
+  | 'project_created'
+  | 'stage_changed'
+  | 'plan_imported'
+  | 'aerial_measure_seeded'
+  | 'aerial_located'
+  | 'aerial_confidence_scored'
+  | 'aerial_visual_verified'
+  | 'aerial_primary_selected'
+  | 'aerial_auto_seeded'
+  | 'aerial_typology_chosen'
+  | 'aerial_outline_overridden'
+  | 'aerial_imported'
+  | 'model_saved'
+  | 'bom_pushed_to_quote'
+  | 'order_pack_exported'
+  | 'quote_meta_upserted'
+  | 'file_uploaded'
+  | 'file_deleted'
+  | 'drive_folder_linked'
+  | 'member_added'
+  | 'approval_requested'
+  | 'approval_decided'
+  | 'note';
+
+export type ProjectEventRow = {
+  id: string;
+  project_id: string;
+  actor_id: string | null;
+  type: OperationalEventType | string;
+  title: string;
+  details: Record<string, unknown>;
+  related_file_id: string | null;
+  is_client_visible: boolean;
+  created_at: string;
+  actor?: Pick<ProfileRow, 'id' | 'full_name' | 'email'> | null;
+};
+
+export type ApprovalRow = {
+  id: string;
+  project_id: string;
+  type: string;
+  status: 'pending' | 'approved' | 'declined';
+  requested_by: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type QuoteMetaRow = {
+  id: string;
+  project_id: string;
+  quote_number: string;
+  status: string;
+  version: number;
+  total: number;
+  drive_pdf_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type McpApiKeyRow = {
+  id: string;
+  name: string;
+  key_prefix: string;
+  key_hash: string;
+  scopes: string[];
+  role_hint: Exclude<AppRoleName, 'client'>;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+};
+
+export type PricingCatalogueRow = {
+  id: string;
+  catalogue: Record<string, unknown> | null;
+  matrix: Record<string, unknown> | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CompanySettingsRow = {
+  id: string;
+  version: number;
+  settings: Record<string, unknown>;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Database = {
+  public: {
+    Tables: {
+      roles: {
+        Row: RoleRow;
+        Insert: {
+          id?: string;
+          name: AppRoleName;
+          permissions?: RolePermissions;
+          created_at?: string;
+        };
+        Update: {
+          name?: AppRoleName;
+          permissions?: RolePermissions;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: ProfileRow;
+        Insert: {
+          id: string;
+          full_name?: string;
+          email: string;
+          avatar_url?: string | null;
+          role_default?: AppRoleName;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          full_name?: string;
+          email?: string;
+          avatar_url?: string | null;
+          role_default?: AppRoleName;
+          is_active?: boolean;
+        };
+        Relationships: [];
+      };
+      projects: {
+        Row: ProjectRow;
+        Insert: {
+          id?: string;
+          project_number: string;
+          name: string;
+          client_name: string;
+          site_address: string;
+          stage?: JobWorkflowStage;
+          status?: Project['status'];
+          drive_folder_id?: string | null;
+          roof_area_m2?: number;
+          metadata?: Record<string, unknown>;
+          created_by?: string | null;
+        };
+        Update: {
+          project_number?: string;
+          name?: string;
+          client_name?: string;
+          site_address?: string;
+          stage?: JobWorkflowStage;
+          status?: Project['status'];
+          drive_folder_id?: string | null;
+          roof_area_m2?: number;
+          metadata?: Record<string, unknown>;
+        };
+        Relationships: [];
+      };
+      project_members: {
+        Row: ProjectMemberRow;
+        Insert: {
+          id?: string;
+          project_id: string;
+          user_id: string;
+          role_id: string;
+        };
+        Update: {
+          role_id?: string;
+        };
+        Relationships: [];
+      };
+      events: {
+        Row: ProjectEventRow;
+        Insert: {
+          id?: string;
+          project_id: string;
+          actor_id?: string | null;
+          type: string;
+          title: string;
+          details?: Record<string, unknown>;
+          related_file_id?: string | null;
+          is_client_visible?: boolean;
+        };
+        Update: {
+          title?: string;
+          details?: Record<string, unknown>;
+          is_client_visible?: boolean;
+        };
+        Relationships: [];
+      };
+      approvals: {
+        Row: ApprovalRow;
+        Insert: {
+          id?: string;
+          project_id: string;
+          type: string;
+          status?: 'pending' | 'approved' | 'declined';
+          requested_by?: string | null;
+          decided_by?: string | null;
+          decided_at?: string | null;
+          notes?: string | null;
+        };
+        Update: {
+          status?: 'pending' | 'approved' | 'declined';
+          decided_by?: string | null;
+          decided_at?: string | null;
+          notes?: string | null;
+        };
+        Relationships: [];
+      };
+      quotes_meta: {
+        Row: QuoteMetaRow;
+        Insert: {
+          id?: string;
+          project_id: string;
+          quote_number: string;
+          status?: string;
+          version?: number;
+          total?: number;
+          drive_pdf_id?: string | null;
+        };
+        Update: {
+          status?: string;
+          version?: number;
+          total?: number;
+          drive_pdf_id?: string | null;
+        };
+        Relationships: [];
+      };
+      mcp_api_keys: {
+        Row: McpApiKeyRow;
+        Insert: {
+          id?: string;
+          name: string;
+          key_prefix: string;
+          key_hash: string;
+          scopes?: string[];
+          role_hint?: Exclude<AppRoleName, 'client'>;
+          created_by?: string | null;
+          created_at?: string;
+          last_used_at?: string | null;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: {
+          name?: string;
+          scopes?: string[];
+          role_hint?: Exclude<AppRoleName, 'client'>;
+          last_used_at?: string | null;
+          expires_at?: string | null;
+          revoked_at?: string | null;
+        };
+        Relationships: [];
+      };
+      company_settings: {
+        Row: CompanySettingsRow;
+        Insert: {
+          id?: string;
+          version?: number;
+          settings?: Record<string, unknown>;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          version?: number;
+          settings?: Record<string, unknown>;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      pricing_catalogue: {
+        Row: PricingCatalogueRow;
+        Insert: {
+          id?: string;
+          catalogue?: Record<string, unknown> | null;
+          matrix?: Record<string, unknown> | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          catalogue?: Record<string, unknown> | null;
+          matrix?: Record<string, unknown> | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};

@@ -1,0 +1,76 @@
+import type { Project, Quote } from '../types/crm';
+
+export interface SharedClientQuote {
+  quote: Quote;
+  project: Project;
+}
+
+async function readJson(response: Response): Promise<Record<string, unknown>> {
+  try {
+    return (await response.json()) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/** Save or refresh the client copy of a quote on the server. */
+export async function publishClientQuote(
+  quote: Quote,
+  project?: Project
+): Promise<SharedClientQuote> {
+  const response = await fetch('/api/client-quotes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quote, project })
+  });
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(String(body.error || 'The client quote link could not be saved.'));
+  }
+  return { quote: body.quote as Quote, project: body.project as Project };
+}
+
+/** Load a shared quote only when the id and token both match. */
+export async function fetchClientQuote(
+  quoteId: string,
+  token: string
+): Promise<SharedClientQuote | null> {
+  const response = await fetch(
+    `/api/client-quotes/${encodeURIComponent(quoteId)}?token=${encodeURIComponent(token)}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  if (response.status === 404) return null;
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(String(body.error || 'The client quote could not be loaded.'));
+  }
+  return { quote: body.quote as Quote, project: body.project as Project };
+}
+
+/** Accept a quote on the server so the token and client IP are checked there. */
+export async function acceptClientQuote(params: {
+  quoteId: string;
+  token: string;
+  clientName: string;
+  clientEmail: string;
+  notes?: string;
+}): Promise<SharedClientQuote> {
+  const response = await fetch(
+    `/api/client-quotes/${encodeURIComponent(params.quoteId)}/accept`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: params.token,
+        clientName: params.clientName,
+        clientEmail: params.clientEmail,
+        notes: params.notes
+      })
+    }
+  );
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(String(body.error || 'The quote could not be accepted.'));
+  }
+  return { quote: body.quote as Quote, project: body.project as Project };
+}

@@ -1,0 +1,1643 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { MotionConfig } from 'motion/react';
+import { Activity, ChevronLeft, PanelLeftOpen, Search } from 'lucide-react';
+import { 
+  Lead, 
+  Project, 
+  CoilStock, 
+  AccessoryStock, 
+  Quote, 
+  EmailAutomationRule, 
+  OutboxEmail,
+  SiteVisitInspection,
+  MasterPricingCatalogue,
+  TimeEntry,
+  ActivityLogItem,
+  TeamMember,
+  FlashingProfile
+} from './types/crm';
+import { 
+  INITIAL_LEADS, 
+  INITIAL_PROJECTS, 
+  INITIAL_COIL_STOCK, 
+  INITIAL_ACCESSORY_STOCK, 
+  INITIAL_QUOTES, 
+  INITIAL_EMAIL_RULES, 
+  INITIAL_OUTBOX, 
+  INITIAL_SITE_INSPECTIONS,
+  INITIAL_TEAM_MEMBERS 
+} from './data/initialData';
+import { INITIAL_PRICING_CATALOGUE } from './data/pricingCatalogue';
+import {
+  loadPricingState,
+  readCachedCatalogue,
+  schedulePricingSync,
+  writeCachedCatalogue,
+  writeCachedMatrix
+} from './lib/pricingCatalogueStore';
+import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
+import { JobRail } from './components/JobRail';
+import { JobShell } from './components/JobShell';
+import { AppTopBar } from './components/AppTopBar';
+import { ToolRail } from './components/ToolRail';
+import { ArchtechLogo } from './components/ArchtechLogo';
+import { JobPickerPopover } from './components/JobPickerPopover';
+import {
+  ActiveToolId,
+  JobStageId,
+  readRecentNav,
+  RecentNavState,
+  recordRecentJob,
+  recordRecentTool,
+  resolveDefaultStageForJob,
+  writeLastStageForJob
+} from './utils/jobStages';
+import { JobStatusBoard } from './components/JobStatusBoard';
+import { LeadPipeline } from './components/LeadPipeline';
+import { QuoteBuilder } from './components/QuoteBuilder';
+import { ClientPortal } from './components/ClientPortal';
+import { fetchClientQuote } from './lib/clientQuoteApi';
+import { OnsiteJobHub } from './components/OnsiteJobHub';
+import { ScheduleSiteHub } from './components/ScheduleSiteHub';
+import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
+import { FlashingDesigner } from './components/FlashingDesigner';
+import { AccountPage } from './components/AccountPage';
+import { SettingsPage } from './components/SettingsPage';
+import { AdminUsersPage } from './components/AdminUsersPage';
+import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
+import { AdminLearningPage } from './components/AdminLearningPage';
+import { LogTimeModal } from './components/LogTimeModal';
+import { NewJobModal } from './components/NewJobModal';
+import { OneDriveSyncModal } from './components/OneDriveSyncModal';
+import { SiteApprovalQueueModal } from './components/SiteApprovalQueueModal';
+import { ApprovalQueueView } from './components/ApprovalQueueView';
+import { SmartCommandPalette } from './components/SmartCommandPalette';
+import { ExactRoofingHub } from './components/exactroofing/ExactRoofingHub';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { useDeviceDetection } from './hooks/useDeviceDetection';
+import { applyBomToQuoteObject } from './utils/exactRoofingBomBridge';
+import {
+  buildBlankDraftQuoteForProject,
+  resolveProjectScopedQuote
+} from './utils/projectScoping';
+import {
+  EnvelopeRevisionKind,
+  EnvelopeSnapshot,
+  RoofBomSummary,
+  ExactRoofModelSnapshot
+} from './types/exactRoofing';
+import { RoofingProfile, CoilMaterial } from './types/crm';
+import { useAuth } from './contexts/AuthContext';
+import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
+import { canCreateProject, canManageUsers, ROLE_LABELS } from './lib/authority';
+import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
+import {
+  buildOperationPulseFromProjects,
+  findLinkedProjectForLead,
+  JobSignal,
+  LeadSignal
+} from './ops/signals';
+import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
+import { OpsField } from './components/ops/OpsField';
+import {
+  createProjectWithFoundation,
+  fetchVisibleProjects,
+  updateProjectWithEvents,
+  upsertQuoteMeta
+} from './lib/projectsRepository';
+
+export default function App() {
+  const { isMobile } = useDeviceDetection();
+  const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady } = useAuth();
+  const companySettings = useCompanySettings();
+  const userPrefs = useUserPreferences();
+  // State with LocalStorage persistence (non-project modules retained in Phase 1)
+  const [leads, setLeads] = useState<Lead[]>(() => {
+    const saved = localStorage.getItem('archtech_leads');
+    return saved ? JSON.parse(saved) : INITIAL_LEADS;
+  });
+
+  const [projects, setProjects] = useState<Project[]>(() => {
+    if (!supabaseConfigured) {
+      const saved = localStorage.getItem('archtech_projects');
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          return INITIAL_PROJECTS;
+        }
+      }
+    }
+    return INITIAL_PROJECTS;
+  });
+
+  const [coils, setCoils] = useState<CoilStock[]>(() => {
+    const saved = localStorage.getItem('archtech_coils');
+    return saved ? JSON.parse(saved) : INITIAL_COIL_STOCK;
+  });
+
+  const [accessories, setAccessories] = useState<AccessoryStock[]>(() => {
+    const saved = localStorage.getItem('archtech_accessories');
+    return saved ? JSON.parse(saved) : INITIAL_ACCESSORY_STOCK;
+  });
+
+  const [quotes, setQuotes] = useState<Quote[]>(() => {
+    const saved = localStorage.getItem('archtech_quotes');
+    return saved ? JSON.parse(saved) : INITIAL_QUOTES;
+  });
+
+  const [emailRules, setEmailRules] = useState<EmailAutomationRule[]>(() => {
+    const saved = localStorage.getItem('archtech_email_rules');
+    return saved ? JSON.parse(saved) : INITIAL_EMAIL_RULES;
+  });
+
+  const [outbox, setOutbox] = useState<OutboxEmail[]>(() => {
+    const saved = localStorage.getItem('archtech_outbox');
+    return saved ? JSON.parse(saved) : INITIAL_OUTBOX;
+  });
+
+  const [inspections, setInspections] = useState<SiteVisitInspection[]>(() => {
+    const saved = localStorage.getItem('archtech_inspections');
+    return saved ? JSON.parse(saved) : INITIAL_SITE_INSPECTIONS;
+  });
+
+  const [catalogue, setCatalogue] = useState<MasterPricingCatalogue>(() =>
+    readCachedCatalogue(INITIAL_PRICING_CATALOGUE)
+  );
+  // The company copy is loaded once per session before device edits are pushed up.
+  const pricingHydrated = useRef(false);
+
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
+    const saved = localStorage.getItem('archtech_team_members');
+    return saved ? JSON.parse(saved) : INITIAL_TEAM_MEMBERS;
+  });
+
+  // App Layout & Navigation state (Level 0 Operation -> Level 1 Job Organism)
+  const [activeTab, setActiveTab] = useState<NavTab>('operation');
+  const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
+  const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
+  const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
+  const [activePortalQuoteId, setActivePortalQuoteId] = useState<string | undefined>(undefined);
+  const [sharedQuoteState, setSharedQuoteState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [sharedQuoteError, setSharedQuoteError] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
+  const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
+  const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
+  const [initialFlashingMode, setInitialFlashingMode] = useState<'assign' | 'designer' | 'workshop' | null>(null);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
+  const [opsFieldFilter, setOpsFieldFilter] = useState<OpsFieldFilter>('all');
+  const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
+  const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
+  const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
+    const initialProj = projects[0];
+    return initialProj ? resolveDefaultStageForJob(initialProj, quotes) : 'measure_model';
+  });
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(
+    () => Boolean((window as unknown as { __gmpQuotaExceeded?: boolean }).__gmpQuotaExceeded)
+  );
+
+  useEffect(() => {
+    const handleQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  const gmpQuotaBanner = gmpQuotaExceeded ? (
+    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline font-semibold text-amber-950 hover:text-amber-800"
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  ) : null;
+
+  const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
+
+  const operationPulse = useMemo(
+    () => buildOperationPulseFromProjects(projects, quotes, companySettings),
+    [projects, quotes, companySettings]
+  );
+
+  const handleFocusJobFromSignal = (signal: JobSignal) => {
+    setSelectedProjectId(signal.jobId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
+    setIsClientPortalMode(false);
+    setRecentNav(recordRecentJob(signal.jobId));
+    const targetProject = projects.find((p) => p.id === signal.jobId);
+    const nextStage =
+      signal.severity === 'blocked'
+        ? signal.nextAction.targetTool
+        : targetProject
+        ? resolveDefaultStageForJob(targetProject, quotes)
+        : signal.nextAction.targetTool;
+    setActiveTool(nextStage);
+    if (signal.nextAction.intakeMode) {
+      setExactRoofingInitialIntake(signal.nextAction.intakeMode);
+    }
+    setInitialFlashingMode(signal.nextAction.flashingModeHint ?? null);
+    setActiveTab('projects');
+  };
+
+  const handleSelectLeadEntity = (leadSignal: LeadSignal) => {
+    if (leadSignal.linkedJobId) {
+      handleQuickJobAction(
+        leadSignal.linkedJobId,
+        leadSignal.nextAction.targetTool || 'measure_model',
+        leadSignal.nextAction.intakeMode
+      );
+      return;
+    }
+    if (leadSignal.nextAction.mode === 'create_quote') {
+      const rawLead = leads.find((l) => l.id === leadSignal.leadId);
+      if (rawLead) {
+        handleCreateQuoteFromLead(rawLead);
+        return;
+      }
+    }
+    setIsClientPortalMode(false);
+    setActiveTab('leads');
+  };
+
+  const activeJobStage: JobStageId = activeTool;
+
+  const handleSelectTool = (toolId: ActiveToolId, explicitProjectId?: string) => {
+    const targetProjectId = explicitProjectId || activeProject?.id;
+    setIsClientPortalMode(false);
+    setActiveTool(toolId);
+    setRecentNav(recordRecentTool(toolId));
+    if (targetProjectId) {
+      writeLastStageForJob(targetProjectId, toolId);
+      setActiveTab('projects');
+    } else if (toolId === 'measure_model') {
+      setActiveTab('exact_roofing');
+    } else if (toolId === 'quote_proposal') {
+      setActiveTab('quotes');
+    }
+  };
+
+  const handleSelectJobStage = (projectId: string, stageId: JobStageId) => {
+    handleSelectTool(stageId, projectId);
+  };
+
+  const handleLaunchMeasureIntake = (
+    mode: 'aerial' | 'plan_triage',
+    explicitProjectId?: string
+  ) => {
+    const targetProjectId = explicitProjectId || activeProject?.id;
+    setIsClientPortalMode(false);
+    if (targetProjectId) {
+      setSelectedProjectId(targetProjectId);
+      setSelectedQuoteId(undefined);
+      setPrefillQuoteLead(null);
+      setRecentNav(recordRecentJob(targetProjectId));
+    }
+    setStudioSubTool(mode);
+    setExactRoofingInitialIntake(mode);
+    handleSelectTool('measure_model', targetProjectId);
+  };
+
+  const handleQuickJobAction = (
+    projectId: string,
+    toolId: ActiveToolId,
+    intakeMode?: 'aerial' | 'plan_triage',
+    flashingModeHint?: 'assign' | 'designer' | 'workshop'
+  ) => {
+    setIsClientPortalMode(false);
+    setSelectedProjectId(projectId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
+    setRecentNav(recordRecentJob(projectId));
+    if (intakeMode) {
+      setStudioSubTool(intakeMode);
+      setExactRoofingInitialIntake(intakeMode);
+    }
+    setInitialFlashingMode(flashingModeHint ?? null);
+    handleSelectTool(toolId, projectId);
+  };
+
+  const handleSelectStudioTool = (tool: StudioSubTool) => {
+    setIsClientPortalMode(false);
+    setStudioSubTool(tool);
+    if (tool === 'plan_triage') {
+      setExactRoofingInitialIntake('plan_triage');
+    } else if (tool === 'aerial') {
+      setExactRoofingInitialIntake('aerial');
+    } else {
+      setExactRoofingInitialIntake(null);
+    }
+    if (activeProject) {
+      handleSelectTool('measure_model', activeProject.id);
+    } else {
+      setActiveTab('exact_roofing');
+    }
+  };
+
+  const handleSaveFlashingToLibrary = (
+    flashing: FlashingProfile
+  ): 'saved' | 'duplicate' | 'storage-error' => {
+    const cleanName = flashing.name.trim();
+    if (!cleanName) return 'duplicate';
+    try {
+      const raw = localStorage.getItem('archtech_flashing_library');
+      const existing: FlashingProfile[] = raw
+        ? (JSON.parse(raw) as FlashingProfile[])
+        : DEFAULT_ARCHITECTURAL_PROFILES;
+      if (existing.some((item) => item.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+        return 'duplicate';
+      }
+      localStorage.setItem(
+        'archtech_flashing_library',
+        JSON.stringify([flashing, ...existing])
+      );
+      return 'saved';
+    } catch {
+      return 'storage-error';
+    }
+  };
+
+  // Deep linking via URL parameters (e.g. ?quoteId=... or ?tab=exact_roofing)
+  useEffect(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const qId = urlParams.get('quoteId');
+      const pId = urlParams.get('projectId') || urlParams.get('portalProject');
+      const tabParam = urlParams.get('tab');
+      if (qId) {
+        const token = urlParams.get('token') || '';
+        const localQuote = quotes.find((q) => q.id === qId);
+        setActivePortalQuoteId(qId);
+        if (localQuote?.projectId) {
+          setActivePortalProjectId(localQuote.projectId);
+        }
+        setIsClientPortalMode(true);
+
+        if (token && localQuote?.clientToken && localQuote.clientToken !== token) {
+          setSharedQuoteError('This quote link is not valid. Ask Archtech for a new link.');
+          setSharedQuoteState('error');
+        } else if (token) {
+          if (!localQuote) setSharedQuoteState('loading');
+          void fetchClientQuote(qId, token)
+            .then((shared) => {
+              if (!shared) {
+                if (!localQuote) {
+                  setSharedQuoteError(
+                    'This quote link is not valid or has expired. Ask Archtech for a new link.'
+                  );
+                  setSharedQuoteState('error');
+                }
+                return;
+              }
+              setSharedQuoteState('idle');
+              setQuotes((prev) => {
+                const exists = prev.some((q) => q.id === shared.quote.id);
+                return exists
+                  ? prev.map((q) => (q.id === shared.quote.id ? shared.quote : q))
+                  : [shared.quote, ...prev];
+              });
+              setProjects((prev) => {
+                const exists = prev.some((p) => p.id === shared.project.id);
+                return exists ? prev : [shared.project, ...prev];
+              });
+              setActivePortalProjectId(shared.project.id);
+            })
+            .catch((err) => {
+              if (!localQuote) {
+                setSharedQuoteError(
+                  err instanceof Error ? err.message : 'The quote could not be loaded.'
+                );
+                setSharedQuoteState('error');
+              }
+            });
+        }
+      } else if (pId) {
+        setActivePortalProjectId(pId);
+        setIsClientPortalMode(true);
+      } else if (tabParam === 'exact_roofing') {
+        setStudioSubTool('studio');
+        setActiveTab('exact_roofing');
+      } else if (tabParam === 'plan_triage') {
+        setStudioSubTool('plan_triage');
+        setExactRoofingInitialIntake('plan_triage');
+        setActiveTab('exact_roofing');
+      } else if (tabParam === 'aerial') {
+        setStudioSubTool('aerial');
+        setExactRoofingInitialIntake('aerial');
+        setActiveTab('exact_roofing');
+      } else if (
+        tabParam === 'operation' ||
+        tabParam === 'projects' ||
+        tabParam === 'flashing_designer' ||
+        tabParam === 'flashing_orders' ||
+        tabParam === 'flashing_library' ||
+        tabParam === 'settings' ||
+        tabParam === 'account' ||
+        tabParam === 'admin' ||
+        tabParam === 'admin_learning'
+      ) {
+        setActiveTab(tabParam);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Dynamically sync Web App Manifest when viewing Exact Roofing Engine
+  useEffect(() => {
+    const manifestEl = document.getElementById('app-manifest');
+    if (!manifestEl) return;
+    const cleanPath = window.location.pathname.replace(/\/+$/, '');
+    if (
+      activeTab === 'exact_roofing' ||
+      (activeTab === 'projects' && activeJobStage === 'measure_model') ||
+      ['/roof', '/exact-roofing'].includes(cleanPath)
+    ) {
+      manifestEl.setAttribute('href', '/manifest-roofing.webmanifest');
+    } else if (['/site', '/field'].includes(cleanPath)) {
+      manifestEl.setAttribute('href', '/manifest-site.webmanifest');
+    } else {
+      manifestEl.setAttribute('href', '/manifest.webmanifest');
+    }
+  }, [activeTab, activeJobStage]);
+
+  // Modals state
+  const [isLogTimeModalOpen, setIsLogTimeModalOpen] = useState<boolean>(false);
+  const [isNewJobModalOpen, setIsNewJobModalOpen] = useState<boolean>(false);
+  const [isOneDriveModalOpen, setIsOneDriveModalOpen] = useState<boolean>(false);
+  const [isSiteApprovalsModalOpen, setIsSiteApprovalsModalOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+
+  // Global Keyboard Shortcuts: Cmd+K palette, / focus search, J jobs, M measure, F flashings, O order, Q quotes, S site
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (isClientPortalMode || isCommandPaletteOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const tagName = target?.tagName?.toUpperCase() || '';
+      if (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName) ||
+        target?.isContentEditable ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) {
+        return;
+      }
+
+      if (
+        e.key === 'Escape' &&
+        !isClientPortalMode &&
+        activeTab === 'projects' &&
+        Boolean(activeProject) &&
+        !isLogTimeModalOpen &&
+        !isNewJobModalOpen &&
+        !isOneDriveModalOpen &&
+        !isSiteApprovalsModalOpen &&
+        !document.querySelector('[role="dialog"]') &&
+        activeJobStage !== 'measure_model' &&
+        activeJobStage !== 'flashings'
+      ) {
+        e.preventDefault();
+        setIsClientPortalMode(false);
+        setActiveTab('operation');
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (e.key === '/' || key === 'j') {
+        e.preventDefault();
+        setJobPickerOpenSignal((c) => c + 1);
+      } else if (key === 'm') {
+        e.preventDefault();
+        handleSelectTool('measure_model');
+      } else if (key === 'f') {
+        e.preventDefault();
+        handleSelectTool('flashings');
+      } else if (key === 'o') {
+        e.preventDefault();
+        handleSelectTool('takeoff_order');
+      } else if (key === 'q') {
+        e.preventDefault();
+        handleSelectTool('quote_proposal');
+      } else if (key === 's') {
+        e.preventDefault();
+        handleSelectTool('site_install');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isClientPortalMode,
+    isCommandPaletteOpen,
+    isMobile,
+    activeProject,
+    activeTab,
+    activeJobStage,
+    isLogTimeModalOpen,
+    isNewJobModalOpen,
+    isOneDriveModalOpen,
+    isSiteApprovalsModalOpen
+  ]);
+
+  // Hydrate visible projects from Supabase once auth resolves
+  useEffect(() => {
+    if (!isAuthReady) return;
+    if (!supabaseConfigured || !supabaseUser) return;
+
+    let cancelled = false;
+    fetchVisibleProjects({ hasSupabaseSession: true }).then((res) => {
+      if (cancelled) return;
+      if (res.source === 'supabase') {
+        setProjects(res.projects);
+        if (res.projects.length > 0) {
+          setSelectedProjectId((prev) =>
+            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+          );
+          setActivePortalProjectId((prev) =>
+            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+          );
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthReady, supabaseConfigured, supabaseUser]);
+
+  // Sync to local storage
+  useEffect(() => {
+    localStorage.setItem('archtech_leads', JSON.stringify(leads));
+  }, [leads]);
+
+  useEffect(() => {
+    if (!supabaseConfigured || !supabaseUser) {
+      localStorage.setItem('archtech_projects', JSON.stringify(projects));
+    }
+  }, [projects, supabaseConfigured, supabaseUser]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_coils', JSON.stringify(coils));
+  }, [coils]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_accessories', JSON.stringify(accessories));
+  }, [accessories]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_quotes', JSON.stringify(quotes));
+  }, [quotes]);
+
+  useEffect(() => {
+    if (!isAuthReady) return;
+    if (!supabaseConfigured || !supabaseUser) {
+      pricingHydrated.current = true;
+      return;
+    }
+    let cancelled = false;
+    loadPricingState().then((res) => {
+      if (cancelled) return;
+      if (res.catalogue) setCatalogue(res.catalogue);
+      if (res.matrix) writeCachedMatrix(res.matrix);
+      pricingHydrated.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthReady, supabaseConfigured, supabaseUser]);
+
+  useEffect(() => {
+    writeCachedCatalogue(catalogue);
+    if (!pricingHydrated.current) return;
+    schedulePricingSync({ catalogue });
+  }, [catalogue]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_email_rules', JSON.stringify(emailRules));
+  }, [emailRules]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_outbox', JSON.stringify(outbox));
+  }, [outbox]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_inspections', JSON.stringify(inspections));
+  }, [inspections]);
+
+  useEffect(() => {
+    localStorage.setItem('archtech_team_members', JSON.stringify(teamMembers));
+  }, [teamMembers]);
+
+  // Lead Handlers
+  const handleUpdateLead = (updated: Lead) => {
+    setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+  };
+
+  const handleAddLead = (newLead: Lead) => {
+    setLeads((prev) => [newLead, ...prev]);
+  };
+
+  const handleCreateQuoteFromLead = (lead: Lead) => {
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(lead);
+    setIsClientPortalMode(false);
+    setActiveTab('quotes');
+  };
+
+  // Project Handlers
+  const handleUpdateProject = (updated: Project) => {
+    const previousProject = projects.find((p) => p.id === updated.id);
+    setProjects((prev) =>
+      prev.map((p) => (p.id === updated.id ? updated : p))
+    );
+
+    void updateProjectWithEvents({
+      previous: previousProject,
+      updated,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name,
+      actorRole: activeRole,
+      enforceStrictSequence: true
+    }).then((res) => {
+      if (res.transitionError && previousProject) {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === updated.id ? previousProject : p))
+        );
+        return;
+      }
+      if (res.dbSaved) {
+        setProjects((prev) =>
+          prev.map((p) => (p.id === res.project.id ? res.project : p))
+        );
+      }
+    });
+  };
+
+  const handleAddProject = async (
+    newProject: Project,
+    options?: { createDriveFolder?: boolean }
+  ) => {
+    const result = await createProjectWithFoundation({
+      project: newProject,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name,
+      actorRole: activeRole,
+      createDriveFolder: options?.createDriveFolder
+    });
+
+    setProjects((prev) => [result.project, ...prev]);
+    setSelectedProjectId(result.project.id);
+  };
+
+  const handleOpenClientPortal = (projectId: string, quoteId?: string) => {
+    setActivePortalProjectId(projectId);
+    setActivePortalQuoteId(quoteId);
+    setIsClientPortalMode(true);
+  };
+
+  const handleOpenQuoteInPortal = (quoteId: string, projectId?: string) => {
+    setActivePortalQuoteId(quoteId);
+    if (projectId) {
+      setActivePortalProjectId(projectId);
+    } else {
+      const q = quotes.find(item => item.id === quoteId);
+      if (q?.projectId) setActivePortalProjectId(q.projectId);
+    }
+    setIsClientPortalMode(true);
+  };
+
+  const handleOpenProjectDetails = (projectId: string) => {
+    setSelectedProjectId(projectId);
+    setSelectedQuoteId(undefined);
+    setPrefillQuoteLead(null);
+    setIsClientPortalMode(false);
+    setRecentNav(recordRecentJob(projectId));
+    setActiveTab('projects');
+  };
+
+  const handleSwitchPersona = (role: 'pm' | 'site_staff' | 'client_pre' | 'client_active') => {
+    if (role === 'pm') {
+      setIsClientPortalMode(false);
+    } else if (role === 'site_staff') {
+      setIsClientPortalMode(false);
+      setActiveTab('site_visit');
+    } else if (role === 'client_pre') {
+      setIsClientPortalMode(true);
+      const scopedPreQuote =
+        (activeProjectQuote && (activeProjectQuote.status === 'sent' || activeProjectQuote.status === 'expired')
+          ? activeProjectQuote
+          : undefined) ||
+        quotes.find(q => q.status === 'sent' || q.status === 'expired') ||
+        quotes[0];
+      if (scopedPreQuote) {
+        setActivePortalQuoteId(scopedPreQuote.id);
+        if (scopedPreQuote.projectId) setActivePortalProjectId(scopedPreQuote.projectId);
+      }
+    } else if (role === 'client_active') {
+      setIsClientPortalMode(true);
+      setActivePortalQuoteId(undefined);
+      setActivePortalProjectId(activeProject?.id || projects[0]?.id || '');
+    }
+  };
+
+  const handleSaveTimeEntry = (entry: TimeEntry) => {
+    const targetProject = projects.find((p) => p.id === entry.projectId);
+    if (!targetProject) return;
+
+    const activityItem: ActivityLogItem = {
+      id: `act-${Date.now()}`,
+      entityId: targetProject.id,
+      entityType: 'project',
+      type: 'time_logged',
+      title: `Logged ${entry.hours} hrs: ${entry.taskType}`,
+      details: `${entry.foreman} recorded ${entry.hours} hrs on site. Notes: ${entry.notes || 'Routine task execution'}.`,
+      author: entry.foreman,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
+    };
+
+    const updatedProject: Project = {
+      ...targetProject,
+      timeEntries: [entry, ...(targetProject.timeEntries || [])],
+      activityFeed: [activityItem, ...(targetProject.activityFeed || [])]
+    };
+
+    handleUpdateProject(updatedProject);
+  };
+
+  // Inventory Handlers
+  const handleUpdateCoil = (updated: CoilStock) => {
+    setCoils((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+  };
+
+  const handleAddCoil = (newCoil: CoilStock) => {
+    setCoils((prev) => [newCoil, ...prev]);
+  };
+
+  const handleUpdateAccessory = (updated: AccessoryStock) => {
+    setAccessories((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+  };
+
+  // Quote Handlers
+  const syncQuoteMetadata = (quote: Quote) => {
+    if (!quote.projectId) return;
+    void upsertQuoteMeta({
+      projectId: quote.projectId,
+      quoteNumber: quote.quoteNumber,
+      status: quote.status,
+      version: quote.version || 1,
+      total: Number(quote.totalNZD) || 0,
+      actorId: supabaseUser?.id || profile?.id,
+      actorName: profile?.full_name || teamMembers[0]?.name
+    });
+  };
+
+  const handleUpdateQuote = (updated: Quote) => {
+    setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    syncQuoteMetadata(updated);
+  };
+
+  const handleAddQuote = (newQuote: Quote) => {
+    setQuotes((prev) => [newQuote, ...prev]);
+    syncQuoteMetadata(newQuote);
+  };
+
+  const handlePushBomToQuoteFromStudio = (opts: {
+    targetQuoteId: string | 'new';
+    profile: RoofingProfile;
+    material: CoilMaterial;
+    colorName: string;
+    markupPercent: number;
+    includeHardware: boolean;
+    includeUnderlay: boolean;
+    includeLabourEstimate: boolean;
+    replaceExistingSections: boolean;
+    revisionKind: EnvelopeRevisionKind;
+    envelope: EnvelopeSnapshot;
+    stillCaptureFailed?: boolean;
+    bom: RoofBomSummary;
+    snapshot: ExactRoofModelSnapshot;
+    project?: Project;
+  }) => {
+    if (!opts.envelope || !opts.envelope.areaSanityOk) {
+      throw new Error('Refusing Quote push: valid EnvelopeSnapshot is required.');
+    }
+    const effectiveEnvelope = opts.envelope;
+    const effectiveBom = effectiveEnvelope.bom;
+    const replaceExisting = opts.replaceExistingSections ?? true;
+    const targetProject = opts.project || activeProject;
+    const matchedExisting =
+      opts.targetQuoteId !== 'new'
+        ? quotes.find(
+            (q) =>
+              q.id === opts.targetQuoteId &&
+              (!targetProject || !q.projectId || q.projectId === targetProject.id)
+          )
+        : undefined;
+
+    if (opts.targetQuoteId === 'new' || !matchedExisting) {
+      const baseQuote: Quote = buildBlankDraftQuoteForProject(
+        targetProject || {
+          id: 'standalone',
+          projectNumber: 'JOB-DRAFT',
+          title: 'New Roofing Quote',
+          clientName: 'New Roofing Client',
+          clientEmail: '',
+          architect: '',
+          headContractor: '',
+          siteAddress: 'Auckland Site',
+          region: 'Auckland',
+          roofAreaM2: effectiveEnvelope.areaM2,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          windZone: 'High',
+          exposureZone: 'Zone C (Medium)',
+          contractValueNZD: 0,
+          startDate: new Date().toISOString().split('T')[0],
+          targetCompletionDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+          progressPercent: 0,
+          status: 'pre_construction',
+          milestones: [],
+          variations: [],
+          photos: [],
+          ps3Status: 'pending'
+        },
+        {
+          id: `q-${Date.now()}`,
+          quoteNumber: `QT-${Math.floor(1000 + Math.random() * 9000)}`,
+          projectId: targetProject?.id,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          roofAreaM2: effectiveEnvelope.areaM2,
+          markupPercent: opts.markupPercent,
+          notes: `ApexMap Studio ${effectiveEnvelope.kind === 'measured' ? 'Measured' : 'Estimated'} Rev ${effectiveEnvelope.revision} (${effectiveEnvelope.areaM2}m² · ${effectiveEnvelope.totalSheets} sheets)`
+        }
+      );
+
+      const populated = applyBomToQuoteObject({
+        quote: baseQuote,
+        envelope: effectiveEnvelope,
+        bom: effectiveBom,
+        snapshot: {
+          ...opts.snapshot,
+          envelopeSnapshot: effectiveEnvelope
+        },
+        includeHardware: opts.includeHardware,
+        includeUnderlay: opts.includeUnderlay,
+        includeLabourEstimate: opts.includeLabourEstimate,
+        replaceExistingSections: replaceExisting
+      });
+      handleAddQuote(populated);
+      setSelectedQuoteId(populated.id);
+    } else {
+      const updated = applyBomToQuoteObject({
+        quote: {
+          ...matchedExisting,
+          projectId: matchedExisting.projectId || targetProject?.id,
+          profile: opts.profile,
+          material: opts.material,
+          colorName: opts.colorName,
+          markupPercent: opts.markupPercent
+        },
+        envelope: effectiveEnvelope,
+        bom: effectiveBom,
+        snapshot: {
+          ...opts.snapshot,
+          envelopeSnapshot: effectiveEnvelope
+        },
+        includeHardware: opts.includeHardware,
+        includeUnderlay: opts.includeUnderlay,
+        includeLabourEstimate: opts.includeLabourEstimate,
+        replaceExistingSections: replaceExisting
+      });
+      handleUpdateQuote(updated);
+      setSelectedQuoteId(updated.id);
+    }
+
+    if (targetProject) {
+      setSelectedProjectId(targetProject.id);
+      handleUpdateProject({
+        ...targetProject,
+        roofPlanModel: {
+          ...opts.snapshot,
+          envelopeSnapshot: effectiveEnvelope
+        } as any,
+        roofAreaM2: effectiveEnvelope.areaM2 || targetProject.roofAreaM2
+      });
+    }
+    setPrefillQuoteLead(null);
+    setActiveTab('quotes');
+  };
+
+  // Pricing Catalogue Handler
+  const handleUpdateCatalogue = (updated: MasterPricingCatalogue) => {
+    setCatalogue(updated);
+  };
+
+  // Email Automation Handlers
+  const handleUpdateRule = (updated: EmailAutomationRule) => {
+    setEmailRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  };
+
+  const handleSendManualEmail = (email: OutboxEmail) => {
+    setOutbox((prev) => [email, ...prev]);
+  };
+
+  // Site Inspection Handlers
+  const handleAddInspection = (newInspection: SiteVisitInspection) => {
+    setInspections((prev) => [newInspection, ...prev]);
+  };
+
+  const cleanRoutePath = window.location.pathname.replace(/\/+$/, '');
+  const isFieldRoute = ['/site', '/field'].includes(cleanRoutePath);
+  const isExactRoofingRoute = ['/roof', '/exact-roofing'].includes(cleanRoutePath);
+
+  if (isFieldRoute) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
+        <OnsiteJobHub projects={projects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  if (isExactRoofingRoute) {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
+        {gmpQuotaBanner}
+        <ExactRoofingHub
+          project={activeProject}
+          projects={projects}
+          quotes={quotes}
+          activeQuote={activeProjectQuote}
+          onSelectProject={(id) => {
+            setSelectedProjectId(id);
+            setSelectedQuoteId(undefined);
+            setPrefillQuoteLead(null);
+          }}
+          activeMemberName={teamMembers[0]?.name || 'Archtech team'}
+          onOpenMobileMenu={() => setIsMobileNavOpen(true)}
+          onUpdateProject={handleUpdateProject}
+          onPushBomToQuote={handlePushBomToQuoteFromStudio}
+          onOpenFlashingOrders={() => {
+            window.history.pushState({}, '', '/?tab=flashing_orders');
+            setActiveTab('flashing_orders');
+          }}
+          onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
+            if (activeProject) {
+              const updatedP = {
+                ...activeProject,
+                roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                roofPlanModel: {
+                  ...(activeProject.roofPlanModel || {}),
+                  ...(snapshot || {}),
+                  planes,
+                  layout,
+                  flashingAssignments,
+                  savedAt: new Date().toISOString()
+                }
+              };
+              handleUpdateProject(updatedP as any);
+            }
+          }}
+        />
+        {isMobileNavOpen && (
+          <div
+            className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex animate-in fade-in"
+            onClick={() => setIsMobileNavOpen(false)}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="h-full flex">
+              <Sidebar
+                activeTab="exact_roofing"
+                setActiveTab={(tab) => {
+                  setIsMobileNavOpen(false);
+                  window.history.pushState({}, '', `/?tab=${tab}`);
+                  setActiveTab(tab);
+                }}
+                studioSubTool={studioSubTool}
+                onSelectStudioTool={(tool) => {
+                  setIsMobileNavOpen(false);
+                  handleSelectStudioTool(tool);
+                }}
+                projects={projects}
+                selectedProject={activeProject}
+                leads={leads}
+                quotes={quotes}
+                isCollapsed={false}
+                setIsCollapsed={() => setIsMobileNavOpen(false)}
+                isClientPortalMode={false}
+                setIsClientPortalMode={(portal) => {
+                  setIsMobileNavOpen(false);
+                  setIsClientPortalMode(portal);
+                }}
+                onQuickNewJob={() => {
+                  setIsMobileNavOpen(false);
+                  setIsNewJobModalOpen(true);
+                }}
+              />
+            </div>
+          </div>
+        )}
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  const inJobShell = !isClientPortalMode && activeTab === 'projects' && Boolean(activeProject);
+
+  if (isClientPortalMode && sharedQuoteState !== 'idle') {
+    return (
+      <div className="min-h-screen bg-[#070b12] text-slate-100 font-sans flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0c1220] p-6 text-center space-y-4">
+          {sharedQuoteState === 'loading' ? (
+            <>
+              <div className="text-sm font-semibold text-white">Opening your quote…</div>
+              <p className="text-xs text-slate-400">Checking the secure link with Archtech.</p>
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-semibold text-rose-300">Quote link not available</div>
+              <p className="text-xs text-slate-400">{sharedQuoteError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSharedQuoteState('idle');
+                  setSharedQuoteError('');
+                  setIsClientPortalMode(false);
+                  window.history.replaceState({}, '', window.location.pathname);
+                }}
+                className="h-9 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer"
+              >
+                Back to app
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (isClientPortalMode) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-[#070b12] text-slate-100 font-sans antialiased">
+        {gmpQuotaBanner}
+        <ClientPortal
+          projects={projects}
+          activeProjectId={activePortalProjectId}
+          quotes={quotes}
+          activeQuoteId={activePortalQuoteId}
+          clientToken={new URLSearchParams(window.location.search).get('token') || undefined}
+          catalogue={catalogue}
+          onUpdateProject={handleUpdateProject}
+          onUpdateQuote={handleUpdateQuote}
+          onAddQuote={handleAddQuote}
+          onReturnToStaff={() => setIsClientPortalMode(false)}
+        />
+        <OfflineIndicator />
+      </div>
+    );
+  }
+
+  const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
+    operation: 'Ops Field',
+    status_board: 'Jobs List',
+    leads: 'Leads Board',
+    schedule: 'Schedule',
+    site_visit: 'Site Visits',
+    approvals: 'Site Approvals',
+    catalogue: 'Price Book',
+    inventory: 'Coil & Stock',
+    flashing_library: 'Flashing Library',
+    flashing_orders: 'Flashing Orders',
+    flashing_designer: 'Flashing Designer',
+    automations: 'Email Automations',
+    admin_learning: 'Aerial Learning',
+    admin: 'Users & Roles',
+    admin_mcp_keys: 'MCP API Keys',
+    settings: 'Settings',
+    account: 'Account & Role',
+    quotes: 'Quotes',
+    exact_roofing: 'Measure'
+  };
+
+  const isLensTab =
+    activeTab === 'operation' ||
+    activeTab === 'status_board' ||
+    activeTab === 'leads' ||
+    activeTab === 'schedule' ||
+    activeTab === 'site_visit';
+
+  const isFullscreenCanvas =
+    inJobShell ||
+    isLensTab ||
+    activeTab === 'exact_roofing' ||
+    activeTab === 'flashing_designer';
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div
+        data-ui-density={userPrefs.uiDensity}
+        className={
+          isFullscreenCanvas
+            ? 'h-[100dvh] w-full bg-paper text-ink flex flex-col font-sans antialiased overflow-hidden'
+            : 'min-h-screen bg-paper text-ink flex flex-col font-sans antialiased overflow-x-hidden'
+        }
+      >
+        {!isMobile && (
+          <AppTopBar
+            project={activeProject}
+            userName={profile?.full_name || teamMembers[0]?.name}
+            onOpenJob={() => {
+              if (activeProject) handleOpenProjectDetails(activeProject.id);
+            }}
+            onOpenJobs={() => {
+              setIsClientPortalMode(false);
+              setActiveTab('status_board');
+            }}
+            onOpenSearch={() => setIsCommandPaletteOpen(true)}
+            onOpenAccount={() => {
+              setIsClientPortalMode(false);
+              setActiveTab('account');
+            }}
+          />
+        )}
+
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {!isMobile && (
+            <ToolRail
+              activeTab={activeTab}
+              activeStage={activeJobStage}
+              inJobShell={inJobShell}
+              onNavigate={(tab) => {
+                setIsClientPortalMode(false);
+                setActiveTab(tab);
+              }}
+              onSelectTool={(toolId) => handleSelectTool(toolId)}
+            />
+          )}
+
+          {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
+          <div
+            className={`flex flex-1 flex-col min-w-0 min-h-0 ${
+              isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
+            }`}
+          >
+          {gmpQuotaBanner}
+
+          {/* Persistent Active Job Shell (stays mounted across Field & Probe visits to keep 2D/3D canvas continuous) */}
+          {activeProject && (
+            <div className={inJobShell ? 'flex-1 flex min-w-0 min-h-0' : 'hidden'}>
+              <div className="flex-1 flex flex-col min-w-0 min-h-0">
+                <JobShell
+                  project={activeProject}
+                  projects={projects}
+                  quotes={quotes}
+                  leads={leads}
+                  catalogue={catalogue}
+                  teamMembers={teamMembers}
+                  inspections={inspections}
+                  activeStage={activeJobStage}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
+                  selectedQuoteId={selectedQuoteId}
+                  initialIntakeMode={exactRoofingInitialIntake}
+                  initialFlashingMode={initialFlashingMode}
+                  recentProjectIds={recentNav.recentProjectIds}
+                  jobPickerOpenSignal={inJobShell ? jobPickerOpenSignal : 0}
+                  isShellActive={inJobShell}
+                  onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
+                  onClearInitialFlashingMode={() => setInitialFlashingMode(null)}
+                  onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
+                  onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
+                  onBackToOperation={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('operation');
+                  }}
+                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onOpenSettings={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('settings');
+                  }}
+                  onOpenAccount={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('account');
+                  }}
+                  onUpdateProject={handleUpdateProject}
+                  onUpdateQuote={handleUpdateQuote}
+                  onAddQuote={handleAddQuote}
+                  onAddInspection={handleAddInspection}
+                  onSaveFlashingToLibrary={handleSaveFlashingToLibrary}
+                  onPushBomToQuote={(opts) => {
+                    handlePushBomToQuoteFromStudio(opts);
+                    setActiveTab('projects');
+                    handleSelectJobStage(activeProject.id, 'quote_proposal');
+                  }}
+                  onSaveRoofToProject={(planes, layout, flashingAssignments, snapshot) => {
+                    const updatedP = {
+                      ...activeProject,
+                      roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                      roofPlanModel: {
+                        ...(activeProject.roofPlanModel || {}),
+                        ...(snapshot || {}),
+                        planes,
+                        layout,
+                        flashingAssignments,
+                        savedAt: new Date().toISOString()
+                      }
+                    };
+                    handleUpdateProject(updatedP as any);
+                  }}
+                  onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                  onOpenClientPortal={(projId, quoteId) =>
+                    handleOpenClientPortal(projId, quoteId)
+                  }
+                  onOpenAllJobs={() => setActiveTab('status_board')}
+                  onOpenCatalogue={() => setActiveTab('catalogue')}
+                  onOpenApprovals={() => setActiveTab('approvals')}
+                  onOpenLogTime={() => setIsLogTimeModalOpen(true)}
+                  onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
+                  onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
+                  onSwitchPersona={() => handleSwitchPersona('client_pre')}
+                />
+              </div>
+            </div>
+          )}
+
+          {!inJobShell && (
+            /* Level 0 Stark Ops Field (home), Secondary Probes & Company Utility Views */
+            <>
+              <main
+                className={
+                  isLensTab
+                    ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-paper'
+                    : activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
+                    ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
+                    : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto bg-paper'
+                }
+              >
+              {activeTab === 'operation' && (
+                <OpsField
+                  pulse={operationPulse}
+                  leads={leads}
+                  projects={projects}
+                  quotes={quotes}
+                  companySettings={companySettings}
+                  activeProjectId={activeProject?.id}
+                  activeProjectLabel={
+                    activeProject
+                      ? activeProject.siteAddress.split(',')[0] || activeProject.projectNumber
+                      : undefined
+                  }
+                  canCreateJob={canCreateProject(activeRole)}
+                  initialFilter={opsFieldFilter}
+                  onFocusJob={handleFocusJobFromSignal}
+                  onQuickJobAction={handleQuickJobAction}
+                  onSelectLeadEntity={handleSelectLeadEntity}
+                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onResumeActiveJob={activeProject ? () => setActiveTab('projects') : undefined}
+                  onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                  onOpenProbe={(probe: OpsProbeView) => {
+                    setIsClientPortalMode(false);
+                    setActiveTab(probe);
+                  }}
+                />
+              )}
+
+              {activeTab === 'status_board' && (
+                <JobStatusBoard
+                  projects={projects}
+                  quotes={quotes}
+                  selectedProjectId={activeProject?.id}
+                  onUpdateProject={handleUpdateProject}
+                  onOpenProjectDetails={handleOpenProjectDetails}
+                  onQuickJobAction={handleQuickJobAction}
+                  onAddNewProject={() => setIsNewJobModalOpen(true)}
+                  initialView="list"
+                />
+              )}
+
+              {activeTab === 'leads' && (
+                <LeadPipeline
+                  leads={leads}
+                  projects={projects}
+                  quotes={quotes}
+                  onUpdateLead={handleUpdateLead}
+                  onAddLead={handleAddLead}
+                  onCreateQuoteFromLead={handleCreateQuoteFromLead}
+                  onFocusProject={(projectId, tool, intakeMode) => {
+                    if (tool) {
+                      handleQuickJobAction(projectId, tool, intakeMode);
+                    } else {
+                      handleOpenProjectDetails(projectId);
+                    }
+                  }}
+                />
+              )}
+
+              {activeTab === 'exact_roofing' && (
+                <ExactRoofingHub
+                  project={activeProject}
+                  projects={projects}
+                  quotes={quotes}
+                  activeQuote={activeProjectQuote}
+                  onSelectProject={(id) => {
+                    setSelectedProjectId(id);
+                    setSelectedQuoteId(undefined);
+                    setPrefillQuoteLead(null);
+                  }}
+                  activeMemberName={teamMembers[0]?.name || 'Archtech team'}
+                  onOpenMobileMenu={() => setIsMobileNavOpen(true)}
+                  onBackToJob={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    setActiveTab('projects');
+                  }}
+                  onUpdateProject={handleUpdateProject}
+                  onPushBomToQuote={handlePushBomToQuoteFromStudio}
+                  onOpenFlashingOrders={() => setActiveTab('flashing_orders')}
+                  initialIntakeMode={exactRoofingInitialIntake}
+                  onClearInitialIntakeMode={() => setExactRoofingInitialIntake(null)}
+                  onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
+                    if (activeProject) {
+                      const updatedP = {
+                        ...activeProject,
+                        roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                        roofPlanModel: {
+                          ...(activeProject.roofPlanModel || {}),
+                          ...(snapshot || {}),
+                          planes,
+                          layout,
+                          flashingAssignments,
+                          savedAt: new Date().toISOString()
+                        }
+                      };
+                      handleUpdateProject(updatedP as any);
+                    }
+                  }}
+                />
+              )}
+
+              {(activeTab === 'schedule' || activeTab === 'site_visit') && (
+                <ScheduleSiteHub
+                  initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
+                  projects={projects}
+                  quotes={quotes}
+                  teamMembers={teamMembers}
+                  selectedProjectId={activeProject?.id}
+                  inspections={inspections}
+                  onUpdateProject={handleUpdateProject}
+                  onOpenProjectDetails={handleOpenProjectDetails}
+                  onAddInspection={handleAddInspection}
+                />
+              )}
+
+              {activeTab === 'quotes' && (
+                <QuoteBuilder
+                  quotes={quotes}
+                  leads={leads}
+                  projects={projects}
+                  catalogue={catalogue}
+                  onUpdateQuote={handleUpdateQuote}
+                  onAddQuote={handleAddQuote}
+                  onUpdateProject={handleUpdateProject}
+                  prefillLead={prefillQuoteLead}
+                  onClearPrefillLead={() => setPrefillQuoteLead(null)}
+                  onNavigateToCatalogue={() => setActiveTab('catalogue')}
+                  onOpenClientPortalQuote={handleOpenQuoteInPortal}
+                  initialQuoteId={selectedQuoteId}
+                  initialProjectId={activeProject?.id}
+                  onBackToJob={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    setActiveTab('projects');
+                  }}
+                />
+              )}
+
+              {activeTab === 'approvals' && (
+                <ApprovalQueueView
+                  projects={projects}
+                  onUpdateProject={handleUpdateProject}
+                  onOpenProjectDetails={handleOpenProjectDetails}
+                />
+              )}
+
+              {activeTab === 'flashing_designer' && activeProject && (
+                <FlashingDesigner
+                  embedded={!isMobile}
+                  project={activeProject}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Lead Detailer'}
+                  onUpdateProject={handleUpdateProject}
+                  onSaveToLibrary={handleSaveFlashingToLibrary}
+                  onClose={() => setActiveTab('flashing_library')}
+                />
+              )}
+
+              {(activeTab === 'catalogue' ||
+                activeTab === 'flashing_library' ||
+                activeTab === 'flashing_orders' ||
+                activeTab === 'inventory' ||
+                activeTab === 'automations') && (
+                <LibraryHub
+                  initialSection={activeTab as LibrarySubTab}
+                  catalogue={catalogue}
+                  onUpdateCatalogue={handleUpdateCatalogue}
+                  projects={projects}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
+                  coils={coils}
+                  accessories={accessories}
+                  onUpdateCoil={handleUpdateCoil}
+                  onAddCoil={handleAddCoil}
+                  onUpdateAccessory={handleUpdateAccessory}
+                  emailRules={emailRules}
+                  outbox={outbox}
+                  leads={leads}
+                  onUpdateRule={handleUpdateRule}
+                  onSendManualEmail={handleSendManualEmail}
+                  onSectionChange={(section) => setActiveTab(section)}
+                  onBackToJob={selectedProjectId ? () => setActiveTab('projects') : undefined}
+                />
+              )}
+
+              {activeTab === 'settings' && (
+                <SettingsPage
+                  onOpenCatalogue={() => setActiveTab('catalogue')}
+                  onOpenAccount={() => setActiveTab('account')}
+                  onOpenUsersAdmin={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
+                  onReturnToJobs={() => setActiveTab('projects')}
+                />
+              )}
+
+              {activeTab === 'account' && (
+                <AccountPage
+                  onOpenSettings={() => setActiveTab('settings')}
+                  onOpenAdminUsers={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
+                />
+              )}
+
+              {activeTab === 'admin' && (
+                <AdminUsersPage
+                  teamMembers={teamMembers}
+                  onUpdateTeamMembers={setTeamMembers}
+                  onReturnToJobs={() => setActiveTab('projects')}
+                  onOpenMcpKeys={() => setActiveTab('admin_mcp_keys')}
+                />
+              )}
+
+              {activeTab === 'admin_mcp_keys' && (
+                <AdminMcpKeysPage
+                  onOpenUsersAdmin={() => setActiveTab('admin')}
+                  onReturnToJobs={() => setActiveTab('projects')}
+                />
+              )}
+
+              {activeTab === 'admin_learning' && (
+                <AdminLearningPage
+                  projects={projects}
+                  onReturnToJobs={() => setActiveTab('projects')}
+                  onOpenAdminUsers={
+                    canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
+                  }
+                />
+              )}
+            </main>
+            </>
+          )}
+          </div>
+        </div>
+
+        {/* Mobile Sticky Bottom Tool Bar */}
+        {isMobile && (
+          <JobRail
+            variant="bottom"
+            projects={projects}
+            selectedProjectId={activeProject?.id || ''}
+            activeTab={activeTab}
+            activeStage={activeJobStage}
+            inJobShell={inJobShell}
+            onSelectTool={(toolId) => handleSelectTool(toolId)}
+            onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
+            onNavigateCompanyTab={(tab) => {
+              setIsClientPortalMode(false);
+              setActiveTab(tab);
+            }}
+            onOpenClientPortal={(projId) =>
+              handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
+            }
+            onQuickNewJob={() => setIsNewJobModalOpen(true)}
+          />
+        )}
+
+        <OfflineIndicator />
+
+      {/* Labour Time Logging Modal */}
+      <LogTimeModal
+        isOpen={isLogTimeModalOpen}
+        onClose={() => setIsLogTimeModalOpen(false)}
+        projects={projects}
+        activeProjectId={selectedProjectId}
+        initialHours={1.5}
+        onSaveTimeEntry={handleSaveTimeEntry}
+      />
+
+      {/* New Trade Job Modal */}
+      <NewJobModal
+        isOpen={isNewJobModalOpen}
+        onClose={() => setIsNewJobModalOpen(false)}
+        onAddProject={handleAddProject}
+      />
+
+      {/* OneDrive Cloud Sync Hub Modal */}
+      <OneDriveSyncModal
+        isOpen={isOneDriveModalOpen}
+        onClose={() => setIsOneDriveModalOpen(false)}
+        activeQuote={activeProjectQuote}
+        activeProject={activeProject}
+        onSyncQuote={handleUpdateQuote}
+      />
+
+      {/* Internal Site Approvals Gate Modal (PM Review & Publish) */}
+      <SiteApprovalQueueModal
+        isOpen={isSiteApprovalsModalOpen}
+        onClose={() => setIsSiteApprovalsModalOpen(false)}
+        projects={projects}
+        onUpdateProject={handleUpdateProject}
+        activeProjectId={activeProject?.id}
+      />
+
+      {/* Global Smart Command Palette (Cmd+K / Ctrl+K) */}
+      <SmartCommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        quotes={quotes}
+        projects={projects}
+        leads={leads}
+        recentProjectIds={recentNav.recentProjectIds}
+        recentTools={recentNav.recentTools}
+        onJumpToStage={(stage) => handleSelectTool(stage)}
+        onLaunchAerial={() => handleLaunchMeasureIntake('aerial')}
+        onLaunchPlanTriage={() => handleLaunchMeasureIntake('plan_triage')}
+        onOpenCompanyTab={(tab) => {
+          setIsClientPortalMode(false);
+          setActiveTab(tab);
+        }}
+        onOpenClientPortal={() =>
+          handleOpenClientPortal(activeProject?.id || projects[0]?.id || '', activeProjectQuote?.id)
+        }
+        onSelectQuote={(id) => {
+          const q = quotes.find((item) => item.id === id);
+          if (q?.projectId) {
+            setSelectedProjectId(q.projectId);
+            setRecentNav(recordRecentJob(q.projectId));
+          }
+          setSelectedQuoteId(id);
+          setPrefillQuoteLead(null);
+          setIsClientPortalMode(false);
+          if (q?.projectId || activeProject) {
+            handleSelectTool('quote_proposal', q?.projectId || activeProject!.id);
+          } else {
+            setActiveTab('quotes');
+          }
+        }}
+        onSelectProject={(id) => {
+          handleOpenProjectDetails(id);
+        }}
+        onSelectLead={(leadId) => {
+          const rawLead = leads.find((l) => l.id === leadId);
+          const linked = rawLead ? findLinkedProjectForLead(rawLead, projects) : undefined;
+          if (linked) {
+            handleOpenProjectDetails(linked.id);
+            return;
+          }
+          setOpsFieldFilter('leads');
+          setIsClientPortalMode(false);
+          setActiveTab('operation');
+        }}
+      />
+      </div>
+    </MotionConfig>
+  );
+}

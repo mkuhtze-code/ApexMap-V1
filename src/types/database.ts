@@ -77,6 +77,7 @@ export type OperationalEventType =
   | 'aerial_outline_overridden'
   | 'aerial_imported'
   | 'model_saved'
+  | 'model_cleared'
   | 'bom_pushed_to_quote'
   | 'order_pack_exported'
   | 'quote_meta_upserted'

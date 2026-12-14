@@ -4810,6 +4810,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               initialStage="quoting"
               onSelectProject={scopedProject ? undefined : (id) => setSelectedTakeoffProjectId(id)}
               onUpdateProject={onUpdateProject}
+              onUpdateQuote={(updated) => persistQuoteUpdate(updated)}
               onPushBomToQuote={handlePushBomFromApex}
               onSaveToProject={(_planes, _layout, _flashings, snapshot) => {
                 if (activeTakeoffProject && onUpdateProject && snapshot) {

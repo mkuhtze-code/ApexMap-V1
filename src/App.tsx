@@ -1106,6 +1106,7 @@ export default function App() {
           activeMemberName={teamMembers[0]?.name || 'Archtech team'}
           onOpenMobileMenu={() => setIsMobileNavOpen(true)}
           onUpdateProject={handleUpdateProject}
+          onUpdateQuote={handleUpdateQuote}
           onPushBomToQuote={handlePushBomToQuoteFromStudio}
           onOpenFlashingOrders={() => {
             window.history.pushState({}, '', '/?tab=flashing_orders');
@@ -1537,6 +1538,7 @@ export default function App() {
                     setActiveTab('projects');
                   }}
                   onUpdateProject={handleUpdateProject}
+                  onUpdateQuote={handleUpdateQuote}
                   onPushBomToQuote={handlePushBomToQuoteFromStudio}
                   onOpenFlashingOrders={() => setActiveTab('flashing_orders')}
                   initialIntakeMode={exactRoofingInitialIntake}

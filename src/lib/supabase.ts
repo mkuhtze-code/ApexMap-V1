@@ -98,6 +98,23 @@ export async function signInWithSupabaseEmail(opts: {
   return { error: error ? error.message : null };
 }
 
+/** Send a new confirmation email for an account that has not confirmed its email yet. */
+export async function resendSupabaseConfirmationEmail(
+  email: string
+): Promise<{ error: string | null }> {
+  if (!supabase) {
+    return { error: 'Supabase is not configured in environment variables.' };
+  }
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: email.trim().toLowerCase(),
+    options: {
+      emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined
+    }
+  });
+  return { error: error ? error.message : null };
+}
+
 /**
  * Send a password reset email. The link returns to this app with ?auth=recovery,
  * which opens the "set a new password" form.

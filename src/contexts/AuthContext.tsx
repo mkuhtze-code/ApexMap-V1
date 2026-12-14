@@ -12,6 +12,7 @@ import {
 import {
   isSupabaseConfigured,
   requestSupabasePasswordReset,
+  resendSupabaseConfirmationEmail,
   signInWithSupabaseEmail,
   signInWithSupabaseGoogle,
   signOutSupabase,
@@ -49,8 +50,12 @@ interface AuthContextValue {
   signInWithEmail: typeof signInWithSupabaseEmail;
   requestPasswordReset: typeof requestSupabasePasswordReset;
   updatePassword: typeof updateSupabasePassword;
+  resendConfirmationEmail: typeof resendSupabaseConfirmationEmail;
   passwordRecovery: boolean;
   clearPasswordRecovery: () => void;
+  /** Message to show on the sign-in screen, such as after a password reset. */
+  signInNotice: string | null;
+  setSignInNotice: (notice: string | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -150,6 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [passwordRecovery, setPasswordRecovery] = useState<boolean>(() =>
     isPasswordRecoveryUrl()
   );
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
 
   // Initialize Firebase Google Drive auth listener
   useEffect(() => {
@@ -359,8 +365,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithEmail: signInWithSupabaseEmail,
         requestPasswordReset: requestSupabasePasswordReset,
         updatePassword: updateSupabasePassword,
+        resendConfirmationEmail: resendSupabaseConfirmationEmail,
         passwordRecovery,
-        clearPasswordRecovery
+        clearPasswordRecovery,
+        signInNotice,
+        setSignInNotice
       }}
     >
       {children}

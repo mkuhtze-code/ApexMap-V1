@@ -9,6 +9,7 @@ import {
   FileText,
   Layers,
   Play,
+  Printer,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -185,19 +186,19 @@ function formatRoleLabel(role: string): string {
 function getRoleBadgeStyle(role: string): string {
   switch (role) {
     case 'roof':
-      return 'bg-emerald-950/80 border-emerald-600/50 text-emerald-300';
+      return 'bg-success-tint/80 border-emerald-600/50 text-success';
     case 'floor':
-      return 'bg-sky-950/80 border-sky-600/50 text-sky-300';
+      return 'bg-cobalt-tint/80 border-sky-600/50 text-cobalt';
     case 'elevation':
-      return 'bg-indigo-950/70 border-indigo-500/40 text-indigo-300';
+      return 'bg-cobalt-tint/70 border-cobalt/40 text-cobalt';
     case 'site':
-      return 'bg-amber-950/70 border-amber-600/40 text-amber-300';
+      return 'bg-warning-tint/70 border-warning/40 text-warning';
     case 'notes':
-      return 'bg-rose-950/70 border-rose-600/40 text-rose-300';
+      return 'bg-danger-tint/70 border-rose-600/40 text-danger';
     case 'details':
-      return 'bg-slate-800 border-slate-700 text-slate-300';
+      return 'bg-sunken border-line-strong text-ink-2';
     default:
-      return 'bg-slate-800 border-slate-700 text-slate-400';
+      return 'bg-sunken border-line-strong text-muted';
   }
 }
 
@@ -206,27 +207,27 @@ function getConfidenceTierMeta(tier: TriageConfidenceTier | undefined) {
     case 'high':
       return {
         label: 'High Confidence',
-        boxClass: 'bg-emerald-950/45 border-emerald-500/50 text-emerald-100',
-        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+        boxClass: 'bg-success-tint border-success/50 text-success',
+        badgeClass: 'bg-success-tint text-success border-success/40'
       };
     case 'medium':
       return {
         label: 'Review Warnings',
-        boxClass: 'bg-amber-950/45 border-amber-500/50 text-amber-100',
-        badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+        boxClass: 'bg-warning-tint border-warning/50 text-warning',
+        badgeClass: 'bg-warning-tint text-warning border-warning/40'
       };
     case 'low':
       return {
         label: 'Pick Roof Outline',
-        boxClass: 'bg-amber-950/65 border-amber-400/70 text-amber-100',
-        badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/60'
+        boxClass: 'bg-warning-tint border-warning/70 text-warning',
+        badgeClass: 'bg-warning-tint text-warning border-warning/60'
       };
     case 'blocked':
     default:
       return {
         label: 'Blocked — Action Needed',
-        boxClass: 'bg-rose-950/65 border-rose-500/75 text-rose-100',
-        badgeClass: 'bg-rose-500/25 text-rose-200 border-rose-500/60'
+        boxClass: 'bg-danger-tint border-danger/75 text-danger',
+        badgeClass: 'bg-danger-tint text-danger border-danger/60'
       };
   }
 }
@@ -832,23 +833,23 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-slate-900 border border-slate-800 text-slate-100 w-full sm:max-w-6xl rounded-t-3xl sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden max-h-[92vh]"
+        className="bg-raised border border-line text-ink w-full sm:max-w-6xl rounded-t-lg sm:rounded-lg flex flex-col shadow-2xl overflow-hidden max-h-[92vh]"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/75">
+        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between bg-sunken/75">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-sky-400 shrink-0">
+            <div className="p-2 rounded-md bg-sunken border border-line-strong text-cobalt shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white truncate">Plan Triage Studio</h3>
-              <p className="text-xs text-slate-400 truncate">
-                Inspect PDF sheet geometry, correct edges or ridge lines, and confirm before ExactRoofing import
+              <h3 className="text-sm font-bold text-white truncate">Trace roof from plan</h3>
+              <p className="text-xs text-muted truncate">
+                Scale the plan, trace the roof outline, then create the roof model
               </p>
             </div>
           </div>
@@ -856,16 +857,16 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Plan Triage"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 cursor-pointer transition-colors shrink-0"
+            className="w-8 h-8 rounded-lg bg-sunken hover:bg-slate-700 flex items-center justify-center text-ink-2 cursor-pointer transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Source Controls */}
-        <div className="px-5 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-3 border-b border-line bg-raised/90 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <label className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+            <label className="px-3.5 py-2 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
               <Upload className="w-3.5 h-3.5" />
               <span>Upload PDF</span>
               <input
@@ -884,7 +885,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                   void handleLoadFixture(e.target.value);
                 }
               }}
-              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 max-w-[280px] sm:max-w-[340px] truncate"
+              className="px-3 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-ink text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 max-w-[280px] sm:max-w-[340px] truncate"
             >
               <option value="">Load fixture (R01–R10)...</option>
               {FIXTURE_OPTIONS.map((fx) => (
@@ -898,7 +899,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 type="button"
                 disabled={isDiagnosing}
                 onClick={() => runDiagnosis(intent, readSeqRef.current, pdfBytes, true)}
-                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-3 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-cobalt text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Visual Gemini Check</span>
@@ -907,7 +908,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           </div>
           {sourceName && (
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs text-slate-400 font-mono truncate max-w-[280px]">
+              <span className="text-xs text-muted font-mono truncate max-w-[280px]">
                 {sourceName}
               </span>
             </div>
@@ -917,26 +918,26 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1 text-xs space-y-4">
           {isReading && (
-            <div className="py-12 text-center text-slate-400">
+            <div className="py-12 text-center text-muted">
               Reading vector text and lines...
             </div>
           )}
 
           {!isReading && readError && (
-            <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/70 text-rose-200 flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-md bg-danger-tint/60 border border-danger/70 text-danger flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <div className="font-semibold text-rose-100">PDF Read Failed</div>
-                <div className="text-rose-200/90">{readError}</div>
+                <div className="font-semibold text-danger">PDF Read Failed</div>
+                <div className="text-danger/90">{readError}</div>
               </div>
             </div>
           )}
 
           {!isReading && !readError && !intent && (
-            <div className="py-8 px-4 border border-dashed border-slate-800 rounded-xl space-y-4">
+            <div className="py-8 px-4 border border-dashed border-line rounded-md space-y-4">
               <div className="text-center space-y-1.5">
-                <div className="text-sm font-semibold text-slate-200">No plan loaded</div>
-                <p className="text-xs text-slate-400 max-w-lg mx-auto">
+                <div className="text-sm font-semibold text-ink">No plan loaded</div>
+                <p className="text-xs text-muted max-w-lg mx-auto">
                   Upload a vector architectural plan set (PDF) or pick any R01–R10 test fixture below to inspect sheet selection, scale, perimeter outline, courtyard holes, skeleton lines, and openings before importing.
                 </p>
               </div>
@@ -948,15 +949,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                     disabled={isReading}
                     title={`${fx.id}: ${fx.name} — ${fx.description}`}
                     onClick={() => void handleLoadFixture(fx.id)}
-                    className="p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800/80 border border-slate-800 hover:border-slate-700 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    className="p-2.5 rounded-lg bg-sunken hover:bg-sunken/80 border border-line hover:border-line-strong text-left transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-mono font-bold text-sky-400 text-xs">{fx.id}</span>
-                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                      <span className="font-mono font-bold text-cobalt text-xs">{fx.id}</span>
+                      <span className="text-[11px] font-semibold text-ink truncate">
                         {fx.name}
                       </span>
                     </div>
-                    <div className="mt-1 text-[10px] text-slate-400 line-clamp-2 leading-snug">
+                    <div className="mt-1 text-[10px] text-muted line-clamp-2 leading-snug">
                       {fx.description}
                     </div>
                   </button>
@@ -970,17 +971,17 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
               {/* Confidence Tier & Diagnostic Banner */}
               {intent.diagnostics && (
                 <div
-                  className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                  className={`p-3.5 rounded-md border flex flex-wrap items-center justify-between gap-3 ${
                     getConfidenceTierMeta(intent.confidenceTier).boxClass
                   }`}
                 >
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     {intent.confidenceTier === 'high' ? (
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <ShieldCheck className="w-4 h-4 text-success shrink-0 mt-0.5" />
                     ) : intent.confidenceTier === 'blocked' ? (
-                      <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <ShieldAlert className="w-4 h-4 text-danger shrink-0 mt-0.5" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                     )}
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -992,12 +993,12 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           {getConfidenceTierMeta(intent.confidenceTier).label}
                         </span>
                         {intent.diagnostics.stitchedGapsCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700 text-[10px] font-mono text-sky-300">
+                          <span className="px-1.5 py-0.5 rounded bg-raised/80 border border-line-strong text-[10px] font-mono text-cobalt">
                             {intent.diagnostics.stitchedGapsCount} CAD gaps stitched
                           </span>
                         )}
                         {intent.diagnostics.multiBodyDetected && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700 text-[10px] font-mono text-teal-300">
+                          <span className="px-1.5 py-0.5 rounded bg-raised/80 border border-line-strong text-[10px] font-mono text-teal-300">
                             Multi-body roof
                           </span>
                         )}
@@ -1006,7 +1007,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                         {intent.diagnostics.headline}
                       </p>
                       {intent.diagnostics.areaConflict && (
-                        <div className="text-[11px] font-mono text-rose-200/95 flex flex-wrap items-center gap-2 pt-0.5">
+                        <div className="text-[11px] font-mono text-danger/95 flex flex-wrap items-center gap-2 pt-0.5">
                           <span>
                             Extracted {intent.diagnostics.areaConflict.extractedM2.toFixed(1)} m² vs{' '}
                             {intent.diagnostics.areaConflict.printedLabel}{' '}
@@ -1017,7 +1018,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleOverrideAreaMismatch()}
-                              className="px-2 py-0.5 rounded bg-slate-900/90 hover:bg-slate-800 border border-rose-400/50 text-[10px] font-sans font-semibold text-rose-100 cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-raised/90 hover:bg-sunken border border-danger/50 text-[10px] font-sans font-semibold text-danger cursor-pointer"
                             >
                               Override Area Check
                             </button>
@@ -1031,7 +1032,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleClearIgnoredRegions()}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg bg-raised/90 hover:bg-sunken border border-line-strong text-ink text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Clear {ignoredRegionsMm.length} ignored</span>
@@ -1053,30 +1054,36 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* LEFT PANE: Interactive PDF Sheet + Geometry Overlay Studio */}
                 <div className="lg:col-span-7 space-y-3">
-                  <PlanTriageOverlayEditor
-                    pdfBytes={pdfBytes}
-                    pageNumber={intent.selectedPage ?? 1}
-                    intent={intent}
-                    activeBodyIndex={activeBodyIndex}
-                    onSelectBodyIndex={(idx) => {
-                      setActiveBodyIndex(idx);
-                      setSelectedEdgeIdx(null);
-                    }}
-                    onUpdateIntent={(updater) => setIntent((prev) => (prev ? updater(prev) : prev))}
-                    onSwitchCandidate={handleSwitchCandidate}
-                    onIgnoreRegion={(reg) => void handleIgnoreRegion(reg)}
-                    envelopeAccepted={isEnvelopeAccepted}
-                    onAcceptEnvelope={() => setEnvelopeAcceptedOverride(true)}
-                    selectedEdgeIdx={selectedEdgeIdx}
-                    onSelectEdgeIdx={setSelectedEdgeIdx}
-                  />
+                  {!isMissingScale ? (
+                    <PlanTriageOverlayEditor
+                      pdfBytes={pdfBytes}
+                      pageNumber={intent.selectedPage ?? 1}
+                      intent={intent}
+                      activeBodyIndex={activeBodyIndex}
+                      onSelectBodyIndex={(idx) => {
+                        setActiveBodyIndex(idx);
+                        setSelectedEdgeIdx(null);
+                      }}
+                      onUpdateIntent={(updater) => setIntent((prev) => (prev ? updater(prev) : prev))}
+                      onSwitchCandidate={handleSwitchCandidate}
+                      onIgnoreRegion={(reg) => void handleIgnoreRegion(reg)}
+                      envelopeAccepted={isEnvelopeAccepted}
+                      onAcceptEnvelope={() => setEnvelopeAcceptedOverride(true)}
+                      selectedEdgeIdx={selectedEdgeIdx}
+                      onSelectEdgeIdx={setSelectedEdgeIdx}
+                    />
+                  ) : (
+                    <div className="p-6 rounded-md border border-dashed border-warning/60 bg-sunken text-center text-sm text-warning">
+                      Set the plan scale first. Then the roof outline and planes can be traced.
+                    </div>
+                  )}
 
                 {/* Missing Scale Prompt */}
                 {isMissingScale && (
-                  <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/60 text-slate-100 space-y-3">
+                  <div className="p-4 rounded-md bg-sunken border border-warning/60 text-ink space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-amber-300">Scale not found</span>
-                      <span className="text-[11px] font-mono text-amber-400 uppercase">
+                      <span className="font-semibold text-warning">Scale not found</span>
+                      <span className="text-[11px] font-mono text-warning uppercase">
                         Required
                       </span>
                     </div>
@@ -1088,15 +1095,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           onClick={() => handleApplyManualScale(denom)}
                           className={`px-3 py-1.5 rounded-lg border font-mono tabular-nums text-xs font-semibold cursor-pointer transition-colors ${
                             manualScaleDenom === denom
-                              ? 'bg-sky-600 border-sky-400 text-white'
-                              : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                              ? 'bg-cobalt border-cobalt text-white'
+                              : 'bg-sunken hover:bg-slate-700 border-line-strong text-ink'
                           }`}
                         >
                           1:{denom}
                         </button>
                       ))}
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-slate-400">1:</span>
+                        <span className="font-mono text-muted">1:</span>
                         <input
                           type="number"
                           min={1}
@@ -1110,19 +1117,19 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             }
                           }}
                           aria-label="Custom scale denominator"
-                          className="w-20 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                          className="w-20 px-2.5 py-1.5 rounded-lg bg-raised border border-line-strong text-white font-mono tabular-nums text-xs focus:outline-none focus:border-cobalt"
                         />
                         <button
                           type="button"
                           disabled={!isCustomValid}
                           onClick={() => handleApplyManualScale(customDenomParsed)}
-                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                          className="px-3 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:bg-sunken disabled:text-muted text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
                         >
                           Set
                         </button>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <p className="text-[11px] text-ink-2 leading-relaxed">
                       Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
                       {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
                     </p>
@@ -1131,29 +1138,29 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
                 {/* Red Blockers */}
                 {hasRedBlockers && (
-                  <div className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-500 text-rose-100 space-y-2">
+                  <div className="p-3.5 rounded-md bg-danger-tint/70 border border-danger text-danger space-y-2">
                     <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <div className="flex items-center gap-2 font-semibold text-rose-200">
-                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <div className="flex items-center gap-2 font-semibold text-danger">
+                        <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
                         <span>Import blocked ({nonScaleBlockers.length})</span>
                       </div>
                       {recommendedPageInfo && (
                         <button
                           type="button"
                           onClick={() => handleSelectPage(recommendedPageInfo.page)}
-                          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
                         >
                           Use {recommendedPageInfo.role === 'roof' ? 'Roof' : 'Floor'} plan (page{' '}
                           {recommendedPageInfo.page})
                         </button>
                       )}
                     </div>
-                    <ul className="list-disc list-inside space-y-0.5 text-rose-200">
+                    <ul className="list-disc list-inside space-y-0.5 text-danger">
                       {nonScaleBlockers.map((blocker) => (
                         <li key={blocker}>{blocker}</li>
                       ))}
                     </ul>
-                    <p className="text-[11px] text-rose-200/90 leading-relaxed pt-1 border-t border-rose-500/30">
+                    <p className="text-[11px] text-danger/90 leading-relaxed pt-1 border-t border-danger/30">
                       Read Page {intent.selectedPage ?? 1} of {intent.pageCount ?? 1}
                       {activePageInfo ? ` (${activePageInfo.title})` : ''}. {guidanceCopy}
                     </p>
@@ -1162,12 +1169,12 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
                 {/* Warnings */}
                 {warnings.length > 0 && (
-                  <div className="p-3 rounded-xl bg-amber-950/45 border border-amber-500/60 text-amber-100 space-y-1">
-                    <div className="flex items-center gap-2 font-semibold text-amber-300">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <div className="p-3 rounded-md bg-warning-tint/45 border border-warning/60 text-warning space-y-1">
+                    <div className="flex items-center gap-2 font-semibold text-warning">
+                      <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
                       <span>Check notes ({warnings.length})</span>
                     </div>
-                    <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200">
+                    <ul className="list-disc list-inside space-y-0.5 text-[11px] text-warning">
                       {warnings.map((w) => (
                         <li key={w}>{w}</li>
                       ))}
@@ -1177,15 +1184,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
                 {/* Gemini Diagnosis */}
                 {(isDiagnosing || diagnosis || hasAttemptedDiagnosis) && (
-                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 space-y-2">
+                  <div className="rounded-md border border-line bg-sunken p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">
                         Gemini Diagnosis
                       </span>
                       {diagnosis && (
-                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-slate-400">
+                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-muted">
                           {diagnosis.visualChecked && (
-                            <span className="text-sky-400">Visual verified ·</span>
+                            <span className="text-cobalt">Visual verified ·</span>
                           )}
                           <span>{diagnosis.skeletonPolicy}</span>
                           <span>·</span>
@@ -1195,23 +1202,23 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                     </div>
 
                     {isDiagnosing && (
-                      <p className="text-xs text-slate-400">Analyzing plan set with Gemini...</p>
+                      <p className="text-xs text-muted">Analyzing plan set with Gemini...</p>
                     )}
 
                     {!isDiagnosing && !diagnosis && hasAttemptedDiagnosis && (
-                      <p className="text-xs text-slate-500">Diagnosis unavailable</p>
+                      <p className="text-xs text-muted">Diagnosis unavailable</p>
                     )}
 
                     {!isDiagnosing && diagnosis && (
                       <div className="space-y-2">
-                        <p className="text-xs text-slate-200 leading-relaxed">{diagnosis.summary}</p>
+                        <p className="text-xs text-ink leading-relaxed">{diagnosis.summary}</p>
                         {diagnosis.pitchSource && (
-                          <div className="text-[11px] font-mono text-slate-400">
+                          <div className="text-[11px] font-mono text-muted">
                             Pitch source: {diagnosis.pitchSource}
                           </div>
                         )}
                         {diagnosis.warnings.length > 0 && (
-                          <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-300">
+                          <ul className="list-disc list-inside space-y-0.5 text-[11px] text-warning">
                             {diagnosis.warnings.map((w) => (
                               <li key={w}>{w}</li>
                             ))}
@@ -1230,8 +1237,8 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                   onClick={() => handleApplyDiagnosisAction(action)}
                                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:cursor-default ${
                                     isApplied
-                                      ? 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
-                                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
+                                      ? 'bg-success-tint/60 border-emerald-700/60 text-success'
+                                      : 'bg-sunken hover:bg-slate-700 border-line-strong text-ink'
                                   }`}
                                 >
                                   {isApplied
@@ -1244,7 +1251,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                               <button
                                 type="button"
                                 onClick={handleClearSkeleton}
-                                className="px-3 py-1.5 rounded-lg border border-amber-600/60 bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 text-xs font-semibold cursor-pointer transition-colors"
+                                className="px-3 py-1.5 rounded-lg border border-warning/60 bg-warning-tint/40 hover:bg-amber-900/50 text-warning text-xs font-semibold cursor-pointer transition-colors"
                               >
                                 Clear false ridges
                               </button>
@@ -1262,13 +1269,13 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 {/* Page Picker */}
                 {intent.pages && intent.pages.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-muted">
                       <span>Pages ({intent.pageCount ?? intent.pages.length})</span>
-                      <span className="font-mono tabular-nums text-slate-300">
+                      <span className="font-mono tabular-nums text-ink-2">
                         Active Page {intent.selectedPage ?? 1}
                       </span>
                     </div>
-                    <div className="max-h-36 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950">
+                    <div className="max-h-36 overflow-y-auto divide-y divide-line border border-line rounded-md bg-sunken">
                       {intent.pages.map((p) => {
                         const isActive = p.page === (intent.selectedPage ?? 1);
                         const isRecommended = p.page === effectiveRecommendedPage;
@@ -1279,14 +1286,14 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             onClick={() => handleSelectPage(p.page)}
                             className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               isActive
-                                ? 'bg-sky-950/70 text-white'
+                                ? 'bg-cobalt-tint/70 text-white'
                                 : isRecommended
-                                  ? 'bg-emerald-950/25 hover:bg-emerald-950/40 text-slate-100'
-                                  : 'hover:bg-slate-800/60 text-slate-300'
+                                  ? 'bg-success-tint/25 hover:bg-success-tint/40 text-ink'
+                                  : 'hover:bg-sunken/60 text-ink-2'
                             }`}
                           >
                             <div className="min-w-0 flex items-center gap-2">
-                              <span className="font-mono tabular-nums text-[11px] font-semibold text-sky-400 shrink-0">
+                              <span className="font-mono tabular-nums text-[11px] font-semibold text-cobalt shrink-0">
                                 p.{p.page}
                               </span>
                               <span
@@ -1300,9 +1307,9 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             </div>
                             <div className="flex items-center gap-1.5 text-[10px] font-mono shrink-0">
                               {isRecommended && (
-                                <span className="text-emerald-400">Rec</span>
+                                <span className="text-success">Rec</span>
                               )}
-                              {isActive && <span className="text-sky-300">Active</span>}
+                              {isActive && <span className="text-cobalt">Active</span>}
                             </div>
                           </button>
                         );
@@ -1314,9 +1321,9 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 {/* Ranked Envelope Candidates & Multi-Body Toggles */}
                 {intent.candidateOutlines && intent.candidateOutlines.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
                       <span className="flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-sky-400" />
+                        <Layers className="w-3.5 h-3.5 text-cobalt" />
                         <span>Envelope Candidates ({intent.candidateOutlines.length})</span>
                       </span>
                       {intent.candidateOutlines.length > 1 && (
@@ -1324,7 +1331,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCycleCandidate(-1)}
-                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-0.5 text-[10px] cursor-pointer"
+                            className="px-1.5 py-0.5 rounded bg-sunken hover:bg-slate-700 border border-line-strong text-ink flex items-center gap-0.5 text-[10px] cursor-pointer"
                           >
                             <ChevronLeft className="w-3 h-3" />
                             <span>Prev</span>
@@ -1332,7 +1339,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCycleCandidate(1)}
-                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-0.5 text-[10px] cursor-pointer"
+                            className="px-1.5 py-0.5 rounded bg-sunken hover:bg-slate-700 border border-line-strong text-ink flex items-center gap-0.5 text-[10px] cursor-pointer"
                           >
                             <span>Next</span>
                             <ChevronRight className="w-3 h-3" />
@@ -1340,7 +1347,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                         </div>
                       )}
                     </div>
-                    <div className="max-h-52 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950">
+                    <div className="max-h-52 overflow-y-auto divide-y divide-line border border-line rounded-md bg-sunken">
                       {intent.candidateOutlines.map((cand, idx) => {
                         const isNotes = Boolean(cand.rubric?.isNotesLike);
                         const reasons = cand.rubric?.reasons.slice(0, 2) ?? [];
@@ -1350,24 +1357,24 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             key={cand.id}
                             className={`p-2.5 space-y-1.5 ${
                               cand.isPrimary
-                                ? 'bg-sky-950/45'
+                                ? 'bg-cobalt-tint/45'
                                 : cand.isSelectedSecondary
                                   ? 'bg-teal-950/25'
                                   : isNotes
-                                    ? 'bg-slate-950/70 opacity-80'
-                                    : 'hover:bg-slate-900/60'
+                                    ? 'bg-sunken/70 opacity-80'
+                                    : 'hover:bg-raised/60'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="min-w-0 flex items-center gap-1.5">
-                                <span className="font-mono text-[10px] font-bold text-slate-400">
+                                <span className="font-mono text-[10px] font-bold text-muted">
                                   #{idx + 1}
                                 </span>
-                                <span className="font-semibold text-slate-100 truncate">
+                                <span className="font-semibold text-ink truncate">
                                   {cand.label}
                                 </span>
                                 {cand.isPrimary && (
-                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-mono text-[9px] uppercase">
+                                  <span className="px-1.5 py-0.5 rounded bg-cobalt/20 border border-cobalt/40 text-cobalt font-mono text-[9px] uppercase">
                                     Primary
                                   </span>
                                 )}
@@ -1377,22 +1384,22 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                   </span>
                                 )}
                                 {isNotes && (
-                                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-mono text-[9px] uppercase">
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-danger/40 text-danger font-mono text-[9px] uppercase">
                                     Notes
                                   </span>
                                 )}
                               </div>
                               <div className="flex items-center gap-2 font-mono tabular-nums text-[10px] shrink-0">
-                                <span className="text-slate-200 font-semibold">
+                                <span className="text-ink font-semibold">
                                   {cand.areaM2.toFixed(1)} m²
                                 </span>
                                 <span
                                   className={`px-1.5 py-0.5 rounded border ${
                                     cand.score >= 0.7
-                                      ? 'border-emerald-600/50 text-emerald-300'
+                                      ? 'border-emerald-600/50 text-success'
                                       : cand.score >= 0.45
-                                        ? 'border-amber-600/50 text-amber-300'
-                                        : 'border-rose-600/50 text-rose-300'
+                                        ? 'border-warning/50 text-warning'
+                                        : 'border-rose-600/50 text-danger'
                                   }`}
                                 >
                                   {Math.round(cand.score * 100)}pt
@@ -1405,7 +1412,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                 {reasons.map((r) => (
                                   <span
                                     key={r}
-                                    className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/50 text-emerald-300"
+                                    className="px-1.5 py-0.5 rounded bg-success-tint/60 border border-emerald-800/50 text-success"
                                   >
                                     + {r}
                                   </span>
@@ -1413,7 +1420,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                 {penalties.map((p) => (
                                   <span
                                     key={p}
-                                    className="px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-800/50 text-rose-300"
+                                    className="px-1.5 py-0.5 rounded bg-danger-tint/60 border border-rose-800/50 text-danger"
                                   >
                                     - {p}
                                   </span>
@@ -1426,7 +1433,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => void handleSwitchCandidate(cand.id)}
-                                  className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-cobalt hover:bg-cobalt-hover text-white text-[10px] font-semibold cursor-pointer"
                                 >
                                   This is the roof
                                 </button>
@@ -1442,7 +1449,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                     className={`px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
                                       cand.isSelectedSecondary
                                         ? 'bg-teal-950 border-teal-500/60 text-teal-200 hover:bg-teal-900/60'
-                                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                        : 'bg-sunken hover:bg-slate-700 border-line-strong text-ink'
                                     }`}
                                   >
                                     {cand.isSelectedSecondary ? 'Remove Body' : '+ Add Body'}
@@ -1452,7 +1459,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => void handleIgnoreRegion(cand.boundsMm!)}
-                                    className="px-2 py-0.5 rounded bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-raised hover:bg-danger-tint/60 border border-line-strong hover:border-danger/60 text-ink-2 hover:text-danger text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
                                   >
                                     <Ban className="w-2.5 h-2.5" />
                                     <span>Ignore</span>
@@ -1468,16 +1475,16 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 )}
 
                 {/* Editable Metadata Grid */}
-                <div className="border border-slate-800 rounded-xl bg-slate-950 p-3.5 space-y-3">
+                <div className="border border-line rounded-md bg-sunken p-3.5 space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <div className="text-[11px] text-slate-400 mb-1">Scale</div>
+                      <div className="text-[11px] text-muted mb-1">Scale</div>
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono tabular-nums font-semibold text-white">
                           {intent.scale ?? 'Not found'}
                         </span>
                         {intent.scaleSource && (
-                          <span className="text-[10px] font-mono text-slate-400">
+                          <span className="text-[10px] font-mono text-muted">
                             ({intent.scaleSource})
                           </span>
                         )}
@@ -1485,7 +1492,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           <button
                             type="button"
                             onClick={handleClearManualScale}
-                            className="text-[10px] text-sky-400 hover:underline cursor-pointer ml-auto"
+                            className="text-[10px] text-cobalt hover:underline cursor-pointer ml-auto"
                           >
                             Auto
                           </button>
@@ -1500,8 +1507,8 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                               onClick={() => handleApplyManualScale(denom)}
                               className={`px-1.5 py-0.5 rounded border font-mono tabular-nums text-[10px] cursor-pointer ${
                                 intent.scale === `1:${denom}`
-                                  ? 'bg-sky-950 border-sky-500 text-sky-200'
-                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                  ? 'bg-cobalt-tint border-cobalt text-cobalt'
+                                  : 'bg-raised border-line text-muted hover:text-white'
                               }`}
                             >
                               1:{denom}
@@ -1512,7 +1519,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">
+                      <label className="text-[11px] text-muted block mb-1">
                         Pitch (°)
                       </label>
                       <input
@@ -1538,12 +1545,12 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                               : prev
                           );
                         }}
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                        className="w-full px-2.5 py-1 rounded-lg bg-raised border border-line-strong text-white font-mono tabular-nums text-xs focus:outline-none focus:border-cobalt"
                       />
                     </div>
 
                     <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">
+                      <label className="text-[11px] text-muted block mb-1">
                         Wind Zone
                       </label>
                       <select
@@ -1552,7 +1559,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           const val = (e.target.value || null) as TriageWindZone | null;
                           setIntent((prev) => (prev ? { ...prev, windZone: val } : prev));
                         }}
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-sky-500 cursor-pointer"
+                        className="w-full px-2.5 py-1 rounded-lg bg-raised border border-line-strong text-white font-mono text-xs focus:outline-none focus:border-cobalt cursor-pointer"
                       >
                         <option value="">Unspecified (Default M)</option>
                         {WIND_ZONES.map((wz) => (
@@ -1564,7 +1571,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">
+                      <label className="text-[11px] text-muted block mb-1">
                         Eave Height (m)
                       </label>
                       <input
@@ -1578,15 +1585,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           const v = e.target.value === '' ? null : Number(e.target.value);
                           setIntent((prev) => (prev ? { ...prev, eaveHeightM: v } : prev));
                         }}
-                        className="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-xs focus:outline-none focus:border-sky-500"
+                        className="w-full px-2.5 py-1 rounded-lg bg-raised border border-line-strong text-white font-mono tabular-nums text-xs focus:outline-none focus:border-cobalt"
                       />
                     </div>
                   </div>
 
                   {/* Summary Metrics Row */}
-                  <div className="pt-2.5 border-t border-slate-800 grid grid-cols-3 gap-2 text-[11px]">
+                  <div className="pt-2.5 border-t border-line grid grid-cols-3 gap-2 text-[11px]">
                     <div>
-                      <div className="text-slate-400">Size</div>
+                      <div className="text-muted">Size</div>
                       <div className="font-mono tabular-nums text-white font-semibold">
                         {bodyBounds
                           ? `${bodyBounds.widthM.toFixed(2)}×${bodyBounds.heightM.toFixed(2)} m`
@@ -1594,7 +1601,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Area</div>
+                      <div className="text-muted">Area</div>
                       <div className="font-mono tabular-nums text-white font-semibold">
                         {netRoofAreaMetric
                           ? `${netRoofAreaMetric.valueM2.toFixed(1)} m²`
@@ -1604,7 +1611,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Profile</div>
+                      <div className="text-muted">Profile</div>
                       <div className="text-white font-semibold capitalize truncate">
                         {intent.profileFamily ? intent.profileFamily.replace('_', ' ') : 'Corrugate'}
                       </div>
@@ -1613,9 +1620,9 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
                   {/* Confidence Breakdown */}
                   {intent.confidenceBreakdown && (
-                    <div className="pt-2.5 border-t border-slate-800 space-y-1.5">
+                    <div className="pt-2.5 border-t border-line space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">Confidence Breakdown</span>
+                        <span className="text-muted">Confidence Breakdown</span>
                         <span className="font-mono tabular-nums font-semibold text-white">
                           {Math.round(intent.confidenceBreakdown.overall * 100)}%
                         </span>
@@ -1632,16 +1639,16 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                         ).map(([lbl, val]) => (
                           <div
                             key={lbl}
-                            className="px-1.5 py-1 rounded bg-slate-900 border border-slate-800 text-center"
+                            className="px-1.5 py-1 rounded bg-raised border border-line text-center"
                           >
-                            <div className="text-slate-400">{lbl}</div>
+                            <div className="text-muted">{lbl}</div>
                             <div
                               className={
                                 val >= 0.85
-                                  ? 'text-emerald-400'
+                                  ? 'text-success'
                                   : val >= 0.6
-                                    ? 'text-amber-400'
-                                    : 'text-rose-400'
+                                    ? 'text-warning'
+                                    : 'text-danger'
                               }
                             >
                               {Math.round(val * 100)}%
@@ -1656,13 +1663,13 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 {/* Perimeter Edges Inspector (Click to Reclassify + Edit Height) */}
                 {activeBody && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-muted">
                       <span>Perimeter Edges (click to edit)</span>
                       <span className="font-mono tabular-nums">
                         {activeBody.edges.length} edges
                       </span>
                     </div>
-                    <div className="max-h-44 overflow-y-auto divide-y divide-slate-800/80 border border-slate-800 rounded-xl bg-slate-950">
+                    <div className="max-h-44 overflow-y-auto divide-y divide-line/80 border border-line rounded-md bg-sunken">
                       {activeBody.edges.map((edge, idx) => {
                         const isSelected = selectedEdgeIdx === idx;
                         return (
@@ -1670,10 +1677,10 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                             key={idx}
                             onClick={() => setSelectedEdgeIdx(idx)}
                             className={`px-3 py-1.5 flex items-center justify-between gap-2 text-xs cursor-pointer ${
-                              isSelected ? 'bg-sky-950/60' : 'hover:bg-slate-900/80'
+                              isSelected ? 'bg-cobalt-tint/60' : 'hover:bg-raised/80'
                             }`}
                           >
-                            <span className="text-slate-300 font-medium truncate">
+                            <span className="text-ink-2 font-medium truncate">
                               {activeBody.edges.length === 4 ? EDGE_LABELS[idx] : `Edge ${idx + 1}`}
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -1686,7 +1693,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                   })
                                 }
                                 onClick={(e) => e.stopPropagation()}
-                                className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-[11px] capitalize cursor-pointer"
+                                className="px-2 py-0.5 rounded bg-raised border border-line-strong text-white font-mono text-[11px] capitalize cursor-pointer"
                               >
                                 {EDGE_TYPES.map((t) => (
                                   <option key={t} value={t}>
@@ -1710,7 +1717,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                                       updateEdgeAt(idx, { eaveHeightM: num });
                                     }
                                   }}
-                                  className="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono tabular-nums text-[11px]"
+                                  className="w-16 px-1.5 py-0.5 rounded bg-raised border border-line-strong text-white font-mono tabular-nums text-[11px]"
                                 />
                               )}
                             </div>
@@ -1722,15 +1729,15 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 )}
 
                 {/* Flashing Hints & Openings Summary */}
-                <div className="border border-slate-800 rounded-xl bg-slate-950 p-3 space-y-2.5">
+                <div className="border border-line rounded-md bg-sunken p-3 space-y-2.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">Openings &amp; Flashings</span>
-                    <span className="font-mono tabular-nums text-slate-300">
+                    <span className="text-muted">Openings &amp; Flashings</span>
+                    <span className="font-mono tabular-nums text-ink-2">
                       {intent.openings.length} openings · {intent.flashingHints.length} hints
                     </span>
                   </div>
                   {intent.flashingHints.length > 0 && (
-                    <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
+                    <div className="divide-y divide-line border border-line rounded-lg">
                       {intent.flashingHints.map((hint, idx) => (
                         <div
                           key={idx}
@@ -1739,7 +1746,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                           <span className="font-mono font-semibold text-white">
                             {hint.detail} · {hint.kind}
                           </span>
-                          <span className="font-mono tabular-nums text-slate-300">
+                          <span className="font-mono tabular-nums text-ink-2">
                             {hint.coverMm !== null ? `${hint.coverMm} mm` : 'n/a'} ·{' '}
                             {hint.ventedRidge === 'RV10P' ? 'RV10P' : 'Std'}
                           </span>
@@ -1748,17 +1755,17 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                     </div>
                   )}
                   {intent.openings.length > 0 && (
-                    <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
+                    <div className="divide-y divide-line border border-line rounded-lg">
                       {intent.openings.map((op, idx) => (
                         <div
                           key={idx}
                           className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums"
                         >
-                          <span className="uppercase text-sky-300">
+                          <span className="uppercase text-cobalt">
                             {op.type}
                             {op.widthM && op.depthM ? ` (${op.widthM}×${op.depthM}m)` : ''}
                           </span>
-                          <span className="text-slate-300">
+                          <span className="text-ink-2">
                             ({op.center.x.toFixed(1)}, {op.center.y.toFixed(1)})
                           </span>
                         </div>
@@ -1772,24 +1779,109 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           )}
         </div>
 
+        {/* Printable check sheet (shown when printing) */}
+        <div className="hidden print:block bg-surface text-ink p-6 space-y-4 border-t border-line">
+          <h2 className="text-lg font-bold">Roof takeoff check sheet</h2>
+          <div className="text-xs text-muted">
+            Source: {sourceName ?? '—'} · Page {intent?.selectedPage ?? 1} of {intent?.pageCount ?? 1}
+          </div>
+          <div className="grid grid-cols-2 gap-4 text-xs">
+            <div>
+              <div className="font-semibold">Scale</div>
+              <div className="font-mono">{intent?.scale ?? 'Not found'} ({intent?.scaleSource ?? '—'})</div>
+            </div>
+            <div>
+              <div className="font-semibold">Pitch</div>
+              <div className="font-mono">{activeBody?.pitchDeg ?? intent?.pitchDeg ?? '—'}°</div>
+            </div>
+            <div>
+              <div className="font-semibold">Wind zone</div>
+              <div className="font-mono">{intent?.windZone ?? 'M (default)'}</div>
+            </div>
+            <div>
+              <div className="font-semibold">Net roof area</div>
+              <div className="font-mono">
+                {netRoofAreaMetric ? `${netRoofAreaMetric.valueM2.toFixed(1)} m²` : activeBody?.areaM2 ? `${activeBody.areaM2.toFixed(1)} m²` : '—'}
+              </div>
+            </div>
+          </div>
+          {intent?.bodies && intent.bodies.length > 0 && (
+            <div>
+              <div className="font-semibold text-xs mb-1">Roof parts (confidence mark)</div>
+              <table className="w-full text-xs border border-line">
+                <thead className="bg-sunken">
+                  <tr>
+                    <th className="text-left p-1.5">Part</th>
+                    <th className="text-right p-1.5">Area (m²)</th>
+                    <th className="text-right p-1.5">Confidence</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {intent.bodies.map((b, i) => (
+                    <tr key={i} className="border-t border-line">
+                      <td className="p-1.5">Body {i + 1}</td>
+                      <td className="p-1.5 text-right font-mono">{b.areaM2 ? b.areaM2.toFixed(1) : '—'}</td>
+                      <td className="p-1.5 text-right font-mono">
+                        {intent.confidenceBreakdown ? `${Math.round(intent.confidenceBreakdown.overall * 100)}%` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {intent?.confidenceBreakdown && (
+            <div className="text-xs">
+              <div className="font-semibold mb-1">Confidence marks</div>
+              <div className="font-mono">
+                Scale {Math.round(intent.confidenceBreakdown.scale * 100)}% ·
+                Outline {Math.round(intent.confidenceBreakdown.outline * 100)}% ·
+                Pitch {Math.round(intent.confidenceBreakdown.pitch * 100)}% ·
+                Wind {Math.round(intent.confidenceBreakdown.windZone * 100)}% ·
+                Skeleton {Math.round(intent.confidenceBreakdown.skeleton * 100)}%
+              </div>
+            </div>
+          )}
+          {intent?.blockers && intent.blockers.length > 0 && (
+            <div className="text-xs text-danger">
+              <div className="font-semibold">Blockers</div>
+              <ul className="list-disc list-inside">{intent.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+            </div>
+          )}
+          {intent?.warnings && intent.warnings.length > 0 && (
+            <div className="text-xs text-warning">
+              <div className="font-semibold">Warnings</div>
+              <ul className="list-disc list-inside">{intent.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+            </div>
+          )}
+        </div>
+
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="text-[11px] text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-2">
+        <div className="px-5 py-3.5 border-t border-line bg-sunken/75 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="text-[11px] text-muted font-mono tabular-nums flex flex-wrap items-center gap-2">
             <span>
               {intent?.bodies.length
                 ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} extracted`
                 : 'Waiting for valid roof outline'}
             </span>
             {project?.driveFolderId && getGoogleDriveAccessToken() && intent?.bodies.length ? (
-              <span className="text-sky-400">· PDF saves to project Drive</span>
+              <span className="text-cobalt">· PDF saves to project Drive</span>
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
+              onClick={() => window.print()}
+              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 text-ink text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print check sheet</span>
+            </button>
+            <button
+              type="button"
               disabled={isImporting}
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer transition-colors"
             >
               Cancel
             </button>
@@ -1799,7 +1891,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 disabled={isImporting}
                 onClick={() => void handleConfirm(false, true)}
                 title="Import current perimeter into ExactRoofing manual editor with triage warnings attached"
-                className="px-3.5 py-2 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/60 text-amber-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                className="px-3.5 py-2 rounded-lg bg-warning-tint/60 hover:bg-amber-900/70 border border-warning/60 text-warning text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
                 <span>{isImporting ? 'Importing...' : 'Import Best-Effort'}</span>
@@ -1809,19 +1901,19 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
               type="button"
               disabled={!canConfirm || isImporting}
               onClick={() => void handleConfirm(false)}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-600/60 disabled:border-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-emerald-600/60 disabled:border-line disabled:text-muted disabled:cursor-not-allowed text-success text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>{isImporting ? 'Saving...' : 'Confirm & Import'}</span>
+              <span>{isImporting ? 'Saving...' : 'Create roof model'}</span>
             </button>
             <button
               type="button"
               disabled={!canConfirm || isImporting}
               onClick={() => void handleConfirm(true)}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-sunken disabled:text-muted disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>{isImporting ? 'Importing...' : 'Import & Run Takeoff'}</span>
+              <span>{isImporting ? 'Importing...' : 'Create model & run takeoff'}</span>
             </button>
           </div>
         </div>

@@ -378,6 +378,11 @@ export function normaliseWallProfile(input: Partial<WallProfile>): WallProfile {
     .filter((n) => Number.isFinite(n) && n >= 300)
     .map((n) => Math.round(n));
   const cover = num(input.coverWidthMm, base.coverWidthMm, 20);
+  // A metal tray with no rib data still needs a real corrugation pitch so the
+  // 3D shows ribs and the take-off is sensible.
+  const isTray = category === 'longrun_tray';
+  const ribH = num(input.ribHeightMm, 0);
+  const ribC = num(input.ribCentresMm, 0);
   return {
     id: String(input.id || `wp-${Date.now().toString(36)}`),
     name: String(input.name || 'New Wall Profile').trim(),
@@ -394,8 +399,8 @@ export function normaliseWallProfile(input: Partial<WallProfile>): WallProfile {
     coverWidthMm: cover,
     sheetThicknessMm: num(input.sheetThicknessMm, base.sheetThicknessMm, 0.1),
     courseHeightMm: num(input.courseHeightMm, direction === 'horizontal' ? cover : cover, 20),
-    ribHeightMm: num(input.ribHeightMm, 0),
-    ribCentresMm: num(input.ribCentresMm, 0),
+    ribHeightMm: ribH > 0 ? ribH : isTray ? 16 : 0,
+    ribCentresMm: ribC > 0 ? ribC : isTray ? 76 : 0,
     stockLengthsMm: stockLengthsMm.length > 0 ? stockLengthsMm : [...base.stockLengthsMm],
     endLapMm: num(input.endLapMm, 0),
     finish,

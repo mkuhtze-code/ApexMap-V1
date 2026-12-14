@@ -65,7 +65,12 @@ import {
 } from '../../utils/wallCladdingEngine';
 import { SAMPLE_PROJECT_PLANS } from '../../data/sampleArchitecturalPlans';
 import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
-import { getActiveWallProfiles, resolveWallProfile, resolveWallProfileForFacet } from '../../utils/wallProfileLibrary';
+import {
+  getActiveWallProfiles,
+  resolveWallProfile,
+  resolveWallProfileForFacet,
+  WALL_PROFILE_EVENT
+} from '../../utils/wallProfileLibrary';
 import { WALL_PROFILE_CATEGORY_LABELS } from '../../types/wallProfiles';
 
 interface Props {
@@ -224,6 +229,14 @@ export const WallElevationWorkbench: React.FC<Props> = ({
 
   const metrics = useMemo(() => computeWallFacetMetrics(facet), [facet]);
   const wallProfile = useMemo(() => resolveWallProfileForFacet(facet), [facet]);
+  // Keep the picker in step with the shared library (for example after a CSV import).
+  const [profileOptions, setProfileOptions] = useState(() => getActiveWallProfiles());
+  useEffect(() => {
+    const sync = () => setProfileOptions(getActiveWallProfiles());
+    window.addEventListener(WALL_PROFILE_EVENT, sync);
+    sync();
+    return () => window.removeEventListener(WALL_PROFILE_EVENT, sync);
+  }, []);
   const faceLayout = useMemo(
     () => computeWallSheetLayout([facet], () => wallProfile).faces[0],
     [facet, wallProfile]
@@ -1982,7 +1995,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 }}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
               >
-                {getActiveWallProfiles().map((p) => (
+                {profileOptions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} · {WALL_PROFILE_CATEGORY_LABELS[p.category]}
                   </option>

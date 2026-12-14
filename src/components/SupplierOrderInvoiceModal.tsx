@@ -244,8 +244,8 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
             <p className="flex items-start gap-1.5 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
-                Some lines have no cost. You can save now and add them later. Job margin
-                shows this order as cost pending until every line has a cost.
+                Some lines have no cost. You can save now and add them later. This order
+                stays marked cost pending until every line has a cost.
               </span>
             </p>
           )}

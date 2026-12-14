@@ -26,11 +26,3 @@ export function orderInvoiceCostNZD(order: OnsiteMaterialOrder): number {
     order.items.reduce((sum, line) => sum + lineInvoiceCostNZD(line), 0)
   );
 }
-
-/** True only when every line holds a real invoice unit cost. */
-export function isOrderInvoiceCostComplete(order: OnsiteMaterialOrder): boolean {
-  return (
-    order.items.length > 0 &&
-    order.items.every((line) => lineInvoiceCostNZD(line) > 0)
-  );
-}

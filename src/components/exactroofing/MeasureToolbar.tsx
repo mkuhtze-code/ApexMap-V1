@@ -17,6 +17,7 @@ import {
   Scissors,
   Sliders,
   Sparkles,
+  Trash2,
   Undo2,
   Upload,
   Wrench
@@ -40,6 +41,9 @@ interface Props {
   onSelectView: (view: MeasureViewTab) => void;
   onUndo: () => void;
   onSave: () => void;
+  onClearRoofModel: () => void;
+  clearBlockedReason?: string | null;
+  clearScopeNote?: string;
   onToggleFullscreen: () => void;
   onOpenOrderPack: () => void;
   onOpenAssistant: () => void;
@@ -89,6 +93,9 @@ export const MeasureToolbar: React.FC<Props> = ({
   onSelectView,
   onUndo,
   onSave,
+  onClearRoofModel,
+  clearBlockedReason,
+  clearScopeNote,
   onToggleFullscreen,
   onOpenOrderPack,
   onOpenAssistant,
@@ -105,6 +112,7 @@ export const MeasureToolbar: React.FC<Props> = ({
   onSelectPreset
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -124,6 +132,15 @@ export const MeasureToolbar: React.FC<Props> = ({
       window.removeEventListener('keydown', onEsc);
     };
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!isClearConfirmOpen) return;
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsClearConfirmOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isClearConfirmOpen]);
 
   const closeThen = (action: () => void) => () => {
     setMenuOpen(false);
@@ -308,6 +325,66 @@ export const MeasureToolbar: React.FC<Props> = ({
           <Save className="h-3.5 w-3.5" />
           <span>Save</span>
         </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setIsClearConfirmOpen((open) => !open)}
+            title={clearBlockedReason || 'Clear roof model for this job'}
+            aria-label="Clear roof model"
+            aria-haspopup="dialog"
+            aria-expanded={isClearConfirmOpen}
+            aria-disabled={Boolean(clearBlockedReason)}
+            className={`flex h-8 w-8 items-center justify-center rounded text-ink-2 transition-colors ${clearBlockedReason ? 'cursor-not-allowed opacity-40' : 'hover:bg-danger-tint hover:text-danger'} ${UI_FOCUS_RING}`}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+
+          {isClearConfirmOpen ? (
+            <div
+              role="dialog"
+              aria-label="Clear roof model"
+              className="absolute right-0 top-full z-50 mt-1 w-72 rounded-md border border-line bg-surface p-3 shadow-lg"
+            >
+              <div className="text-xs font-semibold text-ink">
+                {clearBlockedReason ? 'Clear is not available' : 'Clear roof model for this job?'}
+              </div>
+              {clearBlockedReason ? (
+                <p className="mt-1 text-xs leading-relaxed text-ink-2">{clearBlockedReason}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-2">
+                    This removes the saved roof model and the measured area. You cannot undo this.
+                  </p>
+                  {clearScopeNote ? (
+                    <p className="mt-1 text-xs leading-relaxed text-ink-2">{clearScopeNote}</p>
+                  ) : null}
+                </>
+              )}
+              <div className="mt-2.5 flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsClearConfirmOpen(false)}
+                  className={`h-8 rounded border border-line bg-raised px-2.5 text-xs font-semibold text-ink-2 transition-colors hover:text-ink ${UI_FOCUS_RING}`}
+                >
+                  {clearBlockedReason ? 'Close' : 'Cancel'}
+                </button>
+                {clearBlockedReason ? null : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsClearConfirmOpen(false);
+                      onClearRoofModel();
+                    }}
+                    className={`h-8 rounded bg-danger px-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 ${UI_FOCUS_RING}`}
+                  >
+                    Clear model
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   );

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { inspectorDrawerVariants } from '../../ui/motion';
-import { CoilMaterial, FlashingProfile, Project, Quote, RoofingProfile } from '../../types/crm';
+import { ActivityLogItem, CoilMaterial, FlashingProfile, Project, Quote, RoofingProfile } from '../../types/crm';
 import {
   EdgeType,
   Point2D,
@@ -239,6 +239,7 @@ interface Props {
     snapshot?: ExactRoofModelSnapshot
   ) => void;
   onUpdateProject?: (project: Project) => void;
+  onUpdateQuote?: (quote: Quote) => void;
   onPushBomToQuote?: (opts: {
     targetQuoteId: string | 'new';
     profile: RoofingProfile;
@@ -375,7 +376,50 @@ function buildFreshStarterRoofState(defaultPitchDeg = 22.5): SavedRoofState {
   };
 }
 
-function getInitialRoofState(projectId?: string, defaultPitchDeg = 22.5): SavedRoofState {
+function isRoofCanvasEmpty(planes: RoofPlane[], levels: RoofLevel[]): boolean {
+  return planes.length === 0 && levels.every((lvl) => lvl.outline.points.length === 0);
+}
+
+function buildBlankStarterRoofState(defaultPitchDeg = 22.5): SavedRoofState {
+  const starter = buildFreshStarterRoofState(defaultPitchDeg);
+  const blankOutline: RoofOutline = {
+    id: `roof-${Date.now()}`,
+    levelId: 'level-1',
+    points: [],
+    edges: []
+  };
+  const blankLevel: RoofLevel = {
+    id: 'level-1',
+    code: 'L1',
+    name: 'Main Roof',
+    eaveHeightM: 2.7,
+    outline: blankOutline,
+    skeleton: []
+  };
+  return {
+    ...starter,
+    selectedPreset: 'custom',
+    outline: blankOutline,
+    skeleton: [],
+    planes: [],
+    levels: [blankLevel],
+    activeLevelId: 'level-1',
+    startPlaneId: null,
+    assets: [],
+    pitchBreaks: [],
+    flashingAssignments: [],
+    stage: 'measuring',
+    measureLocked: false,
+    envelopeSnapshot: null,
+    envelopeHistory: []
+  };
+}
+
+function getInitialRoofState(
+  projectId?: string,
+  defaultPitchDeg = 22.5,
+  clearedAt?: string
+): SavedRoofState {
   try {
     const raw = localStorage.getItem(getProjectStorageKey(projectId));
     if (raw) {
@@ -388,7 +432,9 @@ function getInitialRoofState(projectId?: string, defaultPitchDeg = 22.5): SavedR
     // ignore storage parse failure
   }
 
-  return buildFreshStarterRoofState(defaultPitchDeg);
+  return clearedAt
+    ? buildBlankStarterRoofState(defaultPitchDeg)
+    : buildFreshStarterRoofState(defaultPitchDeg);
 }
 
 export const ExactRoofingHub: React.FC<Props> = ({
@@ -404,6 +450,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
   initialWorkshopView = 'library',
   onSaveToProject,
   onUpdateProject,
+  onUpdateQuote,
   onPushBomToQuote,
   onOpenFlashingOrders,
   onOpenMobileMenu,
@@ -429,7 +476,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     [quotes, project]
   );
   const [initialState] = useState<SavedRoofState>(() =>
-    getInitialRoofState(project?.id, configuredDefaultPitchDeg)
+    getInitialRoofState(project?.id, configuredDefaultPitchDeg, project?.roofModelClearedAt)
   );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -759,11 +806,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   // Hydrate saved snapshot whenever the scoped Project or Quote switches
   const lastHydratedKeyRef = useRef<string>('');
+  const skipNextPersistenceRef = useRef(false);
   const lastEmittedModelUpdatedAtRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
     if (lastHydratedKeyRef.current === entityKey) return;
     lastHydratedKeyRef.current = entityKey;
+    // Do not save the previous job's state under the new job's storage key.
+    skipNextPersistenceRef.current = true;
     clearMultiSelections();
     resetUndoHistory();
 
@@ -841,7 +891,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
         setActiveTab(resolveDefaultTabForStage(hydratedStage, Boolean(snap.measureLocked)));
       }
     } else {
-      const fresh = getInitialRoofState(project?.id);
+      const fresh = getInitialRoofState(
+        project?.id,
+        configuredDefaultPitchDeg,
+        project?.roofModelClearedAt
+      );
       const nextLevels = normalizeLevelsFromState(
         fresh.outline,
         fresh.skeleton || [],
@@ -929,6 +983,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
   useEffect(() => {
     const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
     if (lastHydratedKeyRef.current !== entityKey) return;
+    if (skipNextPersistenceRef.current) {
+      skipNextPersistenceRef.current = false;
+      return;
+    }
+    // A cleared job stays blank. Do not save the empty starter again.
+    if (project?.roofModelClearedAt && isRoofCanvasEmpty(planes, levels)) return;
     try {
       const payload: SavedRoofState = {
         selectedPreset,
@@ -966,6 +1026,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
   }, [
     project?.id,
+    project?.roofModelClearedAt,
     activeQuote?.id,
     selectedPreset,
     outline,
@@ -2431,8 +2492,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
   };
 
-  // Clear Canvas to Start Blank
-  const handleStartBlank = () => {
+  // Reset the canvas to a blank roof (no outline, no faces).
+  const resetToBlankCanvas = (notice = 'Tap canvas points to draw roof') => {
     setSelectedPreset('custom');
     setIsTemplateDropdownOpen(false);
     const blankOutline: RoofOutline = { id: `roof-${Date.now()}`, levelId: 'level-1', points: [], edges: [] };
@@ -2465,7 +2526,86 @@ export const ExactRoofingHub: React.FC<Props> = ({
     clearMultiSelections();
     resetUndoHistory();
     setActiveTab('canvas_plan');
-    triggerNotice('Tap canvas points to draw roof');
+    triggerNotice(notice);
+  };
+
+  // Clear Canvas to Start Blank
+  const handleStartBlank = () => resetToBlankCanvas();
+
+  // A quote can hold the saved model that the Measure screen shows. It cannot
+  // be cleared if the quote is locked, or if this view cannot update quotes.
+  const quoteHoldsRoofModel = Boolean(activeQuote?.roofPlanModel);
+  const quoteModelScopeNote = quoteHoldsRoofModel
+    ? `The saved take-off in quote ${activeQuote?.quoteNumber} is removed too.`
+    : undefined;
+  const clearBlockedReason = !quoteHoldsRoofModel
+    ? null
+    : !onUpdateQuote
+    ? 'Clear is not available in this view. Open the job Measure screen to clear this quote.'
+    : activeQuote?.isLocked || activeQuote?.status === 'accepted'
+    ? `Clear is not available: quote ${activeQuote?.quoteNumber} is locked. Create a new quote version.`
+    : null;
+
+  // Remove the saved roof model and measured area from this job and its quote.
+  const handleClearRoofModel = () => {
+    if (clearBlockedReason) {
+      triggerNotice(clearBlockedReason);
+      return;
+    }
+    if (project?.id) {
+      try {
+        localStorage.removeItem(getProjectStorageKey(project.id));
+      } catch {
+        // ignore storage failure
+      }
+    }
+    resetToBlankCanvas('Roof model cleared. Tap canvas points to draw a new roof.');
+    setEnvelopeSnapshot(null);
+    setEnvelopeHistory([]);
+    setFrozenOrderPack(null);
+    setLifecycleStage('measuring');
+    setMeasureLocked(false);
+    const quoteModelCleared = Boolean(activeQuote?.roofPlanModel && onUpdateQuote);
+    if (activeQuote && onUpdateQuote && activeQuote.roofPlanModel) {
+      const clearedQuote: Quote = { ...activeQuote };
+      delete clearedQuote.roofPlanModel;
+      onUpdateQuote(clearedQuote);
+    }
+    if (project && onUpdateProject) {
+      const clearedAt = new Date().toISOString();
+      const quoteNote = quoteModelCleared
+        ? ` Saved take-off in quote ${activeQuote?.quoteNumber} removed too.`
+        : '';
+      const historyItem: ActivityLogItem = {
+        id: `act-clear-${Date.now()}`,
+        entityId: project.id,
+        entityType: 'project',
+        type: 'status_change',
+        title: 'Roof model cleared',
+        details: `Saved roof model and measured area (${project.roofAreaM2 ?? 0} m²) removed from the job.${quoteNote}`,
+        author: profile?.full_name || activeMemberName || 'ApexMap User',
+        timestamp: clearedAt.replace('T', ' ').slice(0, 16)
+      };
+      const cleared: Project = {
+        ...project,
+        roofAreaM2: 0,
+        roofModelClearedAt: clearedAt,
+        activityFeed: [historyItem, ...(project.activityFeed || [])]
+      };
+      delete cleared.roofPlanModel;
+      delete cleared.roofMapFacets;
+      onUpdateProject(cleared);
+    }
+    if (project?.id) {
+      void logProjectEvent({
+        projectId: project.id,
+        actorId: supabaseUser?.id || profile?.id,
+        actorName: profile?.full_name || activeMemberName,
+        type: 'model_cleared',
+        title: 'Roof model cleared',
+        details: { roof_area_m2_before: project.roofAreaM2 ?? null }
+      });
+    }
   };
 
   // Import Custom Outline
@@ -7917,6 +8057,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
         }}
         onUndo={handleUndo}
         onSave={handleSaveToProject}
+        onClearRoofModel={handleClearRoofModel}
+        clearBlockedReason={clearBlockedReason}
+        clearScopeNote={
+          quoteModelScopeNote
+        }
         onToggleFullscreen={() => setIsFullscreen((value) => !value)}
         onOpenOrderPack={() => {
           setOrderModalTab("orders");

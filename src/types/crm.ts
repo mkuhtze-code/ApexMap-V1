@@ -355,6 +355,8 @@ export interface Project {
   planMarkupAnnotations?: PlanMarkupAnnotation[];
   roofPlanModel?: any;
   roofMapFacets?: any[];
+  /** Set when the roof model is cleared, so the Measure screen opens blank. */
+  roofModelClearedAt?: string;
   aerialGeocode?: {
     lat: number;
     lng: number;

@@ -412,6 +412,7 @@ export const JobShell: React.FC<Props> = ({
             activeQuote={stats.activeQuote}
             activeMemberName={activeMemberName}
             onUpdateProject={onUpdateProject}
+            onUpdateQuote={onUpdateQuote}
             onPushBomToQuote={(opts) => {
               onPushBomToQuote(opts);
               onSelectStage('quote_proposal');

@@ -766,6 +766,8 @@ export interface WallFacet {
   detailConfirmed?: boolean;
   /** Tracks which claddingType was auto-assigned during derive */
   derivedDefaultCladding?: WallCladdingType;
+  /** Wall profile library link. When empty the default weatherboard profile is used. */
+  profileId?: string;
 }
 
 export interface WallPlanEdge {
@@ -959,6 +961,8 @@ export interface OrderPack {
     byCladding: OrderPackWallCladdingLine[];
     openingsSchedule: OrderPackWallOpeningLine[];
     returnNotes: string[];
+    /** Full wall cladding take-off: sheets per face, off-cuts, flashings, battens, cavity, fixings. */
+    wallTakeoff?: import('./wallTakeoff').WallTakeoffResult;
   };
   completenessReport: TakeoffCompletenessReport;
 }

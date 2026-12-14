@@ -1645,6 +1645,7 @@ export default function App() {
               )}
 
               {(activeTab === 'catalogue' ||
+                activeTab === 'wall_profiles' ||
                 activeTab === 'flashing_library' ||
                 activeTab === 'flashing_orders' ||
                 activeTab === 'inventory' ||

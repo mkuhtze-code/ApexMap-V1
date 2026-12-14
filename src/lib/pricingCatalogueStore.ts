@@ -9,6 +9,7 @@
 
 import { isSupabaseConfigured, supabase } from './supabase';
 import { MasterPricingCatalogue } from '../types/crm';
+import { readWallProfilesFromCatalogue, setActiveWallProfiles } from '../utils/wallProfileLibrary';
 
 export const PRICING_CATALOGUE_STORAGE_KEY = 'archtech_pricing_catalogue';
 export const PRICING_MATRIX_STORAGE_KEY = 'archtech_dynamic_pricing_matrix';
@@ -36,8 +37,11 @@ function safeParse<T>(raw: string | null): T | null {
 export function readCachedCatalogue(fallback: MasterPricingCatalogue): MasterPricingCatalogue {
   if (typeof localStorage === 'undefined') return fallback;
   const parsed = safeParse<MasterPricingCatalogue>(localStorage.getItem(PRICING_CATALOGUE_STORAGE_KEY));
-  if (!parsed || !Array.isArray(parsed.profileMaterialPrices)) return fallback;
-  return {
+  if (!parsed || !Array.isArray(parsed.profileMaterialPrices)) {
+    setActiveWallProfiles(readWallProfilesFromCatalogue(fallback));
+    return fallback;
+  }
+  const merged: MasterPricingCatalogue = {
     ...fallback,
     ...parsed,
     profileMaterialPrices: parsed.profileMaterialPrices,
@@ -46,6 +50,8 @@ export function readCachedCatalogue(fallback: MasterPricingCatalogue): MasterPri
     hardwareCatalogue: Array.isArray(parsed.hardwareCatalogue) ? parsed.hardwareCatalogue : fallback.hardwareCatalogue,
     priceBook: Array.isArray(parsed.priceBook) ? parsed.priceBook : fallback.priceBook
   };
+  setActiveWallProfiles(readWallProfilesFromCatalogue(merged));
+  return merged;
 }
 
 export function writeCachedCatalogue(catalogue: MasterPricingCatalogue): void {

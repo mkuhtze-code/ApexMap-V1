@@ -18,6 +18,13 @@ import {
   WallCladdingTextureSet
 } from './roofMaterials';
 import { Roof3DBounds } from './roofMeshBuilder';
+import { resolveWallProfileForFacet } from '../../../utils/wallProfileLibrary';
+import {
+  buildBattenBoxes,
+  buildCladdingDetailBoxes,
+  getWallAssembly,
+  profileFinishMaterial
+} from './wallCladdingGeometry';
 
 interface SanitizedOpening {
   raw: WallOpening;
@@ -538,6 +545,11 @@ export function buildWallPlan3DGroup(params: {
         roofProfilePts: useRoofProfile ? roofProfileLocal : undefined
       });
 
+      const wallProfile = resolveWallProfileForFacet(facet);
+      const assembly = getWallAssembly(wallProfile, wallThickness);
+      const finish = profileFinishMaterial(wallProfile);
+      const useProfileFinish = shadingMode !== 'facet_zones' && reg.claddingType !== 'none';
+      const isDetailedFinish = !isWireframe && !isDimmedByFilter && reg.claddingType !== 'none';
       const vis = getCladdingVisualProps(reg.claddingType, shadingMode, wallTextures);
       const baseEmissiveHex = isSelected
         ? '#0284c7'
@@ -556,10 +568,10 @@ export function buildWallPlan3DGroup(params: {
 
       const wallMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color(vis.color),
+          color: new THREE.Color(useProfileFinish ? finish.color : vis.color),
           map: vis.map,
-          roughness: vis.roughness,
-          metalness: vis.metalness,
+          roughness: useProfileFinish ? finish.roughness : vis.roughness,
+          metalness: useProfileFinish ? finish.metalness : vis.metalness,
           normalMap: vis.normalMap,
           roughnessMap: vis.roughnessMap,
           bumpMap: vis.bumpMap,
@@ -567,7 +579,7 @@ export function buildWallPlan3DGroup(params: {
           aoMapIntensity: vis.aoMap ? vis.aoMapIntensity : 0,
           bumpScale: vis.bumpScale,
           normalScale: new THREE.Vector2(vis.normalScale, vis.normalScale),
-          envMapIntensity: vis.envMapIntensity,
+          envMapIntensity: useProfileFinish ? finish.envMapIntensity : vis.envMapIntensity,
           emissive: new THREE.Color(baseEmissiveHex),
           emissiveIntensity: baseEmissiveIntensity,
           transparent: isDimmedByFilter,
@@ -577,14 +589,15 @@ export function buildWallPlan3DGroup(params: {
       );
 
       shapes.forEach((shape) => {
+        // Layer 1: structural core, with the openings cut through it.
         const wallGeo = trackGeo(
           new THREE.ExtrudeGeometry(shape, {
-            depth: wallThickness,
+            depth: assembly.coreT,
             bevelEnabled: false,
             steps: 1
           })
         );
-        wallGeo.translate(0, 0, -wallThickness / 2);
+        wallGeo.translate(0, 0, assembly.zBack);
         if (wallGeo.attributes.uv) {
           wallGeo.setAttribute('uv2', wallGeo.attributes.uv);
         }
@@ -599,6 +612,45 @@ export function buildWallPlan3DGroup(params: {
         };
         facetGroup.add(wallMesh);
         selectableMeshes.push(wallMesh);
+
+        if (isDetailedFinish) {
+          // Layer 3: underlay over the cavity face.
+          if (wallProfile.underlay) {
+            const ulDepth = Math.min(0.004, Math.max(0.001, assembly.cavityT));
+            const ulGeo = trackGeo(
+              new THREE.ExtrudeGeometry(shape, { depth: ulDepth, bevelEnabled: false, steps: 1 })
+            );
+            ulGeo.translate(0, 0, assembly.zCoreFront + Math.max(0, assembly.cavityT - ulDepth));
+            const ulMesh = new THREE.Mesh(
+              ulGeo,
+              trackMat(
+                new THREE.MeshStandardMaterial({
+                  color: '#c8ccd2',
+                  roughness: 0.96,
+                  metalness: 0.02,
+                  wireframe: isWireframe
+                })
+              )
+            );
+            ulMesh.receiveShadow = true;
+            facetGroup.add(ulMesh);
+          }
+
+          // Layer 5: cladding backing sheet behind the board or rib detail.
+          const backingDepth = Math.max(0.0015, Math.min(0.003, assembly.cladT * 0.5));
+          const backingGeo = trackGeo(
+            new THREE.ExtrudeGeometry(shape, {
+              depth: backingDepth,
+              bevelEnabled: false,
+              steps: 1
+            })
+          );
+          backingGeo.translate(0, 0, assembly.zCladBase);
+          const backingMesh = new THREE.Mesh(backingGeo, wallMat);
+          backingMesh.castShadow = false;
+          backingMesh.receiveShadow = true;
+          facetGroup.add(backingMesh);
+        }
 
         if (isSelected || isHighlightedByFilter || isWireframe) {
           const edgesGeo = trackGeo(new THREE.EdgesGeometry(wallGeo, 25));
@@ -617,6 +669,42 @@ export function buildWallPlan3DGroup(params: {
         }
       });
 
+      // Layers 2 and 5: cavity battens, then the real board or tray profile.
+      if (isDetailedFinish) {
+        const battenMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: '#a8896b',
+            roughness: 0.88,
+            metalness: 0.02,
+            wireframe: isWireframe
+          })
+        );
+        buildBattenBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach((b) => {
+          const battenMesh = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d)),
+            battenMat
+          );
+          battenMesh.position.set(b.x, b.y, b.z);
+          battenMesh.castShadow = true;
+          battenMesh.receiveShadow = true;
+          facetGroup.add(battenMesh);
+        });
+
+        buildCladdingDetailBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach(
+          (b) => {
+            const detailMesh = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d)),
+              wallMat
+            );
+            detailMesh.position.set(b.x, b.y, b.z);
+            detailMesh.castShadow = true;
+            detailMesh.receiveShadow = true;
+            detailMesh.userData = { wallFacetId: facet.id, baseEmissiveHex, baseEmissiveIntensity };
+            facetGroup.add(detailMesh);
+          }
+        );
+      }
+
       // Architectural Z-flashing divider bar at horizontal dado / band seams
       if (regionsToBuild.length >= 2 && reg.vEndM < H - 0.04 && reg.uEndM - reg.uStartM > 0.25 && !isDimmedByFilter) {
         const divSpan = reg.uEndM - reg.uStartM;
@@ -629,29 +717,37 @@ export function buildWallPlan3DGroup(params: {
         facetGroup.add(divBar);
       }
 
-      // Cladding sheet / panel joint cues (clipped cleanly above/below openings when showSheetSeams enabled)
-      if (
-        showSheetSeams &&
-        !isWireframe &&
-        !isDimmedByFilter &&
-        (reg.claddingType === 'profiled_metal' || reg.claddingType === 'fibre_cement')
-      ) {
-        const pitchM = reg.claddingType === 'profiled_metal' ? 0.762 : 1.2;
-        const maxSeams = 28;
+      // Panel sheet joints at the real cover width. Boards and trays already
+      // show every joint through their own profile geometry.
+      if (showSheetSeams && isDetailedFinish && wallProfile.category === 'panel') {
+        const pitchM = Math.max(0.2, wallProfile.coverWidthMm / 1000);
+        const maxSeams = 60;
         let seamCount = 0;
         for (
           let su = reg.uStartM + pitchM;
-          su < reg.uEndM - 0.14 && seamCount < maxSeams;
+          su < reg.uEndM - 0.05 && seamCount < maxSeams;
           su += pitchM
         ) {
           seamCount += 1;
-          const hitsOpening = sanitizedOpenings.some((op) => su > op.u0 - 0.02 && su < op.u1 + 0.02);
-          if (hitsOpening) continue;
-          const seamH = Math.max(0.1, reg.vEndM - reg.vStartM - 0.04);
-          const seamGeo = trackGeo(new THREE.BoxGeometry(0.011, seamH, wallThickness + 0.008));
-          const seamMesh = new THREE.Mesh(seamGeo, seamLineMat);
-          seamMesh.position.set(su, reg.vStartM + (reg.vEndM - reg.vStartM) / 2, 0);
-          facetGroup.add(seamMesh);
+          const cuts = sanitizedOpenings
+            .filter((op) => su > op.u0 - 0.02 && su < op.u1 + 0.02)
+            .map((op) => [op.v0, op.v1] as [number, number])
+            .sort((a, b) => a[0] - b[0]);
+          let cursor = reg.vStartM;
+          const spans: Array<[number, number]> = [];
+          cuts.forEach(([a, b]) => {
+            if (a - cursor >= 0.05) spans.push([cursor, a]);
+            cursor = Math.max(cursor, b);
+          });
+          if (reg.vEndM - cursor >= 0.05) spans.push([cursor, reg.vEndM]);
+          spans.forEach(([a, b]) => {
+            const seamGeo = trackGeo(
+              new THREE.BoxGeometry(0.008, b - a, assembly.cladT + 0.002)
+            );
+            const seamMesh = new THREE.Mesh(seamGeo, seamLineMat);
+            seamMesh.position.set(su, (a + b) / 2, assembly.zOuter - assembly.cladT / 2);
+            facetGroup.add(seamMesh);
+          });
         }
       }
 

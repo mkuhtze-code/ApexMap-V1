@@ -40,6 +40,7 @@ export type NavTab =
   | 'flashing_orders'
   | 'inventory'
   | 'catalogue'
+  | 'wall_profiles'
   | 'automations'
   | 'client_portal'
   | 'settings'

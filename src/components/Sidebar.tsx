@@ -44,6 +44,7 @@ export type NavTab =
   | 'client_portal'
   | 'settings'
   | 'account'
+  | 'signin'
   | 'admin'
   | 'admin_mcp_keys'
   | 'admin_learning';
@@ -114,13 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsClientPortalMode,
   onQuickNewJob
 }) => {
-  const {
-    activeRole,
-    profile,
-    supabaseConfigured,
-    supabaseUser,
-    connectSupabaseGoogle
-  } = useAuth();
+  const { activeRole, profile, supabaseConfigured, supabaseUser } = useAuth();
 
   const canCreate = canCreateProject(activeRole);
   const isAdminUser = canManageUsers(activeRole);
@@ -714,13 +709,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {supabaseConfigured && !supabaseUser && !isCollapsed && (
           <button
             type="button"
-            onClick={() => {
-              connectSupabaseGoogle();
-            }}
+            onClick={() => navigateTo('signin')}
             className="w-full py-1.5 px-2.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <LogIn className="w-3.5 h-3.5 shrink-0" />
-            <span>Sign in with Google</span>
+            <span>Sign in</span>
           </button>
         )}
 

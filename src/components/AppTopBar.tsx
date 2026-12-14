@@ -7,6 +7,8 @@ import { UI_FOCUS_RING } from '../ui/tokens';
 interface Props {
   project?: Project;
   userName?: string;
+  showSignIn?: boolean;
+  onSignIn?: () => void;
   onOpenJob: () => void;
   onOpenJobs: () => void;
   onOpenSearch: () => void;
@@ -32,6 +34,8 @@ function initialsOf(name?: string): string {
 export const AppTopBar: React.FC<Props> = ({
   project,
   userName,
+  showSignIn = false,
+  onSignIn,
   onOpenJob,
   onOpenJobs,
   onOpenSearch,
@@ -79,6 +83,17 @@ export const AppTopBar: React.FC<Props> = ({
               ⌘K
             </kbd>
           </button>
+
+          {showSignIn && onSignIn && (
+            <button
+              type="button"
+              onClick={onSignIn}
+              title="Sign in with your email and password"
+              className={`flex h-9 items-center gap-1.5 rounded border border-line bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-raised ${UI_FOCUS_RING}`}
+            >
+              Sign in
+            </button>
+          )}
 
           <button
             type="button"

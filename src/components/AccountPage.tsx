@@ -34,12 +34,14 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface AccountPageProps {
   onOpenSettings?: () => void;
+  onOpenSignIn?: () => void;
   onOpenAdminUsers?: () => void;
   onPreferencesUpdated?: (prefs: UserPreferences) => void;
 }
 
 export const AccountPage: React.FC<AccountPageProps> = ({
   onOpenSettings,
+  onOpenSignIn,
   onOpenAdminUsers,
   onPreferencesUpdated
 }) => {
@@ -299,8 +301,8 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                   <div className="text-slate-500 mt-0.5">
                     {supabaseConfigured
                       ? supabaseUser
-                        ? `Signed in via Google · ${supabaseUser.email}`
-                        : 'Not signed in to Supabase — currently using local workspace preview'
+                        ? `Signed in · ${supabaseUser.email}`
+                        : 'Not signed in — sign in with your email and password to use the workspace database'
                       : 'Running in local preview workspace (Supabase env not configured)'}
                   </div>
                 </div>
@@ -308,11 +310,15 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (onOpenSignIn) {
+                        onOpenSignIn();
+                        return;
+                      }
                       connectSupabaseGoogle();
                     }}
                     className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    Sign in with Google
+                    Sign in
                   </button>
                 ) : (
                   <span className="text-[11px] font-semibold text-emerald-700 whitespace-nowrap shrink-0">
@@ -531,7 +537,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               <div className="py-2.5 flex items-center justify-between gap-2">
                 <dt className="text-slate-500">Auth Provider</dt>
                 <dd className="font-medium text-slate-900 text-right">
-                  {supabaseUser ? 'Google / Supabase Auth' : 'Local Workspace Preview'}
+                  {supabaseUser
+                    ? supabaseUser.app_metadata?.provider === 'google'
+                      ? 'Google / Supabase Auth'
+                      : 'Email & password / Supabase Auth'
+                    : 'Local Workspace Preview'}
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">

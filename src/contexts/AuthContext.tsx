@@ -11,9 +11,13 @@ import {
 } from '../lib/googleAuth';
 import {
   isSupabaseConfigured,
+  requestSupabasePasswordReset,
+  signInWithSupabaseEmail,
   signInWithSupabaseGoogle,
   signOutSupabase,
-  supabase
+  signUpWithSupabaseEmail,
+  supabase,
+  updateSupabasePassword
 } from '../lib/supabase';
 import { ensureUserProfileFromAuth } from '../lib/projectsRepository';
 
@@ -39,6 +43,27 @@ interface AuthContextValue {
   connectSupabaseGoogle: () => Promise<{ error: string | null }>;
   updateOwnProfile: (updates: { fullName?: string }) => Promise<{ ok: boolean; error?: string }>;
   signOutAll: () => Promise<void>;
+
+  // Email + password auth
+  signUpWithEmail: (input: {
+    email: string;
+    password: string;
+    fullName?: string;
+  }) => Promise<EmailAuthOutcome>;
+  signInWithEmail: (input: {
+    email: string;
+    password: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  updatePassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  passwordRecovery: boolean;
+  clearPasswordRecovery: () => void;
+}
+
+export interface EmailAuthOutcome {
+  ok: boolean;
+  needsEmailConfirmation?: boolean;
+  error?: string;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,6 +80,46 @@ const LOCAL_FALLBACK_PROFILE: ProfileRow = {
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString()
 };
+
+/**
+ * Build a profile straight from the auth user. Used when the profiles table or
+ * its sync trigger is not available yet, so sign-in still works before the
+ * database migration has run.
+ */
+function buildProfileFromAuthUser(user: SupabaseUser): ProfileRow {
+  const meta = (user.user_metadata || {}) as Record<string, unknown>;
+  const metaName =
+    (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+    (typeof meta.name === 'string' && meta.name.trim()) ||
+    '';
+  const emailName = user.email ? user.email.split('@')[0] : '';
+  const now = new Date().toISOString();
+  return {
+    id: user.id,
+    full_name: metaName || emailName || 'Archtech User',
+    email: user.email || '',
+    avatar_url:
+      (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+      (typeof meta.picture === 'string' && meta.picture) ||
+      null,
+    role_default: 'estimator',
+    is_active: true,
+    created_at: now,
+    updated_at: now
+  };
+}
+
+/** True when the browser was opened from a password recovery link. */
+function isPasswordRecoveryUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('auth') === 'recovery') return true;
+    return /(?:^|&)type=recovery(?:&|$)/.test(window.location.hash.replace(/^#/, ''));
+  } catch {
+    return false;
+  }
+}
 
 function readLocalFallbackProfile(): ProfileRow {
   if (typeof localStorage === 'undefined') return LOCAL_FALLBACK_PROFILE;
@@ -99,6 +164,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [demoRole, setDemoRoleState] = useState<AppRoleName>('admin');
   const [isAuthReady, setIsAuthReady] = useState<boolean>(!isSupabaseConfigured);
+  const [passwordRecovery, setPasswordRecovery] = useState<boolean>(() =>
+    isPasswordRecoveryUrl()
+  );
 
   // Initialize Firebase Google Drive auth listener
   useEffect(() => {
@@ -136,7 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           user_metadata: user.user_metadata
         });
         if (!cancelled) {
-          setProfile(resolved);
+          setProfile(resolved ?? buildProfileFromAuthUser(user));
           setIsAuthReady(true);
         }
       } else {
@@ -149,7 +217,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       syncSession(data.session?.user ?? null);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      }
+      if (event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
+      }
       syncSession(session?.user ?? null);
     });
 
@@ -195,6 +269,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const connectSupabaseGoogle = async () => {
     return signInWithSupabaseGoogle();
+  };
+
+  const signUpWithEmail = async (input: {
+    email: string;
+    password: string;
+    fullName?: string;
+  }): Promise<EmailAuthOutcome> => {
+    const res = await signUpWithSupabaseEmail(input);
+    if (res.error) return { ok: false, error: res.error };
+    return { ok: true, needsEmailConfirmation: res.needsEmailConfirmation };
+  };
+
+  const signInWithEmail = async (input: {
+    email: string;
+    password: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const res = await signInWithSupabaseEmail(input);
+    if (res.error) return { ok: false, error: res.error };
+    return { ok: true };
+  };
+
+  const requestPasswordReset = async (
+    email: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await requestSupabasePasswordReset(email);
+    if (res.error) return { ok: false, error: res.error };
+    return { ok: true };
+  };
+
+  const updatePassword = async (
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await updateSupabasePassword(newPassword);
+    if (res.error) return { ok: false, error: res.error };
+    return { ok: true };
+  };
+
+  const clearPasswordRecovery = () => {
+    setPasswordRecovery(false);
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('auth') === 'recovery') {
+        url.searchParams.delete('auth');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore malformed URLs
+    }
   };
 
   const isLocalFallbackMode = !isSupabaseConfigured || !supabaseUser;
@@ -253,6 +376,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOutAll = async () => {
+    setPasswordRecovery(false);
     await Promise.all([disconnectGoogleDrive(), signOutSupabase()]);
     if (!isSupabaseConfigured) {
       setProfile(localFallbackProfile);
@@ -286,7 +410,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDemoRole,
         connectSupabaseGoogle,
         updateOwnProfile,
-        signOutAll
+        signOutAll,
+        signUpWithEmail,
+        signInWithEmail,
+        requestPasswordReset,
+        updatePassword,
+        passwordRecovery,
+        clearPasswordRecovery
       }}
     >
       {children}

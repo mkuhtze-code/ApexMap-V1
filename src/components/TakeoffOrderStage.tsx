@@ -12,6 +12,7 @@ import {
   Layers,
   Package,
   Printer,
+  Receipt,
   Ruler,
   ShoppingCart
 } from 'lucide-react';
@@ -41,6 +42,8 @@ import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
+import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
+import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { findSupplierBranch } from '../lib/suppliers';
 import { formatNZD } from '../utils/formatters';
@@ -121,6 +124,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [orderGuardError, setOrderGuardError] = useState<string | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<OnsiteMaterialOrder | null>(null);
 
   const selectedDeliveryMethod =
     enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
@@ -298,6 +302,25 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       }
     });
     setSavedNotice(`Saved supplier order ${markedOrder.orderNumber} (${markedOrder.items.length} lines).`);
+    setTimeout(() => setSavedNotice(null), 4000);
+  };
+
+  const handleSaveOrderInvoice = (updated: OnsiteMaterialOrder) => {
+    onUpdateProject({
+      ...project,
+      materialOrders: (project.materialOrders || []).map((order) =>
+        order.id === updated.id ? updated : order
+      )
+    });
+    setInvoiceOrder(null);
+    const invoiceLabel = updated.invoiceNumber
+      ? `invoice ${updated.invoiceNumber}`
+      : 'the invoice cost';
+    setSavedNotice(
+      updated.invoiceCostNZD
+        ? `Saved ${invoiceLabel} for ${updated.orderNumber} (${formatNZD(updated.invoiceCostNZD)} ex GST).`
+        : `Marked ${updated.orderNumber} received. Invoice cost pending.`
+    );
     setTimeout(() => setSavedNotice(null), 4000);
   };
 
@@ -693,7 +716,26 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     <div className="text-[11px] text-slate-300 truncate">
                       {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
                     </div>
+                    {orderInvoiceCostNZD(ord) > 0 ? (
+                      <div className="text-[11px] text-emerald-300 mt-0.5">
+                        Invoice {ord.invoiceNumber || '(no number)'} ·{' '}
+                        {formatNZD(orderInvoiceCostNZD(ord))} ex GST
+                      </div>
+                    ) : ord.status === 'Received On Site' ? (
+                      <div className="text-[11px] text-amber-300 mt-0.5">
+                        Invoice cost pending
+                      </div>
+                    ) : null}
                   </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceOrder(ord)}
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Receipt className="w-3 h-3" />
+                    <span>{ord.status === 'Received On Site' ? 'Invoice' : 'Receive'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -711,12 +753,20 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     <Download className="w-3 h-3" />
                     <span>CSV</span>
                   </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         )}
       </div>
+
+      <SupplierOrderInvoiceModal
+        order={invoiceOrder}
+        receivedBy={activeMemberName}
+        onClose={() => setInvoiceOrder(null)}
+        onSave={handleSaveOrderInvoice}
+      />
     </div>
   );
 };

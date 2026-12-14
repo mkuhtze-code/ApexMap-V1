@@ -1163,10 +1163,20 @@ export interface OnsiteMaterialOrder {
     quantity: number;
     unit: string;
     urgencyReason?: string;
+    /** Real supplier invoice cost for one unit, GST exclusive. */
+    invoiceUnitCostNZD?: number;
   }[];
   deliverySiteAddress: string;
   status: 'Draft' | 'Sent to The Roofing Store' | 'Dispatched / In Transit' | 'Received On Site';
   deliveryEta?: string;
+  /** Supplier invoice number recorded when the order is received. */
+  invoiceNumber?: string;
+  /** Date printed on the supplier invoice. */
+  invoiceDate?: string;
+  /** Sum of quantity x invoice unit cost, GST exclusive. */
+  invoiceCostNZD?: number;
+  receivedAt?: string;
+  receivedBy?: string;
   /** Branch lead time in days, from the supplier register. */
   leadTimeDays?: number;
   /** Branch freight for this order, from the supplier register. */

@@ -43,6 +43,7 @@ import {
   CheckCircle2,
   Printer,
   Download,
+  Receipt,
   Clock,
   Wind,
   Droplets,
@@ -60,7 +61,9 @@ import { FlashingWorkshop } from './FlashingWorkshop';
 import { PlanMarkupTool } from './PlanMarkupTool';
 import { calculateSlopeDistanceMm } from '../utils/planGeometry';
 import { ARCHITECTURAL_FLASHING_PRESETS } from '../utils/sheetMetalGeometry';
-import { formatDate, formatTimeAgo } from '../utils/formatters';
+import { formatDate, formatNZDWithDecimals, formatTimeAgo } from '../utils/formatters';
+import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
+import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 
 // Specialized Long-Run Roofing Modules
 import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
@@ -158,6 +161,37 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const [selectedPlanForMarkup, setSelectedPlanForMarkup] = useState<ArchitecturalPlan | null>(null);
   const [feedFilter, setFeedFilter] = useState<'all' | 'photos' | 'measures' | 'snags' | 'logs'>('all');
   const [showPs3Preview, setShowPs3Preview] = useState(false);
+  const [invoiceOrder, setInvoiceOrder] = useState<OnsiteMaterialOrder | null>(null);
+
+  const handleSaveOrderInvoice = (updated: OnsiteMaterialOrder) => {
+    if (!selectedProject) return;
+    const invoiceActivity: ActivityLogItem = {
+      id: `act-${Date.now()}`,
+      entityId: selectedProject.id,
+      entityType: 'project',
+      type: 'material_order',
+      title: `Supplier invoice ${updated.invoiceNumber || 'cost'} · ${updated.orderNumber}`,
+      details: updated.invoiceCostNZD
+        ? `Received ${updated.supplier} order ${updated.orderNumber} with an invoice cost of ${formatNZDWithDecimals(updated.invoiceCostNZD)} ex GST. Recorded by ${activeMember.name}.`
+        : `Marked ${updated.supplier} order ${updated.orderNumber} received with no invoice cost yet. Recorded by ${activeMember.name}.`,
+      author: activeMember.name,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
+    };
+    onUpdateProject({
+      ...selectedProject,
+      materialOrders: (selectedProject.materialOrders || []).map((order) =>
+        order.id === updated.id ? updated : order
+      ),
+      activityFeed: [invoiceActivity, ...(selectedProject.activityFeed || [])]
+    });
+    setInvoiceOrder(null);
+    setSyncNotice(
+      updated.invoiceCostNZD
+        ? `Saved invoice cost for ${updated.orderNumber}.`
+        : `Marked ${updated.orderNumber} received. Invoice cost pending.`
+    );
+    setTimeout(() => setSyncNotice(null), 4000);
+  };
 
   const isOrdersSection = section === 'order_sheets' || section === 'order_flashings' || section === 'cut_lists';
   const isFieldSection = section === 'home' || section === 'survey' || section === 'files' || section === 'qa' || section === 'tasks' || section === 'orders' || section === 'photos';
@@ -1019,6 +1053,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               { id: 'files' as const, label: `Plans (${plans.length})`, icon: FileText },
               { id: 'qa' as const, label: 'NZBC PS3 QA', icon: ShieldCheck },
               { id: 'tasks' as const, label: `Snags (${openSnags.length})`, icon: AlertTriangle },
+              { id: 'orders' as const, label: `Orders (${orders.length})`, icon: ShoppingCart },
               { id: 'photos' as const, label: `Photos (${photos.length})`, icon: Camera }
             ] as const
           ).map((item) => {
@@ -1850,13 +1885,23 @@ export const OnsiteJobHub: React.FC<Props> = ({
             <div className="divide-y divide-slate-100">
               {orders.map((o) => (
                 <div key={o.id} className="p-4 hover:bg-slate-50/60 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-mono text-xs font-bold bg-slate-100 px-2.5 py-0.5 rounded text-slate-800">
                       {o.orderNumber}
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                      {o.status}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                        {o.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrder(o)}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Receipt className="w-3 h-3" />
+                        <span>{o.status === 'Received On Site' ? 'Invoice cost' : 'Receive'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="text-xs font-bold text-slate-900">{o.supplier}</div>
@@ -1869,6 +1914,22 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     <span>Ordered by {o.orderedBy}</span>
                     <span>ETA: {o.deliveryEta || 'Standard delivery'}</span>
                   </div>
+
+                  {orderInvoiceCostNZD(o) > 0 ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                      <span className="truncate">
+                        Invoice {o.invoiceNumber || '(no number)'}
+                        {o.invoiceDate ? ` · ${formatDate(o.invoiceDate)}` : ''}
+                      </span>
+                      <span className="font-mono font-bold shrink-0">
+                        {formatNZDWithDecimals(orderInvoiceCostNZD(o))} ex GST
+                      </span>
+                    </div>
+                  ) : o.status === 'Received On Site' ? (
+                    <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      Received, invoice cost pending
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -2543,6 +2604,13 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      <SupplierOrderInvoiceModal
+        order={invoiceOrder}
+        receivedBy={activeMember.name}
+        onClose={() => setInvoiceOrder(null)}
+        onSave={handleSaveOrderInvoice}
+      />
 
       {/* STICKY MOBILE BOTTOM THUMB DOCK FOR APEXMAP ONSITE */}
       <nav

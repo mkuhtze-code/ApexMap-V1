@@ -56,11 +56,11 @@ export const WeatherTightSequence: React.FC<Props> = ({
   return (
     <div className="space-y-3">
       {/* Today's Plan Single-Line Summary */}
-      <div className="px-3 py-2.5 rounded-xl bg-slate-950/90 border border-sky-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div className="px-3 py-2.5 rounded-xl bg-cobalt-tint border border-cobalt/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
-          <CloudRain className="w-4 h-4 text-sky-400 shrink-0" />
-          <span className="font-semibold text-sky-300 shrink-0">Today&apos;s plan:</span>
-          <span className="text-slate-100 truncate">
+          <CloudRain className="w-4 h-4 text-cobalt shrink-0" />
+          <span className="font-semibold text-cobalt shrink-0">Today&apos;s plan:</span>
+          <span className="text-ink truncate">
             {latestTodayPlan
               ? latestTodayPlan.note
               : isComplete
@@ -71,8 +71,8 @@ export const WeatherTightSequence: React.FC<Props> = ({
           </span>
         </div>
         {(latestTodayPlan?.date || showDeliveryDate || showInstallDate) && (
-          <span className="text-[11px] font-mono text-slate-400 shrink-0 flex items-center gap-2 tabular-nums">
-            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+          <span className="text-[11px] font-mono text-muted shrink-0 flex items-center gap-2 tabular-nums">
+            <Calendar className="w-3.5 h-3.5 text-muted" />
             {latestTodayPlan?.date ? (
               <span>{formatDate(latestTodayPlan.date)}</span>
             ) : showInstallDate && project.installStartDate ? (
@@ -93,31 +93,31 @@ export const WeatherTightSequence: React.FC<Props> = ({
               key={step.day}
               className={`px-3 py-2.5 rounded-xl border text-xs flex items-start gap-2.5 ${
                 step.done
-                  ? 'bg-emerald-950/20 border-emerald-500/35'
+                  ? 'bg-success-tint border-success/30'
                   : step.active
-                  ? 'bg-sky-950/25 border-sky-500/45'
-                  : 'bg-slate-900/60 border-slate-800'
+                  ? 'bg-cobalt-tint border-cobalt/40'
+                  : 'bg-raised border-line'
               }`}
             >
               <Icon
                 className={`w-4 h-4 shrink-0 mt-0.5 ${
-                  step.done ? 'text-emerald-400' : step.active ? 'text-sky-400' : 'text-slate-500'
+                  step.done ? 'text-success' : step.active ? 'text-cobalt' : 'text-muted'
                 }`}
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-[11px] text-slate-400">{step.day}</span>
+                  <span className="font-mono font-bold text-[11px] text-muted">{step.day}</span>
                   {step.done ? (
-                    <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                    <span className="text-[11px] font-semibold text-success flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3" />
                       <span>Done</span>
                     </span>
                   ) : step.active ? (
-                    <span className="text-[11px] font-semibold text-sky-300">Active</span>
+                    <span className="text-[11px] font-semibold text-cobalt">Active</span>
                   ) : null}
                 </div>
-                <div className="font-bold text-white mt-0.5">{step.title}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{step.summary}</div>
+                <div className="font-bold text-ink mt-0.5">{step.title}</div>
+                <div className="text-[11px] text-muted mt-0.5">{step.summary}</div>
               </div>
             </div>
           );
@@ -130,10 +130,10 @@ export const WeatherTightSequence: React.FC<Props> = ({
           {approvedNotes.slice(1, 4).map((n) => (
             <div
               key={n.id}
-              className="px-3 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800 text-xs flex items-center justify-between gap-2"
+              className="px-3 py-1.5 rounded-lg bg-raised border border-line text-xs flex items-center justify-between gap-2"
             >
-              <span className="text-slate-200 truncate">{n.note}</span>
-              <span className="text-[11px] font-mono text-slate-500 shrink-0 tabular-nums">
+              <span className="text-ink truncate">{n.note}</span>
+              <span className="text-[11px] font-mono text-muted shrink-0 tabular-nums">
                 {formatDate(n.date)}
               </span>
             </div>
@@ -144,7 +144,7 @@ export const WeatherTightSequence: React.FC<Props> = ({
       {/* Approved Site Photos */}
       {showPhotos && approvedPhotos.length > 0 && (
         <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+          <div className="text-[11px] font-semibold text-muted flex items-center gap-1.5">
             <Camera className="w-3.5 h-3.5" />
             <span>Site Photos ({approvedPhotos.length})</span>
           </div>
@@ -152,14 +152,14 @@ export const WeatherTightSequence: React.FC<Props> = ({
             {approvedPhotos.slice(0, 8).map((ph) => (
               <div
                 key={ph.id}
-                className="rounded-lg overflow-hidden bg-slate-900 border border-slate-800"
+                className="rounded-lg overflow-hidden bg-raised border border-line"
               >
                 <img
                   src={ph.url}
                   alt={ph.caption}
                   className="w-full aspect-video object-cover"
                 />
-                <div className="px-2 py-1 text-[10px] text-slate-300 truncate">
+                <div className="px-2 py-1 text-[11px] text-ink-2 truncate">
                   {ph.caption || ph.phase}
                 </div>
               </div>

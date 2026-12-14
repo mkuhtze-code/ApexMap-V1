@@ -71,6 +71,32 @@ export function generateClientQuoteToken(quoteId: string, version: number): stri
 }
 
 /**
+ * Generates the staff-only key that allows a published quote copy to change.
+ * The client link never carries this key.
+ */
+export function generateQuoteManageToken(quoteId: string, version: number): string {
+  const bytes = new Uint8Array(32);
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const randomSuffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `mg_${quoteId.replace(/[^a-zA-Z0-9]/g, '')}_v${version}_${randomSuffix}`;
+}
+
+/** Adds a staff-only update key when a quote does not have one yet. */
+export function ensureQuoteManageToken(quote: Quote): Quote {
+  if (quote.clientManageToken) return quote;
+  return {
+    ...quote,
+    clientManageToken: generateQuoteManageToken(quote.id, quote.version || 1)
+  };
+}
+
+/**
  * Immutability check: Price matrix updates apply ONLY to open quotes. NEVER to accepted quotes.
  */
 export function canApplyPriceMatrix(quote: Quote): boolean {

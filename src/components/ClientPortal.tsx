@@ -37,7 +37,7 @@ import {
   getEffectiveQuoteStatus,
   isQuoteExpired
 } from '../utils/quoteVersioning';
-import { acceptClientQuote, publishClientQuote } from '../lib/clientQuoteApi';
+import { acceptClientQuote } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
 import { ClientPortalRoofView } from './portal/ClientPortalRoofView';
 import { WeatherTightSequence } from './portal/WeatherTightSequence';
@@ -51,6 +51,7 @@ interface Props {
   quotes?: Quote[];
   activeQuoteId?: string;
   clientToken?: string;
+  hideStaffLink?: boolean;
   catalogue?: MasterPricingCatalogue;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote?: (updated: Quote) => void;
@@ -67,6 +68,7 @@ export const ClientPortal: React.FC<Props> = ({
   quotes = [],
   activeQuoteId,
   clientToken,
+  hideStaffLink = false,
   onUpdateProject,
   onUpdateQuote,
   onReturnToStaff
@@ -175,7 +177,7 @@ export const ClientPortal: React.FC<Props> = ({
 
   if (!project) {
     return (
-      <div className="p-12 text-center text-slate-400 font-sans">
+      <div className="p-12 text-center text-muted font-sans">
         No active project found for client portal.
       </div>
     );
@@ -240,15 +242,6 @@ export const ClientPortal: React.FC<Props> = ({
       showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
       return;
     }
-    try {
-      await publishClientQuote(activeQuote, project);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'The quote could not be saved for sharing.',
-        'error'
-      );
-      return;
-    }
     const url = `${window.location.origin}/?quoteId=${activeQuote.id}&token=${token}`;
     navigator.clipboard
       ?.writeText(url)
@@ -275,7 +268,6 @@ export const ClientPortal: React.FC<Props> = ({
     }
 
     try {
-      await publishClientQuote(activeQuote, project);
       const shared = await acceptClientQuote({
         quoteId: activeQuote.id,
         token,
@@ -551,17 +543,17 @@ export const ClientPortal: React.FC<Props> = ({
   const addressHeadline = getJobAddressHeadline(project);
 
   return (
-    <div className="min-h-screen bg-[#070b12] text-slate-100 pb-20 sm:pb-10 font-sans">
+    <div className="min-h-screen bg-paper text-ink pb-20 sm:pb-10 font-sans">
       {/* Compact Header & Trust Strip */}
-      <header className="sticky top-0 z-30 bg-[#0b101d]/95 backdrop-blur-xs border-b border-slate-800/90">
+      <header className="sticky top-0 z-30 bg-surface/95 border-b border-line">
         <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-white tracking-tight truncate">
+              <h1 className="text-sm sm:text-base font-bold text-ink tracking-tight truncate">
                 {project.siteAddress}
               </h1>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="text-[11px] text-muted truncate">
                 {project.clientName} · LBP Marcus Kuhtze BP134821 · NZBC E2/AS1 · 10-Yr Workmanship
               </div>
             </div>
@@ -572,11 +564,11 @@ export const ClientPortal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleCopySecureLink}
-                className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-xs font-medium text-ink-2 flex items-center gap-1.5 cursor-pointer"
                 title="Copy Secure Link"
               >
                 {copiedLink ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-success" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
@@ -584,14 +576,16 @@ export const ClientPortal: React.FC<Props> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onReturnToStaff}
-              className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Staff</span>
-            </button>
+            {!hideStaffLink && (
+              <button
+                type="button"
+                onClick={onReturnToStaff}
+                className="h-8 px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-xs font-medium text-ink-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Staff</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -601,10 +595,10 @@ export const ClientPortal: React.FC<Props> = ({
           <div
             className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
               feedbackMessage.type === 'error'
-                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
+                ? 'bg-danger-tint border-danger/30 text-danger'
                 : feedbackMessage.type === 'info'
-                ? 'bg-sky-950/70 border-sky-500/40 text-sky-200'
-                : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+                ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
+                : 'bg-success-tint border-success/30 text-success'
             }`}
           >
             <span>{feedbackMessage.text}</span>
@@ -620,14 +614,14 @@ export const ClientPortal: React.FC<Props> = ({
 
         {/* Quote Expiry / Lock Notices */}
         {portalStage === 'quote' && isExpired && activeQuote && (
-          <div className="p-3.5 rounded-xl bg-amber-950/35 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-warning-tint border border-warning/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-amber-200">
+                <div className="font-bold text-warning">
                   Quote {activeQuote.quoteNumber} validity window (30 days) has expired
                 </div>
-                <p className="text-amber-300/80 mt-0.5">
+                <p className="text-warning mt-0.5">
                   Material and coil pricing is locked for 30 days from issue. Request updated pricing with one tap — your roof quantities remain unchanged.
                 </p>
               </div>
@@ -635,7 +629,7 @@ export const ClientPortal: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setIsRequestPricingModalOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shrink-0 cursor-pointer flex items-center gap-1.5"
+              className="h-9 px-3.5 rounded-lg bg-warning hover:bg-warning/90 text-white font-bold shrink-0 cursor-pointer flex items-center gap-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Request Current Pricing</span>
@@ -647,27 +641,27 @@ export const ClientPortal: React.FC<Props> = ({
         <ClientPortalRoofView project={project} activeQuote={activeQuote} />
 
         {/* Focal Status & Single Primary Action Bar (Above Fold) */}
-        <div className="px-3.5 py-2.5 rounded-xl bg-[#0c1220] border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="px-3.5 py-2.5 rounded-xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span
               className={`font-bold ${
                 portalStage === 'complete' || isAccepted
-                  ? 'text-emerald-400'
+                  ? 'text-success'
                   : isExpired
-                  ? 'text-amber-300'
-                  : 'text-sky-300'
+                  ? 'text-warning'
+                  : 'text-cobalt'
               }`}
             >
               {stageLabelMap[portalStage]}
             </span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="font-mono font-bold text-white tabular-nums">
+            <span className="text-muted" aria-hidden="true">·</span>
+            <span className="font-mono font-bold text-ink tabular-nums">
               {formatNZD(agreedContractTotal)} incl. GST
             </span>
             {portalStage === 'quote' && !isExpired && (
               <>
-                <span className="text-slate-600" aria-hidden="true">·</span>
-                <span className="text-slate-400 tabular-nums">
+                <span className="text-muted" aria-hidden="true">·</span>
+                <span className="text-muted tabular-nums">
                   {daysRemaining} day{daysRemaining === 1 ? '' : 's'} left
                 </span>
               </>
@@ -679,12 +673,12 @@ export const ClientPortal: React.FC<Props> = ({
             onClick={primaryAction.onClick}
             className={`hidden sm:inline-flex h-9 px-4 rounded-lg text-xs font-bold items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
               primaryAction.tone === 'emerald'
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                ? 'bg-success hover:bg-success/90 text-white'
                 : primaryAction.tone === 'amber'
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                ? 'bg-warning hover:bg-warning/90 text-white'
                 : primaryAction.tone === 'slate'
-                ? 'bg-slate-800 text-emerald-300 border border-emerald-500/40'
-                : 'bg-sky-600 hover:bg-sky-500 text-white'
+                ? 'bg-success-tint text-success border border-success/30'
+                : 'bg-cobalt hover:bg-cobalt-hover text-white'
             }`}
           >
             <span>{primaryAction.label}</span>
@@ -693,54 +687,54 @@ export const ClientPortal: React.FC<Props> = ({
 
         {/* Tight 3-Number Financial & Scope Strip */}
         <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">Total</span>
-            <span className="text-sm sm:text-base font-bold font-mono text-white mt-0.5 block">
+          <div className="p-2.5 rounded-xl bg-surface border border-line">
+            <span className="text-[11px] text-muted block">Total</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-ink mt-0.5 block">
               {formatNZD(agreedContractTotal)}
             </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">Paid</span>
-            <span className="text-sm sm:text-base font-bold font-mono text-emerald-400 mt-0.5 block">
+          <div className="p-2.5 rounded-xl bg-surface border border-line">
+            <span className="text-[11px] text-muted block">Paid</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-success mt-0.5 block">
               {formatNZD(totalPaid)}
             </span>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-[#0c1220] border border-slate-800">
-            <span className="text-[11px] text-slate-400 block">Remaining</span>
-            <span className="text-sm sm:text-base font-bold font-mono text-slate-200 mt-0.5 block">
+          <div className="p-2.5 rounded-xl bg-surface border border-line">
+            <span className="text-[11px] text-muted block">Remaining</span>
+            <span className="text-sm sm:text-base font-bold font-mono text-ink mt-0.5 block">
               {formatNZD(balanceRemaining)}
             </span>
           </div>
         </div>
 
         {/* SECTION 1: Scope & Compliance */}
-        <div className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden">
+        <div className="rounded-xl bg-surface border border-line overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection('scope')}
-            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
           >
             <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <div className="text-sm font-bold text-ink flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-success" />
                 <span>Scope, Materials &amp; NZ Compliance</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-[11px] text-muted mt-0.5">
                 {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
                 {compliance.selectedGaugeMm} · LBP BP134821
               </div>
             </div>
             {openSections.scope ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
+              <ChevronUp className="w-4 h-4 text-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-muted" />
             )}
           </button>
 
           {openSections.scope && (
-            <div className="p-4 pt-1 border-t border-slate-800/80">
+            <div className="p-4 pt-1 border-t border-line">
               <ScopeComplianceSection project={project} activeQuote={activeQuote} />
             </div>
           )}
@@ -749,33 +743,33 @@ export const ClientPortal: React.FC<Props> = ({
         {/* SECTION 2: Weather-Tight Sequence & Today's Plan */}
         <div
           ref={sequenceRef}
-          className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden"
+          className="rounded-xl bg-surface border border-line overflow-hidden"
         >
           <button
             type="button"
             onClick={() => toggleSection('sequence')}
-            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
           >
             <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-sky-400" />
+              <div className="text-sm font-bold text-ink flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-cobalt" />
                 <span>Weather-Tight Install Sequence &amp; Today&apos;s Plan</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-[11px] text-muted mt-0.5">
                 {approvedProgressNotes[0]
                   ? approvedProgressNotes[0].note.slice(0, 90)
                   : 'Day 1 strip & underlay · Day 2 sheets weather-tight overnight · Day 3+ finish & sweep'}
               </div>
             </div>
             {openSections.sequence ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
+              <ChevronUp className="w-4 h-4 text-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-muted" />
             )}
           </button>
 
           {openSections.sequence && (
-            <div className="p-4 pt-2 border-t border-slate-800/80">
+            <div className="p-4 pt-2 border-t border-line">
               <WeatherTightSequence
                 project={project}
                 approvedNotes={approvedProgressNotes}
@@ -790,37 +784,37 @@ export const ClientPortal: React.FC<Props> = ({
 
         {/* SECTION 3: Quote Schedule & Digital Acceptance */}
         {activeQuote && (
-          <div className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden">
+          <div className="rounded-xl bg-surface border border-line overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection('quoteDetail')}
-              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-amber-400" />
+                <div className="text-sm font-bold text-ink flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-warning" />
                   <span>
                     Quote {activeQuote.quoteNumber} (v{activeQuote.version || 1}) ·{' '}
                     {formatNZD(activeQuote.totalNZD)}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-muted mt-0.5">
                   Breakdown · Payment milestones · Digital sign-off
                 </div>
               </div>
               {openSections.quoteDetail ? (
-                <ChevronUp className="w-4 h-4 text-slate-400" />
+                <ChevronUp className="w-4 h-4 text-muted" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-4 h-4 text-muted" />
               )}
             </button>
 
             {openSections.quoteDetail && (
-              <div className="p-4 border-t border-slate-800/80 space-y-4 text-xs">
+              <div className="p-4 border-t border-line space-y-4 text-xs">
                 {/* Version switcher if multiple quotes */}
                 {projectQuotes.length > 1 && (
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] text-slate-400 flex items-center gap-1 mr-1">
+                    <span className="text-[11px] text-muted flex items-center gap-1 mr-1">
                       <History className="w-3.5 h-3.5" />
                       <span>Versions:</span>
                     </span>
@@ -831,8 +825,8 @@ export const ClientPortal: React.FC<Props> = ({
                         onClick={() => setSelectedQuoteId(q.id)}
                         className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
                           q.id === activeQuote.id
-                            ? 'bg-sky-600/25 border-sky-500 text-sky-200 font-bold'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            ? 'bg-cobalt-tint border-cobalt text-cobalt font-bold'
+                            : 'bg-raised border-line text-muted hover:text-ink'
                         }`}
                       >
                         {q.quoteNumber} (v{q.version || 1}) · {formatNZD(q.totalNZD)}
@@ -856,20 +850,20 @@ export const ClientPortal: React.FC<Props> = ({
                     return (
                       <div
                         key={sec.id}
-                        className="rounded-lg bg-slate-950/80 border border-slate-800 overflow-hidden"
+                        className="rounded-lg bg-sunken border border-line overflow-hidden"
                       >
-                        <div className="px-3 py-2 bg-slate-900/80 border-b border-slate-800 flex justify-between font-semibold text-slate-200 tabular-nums">
+                        <div className="px-3 py-2 bg-raised border-b border-line flex justify-between font-semibold text-ink tabular-nums">
                           <span>{sec.title}</span>
                           <span className="font-mono">{formatNZD(secTotal)}</span>
                         </div>
-                        <div className="divide-y divide-slate-800/60">
+                        <div className="divide-y divide-line">
                           {secRows.slice(0, 8).map((row) => (
                             <div
                               key={row.id}
-                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-300 tabular-nums"
+                              className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-2 tabular-nums"
                             >
                               <span className="truncate">{row.description}</span>
-                              <span className="font-mono text-slate-400 shrink-0">
+                              <span className="font-mono text-muted shrink-0">
                                 {row.quantity} {row.unit} · {formatNZD(row.totalNZD)}
                               </span>
                             </div>
@@ -882,14 +876,14 @@ export const ClientPortal: React.FC<Props> = ({
                     activeQuote.spreadsheetSections.length === 0) &&
                     (!activeQuote.quoteSections || activeQuote.quoteSections.length === 0) &&
                     (activeQuote.items || []).length > 0 && (
-                      <div className="rounded-lg bg-slate-950/80 border border-slate-800 divide-y divide-slate-800/60">
+                      <div className="rounded-lg bg-sunken border border-line divide-y divide-line">
                         {(activeQuote.items || []).map((row) => (
                           <div
                             key={row.id}
-                            className="px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-slate-300 tabular-nums"
+                            className="px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-ink-2 tabular-nums"
                           >
                             <span className="truncate">{row.description}</span>
-                            <span className="font-mono text-slate-400 shrink-0">
+                            <span className="font-mono text-muted shrink-0">
                               {row.quantity} {row.unit} · {formatNZD(row.totalNZD)}
                             </span>
                           </div>
@@ -912,13 +906,13 @@ export const ClientPortal: React.FC<Props> = ({
                   ).map((m, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded-lg bg-slate-900 border border-slate-800"
+                      className="p-2.5 rounded-lg bg-raised border border-line"
                     >
-                      <div className="flex justify-between text-[11px] font-semibold text-slate-300">
+                      <div className="flex justify-between text-[11px] font-semibold text-ink-2">
                         <span>{m.stage}</span>
-                        <span className="font-mono text-sky-400">{m.percentage}%</span>
+                        <span className="font-mono text-cobalt">{m.percentage}%</span>
                       </div>
-                      <div className="font-mono font-bold text-white mt-0.5">
+                      <div className="font-mono font-bold text-ink mt-0.5">
                         {formatNZD((activeQuote.totalNZD * m.percentage) / 100)}
                       </div>
                     </div>
@@ -927,25 +921,25 @@ export const ClientPortal: React.FC<Props> = ({
 
                 {/* Actions Footer */}
                 {canAcceptOrDecline && (
-                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800">
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-line">
                     <button
                       type="button"
                       onClick={() => setIsRequestAmendmentModalOpen(true)}
-                      className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold cursor-pointer"
+                      className="h-9 px-3 rounded-lg bg-raised hover:bg-sunken border border-line-strong text-ink font-semibold cursor-pointer"
                     >
                       Request Change
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsDeclineModalOpen(true)}
-                      className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 text-rose-300 font-semibold cursor-pointer"
+                      className="h-9 px-3 rounded-lg bg-raised hover:bg-danger-tint border border-line-strong text-danger font-semibold cursor-pointer"
                     >
                       Decline
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsAcceptModalOpen(true)}
-                      className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer flex items-center gap-1.5"
                     >
                       <Check className="w-4 h-4" />
                       <span>Accept &amp; Authorize Contract</span>
@@ -954,8 +948,8 @@ export const ClientPortal: React.FC<Props> = ({
                 )}
 
                 {isAccepted && (
-                  <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-500/35 text-emerald-200 flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div className="p-2.5 rounded-lg bg-success-tint border border-success/30 text-success flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-success shrink-0" />
                     <span>
                       Locked contract · Digitally accepted by{' '}
                       <strong>{activeQuote.acceptedBy?.name || project.clientName}</strong>
@@ -971,49 +965,49 @@ export const ClientPortal: React.FC<Props> = ({
         )}
 
         {/* SECTION 4: Money (Invoices & Variations) */}
-        <div className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden">
+        <div className="rounded-xl bg-surface border border-line overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection('money')}
-            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
           >
             <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-emerald-400" />
+              <div className="text-sm font-bold text-ink flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-success" />
                 <span>Money, Invoices &amp; Variations</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+              <div className="text-[11px] text-muted mt-0.5 tabular-nums">
                 Invoiced {formatNZD(totalInvoiced)} · Paid {formatNZD(totalPaid)} · Balance{' '}
                 {formatNZD(balanceRemaining)}
               </div>
             </div>
             {openSections.money ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
+              <ChevronUp className="w-4 h-4 text-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-muted" />
             )}
           </button>
 
           {openSections.money && (
-            <div className="p-4 border-t border-slate-800/80 space-y-3 text-xs tabular-nums">
+            <div className="p-4 border-t border-line space-y-3 text-xs tabular-nums">
               {projectInvoices.length > 0 ? (
                 <div className="space-y-1.5">
                   {projectInvoices.map((inv) => (
                     <div
                       key={inv.id}
-                      className="px-3 py-2 rounded-lg bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2"
+                      className="px-3 py-2 rounded-lg bg-raised border border-line flex items-center justify-between gap-2"
                     >
                       <div>
-                        <span className="font-mono font-bold text-white">{inv.invoiceNumber}</span>
-                        <span className="text-slate-400 ml-2">{inv.claimStage}</span>
+                        <span className="font-mono font-bold text-ink">{inv.invoiceNumber}</span>
+                        <span className="text-muted ml-2">{inv.claimStage}</span>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono font-bold text-white">
+                        <span className="font-mono font-bold text-ink">
                           {formatNZD(inv.totalNZD)}
                         </span>
                         <span
                           className={`text-[11px] font-semibold ${
-                            inv.status === 'paid' ? 'text-emerald-400' : 'text-amber-300'
+                            inv.status === 'paid' ? 'text-success' : 'text-warning'
                           }`}
                         >
                           {inv.status === 'paid' ? 'Paid' : 'Due'}
@@ -1023,26 +1017,26 @@ export const ClientPortal: React.FC<Props> = ({
                   ))}
                 </div>
               ) : (
-                <p className="text-slate-400">
+                <p className="text-muted">
                   No progress invoices raised yet — payments follow the Construction Contracts Act milestones on your quote.
                 </p>
               )}
 
               {(project.variations || []).length > 0 && (
-                <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="pt-2 border-t border-line space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Variations
                   </div>
                   {(project.variations || []).map((v) => (
                     <div
                       key={v.id}
-                      className="px-3 py-2 rounded-lg bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2"
+                      className="px-3 py-2 rounded-lg bg-raised border border-line flex items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="font-semibold text-white">{v.title}</div>
-                        <div className="text-[11px] text-slate-400">{v.description}</div>
+                        <div className="font-semibold text-ink">{v.title}</div>
+                        <div className="text-[11px] text-muted">{v.description}</div>
                       </div>
-                      <span className="font-mono font-bold text-slate-100 shrink-0">
+                      <span className="font-mono font-bold text-ink shrink-0">
                         {formatNZD(v.amountNZD)} ({v.status.replace(/_/g, ' ')})
                       </span>
                     </div>
@@ -1054,30 +1048,30 @@ export const ClientPortal: React.FC<Props> = ({
         </div>
 
         {/* SECTION 5: Questions, Variations & Site Photo Upload */}
-        <div className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden">
+        <div className="rounded-xl bg-surface border border-line overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection('messages')}
-            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
           >
             <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-sky-400" />
+              <div className="text-sm font-bold text-ink flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-cobalt" />
                 <span>Questions &amp; Photo Messages</span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+              <div className="text-[11px] text-muted mt-0.5">
                 Ask your project lead a question or send a photo from your phone
               </div>
             </div>
             {openSections.messages ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
+              <ChevronUp className="w-4 h-4 text-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-muted" />
             )}
           </button>
 
           {openSections.messages && (
-            <div className="p-4 border-t border-slate-800/80 space-y-3 text-xs">
+            <div className="p-4 border-t border-line space-y-3 text-xs">
               <form onSubmit={handleSendClientMessage} className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -1085,14 +1079,14 @@ export const ClientPortal: React.FC<Props> = ({
                     onChange={(e) =>
                       setMsgCategory(e.target.value as 'question' | 'variation')
                     }
-                    className="h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200"
+                    className="h-9 px-2.5 rounded-lg bg-raised border border-line text-ink"
                   >
                     <option value="question">General question</option>
                     <option value="variation">Request change / variation</option>
                   </select>
 
-                  <label className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 flex items-center gap-1.5 cursor-pointer">
-                    <Camera className="w-3.5 h-3.5 text-sky-400" />
+                  <label className="h-9 px-3 rounded-lg bg-raised hover:bg-sunken border border-line text-ink flex items-center gap-1.5 cursor-pointer">
+                    <Camera className="w-3.5 h-3.5 text-cobalt" />
                     <span>{msgPhotoName ? msgPhotoName.slice(0, 18) : 'Attach Photo'}</span>
                     <input
                       type="file"
@@ -1109,11 +1103,11 @@ export const ClientPortal: React.FC<Props> = ({
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
                     placeholder="Type a question about flashings, skylight, guttering, or timing..."
-                    className="flex-1 h-10 px-3 rounded-lg bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                    className="flex-1 h-10 px-3 rounded-lg bg-raised border border-line text-ink placeholder-muted focus:outline-none focus:border-cobalt"
                   />
                   <button
                     type="submit"
-                    className="h-10 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="h-10 px-4 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Send</span>
@@ -1122,22 +1116,22 @@ export const ClientPortal: React.FC<Props> = ({
               </form>
 
               {(project.portalMessages || []).length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                <div className="space-y-2 pt-2 border-t border-line">
                   {(project.portalMessages || []).map((m) => (
                     <div
                       key={m.id}
-                      className="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 space-y-1.5"
+                      className="p-2.5 rounded-lg bg-raised border border-line space-y-1.5"
                     >
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span className="font-semibold text-slate-200">{m.senderName}</span>
+                      <div className="flex justify-between text-[11px] text-muted">
+                        <span className="font-semibold text-ink">{m.senderName}</span>
                         <span className="font-mono">{formatDate(m.createdAt)}</span>
                       </div>
-                      <p className="text-slate-200">{m.message}</p>
+                      <p className="text-ink">{m.message}</p>
                       {m.photoDataUrl && (
                         <img
                           src={m.photoDataUrl}
                           alt={m.photoCaption || 'Attached site photo'}
-                          className="max-h-40 rounded-lg border border-slate-700 object-cover"
+                          className="max-h-40 rounded-lg border border-line-strong object-cover"
                         />
                       )}
                     </div>
@@ -1150,44 +1144,44 @@ export const ClientPortal: React.FC<Props> = ({
 
         {/* SECTION 6: Documents & Handover Pack */}
         {vis.documents && (
-          <div className="rounded-xl bg-[#0c1220] border border-slate-800 overflow-hidden">
+          <div className="rounded-xl bg-surface border border-line overflow-hidden">
             <button
               type="button"
               onClick={() => toggleSection('documents')}
-              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-900/60 cursor-pointer"
+              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-sunken cursor-pointer"
             >
               <div>
-                <div className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileCheck className="w-4 h-4 text-emerald-400" />
+                <div className="text-sm font-bold text-ink flex items-center gap-2">
+                  <FileCheck className="w-4 h-4 text-success" />
                   <span>Documents &amp; Handover Pack</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-muted mt-0.5">
                   PS3 Code Compliance ({project.ps3Status.replace(/_/g, ' ')}) · Warranties ·{' '}
                   {clientVisibleDocs.length} shared file{clientVisibleDocs.length === 1 ? '' : 's'}
                 </div>
               </div>
               {openSections.documents ? (
-                <ChevronUp className="w-4 h-4 text-slate-400" />
+                <ChevronUp className="w-4 h-4 text-muted" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-4 h-4 text-muted" />
               )}
             </button>
 
             {openSections.documents && (
-              <div className="p-4 border-t border-slate-800/80 space-y-3 text-xs">
-                <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 border-t border-line space-y-3 text-xs">
+                <div className="p-3 rounded-lg bg-raised border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="font-bold text-white">
+                    <div className="font-bold text-ink">
                       Owner Handover Pack ({addressHeadline})
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
+                    <div className="text-[11px] text-muted mt-0.5">
                       10-Yr Workmanship · Colorsteel® Care · LBP BP134821
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={handleDownloadHandoverPack}
-                    className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="h-9 px-3.5 rounded-lg bg-success hover:bg-success/90 text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Handover Pack</span>
@@ -1199,10 +1193,10 @@ export const ClientPortal: React.FC<Props> = ({
                     {clientVisibleDocs.map((doc) => (
                       <div
                         key={doc.id}
-                        className="px-3 py-2 rounded-lg bg-slate-900/60 border border-slate-800 flex items-center justify-between gap-2"
+                        className="px-3 py-2 rounded-lg bg-raised border border-line flex items-center justify-between gap-2"
                       >
-                        <span className="text-slate-200 font-medium truncate">{doc.name}</span>
-                        <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                        <span className="text-ink font-medium truncate">{doc.name}</span>
+                        <span className="text-[11px] font-mono text-muted shrink-0">
                           {doc.category} · {formatDate(doc.uploadedAt)}
                         </span>
                       </div>
@@ -1216,10 +1210,10 @@ export const ClientPortal: React.FC<Props> = ({
       </main>
 
       {/* Mobile Sticky Primary Action Bar (strictly <= 15% height) */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 h-14 px-3 bg-[#0b101d]/95 border-t border-slate-800 flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)]">
+      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 h-14 px-3 bg-surface/95 border-t border-line flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)]">
         <div className="min-w-0 text-xs tabular-nums">
-          <div className="font-bold text-white truncate">{addressHeadline}</div>
-          <div className="text-[11px] font-mono text-slate-400">
+          <div className="font-bold text-ink truncate">{addressHeadline}</div>
+          <div className="text-[11px] font-mono text-muted">
             {formatNZD(agreedContractTotal)}
           </div>
         </div>
@@ -1228,10 +1222,10 @@ export const ClientPortal: React.FC<Props> = ({
           onClick={primaryAction.onClick}
           className={`h-11 px-4 rounded-lg text-xs font-bold shrink-0 cursor-pointer ${
             primaryAction.tone === 'emerald'
-              ? 'bg-emerald-600 text-white'
+              ? 'bg-success text-white'
               : primaryAction.tone === 'amber'
-              ? 'bg-amber-500 text-slate-950'
-              : 'bg-sky-600 text-white'
+              ? 'bg-warning text-white'
+              : 'bg-cobalt text-white'
           }`}
         >
           {primaryAction.label}
@@ -1240,10 +1234,10 @@ export const ClientPortal: React.FC<Props> = ({
 
       {/* MODAL: CONFIRM COLOUR & DETAILS */}
       {isColourModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="bg-[#0d1424] border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4 text-xs text-slate-100">
-            <h3 className="text-base font-bold text-white">Confirm Colour &amp; Roof Details</h3>
-            <p className="text-slate-400">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
+          <div className="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 text-xs text-ink">
+            <h3 className="text-base font-bold text-ink">Confirm Colour &amp; Roof Details</h3>
+            <p className="text-muted">
               Lock in <strong>{project.profile}</strong> in <strong>{project.colorName}</strong> before coil slitting begins.
             </p>
             <form onSubmit={handleConfirmColourAndDetails} className="space-y-3">
@@ -1251,19 +1245,19 @@ export const ClientPortal: React.FC<Props> = ({
                 rows={3}
                 value={colourNote}
                 onChange={(e) => setColourNote(e.target.value)}
-                className="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-100 focus:outline-none focus:border-sky-500"
+                className="w-full p-2.5 rounded-lg bg-raised border border-line text-ink focus:outline-none focus:border-cobalt"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsColourModalOpen(false)}
-                  className="h-9 px-3 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 font-semibold cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-raised border border-line-strong text-ink-2 font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer"
                 >
                   Confirm Details
                 </button>
@@ -1275,33 +1269,33 @@ export const ClientPortal: React.FC<Props> = ({
 
       {/* MODAL: DIGITAL QUOTE ACCEPTANCE (Preserved lock & verification) */}
       {isAcceptModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
+          <div className="bg-surface text-ink rounded-2xl shadow-2xl border border-line w-full max-w-md p-6 space-y-4">
             <h3 className="text-base font-bold">
               Accept Quote {activeQuote.quoteNumber} ({formatNZD(activeQuote.totalNZD)})
             </h3>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-muted">
               Locks contract pricing and schedules coil allocation with The Roofing Store.
             </p>
             <form onSubmit={handleConfirmAcceptQuote} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Full Name</label>
+                <label className="font-bold text-ink-2 block mb-1">Full Name</label>
                 <input
                   type="text"
                   required
                   value={signerName}
                   onChange={(e) => setSignerName(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="w-full p-2.5 rounded-lg border border-line focus:outline-none focus:ring-2 focus:ring-cobalt"
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Email Address</label>
+                <label className="font-bold text-ink-2 block mb-1">Email Address</label>
                 <input
                   type="email"
                   required
                   value={signerEmail}
                   onChange={(e) => setSignerEmail(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="w-full p-2.5 rounded-lg border border-line focus:outline-none focus:ring-2 focus:ring-cobalt"
                 />
               </div>
               <label className="flex items-start gap-2 cursor-pointer pt-1">
@@ -1310,23 +1304,23 @@ export const ClientPortal: React.FC<Props> = ({
                   required
                   checked={termsAgreed}
                   onChange={(e) => setTermsAgreed(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300"
+                  className="mt-0.5 rounded border-line-strong"
                 />
-                <span className="text-slate-600">
+                <span className="text-muted">
                   I authorize Quote {activeQuote.quoteNumber} under Archtech Terms of Trade &amp; NZMRM standards.
                 </span>
               </label>
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex justify-end gap-2 pt-3 border-t border-line">
                 <button
                   type="button"
                   onClick={() => setIsAcceptModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer flex items-center gap-1.5"
+                  className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer flex items-center gap-1.5"
                 >
                   <Check className="w-4 h-4" />
                   <span>Confirm &amp; Lock Contract</span>
@@ -1339,8 +1333,8 @@ export const ClientPortal: React.FC<Props> = ({
 
       {/* MODAL: DECLINE */}
       {isDeclineModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
+          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
             <h3 className="text-base font-bold">Decline Quote</h3>
             <form onSubmit={handleConfirmDeclineQuote} className="space-y-3 text-xs">
               <textarea
@@ -1348,19 +1342,19 @@ export const ClientPortal: React.FC<Props> = ({
                 value={declineReason}
                 onChange={(e) => setDeclineReason(e.target.value)}
                 placeholder="Reason or feedback (optional)..."
-                className="w-full p-2.5 rounded-lg border border-slate-200"
+                className="w-full p-2.5 rounded-lg border border-line"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsDeclineModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-rose-700 text-white font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-danger text-white font-bold cursor-pointer"
                 >
                   Confirm Decline
                 </button>
@@ -1372,10 +1366,10 @@ export const ClientPortal: React.FC<Props> = ({
 
       {/* MODAL: REQUEST CURRENT PRICING */}
       {isRequestPricingModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
+          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
             <h3 className="text-base font-bold">Request Current Pricing</h3>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-muted">
               Quote {activeQuote.quoteNumber} passed its 30-day window. Our estimator will refresh coil rates and send a new dated version.
             </p>
             <form onSubmit={handleRequestPricing} className="space-y-3 text-xs">
@@ -1384,19 +1378,19 @@ export const ClientPortal: React.FC<Props> = ({
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
                 placeholder="Optional note..."
-                className="w-full p-2.5 rounded-lg border border-slate-200"
+                className="w-full p-2.5 rounded-lg border border-line"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsRequestPricingModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-cobalt text-white font-bold cursor-pointer"
                 >
                   Submit Request
                 </button>
@@ -1408,8 +1402,8 @@ export const ClientPortal: React.FC<Props> = ({
 
       {/* MODAL: REQUEST CHANGE */}
       {isRequestAmendmentModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="bg-white text-slate-900 rounded-2xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
+          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
             <h3 className="text-base font-bold">Request Quote Change</h3>
             <form onSubmit={handleRequestAmendment} className="space-y-3 text-xs">
               <textarea
@@ -1418,19 +1412,19 @@ export const ClientPortal: React.FC<Props> = ({
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
                 placeholder="e.g. Change colour to Ebony, or add skylight flashing..."
-                className="w-full p-2.5 rounded-lg border border-slate-200"
+                className="w-full p-2.5 rounded-lg border border-line"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsRequestAmendmentModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-cobalt text-white font-bold cursor-pointer"
                 >
                   Send Request
                 </button>

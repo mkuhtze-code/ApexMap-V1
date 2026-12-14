@@ -99,6 +99,181 @@ html, body, #root {
   overscroll-behavior: none;
 }
 
+/* A4 proposal document. Screen shows page cards; print gives one sheet per page. */
+.proposal-document {
+  width: 100%;
+  max-width: 210mm;
+  margin: 0 auto;
+}
+
+.proposal-page {
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 13mm 14mm 11mm;
+  margin: 0 auto 20px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 18px 40px -30px rgba(15, 23, 42, 0.45);
+  display: flex;
+  flex-direction: column;
+  color: #0f172a;
+}
+
+.proposal-page:last-child {
+  margin-bottom: 0;
+}
+
+.proposal-eyebrow {
+  font-size: 8.5px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.proposal-page-title {
+  font-size: 25px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.proposal-section-title {
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+}
+
+.proposal-copy {
+  font-size: 10px;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.proposal-copy-sm {
+  font-size: 9.2px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.proposal-meta {
+  font-size: 9px;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.proposal-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-fact-label {
+  font-size: 7.5px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.proposal-fact-value {
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.proposal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.proposal-table th {
+  padding: 0 6px 5px;
+  text-align: left;
+  font-size: 7.5px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #64748b;
+  border-bottom: 1.5px solid #0f172a;
+}
+
+.proposal-table td {
+  padding: 6px;
+  vertical-align: top;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.proposal-table tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (max-width: 860px) {
+  .proposal-page {
+    width: 100%;
+    min-height: 0;
+    padding: 22px 18px;
+  }
+
+  .proposal-page-title {
+    font-size: 21px;
+  }
+}
+
+/* Print only the proposal preview, never the staff app shell. */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  body.proposal-preview-open {
+    background: #fff !important;
+  }
+
+  body.proposal-preview-open #root {
+    display: none !important;
+  }
+
+  body.proposal-preview-open .proposal-print-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .proposal-document {
+    width: 210mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+
+  .proposal-page {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 !important;
+    padding: 13mm 14mm 11mm !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .proposal-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+
 /* Custom Scrollbar for busy trade views */
 ::-webkit-scrollbar {
   width: 6px;

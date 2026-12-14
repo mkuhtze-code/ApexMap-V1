@@ -13,6 +13,7 @@ import {
   FolderKanban,
   HardHat,
   KeyRound,
+  LayoutGrid,
   Layers,
   Mail,
   Map as MapIcon,
@@ -55,6 +56,7 @@ interface Props {
   activeStage: ActiveToolId;
   inJobShell: boolean;
   onSelectTool: (tool: ActiveToolId) => void;
+  onNavigateTab: (tab: NavTab) => void;
   onLaunchMeasureIntake?: (mode: 'aerial' | 'plan_triage') => void;
   onNavigateCompanyTab: (tab: NavTab) => void;
   onOpenClientPortal: (projectId?: string) => void;
@@ -70,15 +72,6 @@ const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
   site_install: HardHat
 };
 
-// Mobile sticky bottom bar prioritizes the 5 primary bench tools + Brief in More sheet
-const MOBILE_PRIMARY_TOOL_IDS: ActiveToolId[] = [
-  'measure_model',
-  'flashings',
-  'takeoff_order',
-  'quote_proposal',
-  'site_install'
-];
-
 export const JobRail: React.FC<Props> = ({
   variant = 'rail',
   projects,
@@ -87,6 +80,7 @@ export const JobRail: React.FC<Props> = ({
   activeStage,
   inJobShell,
   onSelectTool,
+  onNavigateTab,
   onLaunchMeasureIntake,
   onNavigateCompanyTab,
   onOpenClientPortal,
@@ -166,34 +160,67 @@ export const JobRail: React.FC<Props> = ({
   };
 
   if (variant === 'bottom') {
-    const mobileTools = MOBILE_PRIMARY_TOOL_IDS.map((id) =>
-      JOB_TOOLS.find((t) => t.id === id)
-    ).filter((t): t is (typeof JOB_TOOLS)[number] => Boolean(t));
+    const mobileNavItems = [
+      {
+        id: 'field',
+        label: 'Field',
+        icon: LayoutGrid,
+        active: !inJobShell && activeTab === 'operation',
+        onClick: () => onNavigateTab('operation')
+      },
+      {
+        id: 'jobs',
+        label: 'Jobs',
+        icon: FolderKanban,
+        active: !inJobShell && activeTab === 'status_board',
+        onClick: () => onNavigateTab('status_board')
+      },
+      {
+        id: 'measure',
+        label: 'Measure',
+        icon: Compass,
+        active: inJobShell && activeStage === 'measure_model',
+        onClick: () => onSelectTool('measure_model')
+      },
+      {
+        id: 'quote',
+        label: 'Quote',
+        icon: FileText,
+        active: inJobShell && activeStage === 'quote_proposal',
+        onClick: () => onSelectTool('quote_proposal')
+      }
+    ];
+    const moreActive =
+      isCompanyOpen ||
+      (inJobShell &&
+        ['site_context', 'flashings', 'takeoff_order', 'site_install'].includes(activeStage));
+    const secondaryTools = JOB_TOOLS.filter((tool) =>
+      ['flashings', 'takeoff_order', 'site_install'].includes(tool.id)
+    );
 
     return (
       <>
         <nav
-          aria-label="Mobile Field Tools"
+          aria-label="Mobile navigation"
           className={`fixed bottom-0 inset-x-0 z-40 ${BENCH_SURFACES.chrome} border-t ${BENCH_BORDERS.hairline} px-1.5 pt-1 ${BENCH_SAFE_AREA.bottom} flex items-center justify-around gap-1 select-none`}
         >
-          {mobileTools.map((tool) => {
-            const Icon = TOOL_ICONS[tool.id];
-            const isToolActive = inJobShell && activeStage === tool.id;
+          {mobileNavItems.map((item) => {
+            const Icon = item.icon;
             return (
               <motion.button
-                key={tool.id}
+                key={item.id}
                 type="button"
                 {...getPressableProps(reduced)}
                 onClick={() => {
                   setIsCompanyOpen(false);
-                  onSelectTool(tool.id);
+                  item.onClick();
                 }}
-                aria-current={isToolActive ? 'page' : undefined}
+                aria-current={item.active ? 'page' : undefined}
                 className={`relative flex-1 min-w-0 min-h-[48px] py-1 px-0.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${BENCH_FOCUS_RING} ${
-                  isToolActive ? 'text-white' : `${BENCH_TEXT.secondary} hover:text-white`
+                  item.active ? 'text-white' : `${BENCH_TEXT.secondary} hover:text-white`
                 }`}
               >
-                {isToolActive && (
+                {item.active && (
                   <motion.span
                     layoutId="mobileToolActivePill"
                     transition={reduced ? { duration: 0 } : TOOL_INDICATOR_TRANSITION}
@@ -204,15 +231,15 @@ export const JobRail: React.FC<Props> = ({
                 )}
                 <Icon
                   className={`w-[18px] h-[18px] relative z-10 ${
-                    isToolActive ? 'text-sky-300' : BENCH_TEXT.muted
+                    item.active ? 'text-sky-300' : BENCH_TEXT.muted
                   }`}
                 />
                 <span
                   className={`text-[11px] leading-tight tracking-tight truncate relative z-10 ${
-                    isToolActive ? 'font-semibold text-white' : 'font-medium text-slate-300'
+                    item.active ? 'font-semibold text-white' : 'font-medium text-slate-300'
                   }`}
                 >
-                  {tool.toolLabel}
+                  {item.label}
                 </span>
               </motion.button>
             );
@@ -224,7 +251,7 @@ export const JobRail: React.FC<Props> = ({
             onClick={() => setIsCompanyOpen((v) => !v)}
             aria-expanded={isCompanyOpen}
             className={`relative min-w-[50px] min-h-[48px] py-1 px-1.5 rounded-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
-              (!inJobShell && activeTab !== 'operation') || isCompanyOpen || (inJobShell && activeStage === 'site_context')
+              moreActive
                 ? `text-white ${BENCH_SURFACES.elevated} ${BENCH_BORDERS.active}`
                 : `${BENCH_TEXT.secondary} hover:text-white border-transparent`
             }`}
@@ -271,6 +298,36 @@ export const JobRail: React.FC<Props> = ({
                   >
                     <X className="w-5 h-5" />
                   </button>
+                </div>
+
+                <div>
+                  <div className={`text-[11px] font-semibold uppercase tracking-wide ${BENCH_TEXT.muted} mb-1.5`}>
+                    Job tools
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {secondaryTools.map((tool) => {
+                      const Icon = TOOL_ICONS[tool.id];
+                      const isActive = inJobShell && activeStage === tool.id;
+                      return (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          onClick={() => {
+                            setIsCompanyOpen(false);
+                            onSelectTool(tool.id);
+                          }}
+                          className={`min-h-[48px] px-2 py-2 rounded-xl border text-left font-medium flex flex-col items-start justify-center gap-1 cursor-pointer ${
+                            isActive
+                              ? `bg-sky-600/20 text-white ${BENCH_BORDERS.active}`
+                              : `${BENCH_SURFACES.surface} text-slate-100 ${BENCH_BORDERS.hairline}`
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 ${isActive ? 'text-sky-300' : BENCH_TEXT.muted}`} />
+                          <span className="truncate text-[11px]">{tool.toolLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Quick Actions */}

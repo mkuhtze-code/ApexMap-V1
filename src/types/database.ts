@@ -140,6 +140,20 @@ export type McpApiKeyRow = {
   revoked_at: string | null;
 };
 
+export type ClientQuoteRow = {
+  quote_id: string;
+  client_token_hash: string;
+  manage_token_hash: string;
+  payload: Record<string, unknown>;
+  status: string;
+  published_at: string;
+  updated_at: string;
+  accepted_at: string | null;
+  viewed_at: string | null;
+  expires_at: string;
+  revoked_at: string | null;
+};
+
 export type PricingCatalogueRow = {
   id: string;
   catalogue: Record<string, unknown> | null;
@@ -335,6 +349,34 @@ export type Database = {
           settings?: Record<string, unknown>;
           updated_by?: string | null;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      client_quotes: {
+        Row: ClientQuoteRow;
+        Insert: {
+          quote_id: string;
+          client_token_hash: string;
+          manage_token_hash: string;
+          payload: Record<string, unknown>;
+          status: string;
+          published_at?: string;
+          updated_at?: string;
+          accepted_at?: string | null;
+          viewed_at?: string | null;
+          expires_at?: string;
+          revoked_at?: string | null;
+        };
+        Update: {
+          client_token_hash?: string;
+          manage_token_hash?: string;
+          payload?: Record<string, unknown>;
+          status?: string;
+          updated_at?: string;
+          accepted_at?: string | null;
+          viewed_at?: string | null;
+          expires_at?: string;
+          revoked_at?: string | null;
         };
         Relationships: [];
       };

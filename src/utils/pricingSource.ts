@@ -214,7 +214,7 @@ export function resolveLabourCostRate(
 export function resolvePriceBookItemRate(
   itemCode: string,
   catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
-): { unit: string; rateNZD: number; source: UnitRateSource } | null {
+): { unit: string; rateNZD: number; costNZD: number; source: UnitRateSource } | null {
   const item = catalogue.priceBook.find((entry) => entry.itemCode === itemCode);
   if (!item) return null;
 
@@ -224,7 +224,12 @@ export function resolvePriceBookItemRate(
     );
     const panMm = baseline?.defaultPanWidthMm || 450;
     const resolved = resolveTrayUnitRate(item.profile, item.material, panMm, catalogue);
-    return { unit: item.unit, rateNZD: resolved.sellNZD, source: resolved.source };
+    return {
+      unit: item.unit,
+      rateNZD: resolved.sellNZD,
+      costNZD: resolved.costNZD,
+      source: resolved.source
+    };
   }
 
   if (item.category === 'Folded Flashings' && item.girthTier && item.material) {
@@ -235,8 +240,18 @@ export function resolvePriceBookItemRate(
       3,
       catalogue
     );
-    return { unit: item.unit, rateNZD: resolved.sellNZD, source: resolved.source };
+    return {
+      unit: item.unit,
+      rateNZD: resolved.sellNZD,
+      costNZD: resolved.costNZD,
+      source: resolved.source
+    };
   }
 
-  return { unit: item.unit, rateNZD: item.sellPriceNZD, source: 'price-book' };
+  return {
+    unit: item.unit,
+    rateNZD: item.sellPriceNZD,
+    costNZD: item.costPriceNZD,
+    source: 'price-book'
+  };
 }

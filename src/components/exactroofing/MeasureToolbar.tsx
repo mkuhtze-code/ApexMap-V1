@@ -144,7 +144,6 @@ export const MeasureToolbar: React.FC<Props> = ({
       title: 'Input',
       items: [
         { label: '2-point plan scale', icon: FileImage, onClick: closeThen(onPlanScale) },
-        { label: 'Plan triage', icon: FileText, onClick: closeThen(onPlanTriage) },
         { label: 'Aerial measure', icon: Compass, onClick: closeThen(onAerial) },
         { label: 'Import SVG or DXF', icon: Upload, onClick: closeThen(onImport) },
         { label: 'Draw blank roof', icon: Plus, onClick: closeThen(onStartBlank) }
@@ -270,6 +269,16 @@ export const MeasureToolbar: React.FC<Props> = ({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onPlanTriage}
+          title="Trace roof from a PDF plan (scale, outline, planes)"
+          className={`inline-flex h-8 items-center gap-1.5 rounded bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover ${UI_FOCUS_RING}`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Trace roof</span>
+        </button>
+
         <button
           type="button"
           onClick={onUndo}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Quote, 
   SpreadsheetSection, 
@@ -81,9 +82,11 @@ import {
   getEffectiveQuoteStatus, 
   getDaysUntilExpiry,
   generateClientQuoteToken,
+  generateQuoteManageToken,
+  ensureQuoteManageToken,
   acceptQuoteByClient
 } from '../utils/quoteVersioning';
-import { publishClientQuote } from '../lib/clientQuoteApi';
+import { publishClientQuote, revokeClientQuote } from '../lib/clientQuoteApi';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
@@ -103,6 +106,7 @@ import {
   ComplianceIssue 
 } from '../utils/smartRoofingEngine';
 import { SmartTakeoffModal } from './SmartTakeoffModal';
+import { SystemKitModal } from './SystemKitModal';
 import { SmartComplianceAuditorDrawer } from './SmartComplianceAuditorDrawer';
 import { SmartProposalAIPolisherModal } from './SmartProposalAIPolisherModal';
 import { ProposalPreview } from './ProposalPreview';
@@ -273,22 +277,34 @@ export const QuoteBuilder: React.FC<Props> = ({
     quotes
   ]);
 
+  const lastInitialQuoteIdRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     if (pendingLeadDraft) {
       setSelectedQuoteId(pendingLeadDraft.id);
       return;
     }
     if (scopedProject) {
-      if (initialQuoteId && projectQuotes.some((q) => q.id === initialQuoteId)) {
+      if (
+        initialQuoteId &&
+        initialQuoteId !== lastInitialQuoteIdRef.current &&
+        projectQuotes.some((q) => q.id === initialQuoteId)
+      ) {
+        lastInitialQuoteIdRef.current = initialQuoteId;
         setSelectedQuoteId(initialQuoteId);
       } else if (projectQuotes.some((q) => q.id === selectedQuoteId)) {
-        // Keep user's selected quote within the same active project
+        // Keep the quote the user picked in the selector.
       } else {
         setSelectedQuoteId(projectQuotes[0]?.id || pendingProjectDraft?.id || '');
       }
       return;
     }
-    if (initialQuoteId && quotes.some((q) => q.id === initialQuoteId)) {
+    if (
+      initialQuoteId &&
+      initialQuoteId !== lastInitialQuoteIdRef.current &&
+      quotes.some((q) => q.id === initialQuoteId)
+    ) {
+      lastInitialQuoteIdRef.current = initialQuoteId;
       setSelectedQuoteId(initialQuoteId);
     }
   }, [
@@ -304,6 +320,14 @@ export const QuoteBuilder: React.FC<Props> = ({
     // The proposal prints these percentages, so a changed split that does not add
     // up to 100% must never reach the quote.
     const previous = quotes.find((q) => q.id === updated.id);
+    if (
+      previous?.status === 'accepted' &&
+      updated.status === 'accepted' &&
+      JSON.stringify(previous) !== JSON.stringify(updated)
+    ) {
+      showMatrixToast('Accepted quotes are locked. Create a new version to change them.', 'error');
+      return;
+    }
     const before = JSON.stringify(previous?.proposalPaymentMilestones ?? null);
     const after = JSON.stringify(updated.proposalPaymentMilestones ?? null);
     if (before !== after) {
@@ -331,8 +355,13 @@ export const QuoteBuilder: React.FC<Props> = ({
 
     // Keep the server copy current once a quote has a client link.
     if (savedQuote.clientToken && savedQuote.status !== 'draft') {
-      const project = projects.find((entry) => entry.id === savedQuote.projectId);
-      void publishClientQuote(savedQuote, project).catch((err) => {
+      const publishable = ensureQuoteManageToken(savedQuote);
+      if (publishable !== savedQuote) {
+        savedQuote = publishable;
+        onUpdateQuote(publishable);
+      }
+      const project = projects.find((entry) => entry.id === publishable.projectId);
+      void publishClientQuote(publishable, project).catch((err) => {
         console.warn('Client quote link was not refreshed:', err);
       });
     }
@@ -340,6 +369,13 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   // Primary View Mode: Calm Commercial Summary default -> Full Takeoff Editor -> Proposal Preview
   const [viewMode, setViewMode] = useState<'summary' | 'spreadsheet' | 'client_portal'>('summary');
+
+  // The proposal preview is portalled to <body> so print output can hide the
+  // staff app shell and show only the proposal.
+  useEffect(() => {
+    document.body.classList.toggle('proposal-preview-open', viewMode === 'client_portal');
+    return () => document.body.classList.remove('proposal-preview-open');
+  }, [viewMode]);
 
   // OneDrive modal state
   const [isOneDriveModalOpen, setIsOneDriveModalOpen] = useState(false);
@@ -401,6 +437,7 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   // Smart Engine & AI Modals State
   const [isSmartTakeoffModalOpen, setIsSmartTakeoffModalOpen] = useState(false);
+  const [isSystemKitOpen, setIsSystemKitOpen] = useState(false);
   const [isComplianceAuditorOpen, setIsComplianceAuditorOpen] = useState(false);
   const [isAIPolisherOpen, setIsAIPolisherOpen] = useState(false);
   const [isApexStudioModalOpen, setIsApexStudioModalOpen] = useState(false);
@@ -1021,6 +1058,9 @@ export const QuoteBuilder: React.FC<Props> = ({
     const token =
       activeQuote.clientToken ||
       generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
+    const manageToken =
+      activeQuote.clientManageToken ||
+      generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
     const updated: Quote = {
@@ -1028,7 +1068,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       status: 'sent',
       issueDate: activeQuote.issueDate || today,
       validUntil: activeQuote.validUntil || expiryDate,
-      clientToken: token
+      clientToken: token,
+      clientManageToken: manageToken
     };
     persistQuoteUpdate(updated);
 
@@ -1099,6 +1140,10 @@ export const QuoteBuilder: React.FC<Props> = ({
       };
       persistQuoteUpdate(linkedQuote);
     }
+    if (!linkedQuote.clientManageToken) {
+      linkedQuote = ensureQuoteManageToken(linkedQuote);
+      persistQuoteUpdate(linkedQuote);
+    }
 
     try {
       await publishClientQuote(
@@ -1136,6 +1181,51 @@ export const QuoteBuilder: React.FC<Props> = ({
           (p.siteAddress.toLowerCase().includes(activeQuote.siteAddress.toLowerCase()) ||
             activeQuote.siteAddress.toLowerCase().includes(p.siteAddress.toLowerCase())))
     );
+
+  const handleReissueClientLink = async () => {
+    if (activeQuote.status === 'accepted') {
+      showMatrixToast('An accepted quote cannot get a new link.', 'error');
+      return;
+    }
+    const manageToken =
+      activeQuote.clientManageToken ||
+      generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
+    const nextToken = generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
+    const updated: Quote = {
+      ...activeQuote,
+      clientToken: nextToken,
+      clientManageToken: manageToken,
+      status: activeQuote.status === 'draft' ? 'sent' : activeQuote.status
+    };
+    persistQuoteUpdate(updated);
+    try {
+      await publishClientQuote(updated, matchingProject);
+      const url = `${window.location.origin}${window.location.pathname}?quoteId=${updated.id}&token=${nextToken}`;
+      navigator.clipboard?.writeText(url);
+      showMatrixToast('New client link copied. The old link no longer works.', 'success');
+    } catch (error) {
+      showMatrixToast(
+        error instanceof Error ? error.message : 'The new link could not be saved.',
+        'error'
+      );
+    }
+  };
+
+  const handleRevokeClientLink = async () => {
+    if (!activeQuote.clientManageToken) {
+      showMatrixToast('This quote has no staff key. Reissue the link first.', 'error');
+      return;
+    }
+    try {
+      await revokeClientQuote(activeQuote.id, activeQuote.clientManageToken);
+      showMatrixToast('Client link revoked. The old link no longer works.', 'success');
+    } catch (error) {
+      showMatrixToast(
+        error instanceof Error ? error.message : 'The link could not be revoked.',
+        'error'
+      );
+    }
+  };
 
   const [selectedTakeoffProjectId, setSelectedTakeoffProjectId] = useState<string>(matchingProject?.id || '');
   const [isTakeoffModalOpen, setIsTakeoffModalOpen] = useState(false);
@@ -1901,6 +1991,16 @@ export const QuoteBuilder: React.FC<Props> = ({
   const sections: SpreadsheetSection[] = activeQuote.spreadsheetSections || defaultSections;
   const rows: SpreadsheetRow[] = activeQuote.spreadsheetRows || defaultRows;
 
+  const projectModelUpdatedAt = (matchingProject?.roofPlanModel as any)?.lastUpdatedAt as
+    | string
+    | undefined;
+  const modelChanged = Boolean(
+    projectModelUpdatedAt &&
+      activeQuote.lastTakeoffAppliedAt &&
+      new Date(projectModelUpdatedAt).getTime() >
+        new Date(activeQuote.lastTakeoffAppliedAt).getTime()
+  );
+
   // Calculate live totals from spreadsheet rows
   const subtotalNZD = rows.reduce((acc, r) => acc + (r.totalNZD || 0), 0);
   const costTotalNZD = rows.reduce((acc, r) => acc + ((r.unitCostNZD || 0) * (r.quantity || 0) * (1 + (r.wastagePercent || 0) / 100)), 0);
@@ -2378,10 +2478,15 @@ export const QuoteBuilder: React.FC<Props> = ({
       ? 'text-muted bg-raised border-line'
       : 'text-warning bg-warning-tint border-[#f2d59b]';
 
-  // A package counts as auto-priced when at least one line is linked to the price matrix.
+  // A package counts as auto-priced when at least one line is linked to the
+  // price matrix or was filled by a takeoff or system kit.
   const autoSectionIds = new Set(
     sections
-      .filter((section) => rows.some((row) => row.sectionId === section.id && row.isMatrixItem))
+      .filter((section) =>
+        rows.some(
+          (row) => row.sectionId === section.id && (row.isMatrixItem || row.autoFilled)
+        )
+      )
       .map((section) => section.id)
   );
 
@@ -2390,9 +2495,9 @@ export const QuoteBuilder: React.FC<Props> = ({
   const micro = 'text-[11px] font-semibold uppercase tracking-[0.06em] text-muted';
 
   if (viewMode === 'client_portal') {
-    return (
-      <div className="fixed inset-0 z-40 bg-paper overflow-y-auto">
-        <div className="sticky top-0 z-10 bg-surface border-b border-line">
+    return createPortal(
+      <div className="proposal-print-root fixed inset-0 z-40 bg-paper overflow-y-auto print:static print:overflow-visible print:bg-white">
+        <div className="sticky top-0 z-10 bg-surface border-b border-line print:hidden">
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
             <span className={`${micro}`}>{activeQuote.quoteNumber} · Proposal preview</span>
             <button
@@ -2426,7 +2531,8 @@ export const QuoteBuilder: React.FC<Props> = ({
             onOpenAIPolisher={() => setIsAIPolisherOpen(true)}
           />
         </div>
-      </div>
+      </div>,
+      document.body
     );
   }
 
@@ -2526,6 +2632,45 @@ export const QuoteBuilder: React.FC<Props> = ({
                   NZBC audit {liveAuditResult.overallScore}%
                 </button>
               </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                <span className="font-semibold text-ink-2">Client link</span>
+                {activeQuote.clientToken ? (
+                  <>
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        activeQuote.status === 'accepted'
+                          ? 'text-ink-2'
+                          : isQuoteExpired(activeQuote)
+                            ? 'text-danger'
+                            : 'text-success'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          activeQuote.status === 'accepted'
+                            ? 'bg-ink-2'
+                            : isQuoteExpired(activeQuote)
+                              ? 'bg-danger'
+                              : 'bg-success'
+                        }`}
+                      />
+                      {activeQuote.status === 'accepted'
+                        ? 'Locked'
+                        : isQuoteExpired(activeQuote)
+                          ? 'Expired'
+                          : 'Active'}
+                    </span>
+                    <span className="text-muted">·</span>
+                    <span className="text-muted">
+                      {activeQuote.status === 'accepted'
+                        ? `Accepted ${formatDate(activeQuote.signedAt || activeQuote.issueDate || '')}`
+                        : `Valid until ${formatDate(activeQuote.validUntil || activeQuote.expiresAt || '')}`}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted">Not issued</span>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2533,6 +2678,13 @@ export const QuoteBuilder: React.FC<Props> = ({
                 <Eye className="w-3.5 h-3.5" />
                 <span>Preview</span>
               </button>
+
+              {activeQuote.status !== 'accepted' && (
+                <button type="button" onClick={() => setIsSystemKitOpen(true)} className={btn}>
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>System kit</span>
+                </button>
+              )}
 
               {activeQuote.status === 'accepted' ? (
                 <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className={btnPrimary}>
@@ -2627,6 +2779,18 @@ export const QuoteBuilder: React.FC<Props> = ({
                         <Copy className="w-3.5 h-3.5 text-muted" />
                         <span>Copy client proposal link</span>
                       </button>
+                      {activeQuote.clientToken && activeQuote.status !== 'accepted' && (
+                        <>
+                          <button type="button" onClick={handleReissueClientLink} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                            <RotateCcw className="w-3.5 h-3.5 text-cobalt" />
+                            <span>Reissue client link</span>
+                          </button>
+                          <button type="button" onClick={handleRevokeClientLink} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-danger cursor-pointer">
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Revoke client link</span>
+                          </button>
+                        </>
+                      )}
                     </div>
 
                     {activeQuote.status !== 'accepted' && (
@@ -2746,6 +2910,24 @@ export const QuoteBuilder: React.FC<Props> = ({
               </div>
             </div>
           </div>
+
+          {modelChanged && (
+            <div className="p-3 bg-warning-tint border border-warning/30 rounded-md text-[12px] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-warning">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  <strong>Roof model changed</strong> after this quote was built. Review the takeoff lines before you send it.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsApexStudioModalOpen(true)}
+                className="h-8 px-2.5 rounded-md border border-warning/40 bg-surface text-[11px] font-semibold text-warning hover:bg-warning-tint cursor-pointer"
+              >
+                Review takeoff
+              </button>
+            </div>
+          )}
 
           {/* Locked and expired notices */}
           {activeQuote.status === 'accepted' && (
@@ -2910,7 +3092,17 @@ export const QuoteBuilder: React.FC<Props> = ({
                         key={row.id}
                         className="grid grid-cols-[minmax(0,1fr)_80px] sm:grid-cols-[minmax(0,1fr)_56px_64px_92px] gap-3 items-center min-h-[40px] px-4 py-1.5 border-t border-line text-[12px]"
                       >
-                        <span className="text-ink-2 truncate" title={row.description}>{row.description}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="text-ink-2 truncate" title={row.description}>{row.description}</span>
+                          {row.autoFilled && (
+                            <span
+                              className="shrink-0 rounded border border-cobalt/20 bg-cobalt-tint px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-cobalt"
+                              title={`From ${row.autoSource || 'takeoff'}`}
+                            >
+                              auto
+                            </span>
+                          )}
+                        </span>
                         <span className="font-mono text-ink tabular-nums text-right hidden sm:block">{row.quantity}</span>
                         <span className="font-mono text-muted tabular-nums text-right hidden sm:block">{row.unit}</span>
                         <span className="font-mono text-ink font-semibold tabular-nums text-right">{formatNZD(row.totalNZD)}</span>
@@ -4544,6 +4736,21 @@ export const QuoteBuilder: React.FC<Props> = ({
       />
 
       {/* SMART ENGINE MODALS */}
+      <SystemKitModal
+        isOpen={isSystemKitOpen}
+        onClose={() => setIsSystemKitOpen(false)}
+        quote={activeQuote}
+        project={matchingProject}
+        catalogue={catalogue}
+        onApply={(updated) => {
+          if (activeQuote.status === 'accepted' || activeQuote.isLocked) {
+            showMatrixToast('Accepted quotes are locked. Create a new version first.', 'error');
+            return;
+          }
+          persistQuoteUpdate(updated);
+          setIsSystemKitOpen(false);
+        }}
+      />
       <SmartTakeoffModal
         isOpen={isSmartTakeoffModalOpen}
         onClose={() => setIsSmartTakeoffModalOpen(false)}

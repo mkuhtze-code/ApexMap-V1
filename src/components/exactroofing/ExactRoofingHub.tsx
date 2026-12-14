@@ -8454,7 +8454,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       <div className="flex-1 min-h-0 flex flex-row w-full relative overflow-hidden bg-paper">
         {/* LEFT PERSISTENT TOOLS DOCK (Desktop lg+, hidden in Install stage for purity) */}
         {!embedded && isToolsDockOpen && lifecycleStage !== 'installing' && (
-          <aside className="hidden lg:flex w-52 xl:w-56 shrink-0 bg-[#0b101d] border-r border-slate-800 flex-col h-full min-h-0 overflow-y-auto p-2.5 gap-3">
+          <aside className="hidden lg:flex w-40 xl:w-44 shrink-0 bg-[#0b101d] border-r border-slate-800 flex-col h-full min-h-0 overflow-y-auto p-2.5 gap-3">
             {/* Workspace Views */}
             <div className="space-y-1">
               <div className="px-2 py-0.5 text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">

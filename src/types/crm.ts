@@ -648,6 +648,9 @@ export interface SpreadsheetRow {
   notes?: string;
   supplier?: string;
   isOptionalUpgrade?: boolean;
+  /** True when a takeoff or system kit filled this row. */
+  autoFilled?: boolean;
+  autoSource?: string;
 
   // Dynamic Pricing Matrix link & variables
   isMatrixItem?: boolean;
@@ -806,6 +809,7 @@ export interface Quote {
   issueDate?: string;
   validUntil?: string; // 30-day validity from issueDate
   clientToken?: string; // Secure unique link token
+  clientManageToken?: string; // Staff-only key that allows the server copy to change
   
   // Versioning linkage
   supersededById?: string;
@@ -899,6 +903,16 @@ export interface Quote {
   signedAt?: string;
   notes?: string;
   roofPlanModel?: any;
+  lastTakeoffAppliedAt?: string;
+  lastTakeoffSource?: 'takeoff' | 'system-kit' | 'manual';
+  appliedSystemKit?: {
+    id: string;
+    name: string;
+    version: string;
+    rulesVersion: string;
+    appliedAt: string;
+    facts: Record<string, number | string | undefined>;
+  };
 
   // Project Scope & Classification (All Profiled Metal Roofing)
   category?: ProjectCategory;

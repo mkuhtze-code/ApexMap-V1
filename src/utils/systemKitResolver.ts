@@ -180,7 +180,7 @@ function accessDifficultyForStoreys(storeys: number) {
 }
 
 type PriceResult =
-  | { ok: true; unit: string; rateNZD: number }
+  | { ok: true; unit: string; rateNZD: number; costNZD: number }
   | { ok: false; message: string };
 
 function priceItem(
@@ -195,7 +195,8 @@ function priceItem(
     return {
       ok: true,
       unit: resolved?.unit || bookItem.unit,
-      rateNZD: resolved?.rateNZD ?? bookItem.sellPriceNZD
+      rateNZD: resolved?.rateNZD ?? bookItem.sellPriceNZD,
+      costNZD: resolved?.costNZD ?? bookItem.costPriceNZD
     };
   }
 
@@ -208,7 +209,14 @@ function priceItem(
   }
 
   const calc = calculateDynamicRainwaterRate(itemCode, facts.material ?? kit.material);
-  return { ok: true, unit: calc.unit, rateNZD: calc.ratePerUnit };
+  // The rainwater matrix rate is the sell rate. Its cost follows the same
+  // 72% material share used by the smart scope engine.
+  return {
+    ok: true,
+    unit: calc.unit,
+    rateNZD: calc.ratePerUnit,
+    costNZD: round2(calc.ratePerUnit * 0.72)
+  };
 }
 
 function findLabourRule(
@@ -339,6 +347,7 @@ export function resolveSystemKit(
     }
 
     let rateNZD = price.rateNZD;
+    let unitCostNZD = price.costNZD;
     const labourParts: string[] = [];
     if (line.multipliers?.length && labourRule) {
       const labour = resolveLabourCostRate(
@@ -350,13 +359,16 @@ export function resolveSystemKit(
       );
       if (line.multipliers.includes('pitch')) {
         rateNZD *= labour.pitchFactor;
+        unitCostNZD *= labour.pitchFactor;
         labourParts.push(`pitch ${facts.pitchDeg}° × ${labour.pitchFactor}`);
       }
       if (line.multipliers.includes('access')) {
         rateNZD *= labour.accessFactor;
+        unitCostNZD *= labour.accessFactor;
         labourParts.push(`${facts.storeys} storey × ${labour.accessFactor}`);
       }
       rateNZD = round2(rateNZD);
+      unitCostNZD = round2(unitCostNZD);
     }
 
     const factor = line.factor ?? 1;
@@ -398,7 +410,9 @@ export function resolveSystemKit(
       quantity,
       unit: price.unit,
       rateNZD,
+      unitCostNZD,
       totalNZD: round2(quantity * rateNZD),
+      costNZD: round2(quantity * unitCostNZD),
       formula: formulaParts.join(' '),
     });
 

@@ -129,7 +129,11 @@ export default function App() {
       const saved = localStorage.getItem('archtech_projects');
       if (saved) {
         try {
-          return JSON.parse(saved);
+          const parsed: Project[] = JSON.parse(saved);
+          // The wall render demo job stays available even on devices with saved data.
+          return parsed.some((p) => p.id === 'proj-wall-demo')
+            ? parsed
+            : [...parsed, ...INITIAL_PROJECTS.filter((p) => p.id === 'proj-wall-demo')];
         } catch {
           return INITIAL_PROJECTS;
         }

@@ -679,12 +679,24 @@ export function buildWallPlan3DGroup(params: {
             wireframe: isWireframe
           })
         );
+        const buildDetailGeometry = (b: { w: number; h: number; d: number; z: number; poly?: Array<{ u: number; v: number }> }) => {
+          if (b.poly && b.poly.length >= 3) {
+            // Raked cut piece (gable edge): exact sloped top instead of a box.
+            const shape = new THREE.Shape(b.poly.map((p) => new THREE.Vector2(p.u, p.v)));
+            const geo = new THREE.ExtrudeGeometry(shape, {
+              depth: b.d,
+              bevelEnabled: false,
+              steps: 1
+            });
+            geo.translate(0, 0, b.z);
+            return trackGeo(geo);
+          }
+          return trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d));
+        };
+
         buildBattenBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach((b) => {
-          const battenMesh = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d)),
-            battenMat
-          );
-          battenMesh.position.set(b.x, b.y, b.z);
+          const battenMesh = new THREE.Mesh(buildDetailGeometry(b), battenMat);
+          if (!b.poly) battenMesh.position.set(b.x, b.y, b.z);
           battenMesh.castShadow = true;
           battenMesh.receiveShadow = true;
           facetGroup.add(battenMesh);
@@ -692,11 +704,8 @@ export function buildWallPlan3DGroup(params: {
 
         buildCladdingDetailBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach(
           (b) => {
-            const detailMesh = new THREE.Mesh(
-              trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d)),
-              wallMat
-            );
-            detailMesh.position.set(b.x, b.y, b.z);
+            const detailMesh = new THREE.Mesh(buildDetailGeometry(b), wallMat);
+            if (!b.poly) detailMesh.position.set(b.x, b.y, b.z);
             detailMesh.castShadow = true;
             detailMesh.receiveShadow = true;
             detailMesh.userData = { wallFacetId: facet.id, baseEmissiveHex, baseEmissiveIntensity };

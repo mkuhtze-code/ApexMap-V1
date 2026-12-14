@@ -8386,14 +8386,29 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
                 {!isToolsDockOpen && (
                   <div className="hidden lg:flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
+                    {!isReadOnlyGeometry && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTemplateDropdownOpen(false);
+                          handleBuildWallFaces();
+                        }}
+                        title="Build or refresh the wall faces from the roof, with openings, cladding profiles and flashings"
+                        className="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 text-amber-300 hover:bg-amber-600/20 hover:text-amber-100 whitespace-nowrap"
+                      >
+                        <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                        <span>{wallPlan?.facets.length ? 'Refresh walls' : 'Build walls'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleOpenWallElevationVerb}
+                      title="Open wall openings, cladding profiles, sheet layout and elevation"
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                         activeTab === 'wall_plan' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      Walls
+                      Walls{wallPlan?.facets.length ? ` · ${wallPlan.facets.length}` : ''}
                     </button>
                     <button
                       type="button"

@@ -210,4 +210,54 @@ assert.ok(
   'Studio finish is solid, not wireframe'
 );
 
-console.log('Wall profile library, CSV, layout, take-off and 3D geometry tests passed.');
+// 10. Gable walls: cladding and battens are cut to the rake, never poking above the roof.
+import { buildPresetPipelineState, ensureFaces } from '../roofPipeline';
+import { deriveWallPlanFromRoofLevels } from '../wallCladdingEngine';
+import {
+  buildCladdingDetailBoxes,
+  buildBattenBoxes,
+  getWallAssembly
+} from '../../components/exactroofing/three/wallCladdingGeometry';
+
+const gablePipe = ensureFaces(buildPresetPipelineState('straight_gable', 25), {
+  defaultPitchDeg: 25,
+  preserveUserDeleted: true
+}).state;
+const gableLevel = gablePipe.levels[0];
+const gablePlan = deriveWallPlanFromRoofLevels([gableLevel], gableLevel.eaveHeightM || 2.7, undefined, gablePipe.planes)!;
+const gableFacet = gablePlan.facets.find((f) => f.roofProfile && f.roofProfile.length >= 3)!;
+assert.ok(gableFacet, 'Gable end aspect carries a rake roof profile');
+const gableProfile = resolveWallProfileForFacet(gableFacet);
+const gableAssembly = getWallAssembly(gableProfile, 0.14);
+const gableRegion = { uStartM: 0, uEndM: gableFacet.lengthM, vStartM: 0, vEndM: gableFacet.heightM };
+const pieces = [
+  ...buildCladdingDetailBoxes({ facet: gableFacet, region: gableRegion, profile: gableProfile, assembly: gableAssembly }),
+  ...buildBattenBoxes({ facet: gableFacet, region: gableRegion, profile: gableProfile, assembly: gableAssembly })
+];
+assert.ok(pieces.some((p) => p.poly && p.poly.length >= 3), 'Gable cladding pieces are cut to the rake');
+const rakeAt = (u: number) => {
+  const pts = gableFacet.roofProfile!;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (u >= a.distM && u <= b.distM && b.distM > a.distM) {
+      return (a.topZ - gableFacet.bottomZ) + ((b.topZ - a.topZ) * (u - a.distM)) / (b.distM - a.distM);
+    }
+  }
+  return gableFacet.heightM;
+};
+let worstOver = 0;
+pieces.forEach((p) => {
+  if (p.poly) {
+    p.poly.forEach((pt) => {
+      worstOver = Math.max(worstOver, pt.v - rakeAt(pt.u));
+    });
+  } else {
+    [p.x - p.w / 2, p.x, p.x + p.w / 2].forEach((u) => {
+      worstOver = Math.max(worstOver, p.y + p.h / 2 - rakeAt(u));
+    });
+  }
+});
+assert.ok(worstOver < 0.03, `No board or batten pokes above the gable rake (worst ${worstOver.toFixed(3)}m)`);
+
+console.log('Wall profile library, CSV, layout, take-off, 3D geometry and gable rake tests passed.');

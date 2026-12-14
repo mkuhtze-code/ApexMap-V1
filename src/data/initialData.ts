@@ -12,6 +12,7 @@ import {
   FlashingPin
 } from '../types/crm';
 import { SAMPLE_PROJECT_PLANS } from './sampleArchitecturalPlans';
+import { WALL_DEMO_MODEL } from './wallDemoModel';
 
 export const INITIAL_LEADS: Lead[] = [
   {
@@ -1143,6 +1144,43 @@ export const INITIAL_PROJECTS: Project[] = [
     photos: []
   }
 ];
+
+// Always-available demo job: a 14m x 8m gabled house with wall cladding built,
+// a weatherboard wall with a window and a vertical tray wall with a door.
+// Open it in Measure and use 3D, or the Walls view, to check the render.
+{
+  const wallDemoBase = INITIAL_PROJECTS[INITIAL_PROJECTS.length - 1];
+  INITIAL_PROJECTS.push({
+    ...wallDemoBase,
+    id: 'proj-wall-demo',
+    projectNumber: 'DEMO-WALL-001',
+    title: 'Wall Render Demo — Gabled House (Weatherboard + Tray)',
+    clientName: 'Demo Client',
+    clientEmail: 'demo@archtech.local',
+    siteAddress: '1 Demo Way, Snells Beach',
+    region: 'Auckland / Rodney',
+    roofAreaM2: 123.6,
+    profile: 'Corrugate',
+    material: '0.55mm ColorCote',
+    colorName: 'FlaxPod',
+    windZone: 'Medium',
+    exposureZone: 'Zone C (Medium)',
+    contractValueNZD: 0,
+    status: 'pre_construction',
+    jobStage: 'enquiry_measure',
+    progressPercent: 0,
+    invoices: [],
+    clientDocuments: [],
+    currentAcceptedQuoteId: undefined,
+    clientPortalToken: undefined,
+    allocatedCoilId: undefined,
+    photos: [],
+    variations: [],
+    milestones: [],
+    siteUpdateSubmissions: [],
+    roofPlanModel: WALL_DEMO_MODEL
+  });
+}
 
 export const INITIAL_COIL_STOCK: CoilStock[] = [
   {

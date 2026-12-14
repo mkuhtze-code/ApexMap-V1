@@ -21,7 +21,7 @@ Scope: system kits, client-link life cycle, phone navigation, light client porta
 | 11 | Client portal light theme | Pass | `shots/client-portal-light-full.png`, `shots/client-portal-light-phone-2.png` |
 | 12 | Auto marks on kit lines | Pass | `shots/quote-v3-kit-expanded.png` |
 | 13 | "What changed" banner | Not triggered | Logic added; the model was older than the kit apply |
-| 14 | Print/PDF layout | Pass | `shots/proposal-real-final.pdf`; real 7-page A4 PDF; staff shell hidden; total $73,927 matches the quote; no clipped text; empty acceptance box and beige page tail removed |
+| 14 | Print/PDF layout | Superseded | The 7-page layout was replaced on 14 Dec 2026. See checks 18–24. |
 | 15 | No horizontal overflow at 390 | Pass | Phone screenshot; `scrollWidth` = 390 |
 | 16 | Phone nav bar height | Pass | Nav bar is 56 px high in the 390 screenshot |
 | 17 | Optional extras list | Pass | `shots/quote-extras-static.png`; static "quoted on request" list, no checkboxes, no total impact |
@@ -45,3 +45,35 @@ Scope: system kits, client-link life cycle, phone navigation, light client porta
 - The Supabase service-role path was not runtime-tested: `SUPABASE_SERVICE_ROLE_KEY` is not set in the VM.
 - The PDF was made with the browser print-to-PDF engine, not a physical printer.
 - The "what changed" banner was not triggered in the browser.
+
+## Proposal layout review — 14 Dec 2026
+
+Scope: professional client proposal layout, visual package, A4 PDF check.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 18 | Proposal structure | Pass | 3 A4 pages. Page 1: cover, investment, visuals, summary. Page 2: scope, inclusions, exclusions, optional extras, total. Page 3: payment, terms, warranty, signatures. |
+| 19 | Price position | Pass | $73,927 on page 1 (headline), page 2 (total) and page 3 (contract value). |
+| 20 | Visual package | Pass | Real screenshot from the app's 3D roof viewer and selected profile image on page 1. `shots/pdf-page-1.png` |
+| 21 | Page fit | Pass | 3 pages at 1071 × 1515 px render (A4). Every page `scrollHeight` = 1121, inside the 1123 px page box. No clipped text. `shots/pdf-page-1.png` to `shots/pdf-page-3.png` |
+| 22 | Formal proposal details | Pass | Logo, issue date, quote number, project reference, architect, site, validity, LBP number, PS3 and warranty. |
+| 23 | Optional extras | Pass | Static "quoted on request" list on page 2. No checkbox and no effect on the total. |
+| 24 | Date-only validity | Pass | Shows 12 Jan 2027. `formatDate` now reads `YYYY-MM-DD` as a local date, so the date does not shift in a negative timezone. |
+
+### Design findings
+
+- The main proposal fits on pages 1 and 2. Contract and terms start on page 3.
+- Page 1 is a cover and executive summary. The visual package shows an indicative 3D view plus a close-up of the selected profile and its technical facts.
+- Page 2 groups the five scope packages. It shows key inclusions, exclusions, optional extras and the total.
+- Page 3 has the payment schedule, terms, warranty, contract value and signature blocks for the client and Archtech.
+- The 3D image is a cropped screenshot of the app's 3D roof viewer. The saved quote and project have no `roofPlanModel`, so the view uses the 14 × 10 m starter hip roof with the quote's Standing Seam and FlaxPod settings. Replace it with `renderImageUrl` when a measured model exists.
+- Proposal images live in `public/proposal/`. Use `renderImageUrl` and `profileImageUrl` on `ProposalPreview` to swap them.
+- The contract page prints blank signature lines, not the digital acceptance form. The form stays on screen only.
+- `npx tsc --noEmit` and `npm run build` pass.
+- The PDF is `shots/proposal-redesign-2.pdf` (3 pages, 897 KB).
+
+### Limits of this review
+
+- The 3D screenshot uses the starter 14 × 10 m hip model, not the measured project geometry.
+- The PDF was made with the browser print-to-PDF engine, not a physical printer.
+- Supabase storage was not exercised: `SUPABASE_SERVICE_ROLE_KEY` is not set.

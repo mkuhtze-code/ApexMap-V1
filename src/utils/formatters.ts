@@ -20,7 +20,10 @@ export const formatNZDWithDecimals = (amount: number): string => {
 
 export const formatDate = (dateString: string): string => {
   try {
-    const d = new Date(dateString);
+    // Date-only values must read the same in every timezone. Without this,
+    // a quote valid to 2027-01-12 can print as 11 Jan in a negative offset.
+    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateString);
+    const d = isDateOnly ? new Date(`${dateString}T00:00:00`) : new Date(dateString);
     return new Intl.DateTimeFormat('en-NZ', {
       day: 'numeric',
       month: 'short',

@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   KeyRound,
-  LockKeyhole,
   LogIn,
   Mail,
   ShieldCheck,
@@ -32,26 +31,47 @@ const PRIMARY_BUTTON_CLASS =
 const LINK_BUTTON_CLASS =
   'text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer whitespace-nowrap';
 
-const MODE_TITLES: Record<AuthMode, { title: string; subtitle: string }> = {
+const MODE_META: Record<
+  AuthMode,
+  {
+    title: string;
+    subtitle: string;
+    submit: string;
+    busy: string;
+    icon: React.FC<{ className?: string }>;
+  }
+> = {
   sign_in: {
     title: 'Sign in',
-    subtitle: 'Use your work email and password to open the workspace database.'
+    subtitle: 'Use your work email and password to open the workspace database.',
+    submit: 'Sign in',
+    busy: 'Signing in...',
+    icon: LogIn
   },
   sign_up: {
     title: 'Create an account',
-    subtitle: 'Set up an email and password for this workspace.'
+    subtitle: 'Set up an email and password for this workspace.',
+    submit: 'Create account',
+    busy: 'Creating account...',
+    icon: UserPlus
   },
   forgot: {
     title: 'Reset your password',
-    subtitle: 'We will email you a link to set a new password.'
+    subtitle: 'We will email you a link to set a new password.',
+    submit: 'Send reset link',
+    busy: 'Sending link...',
+    icon: Mail
   },
   set_password: {
     title: 'Set a new password',
-    subtitle: 'Choose a new password for your account.'
+    subtitle: 'Choose a new password for your account.',
+    submit: 'Save new password',
+    busy: 'Saving password...',
+    icon: ShieldCheck
   }
 };
 
-function friendlyAuthError(message: string | undefined, _mode: AuthMode): string {
+function friendlyAuthError(message: string | undefined): string {
   if (!message) return 'Something went wrong. Try again.';
   const lower = message.toLowerCase();
   if (lower.includes('invalid login credentials')) {
@@ -129,19 +149,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
     try {
       if (mode === 'sign_in') {
         const res = await signInWithEmail({ email: cleanEmail, password });
-        if (!res.ok) {
-          setError(friendlyAuthError(res.error, mode));
+        if (res.error) {
+          setError(friendlyAuthError(res.error));
           return;
         }
         setPassword('');
         onDone?.();
-        return;
-      }
-
-      if (mode === 'sign_up') {
+      } else if (mode === 'sign_up') {
         const res = await signUpWithEmail({ email: cleanEmail, password, fullName });
-        if (!res.ok) {
-          setError(friendlyAuthError(res.error, mode));
+        if (res.error) {
+          setError(friendlyAuthError(res.error));
           return;
         }
         setPassword('');
@@ -151,34 +168,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
             `Account created. Open the confirmation email sent to ${cleanEmail}, then sign in here.`
           );
         } else {
-          setNotice('Account created and signed in.');
           onDone?.();
         }
-        return;
-      }
-
-      if (mode === 'forgot') {
+      } else if (mode === 'forgot') {
         const res = await requestPasswordReset(cleanEmail);
-        if (!res.ok) {
-          setError(friendlyAuthError(res.error, mode));
+        if (res.error) {
+          setError(friendlyAuthError(res.error));
           return;
         }
         setNotice(
           `If an account exists for ${cleanEmail}, a password reset link is on its way. Open the link to set a new password.`
         );
-        return;
+      } else {
+        const res = await updatePassword(password);
+        if (res.error) {
+          setError(friendlyAuthError(res.error));
+          return;
+        }
+        clearPasswordRecovery();
+        await signOutAll();
+        setPassword('');
+        setMode('sign_in');
+        setNotice('Password updated. Sign in with your new password.');
       }
-
-      const res = await updatePassword(password);
-      if (!res.ok) {
-        setError(friendlyAuthError(res.error, mode));
-        return;
-      }
-      clearPasswordRecovery();
-      await signOutAll();
-      setPassword('');
-      setMode('sign_in');
-      setNotice('Password updated. Sign in with your new password.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
     } finally {
@@ -202,13 +214,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
     setNotice('Signed out. Your session has ended.');
   };
 
-  const meta = MODE_TITLES[mode];
+  const meta = MODE_META[mode];
+  const ModeIcon = meta.icon;
   const signedIn = Boolean(supabaseUser) && mode !== 'set_password';
   const displayEmail = supabaseUser?.email || profile?.email || '';
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5 pb-8">
-      {/* Brand */}
       <div className="flex flex-col items-center gap-2 text-center">
         <ArchtechLogo variant="light" className="h-9 w-auto max-w-[220px]" />
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
@@ -219,13 +231,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
       <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            {mode === 'sign_up' ? (
-              <UserPlus className="w-4 h-4 text-slate-600" />
-            ) : mode === 'forgot' || mode === 'set_password' ? (
-              <KeyRound className="w-4 h-4 text-slate-600" />
-            ) : (
-              <LogIn className="w-4 h-4 text-slate-600" />
-            )}
+            <ModeIcon className="w-4 h-4 text-slate-600" />
             <h1 className="text-base font-bold text-slate-900">{meta.title}</h1>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">{meta.subtitle}</p>
@@ -256,25 +262,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
         )}
 
         {signedIn ? (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-3 text-xs">
               <div className="font-semibold text-slate-900">You are signed in</div>
               <div className="text-slate-500 mt-0.5 break-all">{displayEmail}</div>
               <div className="text-slate-500 mt-0.5">{ROLE_LABELS[activeRole]}</div>
             </div>
-            <div className="flex flex-col gap-2">
-              <button type="button" onClick={() => onDone?.()} className={PRIMARY_BUTTON_CLASS}>
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to workspace</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Sign out</span>
-              </button>
-            </div>
+            <button type="button" onClick={() => onDone?.()} className={PRIMARY_BUTTON_CLASS}>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to workspace</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Sign out
+            </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -328,78 +332,59 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                   autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
                   className={FIELD_CLASS}
                 />
-                {mode === 'sign_up' && (
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Use at least {MIN_PASSWORD_LENGTH} characters.
-                  </p>
-                )}
               </div>
             )}
 
             <button type="submit" disabled={busy} className={PRIMARY_BUTTON_CLASS}>
-              {mode === 'sign_in' && (
-                <>
-                  <LockKeyhole className="w-3.5 h-3.5" />
-                  <span>{busy ? 'Signing in...' : 'Sign in'}</span>
-                </>
-              )}
-              {mode === 'sign_up' && (
-                <>
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{busy ? 'Creating account...' : 'Create account'}</span>
-                </>
-              )}
-              {mode === 'forgot' && (
-                <>
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>{busy ? 'Sending link...' : 'Send reset link'}</span>
-                </>
-              )}
-              {mode === 'set_password' && (
-                <>
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{busy ? 'Saving password...' : 'Save new password'}</span>
-                </>
-              )}
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>{busy ? meta.busy : meta.submit}</span>
             </button>
 
             {mode === 'sign_in' && (
               <div className="flex items-center justify-between gap-2 text-xs">
-                <button type="button" onClick={() => switchMode('sign_up')} className={LINK_BUTTON_CLASS}>
+                <button
+                  type="button"
+                  onClick={() => switchMode('sign_up')}
+                  className={LINK_BUTTON_CLASS}
+                >
                   Create account
                 </button>
-                <button type="button" onClick={() => switchMode('forgot')} className={LINK_BUTTON_CLASS}>
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  className={LINK_BUTTON_CLASS}
+                >
                   Forgot password?
                 </button>
               </div>
             )}
 
             {mode === 'sign_up' && (
-              <div className="text-xs">
-                <button type="button" onClick={() => switchMode('sign_in')} className={LINK_BUTTON_CLASS}>
-                  I already have an account
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => switchMode('sign_in')}
+                className={LINK_BUTTON_CLASS}
+              >
+                I already have an account
+              </button>
             )}
 
-            {mode === 'forgot' && (
-              <div className="text-xs">
-                <button type="button" onClick={() => switchMode('sign_in')} className={LINK_BUTTON_CLASS}>
-                  Back to sign in
-                </button>
-              </div>
+            {(mode === 'forgot' || mode === 'set_password') && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearPasswordRecovery();
+                  switchMode('sign_in');
+                }}
+                className={LINK_BUTTON_CLASS}
+              >
+                Back to sign in
+              </button>
             )}
 
             {(mode === 'sign_in' || mode === 'sign_up') && supabaseConfigured && (
-              <div className="pt-1 border-t border-slate-100 space-y-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 pt-2">
-                  Optional
-                </p>
-                <GoogleSignInButton
-                  compact
-                  label="Sign in with Google"
-                  onClick={handleGoogle}
-                />
+              <div className="pt-3 border-t border-slate-100">
+                <GoogleSignInButton compact label="Sign in with Google" onClick={handleGoogle} />
               </div>
             )}
           </form>

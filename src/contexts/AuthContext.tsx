@@ -45,25 +45,12 @@ interface AuthContextValue {
   signOutAll: () => Promise<void>;
 
   // Email + password auth
-  signUpWithEmail: (input: {
-    email: string;
-    password: string;
-    fullName?: string;
-  }) => Promise<EmailAuthOutcome>;
-  signInWithEmail: (input: {
-    email: string;
-    password: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  requestPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
-  updatePassword: (newPassword: string) => Promise<{ ok: boolean; error?: string }>;
+  signUpWithEmail: typeof signUpWithSupabaseEmail;
+  signInWithEmail: typeof signInWithSupabaseEmail;
+  requestPasswordReset: typeof requestSupabasePasswordReset;
+  updatePassword: typeof updateSupabasePassword;
   passwordRecovery: boolean;
   clearPasswordRecovery: () => void;
-}
-
-export interface EmailAuthOutcome {
-  ok: boolean;
-  needsEmailConfirmation?: boolean;
-  error?: string;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -112,13 +99,9 @@ function buildProfileFromAuthUser(user: SupabaseUser): ProfileRow {
 /** True when the browser was opened from a password recovery link. */
 function isPasswordRecoveryUrl(): boolean {
   if (typeof window === 'undefined') return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('auth') === 'recovery') return true;
-    return /(?:^|&)type=recovery(?:&|$)/.test(window.location.hash.replace(/^#/, ''));
-  } catch {
-    return false;
-  }
+  if (new URLSearchParams(window.location.search).get('auth') === 'recovery') return true;
+  // Supabase puts the recovery token in the hash, also when it falls back to the Site URL.
+  return window.location.hash.includes('type=recovery');
 }
 
 function readLocalFallbackProfile(): ProfileRow {
@@ -213,18 +196,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      syncSession(data.session?.user ?? null);
-    });
-
+    // Listen before the first session read, so the PASSWORD_RECOVERY event is not missed.
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setPasswordRecovery(true);
       }
-      if (event === 'SIGNED_OUT') {
-        setPasswordRecovery(false);
-      }
+      // Do not clear recovery on SIGNED_OUT: Supabase emits it when a recovery
+      // link has no valid token, and the user still needs the set-password screen.
       syncSession(session?.user ?? null);
+    });
+
+    supabase.auth.getSession().then(({ data }) => {
+      syncSession(data.session?.user ?? null);
     });
 
     return () => {
@@ -271,52 +254,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return signInWithSupabaseGoogle();
   };
 
-  const signUpWithEmail = async (input: {
-    email: string;
-    password: string;
-    fullName?: string;
-  }): Promise<EmailAuthOutcome> => {
-    const res = await signUpWithSupabaseEmail(input);
-    if (res.error) return { ok: false, error: res.error };
-    return { ok: true, needsEmailConfirmation: res.needsEmailConfirmation };
-  };
-
-  const signInWithEmail = async (input: {
-    email: string;
-    password: string;
-  }): Promise<{ ok: boolean; error?: string }> => {
-    const res = await signInWithSupabaseEmail(input);
-    if (res.error) return { ok: false, error: res.error };
-    return { ok: true };
-  };
-
-  const requestPasswordReset = async (
-    email: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const res = await requestSupabasePasswordReset(email);
-    if (res.error) return { ok: false, error: res.error };
-    return { ok: true };
-  };
-
-  const updatePassword = async (
-    newPassword: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    const res = await updateSupabasePassword(newPassword);
-    if (res.error) return { ok: false, error: res.error };
-    return { ok: true };
-  };
-
   const clearPasswordRecovery = () => {
     setPasswordRecovery(false);
     if (typeof window === 'undefined') return;
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('auth') === 'recovery') {
-        url.searchParams.delete('auth');
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch {
-      // ignore malformed URLs
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('auth') === 'recovery') {
+      url.searchParams.delete('auth');
+      window.history.replaceState({}, '', url.toString());
     }
   };
 
@@ -411,10 +355,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         connectSupabaseGoogle,
         updateOwnProfile,
         signOutAll,
-        signUpWithEmail,
-        signInWithEmail,
-        requestPasswordReset,
-        updatePassword,
+        signUpWithEmail: signUpWithSupabaseEmail,
+        signInWithEmail: signInWithSupabaseEmail,
+        requestPasswordReset: requestSupabasePasswordReset,
+        updatePassword: updateSupabasePassword,
         passwordRecovery,
         clearPasswordRecovery
       }}

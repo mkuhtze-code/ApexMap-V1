@@ -665,6 +665,14 @@ export default function App() {
     isSiteApprovalsModalOpen
   ]);
 
+  // A recovery link opens the sign-in screen, so leaving it lands on sign-in.
+  useEffect(() => {
+    if (passwordRecovery) {
+      setIsClientPortalMode(false);
+      setActiveTab('signin');
+    }
+  }, [passwordRecovery]);
+
   // Hydrate visible projects from Supabase once auth resolves
   useEffect(() => {
     if (!isAuthReady) return;

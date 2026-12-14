@@ -11,9 +11,14 @@ import {
 } from '../lib/googleAuth';
 import {
   isSupabaseConfigured,
+  requestSupabasePasswordReset,
+  resendSupabaseConfirmationEmail,
+  signInWithSupabaseEmail,
   signInWithSupabaseGoogle,
   signOutSupabase,
-  supabase
+  signUpWithSupabaseEmail,
+  supabase,
+  updateSupabasePassword
 } from '../lib/supabase';
 import { ensureUserProfileFromAuth } from '../lib/projectsRepository';
 
@@ -39,6 +44,18 @@ interface AuthContextValue {
   connectSupabaseGoogle: () => Promise<{ error: string | null }>;
   updateOwnProfile: (updates: { fullName?: string }) => Promise<{ ok: boolean; error?: string }>;
   signOutAll: () => Promise<void>;
+
+  // Email + password auth
+  signUpWithEmail: typeof signUpWithSupabaseEmail;
+  signInWithEmail: typeof signInWithSupabaseEmail;
+  requestPasswordReset: typeof requestSupabasePasswordReset;
+  updatePassword: typeof updateSupabasePassword;
+  resendConfirmationEmail: typeof resendSupabaseConfirmationEmail;
+  passwordRecovery: boolean;
+  clearPasswordRecovery: () => void;
+  /** Message to show on the sign-in screen, such as after a password reset. */
+  signInNotice: string | null;
+  setSignInNotice: (notice: string | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,6 +72,42 @@ const LOCAL_FALLBACK_PROFILE: ProfileRow = {
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString()
 };
+
+/**
+ * Build a profile straight from the auth user. Used when the profiles table or
+ * its sync trigger is not available yet, so sign-in still works before the
+ * database migration has run.
+ */
+function buildProfileFromAuthUser(user: SupabaseUser): ProfileRow {
+  const meta = (user.user_metadata || {}) as Record<string, unknown>;
+  const metaName =
+    (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+    (typeof meta.name === 'string' && meta.name.trim()) ||
+    '';
+  const emailName = user.email ? user.email.split('@')[0] : '';
+  const now = new Date().toISOString();
+  return {
+    id: user.id,
+    full_name: metaName || emailName || 'Archtech User',
+    email: user.email || '',
+    avatar_url:
+      (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+      (typeof meta.picture === 'string' && meta.picture) ||
+      null,
+    role_default: 'estimator',
+    is_active: true,
+    created_at: now,
+    updated_at: now
+  };
+}
+
+/** True when the browser was opened from a password recovery link. */
+function isPasswordRecoveryUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (new URLSearchParams(window.location.search).get('auth') === 'recovery') return true;
+  // Supabase puts the recovery token in the hash, also when it falls back to the Site URL.
+  return window.location.hash.includes('type=recovery');
+}
 
 function readLocalFallbackProfile(): ProfileRow {
   if (typeof localStorage === 'undefined') return LOCAL_FALLBACK_PROFILE;
@@ -99,6 +152,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [demoRole, setDemoRoleState] = useState<AppRoleName>('admin');
   const [isAuthReady, setIsAuthReady] = useState<boolean>(!isSupabaseConfigured);
+  const [passwordRecovery, setPasswordRecovery] = useState<boolean>(() =>
+    isPasswordRecoveryUrl()
+  );
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
 
   // Initialize Firebase Google Drive auth listener
   useEffect(() => {
@@ -136,7 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           user_metadata: user.user_metadata
         });
         if (!cancelled) {
-          setProfile(resolved);
+          setProfile(resolved ?? buildProfileFromAuthUser(user));
           setIsAuthReady(true);
         }
       } else {
@@ -145,12 +202,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      syncSession(data.session?.user ?? null);
+    // Listen before the first session read, so the PASSWORD_RECOVERY event is not missed.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      }
+      // Do not clear recovery on SIGNED_OUT: Supabase emits it when a recovery
+      // link has no valid token, and the user still needs the set-password screen.
+      syncSession(session?.user ?? null);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncSession(session?.user ?? null);
+    supabase.auth.getSession().then(({ data }) => {
+      syncSession(data.session?.user ?? null);
     });
 
     return () => {
@@ -195,6 +258,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const connectSupabaseGoogle = async () => {
     return signInWithSupabaseGoogle();
+  };
+
+  const clearPasswordRecovery = () => {
+    setPasswordRecovery(false);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('auth') === 'recovery') {
+      url.searchParams.delete('auth');
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   const isLocalFallbackMode = !isSupabaseConfigured || !supabaseUser;
@@ -253,6 +326,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOutAll = async () => {
+    setPasswordRecovery(false);
     await Promise.all([disconnectGoogleDrive(), signOutSupabase()]);
     if (!isSupabaseConfigured) {
       setProfile(localFallbackProfile);
@@ -286,7 +360,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDemoRole,
         connectSupabaseGoogle,
         updateOwnProfile,
-        signOutAll
+        signOutAll,
+        signUpWithEmail: signUpWithSupabaseEmail,
+        signInWithEmail: signInWithSupabaseEmail,
+        requestPasswordReset: requestSupabasePasswordReset,
+        updatePassword: updateSupabasePassword,
+        resendConfirmationEmail: resendSupabaseConfirmationEmail,
+        passwordRecovery,
+        clearPasswordRecovery,
+        signInNotice,
+        setSignInNotice
       }}
     >
       {children}

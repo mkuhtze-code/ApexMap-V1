@@ -67,6 +67,7 @@ import { ScheduleSiteHub } from './components/ScheduleSiteHub';
 import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
+import { AuthPage } from './components/AuthPage';
 import { SettingsPage } from './components/SettingsPage';
 import { AdminUsersPage } from './components/AdminUsersPage';
 import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
@@ -113,7 +114,8 @@ import {
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
-  const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady } = useAuth();
+  const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady, passwordRecovery } =
+    useAuth();
   const companySettings = useCompanySettings();
   const userPrefs = useUserPreferences();
   // State with LocalStorage persistence (non-project modules retained in Phase 1)
@@ -447,6 +449,7 @@ export default function App() {
         tabParam === 'flashing_library' ||
         tabParam === 'settings' ||
         tabParam === 'account' ||
+        tabParam === 'signin' ||
         tabParam === 'admin' ||
         tabParam === 'admin_learning'
       ) {
@@ -661,6 +664,14 @@ export default function App() {
     isOneDriveModalOpen,
     isSiteApprovalsModalOpen
   ]);
+
+  // A recovery link opens the sign-in screen, so leaving it lands on sign-in.
+  useEffect(() => {
+    if (passwordRecovery) {
+      setIsClientPortalMode(false);
+      setActiveTab('signin');
+    }
+  }, [passwordRecovery]);
 
   // Hydrate visible projects from Supabase once auth resolves
   useEffect(() => {
@@ -1273,6 +1284,15 @@ export default function App() {
     );
   }
 
+  // A recovery link opens the set-new-password screen, whatever tab was last used.
+  if (passwordRecovery) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased flex items-center justify-center p-6">
+        <AuthPage />
+      </div>
+    );
+  }
+
   const COMPANY_TAB_LABELS: Partial<Record<NavTab, string>> = {
     operation: 'Ops Field',
     status_board: 'Jobs List',
@@ -1291,6 +1311,7 @@ export default function App() {
     admin_mcp_keys: 'MCP API Keys',
     settings: 'Settings',
     account: 'Account & Role',
+    signin: 'Sign In',
     quotes: 'Quotes',
     exact_roofing: 'Measure'
   };
@@ -1322,6 +1343,11 @@ export default function App() {
           <AppTopBar
             project={activeProject}
             userName={profile?.full_name || teamMembers[0]?.name}
+            showSignIn={supabaseConfigured && !supabaseUser}
+            onSignIn={() => {
+              setIsClientPortalMode(false);
+              setActiveTab('signin');
+            }}
             onOpenJob={() => {
               if (activeProject) handleOpenProjectDetails(activeProject.id);
             }}
@@ -1655,9 +1681,14 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'signin' && (
+                <AuthPage onDone={() => setActiveTab('operation')} />
+              )}
+
               {activeTab === 'account' && (
                 <AccountPage
                   onOpenSettings={() => setActiveTab('settings')}
+                  onOpenSignIn={() => setActiveTab('signin')}
                   onOpenAdminUsers={
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
                   }

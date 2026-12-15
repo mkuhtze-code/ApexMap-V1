@@ -705,7 +705,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onClick={onOpenUsersAdmin}
                 className="w-full min-h-[44px] md:min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-between cursor-pointer"
               >
-                <span>Users &amp; Roles</span>
+                <span>Team</span>
                 <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
               </button>
             </div>

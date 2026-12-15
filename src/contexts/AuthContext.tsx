@@ -69,6 +69,8 @@ const LOCAL_FALLBACK_PROFILE: ProfileRow = {
   avatar_url: null,
   role_default: 'admin',
   is_active: true,
+  phone: null,
+  lbp_number: null,
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString()
 };
@@ -96,6 +98,8 @@ function buildProfileFromAuthUser(user: SupabaseUser): ProfileRow {
       null,
     role_default: 'estimator',
     is_active: true,
+    phone: null,
+    lbp_number: null,
     created_at: now,
     updated_at: now
   };

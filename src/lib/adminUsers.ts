@@ -197,6 +197,8 @@ function mapProfileRowToManagedUser(row: ProfileRow): ManagedUserRecord {
     email: row.email,
     role: row.role_default,
     isActive: row.is_active,
+    phone: row.phone || undefined,
+    lbpNumber: row.lbp_number || undefined,
     avatarUrl: row.avatar_url,
     source: 'supabase',
     createdAt: row.created_at,

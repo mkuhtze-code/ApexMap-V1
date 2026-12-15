@@ -33,6 +33,8 @@ export type ProfileRow = {
   avatar_url: string | null;
   role_default: AppRoleName;
   is_active: boolean;
+  phone: string | null;
+  lbp_number: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -199,6 +201,8 @@ export type Database = {
           avatar_url?: string | null;
           role_default?: AppRoleName;
           is_active?: boolean;
+          phone?: string | null;
+          lbp_number?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -208,6 +212,8 @@ export type Database = {
           avatar_url?: string | null;
           role_default?: AppRoleName;
           is_active?: boolean;
+          phone?: string | null;
+          lbp_number?: string | null;
         };
         Relationships: [];
       };

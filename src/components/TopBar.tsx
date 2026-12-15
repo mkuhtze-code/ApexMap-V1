@@ -209,7 +209,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       case 'account':
         return { section: 'Account' };
       case 'admin':
-        return { section: 'Admin', detail: 'Users & Roles' };
+        return { section: 'Admin', detail: 'Team' };
       case 'admin_learning':
         return { section: 'Admin', detail: 'Aerial Learning' };
       default:

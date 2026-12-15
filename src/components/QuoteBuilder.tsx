@@ -14,6 +14,7 @@ import {
 } from '../types/crm';
 import { formatNZD, formatNZDWithDecimals, calculateGST, formatDate } from '../utils/formatters';
 import { calculateValidityDate } from '../lib/commercial';
+import { reportSaveError } from '../lib/offlineQueue';
 import {
   findSupplierBranch,
   formatBranchLead,
@@ -363,6 +364,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       const project = projects.find((entry) => entry.id === publishable.projectId);
       void publishClientQuote(publishable, project).catch((err) => {
         console.warn('Client quote link was not refreshed:', err);
+        reportSaveError('The client quote link did not save. Check the connection and try again.');
       });
     }
   };

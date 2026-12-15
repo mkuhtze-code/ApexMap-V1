@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Plus, Trash2, X } from 'lucide-react';
 import type { Project, Quote } from '../types/crm';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 import {
   computeJobCosting,
   createJobCostEntry,
   type JobCostLineCategory
 } from '../utils/jobCosting';
 import { formatNZD } from '../utils/formatters';
+import { buildJobCostReport } from '../utils/jobCostReport';
+import { generateJobCostReportPdf } from '../utils/jobCostReportPdf';
 
 interface Props {
   project: Project;
@@ -47,6 +50,7 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
   const [supplier, setSupplier] = useState('');
   const [notes, setNotes] = useState('');
   const [message, setMessage] = useState<{ text: string; type: 'ok' | 'error' } | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const openAdd = (nextCategory: 'subcontract' | 'other') => {
     setCategory(nextCategory);
@@ -99,6 +103,37 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
     });
   };
 
+  const downloadPdf = async () => {
+    setPdfBusy(true);
+    setMessage(null);
+    try {
+      const report = buildJobCostReport([project], quotes, settings);
+      const brand = resolveBusinessDocumentBrand(settings);
+      const bytes = await generateJobCostReportPdf({
+        report,
+        brand,
+        title: 'JOB COST REPORT',
+        subtitle: `${project.projectNumber} · ${project.clientName}`
+      });
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${project.projectNumber || 'job'}-job-cost-report.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (error) {
+      setMessage({
+        text: error instanceof Error ? error.message : 'The job cost PDF could not be made.',
+        type: 'error'
+      });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const manualEntries = project.jobCostEntries || [];
 
   return (
@@ -111,6 +146,16 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
             accepted quote plus approved variations.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => void downloadPdf()}
+          disabled={pdfBusy}
+          data-testid="jc-pdf"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+        >
+          {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+          PDF
+        </button>
       </div>
 
       {message && (
@@ -198,10 +243,10 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
             {formatNZD(costing.forecastGpExGst)}
           </div>
           <div className="font-mono text-xs font-semibold text-slate-700 tabular-nums" data-testid="jc-gp-percent">
-            {costing.forecastGpPercent}% GP
+            {costing.sellExGst > 0 ? `${costing.forecastGpPercent}% GP` : 'No sell value'}
           </div>
           <div className="text-[10px] text-slate-600 mt-0.5">
-            So far {formatNZD(costing.gpSoFarExGst)} · {costing.gpSoFarPercent}%
+            So far {formatNZD(costing.gpSoFarExGst)} · {costing.sellExGst > 0 ? `${costing.gpSoFarPercent}%` : 'No sell value'}
           </div>
           {costing.belowMinimumGp && (
             <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700" data-testid="jc-gp-warning">

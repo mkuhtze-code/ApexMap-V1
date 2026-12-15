@@ -24,14 +24,15 @@ async function main() {
     job: { prefix: 'ARCH-', next: 1000 },
     po: { prefix: 'PO-', next: 1000 },
     so: { prefix: 'SO-', next: 1000 },
-    invoice: { prefix: 'INV-', next: 1000 }
+    invoice: { prefix: 'INV-', next: 1000 },
+    variation: { prefix: 'VO-', next: 1000 }
   };
 
   // 1. Preview shows the real next number and uses none of them.
   const firstPreview = await previewDocumentNumbers(settings, {});
   assert.deepEqual(
     firstPreview.map((row) => row.number),
-    ['QT-1000', 'ARCH-1000', 'PO-1000', 'SO-1000', 'INV-1000']
+    ['QT-1000', 'ARCH-1000', 'PO-1000', 'SO-1000', 'INV-1000', 'VO-1000']
   );
   const repeatedPreview = await previewDocumentNumbers(settings, {});
   assert.deepEqual(
@@ -45,13 +46,15 @@ async function main() {
     quote: ['QT-1042', 'QT-1042-v2'],
     job: ['ARCH-2026-084'],
     po: ['PO-1005'],
-    invoice: ['INV-2026-041']
+    invoice: ['INV-2026-041'],
+    variation: ['VO-1007']
   });
   const byType = Object.fromEntries(afterExisting.map((row) => [row.type, row.number]));
   assert.equal(byType.quote, 'QT-1043');
   assert.equal(byType.job, 'ARCH-1000');
   assert.equal(byType.po, 'PO-1006');
   assert.equal(byType.invoice, 'INV-1000');
+  assert.equal(byType.variation, 'VO-1008');
 
   // 3. Two people saving together cannot get the same number.
   const together = await Promise.all(

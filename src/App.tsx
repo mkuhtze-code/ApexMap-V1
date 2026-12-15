@@ -61,6 +61,7 @@ import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { ClientPortal } from './components/ClientPortal';
+import { ClientVariationPage } from './components/ClientVariationPage';
 import { fetchClientQuote, fetchClientQuoteStatuses } from './lib/clientQuoteApi';
 import { OnsiteJobHub } from './components/OnsiteJobHub';
 import { ScheduleSiteHub } from './components/ScheduleSiteHub';
@@ -239,6 +240,7 @@ export default function App() {
   const [sharedQuote, setSharedQuote] = useState<Quote | null>(null);
   const [sharedProject, setSharedProject] = useState<Project | null>(null);
   const [clientQuoteNotice, setClientQuoteNotice] = useState<string | null>(null);
+  const [variationLink, setVariationLink] = useState<{ id: string; token: string } | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
   const [filesProjectId, setFilesProjectId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
@@ -451,6 +453,12 @@ export default function App() {
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
+      const variationIdParam = urlParams.get('variationId');
+      const variationTokenParam = urlParams.get('token') || '';
+      if (variationIdParam) {
+        setVariationLink({ id: variationIdParam, token: variationTokenParam });
+        return;
+      }
       const qId = urlParams.get('quoteId');
       const pId = urlParams.get('projectId') || urlParams.get('portalProject');
       const tabParam = urlParams.get('tab');
@@ -1462,6 +1470,12 @@ export default function App() {
       ? new URLSearchParams(window.location.search).get('token') || undefined
       : undefined;
   const sharedLinkMode = Boolean(sharedLinkToken);
+
+  if (variationLink) {
+    return (
+      <ClientVariationPage variationId={variationLink.id} token={variationLink.token} />
+    );
+  }
 
   if (isClientPortalMode && sharedQuoteState !== 'idle') {
     return (

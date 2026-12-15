@@ -30,6 +30,8 @@ export interface ToolSettings {
     soNext: number;
     invoicePrefix: string;
     invoiceNext: number;
+    variationPrefix: string;
+    variationNext: number;
   };
 }
 
@@ -57,7 +59,9 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
     soPrefix: 'SO-',
     soNext: 1000,
     invoicePrefix: 'INV-',
-    invoiceNext: 1000
+    invoiceNext: 1000,
+    variationPrefix: 'VO-',
+    variationNext: 1000
   }
 };
 
@@ -164,6 +168,18 @@ export function normalizeToolSettings(input?: unknown): ToolSettings {
       ),
       invoiceNext: Math.round(
         clampNumber(numbering.invoiceNext, DEFAULT_TOOL_SETTINGS.numbering.invoiceNext, 1, 999999)
+      ),
+      variationPrefix: cleanPrefix(
+        numbering.variationPrefix,
+        DEFAULT_TOOL_SETTINGS.numbering.variationPrefix
+      ),
+      variationNext: Math.round(
+        clampNumber(
+          numbering.variationNext,
+          DEFAULT_TOOL_SETTINGS.numbering.variationNext,
+          1,
+          999999
+        )
       )
     }
   };
@@ -197,7 +213,7 @@ export function getCrmFollowUpDays(settings?: Partial<CompanySettings> | null): 
 }
 
 export interface NumberingPreviewRow {
-  key: 'quote' | 'job' | 'po' | 'so' | 'invoice';
+  key: 'quote' | 'job' | 'po' | 'so' | 'invoice' | 'variation';
   label: string;
   value: string;
 }
@@ -232,6 +248,11 @@ export function buildNumberingPreview(
       key: 'invoice',
       label: 'Next invoice',
       value: `${tools.numbering.invoicePrefix}${tools.numbering.invoiceNext}`
+    },
+    {
+      key: 'variation',
+      label: 'Next variation',
+      value: `${tools.numbering.variationPrefix}${tools.numbering.variationNext}`
     }
   ];
 }
@@ -258,6 +279,7 @@ export function validateToolSettings(tools: ToolSettings): string[] {
   if (!tools.numbering.poPrefix.trim()) errors.push('Purchase order prefix is required.');
   if (!tools.numbering.soPrefix.trim()) errors.push('Sales order prefix is required.');
   if (!tools.numbering.invoicePrefix.trim()) errors.push('Invoice prefix is required.');
+  if (!tools.numbering.variationPrefix.trim()) errors.push('Variation prefix is required.');
   if (!Number.isFinite(tools.numbering.jobNext) || tools.numbering.jobNext < 1) {
     errors.push('Next job number must be 1 or higher.');
   }
@@ -269,6 +291,9 @@ export function validateToolSettings(tools: ToolSettings): string[] {
   }
   if (!Number.isFinite(tools.numbering.invoiceNext) || tools.numbering.invoiceNext < 1) {
     errors.push('Next invoice number must be 1 or higher.');
+  }
+  if (!Number.isFinite(tools.numbering.variationNext) || tools.numbering.variationNext < 1) {
+    errors.push('Next variation number must be 1 or higher.');
   }
   return errors;
 }

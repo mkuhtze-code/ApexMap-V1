@@ -13,16 +13,17 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
-export type DocumentType = 'quote' | 'job' | 'po' | 'so' | 'invoice';
+export type DocumentType = 'quote' | 'job' | 'po' | 'so' | 'invoice' | 'variation';
 
-export const DOCUMENT_TYPES: DocumentType[] = ['quote', 'job', 'po', 'so', 'invoice'];
+export const DOCUMENT_TYPES: DocumentType[] = ['quote', 'job', 'po', 'so', 'invoice', 'variation'];
 
 export const DOCUMENT_DEFAULTS: Record<DocumentType, { prefix: string; next: number }> = {
   quote: { prefix: 'QT-', next: 1000 },
   job: { prefix: 'ARCH-', next: 1000 },
   po: { prefix: 'PO-', next: 1000 },
   so: { prefix: 'SO-', next: 1000 },
-  invoice: { prefix: 'INV-', next: 1000 }
+  invoice: { prefix: 'INV-', next: 1000 },
+  variation: { prefix: 'VO-', next: 1000 }
 };
 
 export interface NumberSetting {

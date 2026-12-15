@@ -10,6 +10,7 @@ export interface ExistingNumberLists {
   po: string[];
   so: string[];
   invoice: string[];
+  variation: string[];
 }
 
 function readJsonList(key: string): any[] {
@@ -35,7 +36,11 @@ export function collectLocalExistingNumbers(): ExistingNumberLists {
     .filter(Boolean);
   const po: string[] = [];
   const invoice: string[] = [];
+  const variation: string[] = [];
   for (const project of projects) {
+    for (const v of Array.isArray(project?.variations) ? project.variations : []) {
+      if (typeof v?.variationNumber === 'string' && v.variationNumber) variation.push(v.variationNumber);
+    }
     for (const order of Array.isArray(project?.materialOrders) ? project.materialOrders : []) {
       if (typeof order?.orderNumber === 'string' && order.orderNumber) po.push(order.orderNumber);
       if (typeof order?.invoiceNumber === 'string' && order.invoiceNumber) invoice.push(order.invoiceNumber);
@@ -44,7 +49,7 @@ export function collectLocalExistingNumbers(): ExistingNumberLists {
       if (typeof inv?.invoiceNumber === 'string' && inv.invoiceNumber) invoice.push(inv.invoiceNumber);
     }
   }
-  return { quote, job, po, so: [], invoice };
+  return { quote, job, po, so: [], invoice, variation };
 }
 
 /** Read the saved prefix and next number for each document type. */
@@ -71,6 +76,10 @@ export function buildNumberSettingsPayload(settings: CompanySettings): NumberSet
     invoice: {
       prefix: numbering?.invoicePrefix || 'INV-',
       next: Number(numbering?.invoiceNext) || 1000
+    },
+    variation: {
+      prefix: numbering?.variationPrefix || 'VO-',
+      next: Number(numbering?.variationNext) || 1000
     }
   };
 }

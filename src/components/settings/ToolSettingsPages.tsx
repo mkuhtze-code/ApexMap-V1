@@ -243,7 +243,8 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
     job: 'Next job',
     po: 'Next purchase order',
     so: 'Next sales order',
-    invoice: 'Next invoice'
+    invoice: 'Next invoice',
+    variation: 'Next variation'
   };
   const preview =
     serverPreview.length > 0
@@ -909,6 +910,38 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Variation prefix</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="text"
+            maxLength={16}
+            value={tools.numbering.variationPrefix}
+            onChange={(event) => updateToolNumbering({ variationPrefix: event.target.value })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">Starts every new variation number.</p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Next variation number</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="number"
+            min={1}
+            max={999999}
+            step={1}
+            value={tools.numbering.variationNext}
+            onChange={(event) => updateToolNumbering({ variationNext: Number(event.target.value) })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+        </div>
+      </div>
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -918,7 +951,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             {previewLoading ? 'Checking server...' : 'Read only'}
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
           {preview.map((row) => (
             <div key={row.key} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">

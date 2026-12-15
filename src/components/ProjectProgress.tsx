@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Project,
-  ProjectVariation,
   JobWorkflowStage,
   JobChecklistItem,
   ArchitecturalPlan,
@@ -13,6 +12,17 @@ import { ProjectEventRow, ProjectMemberRow } from '../types/database';
 import { formatNZD, formatDate } from '../utils/formatters';
 import { PlanMarkupTool } from './PlanMarkupTool';
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import { VariationsPanel } from './VariationsPanel';
+import { jobMaterialCostNZD, roundCostNZD } from '../utils/materialOrderCost';
+import {
+  approvedVariationSummary,
+  latestVariationEditions,
+  variationLabel as variationLabelText,
+  normalizeVariationStatus,
+  resolveVariationGstPercent
+} from '../utils/variations';
+import { mergeVariationClientStatuses } from '../utils/variationPayload';
+import { fetchClientVariationStatuses } from '../lib/variationApi';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   Plus,
@@ -97,11 +107,6 @@ export const ProjectProgress: React.FC<Props> = ({
   const [operationalEvents, setOperationalEvents] = useState<ProjectEventRow[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMemberRow[]>([]);
 
-  const [isAddVariationOpen, setIsAddVariationOpen] = useState(false);
-  const [newVarTitle, setNewVarTitle] = useState('');
-  const [newVarDesc, setNewVarDesc] = useState('');
-  const [newVarAmount, setNewVarAmount] = useState<number>(1500);
-
   const [isRecordSiteProgressOpen, setIsRecordSiteProgressOpen] = useState(false);
   const [siteNotes, setSiteNotes] = useState('');
   const [siteProposedPercent, setSiteProposedPercent] = useState<number>(
@@ -112,6 +117,41 @@ export const ProjectProgress: React.FC<Props> = ({
   useEffect(() => {
     setActiveTab('overview');
   }, [selectedProject?.id]);
+
+  const variationSyncKey = (selectedProject?.variations || [])
+    .map((v) => `${v.id}:${v.status}:${v.approvedAt || ''}:${v.supersededAt || ''}`)
+    .join('|');
+
+  // Keep the job copy in step with client variation approvals and declines.
+  useEffect(() => {
+    if (!selectedProject) return;
+    let cancelled = false;
+    const ids = (selectedProject.variations || [])
+      .filter((v) => Boolean(v.clientToken) && (v.status === 'sent' || v.status === 'draft'))
+      .map((v) => v.id);
+    if (ids.length === 0) return;
+    const run = async () => {
+      try {
+        const statuses = await fetchClientVariationStatuses(ids);
+        if (cancelled || statuses.length === 0) return;
+        const merged = mergeVariationClientStatuses(selectedProject.variations || [], statuses);
+        if (merged.changed) {
+          onUpdateProject({ ...selectedProject, variations: merged.variations });
+        }
+      } catch {
+        // Keep the office copy as it is. The next sync tries again.
+      }
+    };
+    void run();
+    const timer = window.setInterval(() => void run(), 15000);
+    window.addEventListener('focus', run);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', run);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProject?.id, variationSyncKey, onUpdateProject]);
 
   useEffect(() => {
     if (!selectedProject?.id) return;
@@ -142,7 +182,6 @@ export const ProjectProgress: React.FC<Props> = ({
 
   const authority = resolveAuthority(activeRole, authorityOverrides);
   const canMoveStage = authority.changeStage;
-  const canDecideVariations = authority.approveItems;
 
   const nextStageCheck = nextStageDef
     ? evaluateStageTransition({
@@ -268,42 +307,6 @@ export const ProjectProgress: React.FC<Props> = ({
     });
   };
 
-  const handleApproveVariation = (variationId: string) => {
-    const today = new Date().toISOString().split('T')[0];
-    const updatedVars = (selectedProject.variations || []).map((v) =>
-      v.id === variationId ? { ...v, status: 'approved' as const, approvedAt: today } : v
-    );
-    onUpdateProject({ ...selectedProject, variations: updatedVars });
-  };
-
-  const handleDeclineVariation = (variationId: string) => {
-    const updatedVars = (selectedProject.variations || []).map((v) =>
-      v.id === variationId ? { ...v, status: 'declined' as const } : v
-    );
-    onUpdateProject({ ...selectedProject, variations: updatedVars });
-  };
-
-  const handleAddVariationSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newVarTitle.trim()) return;
-    const newVar: ProjectVariation = {
-      id: `var-${Date.now()}`,
-      title: newVarTitle.trim(),
-      description: newVarDesc.trim(),
-      amountNZD: Number(newVarAmount) || 0,
-      status: 'pending_client',
-      requestedAt: new Date().toISOString().split('T')[0]
-    };
-    onUpdateProject({
-      ...selectedProject,
-      variations: [...(selectedProject.variations || []), newVar]
-    });
-    setIsAddVariationOpen(false);
-    setNewVarTitle('');
-    setNewVarDesc('');
-    setNewVarAmount(1500);
-  };
-
   const handleRecordSiteProgressSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const submission: SiteProgressUpdateSubmission = {
@@ -328,21 +331,28 @@ export const ProjectProgress: React.FC<Props> = ({
   };
 
   const totalContract = selectedProject.contractValueNZD || 0;
-  const approvedVariations = (selectedProject.variations || []).filter(
-    (v) => v.status === 'approved'
+  const gstSettingPercent = resolveVariationGstPercent(companySettings);
+  const variationSummary = approvedVariationSummary(selectedProject, gstSettingPercent);
+  const approvedVariations = variationSummary.records;
+  const latestVariations = latestVariationEditions(selectedProject.variations || []);
+  const pendingVariations = latestVariations.filter(
+    (v) => normalizeVariationStatus(v.status) === 'sent'
   );
-  const pendingVariations = (selectedProject.variations || []).filter(
-    (v) => v.status === 'pending_client'
-  );
-  const variationsTotal = approvedVariations.reduce((sum, v) => sum + v.amountNZD, 0);
-  const adjustedContract = totalContract + variationsTotal;
+  const variationsTotal = variationSummary.totals.subtotalExGst;
+  const variationsIncGst = variationSummary.totals.totalIncGstNZD;
+  const adjustedContract = totalContract + variationsIncGst;
+  const linkedQuote = resolveProjectScopedQuote(quotes, selectedProject);
+  const baseContractExGst =
+    typeof linkedQuote?.subtotalNZD === 'number'
+      ? linkedQuote.subtotalNZD
+      : totalContract / (1 + gstSettingPercent / 100);
+  const revisedContractExGst = roundCostNZD(baseContractExGst + variationsTotal);
+  const materialCostNZD = jobMaterialCostNZD(selectedProject);
+  const contractLessMaterialNZD = roundCostNZD(revisedContractExGst - materialCostNZD);
 
   const pendingSiteSubmissions = (selectedProject.siteUpdateSubmissions || []).filter(
     (s) => s.approvalStatus === 'pending'
   );
-
-  // Linked quote lookup (strictly scoped to selectedProject — never steals another job's quote)
-  const linkedQuote = resolveProjectScopedQuote(quotes, selectedProject);
 
   // Roof model summary
   const roofModel = selectedProject.roofPlanModel;
@@ -742,15 +752,15 @@ export const ProjectProgress: React.FC<Props> = ({
                   {linkedQuote ? `${linkedQuote.quoteNumber} (Incl. GST)` : 'Contract Value'}
                 </span>
                 <span className="text-xl sm:text-2xl font-bold font-mono text-slate-900 tabular-nums block">
-                  {formatNZD(linkedQuote ? linkedQuote.totalNZD : adjustedContract)}
+                  {formatNZD(linkedQuote ? linkedQuote.totalNZD + variationsIncGst : adjustedContract)}
                 </span>
                 <span className="text-xs text-slate-500 block capitalize">
                   {linkedQuote
                     ? `${linkedQuote.status}${
-                        variationsTotal > 0 ? ` · +${formatNZD(variationsTotal)} variations` : ''
+                        variationsTotal > 0 ? ` · +${formatNZD(variationsIncGst)} approved variations inc GST` : ''
                       }`
                     : variationsTotal > 0
-                    ? `+${formatNZD(variationsTotal)} approved variations`
+                    ? `+${formatNZD(variationsIncGst)} approved variations inc GST`
                     : 'Base contract'}
                 </span>
               </div>
@@ -792,7 +802,7 @@ export const ProjectProgress: React.FC<Props> = ({
                 </span>
                 <span className="text-xs text-slate-500 block tabular-nums">
                   {pendingVariations.length > 0
-                    ? `${pendingVariations.length} pending variation${
+                    ? `${pendingVariations.length} sent variation${
                         pendingVariations.length > 1 ? 's' : ''
                       }`
                     : `${(selectedProject.architecturalPlans || []).length} drawings · ${
@@ -866,7 +876,7 @@ export const ProjectProgress: React.FC<Props> = ({
                     {linkedQuote ? `${linkedQuote.quoteNumber} · ` : ''}
                     {selectedProject.variations?.length || 0} variation
                     {(selectedProject.variations?.length || 0) === 1 ? '' : 's'}
-                    {variationsTotal > 0 ? ` (+${formatNZD(variationsTotal)} approved)` : ''}
+                    {variationsTotal > 0 ? ` (+${formatNZD(variationsIncGst)} approved inc GST)` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -1113,110 +1123,119 @@ export const ProjectProgress: React.FC<Props> = ({
             <div className="p-4">
               <span className="text-xs font-medium text-slate-500 block">Approved Variations</span>
               <span className="text-xl font-bold text-emerald-700 font-mono mt-1 block tabular-nums">
-                +{formatNZD(variationsTotal)}
+                +{formatNZD(variationsIncGst)}
               </span>
-              <span className="text-[11px] text-slate-400">{approvedVariations.length} approved</span>
+              <span className="text-[11px] text-slate-400">
+                {approvedVariations.length} approved · {formatNZD(variationsTotal)} ex GST
+              </span>
             </div>
             <div className="p-4">
               <span className="text-xs font-medium text-slate-500 block">Adjusted Total</span>
               <span className="text-xl font-bold text-slate-900 font-mono mt-1 block tabular-nums">
                 {formatNZD(adjustedContract)}
               </span>
+              <span className="text-[11px] text-slate-400">
+                {pendingVariations.length} sent waiting for client
+              </span>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Project Variations</h3>
-                <p className="text-xs text-slate-500">
-                  Site additions, detailing changes, and approved client upgrades.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddVariationOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Variation</span>
-              </button>
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4" id="job-cost-report">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm">Job cost report</h3>
+              <p className="text-xs text-slate-500">
+                Revised contract value, approved variation lines and real supplier material cost
+                from received purchase orders.
+              </p>
             </div>
-
-            <div className="divide-y divide-slate-100">
-              {(selectedProject.variations || []).map((v) => (
-                <div
-                  key={v.id}
-                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">{v.title}</span>
-                      <span className="text-[11px] font-mono text-slate-500 capitalize">
-                        · {v.status.replace('_', ' ')}
-                      </span>
-                    </div>
-                    {v.description && (
-                      <p className="text-slate-500 text-[11px] mt-0.5">{v.description}</p>
-                    )}
-                    <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">
-                      Requested: {v.requestedAt}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-mono font-bold text-slate-900 tabular-nums">
-                      {formatNZD(v.amountNZD)}
-                    </span>
-
-                    {v.status === 'pending_client' && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!canDecideVariations}
-                          onClick={() => handleApproveVariation(v.id)}
-                          title={
-                            canDecideVariations
-                              ? 'Approve variation'
-                              : `Role "${ROLE_LABELS[activeRole]}" cannot approve items`
-                          }
-                          className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
-                            canDecideVariations
-                              ? 'text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer'
-                              : 'text-slate-400 bg-slate-100 cursor-not-allowed'
-                          }`}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canDecideVariations}
-                          onClick={() => handleDeclineVariation(v.id)}
-                          title={
-                            canDecideVariations
-                              ? 'Decline variation'
-                              : `Role "${ROLE_LABELS[activeRole]}" cannot decline items`
-                          }
-                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                            canDecideVariations
-                              ? 'text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 cursor-pointer'
-                              : 'text-slate-400 bg-slate-100 cursor-not-allowed'
-                          }`}
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    )}
-                  </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Revised contract ex GST
                 </div>
-              ))}
-
-              {(!selectedProject.variations || selectedProject.variations.length === 0) && (
-                <p className="text-slate-400 py-4 text-center">
-                  No variations requested on this job.
-                </p>
+                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {formatNZD(revisedContractExGst)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                  Approved variations ex GST
+                </div>
+                <div className="font-mono text-base font-bold text-emerald-700 tabular-nums mt-0.5">
+                  {formatNZD(variationsTotal)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Material cost ex GST
+                </div>
+                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {formatNZD(materialCostNZD)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Contract less material
+                </div>
+                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {formatNZD(contractLessMaterialNZD)}
+                </div>
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
+              <div className="p-2.5 flex justify-between gap-3 font-semibold text-slate-600">
+                <span>Approved variation lines</span>
+                <span>Ex GST</span>
+              </div>
+              {approvedVariations.flatMap((variation) =>
+                (variation.lines || []).map((line) => (
+                  <div
+                    key={`${variation.id}-${line.id}`}
+                    className="p-2.5 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900 break-words">
+                        <span
+                          className={`mr-1.5 rounded px-1 py-0.5 text-[10px] font-bold ${
+                            line.kind === 'remove'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {line.kind === 'remove' ? 'Remove' : 'Add'}
+                        </span>
+                        {line.description}
+                      </div>
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        {variationLabelText(variation)} · {line.quantity} {line.unit} ×{' '}
+                        {formatNZD(line.rateNZD)}
+                      </div>
+                    </div>
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
+                      {formatNZD(line.totalNZD)}
+                    </span>
+                  </div>
+                ))
+              )}
+              {approvedVariations.flatMap((v) => v.lines || []).length === 0 && (
+                <div className="p-2.5 text-slate-500">
+                  No approved variation lines yet. Approved older variations still add to the job
+                  value.
+                </div>
               )}
             </div>
+            <p className="text-[11px] text-slate-500">
+              Contract less material is not full profit. It does not include labour, plant or other
+              costs.
+            </p>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <VariationsPanel
+              project={selectedProject}
+              linkedQuote={linkedQuote}
+              onUpdateProject={onUpdateProject}
+            />
           </div>
         </div>
       )}
@@ -1369,77 +1388,6 @@ export const ProjectProgress: React.FC<Props> = ({
               });
             }}
           />
-        </div>
-      )}
-
-      {/* Add Variation Modal */}
-      {isAddVariationOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Add Project Variation</h3>
-              <button
-                type="button"
-                onClick={() => setIsAddVariationOpen(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddVariationSubmit} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Variation Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Parapet Flashing Extension (Additional 18 lm)"
-                  value={newVarTitle}
-                  onChange={(e) => setNewVarTitle(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">
-                  Description / Scope Notes
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Specify profile, material, and reason for variation..."
-                  value={newVarDesc}
-                  onChange={(e) => setNewVarDesc(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">
-                  Variation Amount (NZD)
-                </label>
-                <input
-                  type="number"
-                  step="50"
-                  value={newVarAmount}
-                  onChange={(e) => setNewVarAmount(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none font-mono tabular-nums"
-                />
-              </div>
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddVariationOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer"
-                >
-                  Submit Variation
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
 

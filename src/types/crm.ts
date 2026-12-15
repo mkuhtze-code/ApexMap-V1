@@ -112,14 +112,64 @@ export interface MilestoneItem {
   signoffRequired?: boolean;
 }
 
+export interface VariationLineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  rateNZD: number;
+  /** Signed total ex GST: positive for added work, negative for removed work. */
+  totalNZD: number;
+  kind: 'add' | 'remove';
+}
+
+export interface VariationApprovalRecord {
+  version: number;
+  name: string;
+  email: string;
+  approvedAt: string;
+  ipAddress?: string;
+  userAgent?: string;
+  note?: string;
+  contentHash?: string;
+}
+
 export interface ProjectVariation {
   id: string;
+  /** Stable id shared by all versions of the same variation. */
+  groupId?: string;
+  variationNumber?: string;
   title: string;
   description: string;
+  reason?: string;
+  sourceType?: 'job' | 'quote';
+  quoteId?: string;
+  quoteNumber?: string;
+  lines?: VariationLineItem[];
+  /** Ex GST signed value, kept for older records and helpers. */
   amountNZD: number;
-  status: 'pending_client' | 'approved' | 'declined';
+  gstPercent?: number;
+  gstAmountNZD?: number;
+  totalIncGstNZD?: number;
+  status: 'draft' | 'sent' | 'approved' | 'declined' | 'pending_client';
+  version?: number;
   requestedAt: string;
+  sentAt?: string;
+  viewedAt?: string;
   approvedAt?: string;
+  approvedBy?: VariationApprovalRecord;
+  declinedAt?: string;
+  declinedByName?: string;
+  declinedByEmail?: string;
+  declinedReason?: string;
+  declinedIpAddress?: string;
+  clientToken?: string;
+  clientManageToken?: string;
+  supersedesId?: string;
+  supersededById?: string;
+  supersededAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface SitePhoto {

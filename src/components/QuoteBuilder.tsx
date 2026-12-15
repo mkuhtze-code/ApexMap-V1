@@ -151,6 +151,8 @@ import { canViewCosts } from '../lib/teamAuthority';
 import { getCrmFollowUpDays, getTakeoffWastePercent } from '../lib/toolSettings';
 import type { CompanySettings } from '../lib/companySettings';
 import { getSupplierBranchNames } from '../lib/companySettings';
+import { VariationsPanel } from './VariationsPanel';
+import { approvedVariationSummary, resolveVariationGstPercent, variationLabel } from '../utils/variations';
 import { milestoneSplitError } from '../lib/proposalPreferences';
 
 function buildDefaultProposalCoverLetter(
@@ -442,6 +444,15 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [showFormulaColumn, setShowFormulaColumn] = useState(false);
   const [showSupplierColumn, setShowSupplierColumn] = useState(false);
   const [isQuoteActionsOpen, setIsQuoteActionsOpen] = useState(false);
+  const [showQuoteVariations, setShowQuoteVariations] = useState(false);
+  const acceptedQuoteProject =
+    scopedProject ||
+    (activeQuote.projectId ? projects.find((project) => project.id === activeQuote.projectId) : undefined);
+  const quoteVariationSummary = approvedVariationSummary(
+    acceptedQuoteProject,
+    resolveVariationGstPercent(companySettings)
+  );
+  const quoteVariationsTotal = quoteVariationSummary.totals.totalIncGstNZD;
   const activeFollowUp = evaluateQuoteFollowUp(
     activeQuote,
     undefined,
@@ -3501,11 +3512,63 @@ export const QuoteBuilder: React.FC<Props> = ({
 
           {/* Locked and expired notices */}
           {activeQuote.status === 'accepted' && (
-            <div className="p-3 bg-success-tint border border-[#b7e4c7] rounded-md text-success text-[12px] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                <strong>Locked:</strong> accepted on {formatDate(activeQuote.signedAt || activeQuote.issueDate || '')} by {activeQuote.acceptedBy?.name || activeQuote.clientSignature || activeQuote.clientName}. Contract total {formatNZD(activeQuote.totalNZD)}.
-              </span>
+            <div className="p-3 bg-success-tint border border-[#b7e4c7] rounded-md text-success text-[12px] space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-start gap-2 flex-1">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Locked:</strong> accepted on {formatDate(activeQuote.signedAt || activeQuote.issueDate || '')} by {activeQuote.acceptedBy?.name || activeQuote.clientSignature || activeQuote.clientName}. Contract total {formatNZD(activeQuote.totalNZD)}.
+                  </span>
+                </div>
+                {acceptedQuoteProject && onUpdateProject && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQuoteVariations((open) => !open)}
+                    className="self-start sm:self-auto shrink-0 rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
+                  >
+                    {showQuoteVariations ? 'Hide variations' : 'Raise variation'}
+                  </button>
+                )}
+              </div>
+              {quoteVariationSummary.records.length > 0 && (
+                <div className="rounded-lg border border-[#b7e4c7] bg-white/70 p-2.5 text-slate-800 space-y-1.5" data-testid="quote-approved-variations">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-success">
+                    <span>Client-approved variations ({quoteVariationSummary.records.length})</span>
+                    <span className="font-mono tabular-nums">
+                      +{formatNZD(quoteVariationsTotal)} inc GST · revised contract {formatNZD(activeQuote.totalNZD + quoteVariationsTotal)}
+                    </span>
+                  </div>
+                  {quoteVariationSummary.records.flatMap((variation) =>
+                    (variation.lines || []).map((line) => (
+                      <div key={`${variation.id}-${line.id}`} className="flex items-start justify-between gap-2 text-[11px]">
+                        <span className="min-w-0 break-words">
+                          <span className="font-mono text-[10px] text-slate-500 mr-1">
+                            {variationLabel(variation)}
+                          </span>
+                          {line.kind === 'remove' ? 'Remove: ' : 'Add: '}
+                          {line.description}
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0">{formatNZD(line.totalNZD)} ex GST</span>
+                      </div>
+                    ))
+                  )}
+                  {quoteVariationSummary.records.every((variation) => (variation.lines || []).length === 0) && (
+                    <div className="text-[11px] text-slate-600">
+                      Approved older variations add {formatNZD(quoteVariationSummary.totals.subtotalExGst)} ex GST.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeQuote.status === 'accepted' && showQuoteVariations && acceptedQuoteProject && onUpdateProject && (
+            <div className="rounded-lg border border-slate-200 bg-white p-3 mt-3">
+              <VariationsPanel
+                project={acceptedQuoteProject}
+                linkedQuote={activeQuote}
+                onUpdateProject={onUpdateProject}
+              />
             </div>
           )}
 

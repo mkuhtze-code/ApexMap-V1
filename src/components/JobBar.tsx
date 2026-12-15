@@ -150,8 +150,8 @@ export const JobBar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onBack}
-          title="Back to Field"
-          aria-label="Back to Field"
+          title="Back"
+          aria-label="Back"
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING}`}
         >
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />

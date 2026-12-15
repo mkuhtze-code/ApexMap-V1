@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Compass,
   FolderKanban,
+  FolderOpen,
   Kanban,
   List,
   Plus,
@@ -54,6 +55,7 @@ interface Props {
     tool: ActiveToolId,
     intakeMode?: 'aerial' | 'plan_triage'
   ) => void;
+  onOpenJobFiles?: (projectId: string) => void;
   onCreateQuoteForProject?: (project: Project) => void;
   onAddNewProject: () => void;
   leadsCount?: number;
@@ -79,6 +81,22 @@ const STAGES: ColumnDef[] = [
 
 type SeverityFilter = 'all' | JobSignalSeverity;
 
+function severityDotClass(severity: JobSignalSeverity): string {
+  return severity === 'blocked'
+    ? 'bg-rose-500'
+    : severity === 'attention'
+    ? 'bg-amber-400'
+    : 'bg-emerald-400';
+}
+
+function severityTextClass(severity: JobSignalSeverity): string {
+  return severity === 'blocked'
+    ? 'text-rose-300'
+    : severity === 'attention'
+    ? 'text-amber-300'
+    : 'text-emerald-300';
+}
+
 export const JobStatusBoard: React.FC<Props> = ({
   projects,
   quotes = [],
@@ -86,6 +104,7 @@ export const JobStatusBoard: React.FC<Props> = ({
   onUpdateProject,
   onOpenProjectDetails,
   onQuickJobAction,
+  onOpenJobFiles,
   onAddNewProject,
   leadsCount = 0,
   leadsContent,
@@ -433,7 +452,86 @@ export const JobStatusBoard: React.FC<Props> = ({
             {viewFormat === 'list' && (
               <>
                 {filteredEntries.length > 0 ? (
-                  <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden divide-y divide-[color:var(--bench-border-subtle)]`}>
+                  <>
+                    <div className="space-y-2.5 md:hidden">
+                      {filteredEntries.map(({ project, signal }) => (
+                        <article
+                          key={project.id}
+                          className={`space-y-3 rounded-xl border p-3.5 ${
+                            project.id === selectedProjectId
+                              ? 'border-sky-500/45 bg-sky-950/35'
+                              : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline}`
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={() => onOpenProjectDetails(project.id)}
+                              className={`min-h-[48px] min-w-0 flex-1 rounded-lg text-left ${BENCH_FOCUS_RING}`}
+                            >
+                              <span className="flex items-center gap-1.5 text-[11px] font-semibold">
+                                <span
+                                  aria-hidden="true"
+                                  className={`h-1.5 w-1.5 rounded-[2px] ${severityDotClass(signal.severity)}`}
+                                />
+                                <span className={severityTextClass(signal.severity)}>
+                                  {signal.severityLabel}
+                                </span>
+                                <span aria-hidden="true" className="text-slate-600">·</span>
+                                <span className="font-medium text-slate-300">{signal.stageLabel}</span>
+                              </span>
+                              <span className="mt-1 block truncate text-base font-semibold leading-tight text-white">
+                                {signal.address || signal.title}
+                              </span>
+                              <span className="mt-0.5 block truncate text-xs text-slate-400">
+                                {signal.projectNumber}
+                                {signal.clientName ? ` · ${signal.clientName}` : ''}
+                              </span>
+                            </button>
+                            <div className="shrink-0 text-right">
+                              <span className={`block text-sm font-semibold text-slate-100 ${BENCH_TEXT.numeric}`}>
+                                {signal.contractValueNZD > 0
+                                  ? formatNZD(signal.contractValueNZD)
+                                  : '—'}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] text-slate-400">
+                                {signal.areaM2}m² · {signal.pitchDeg}°
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-stretch gap-2">
+                            {onOpenJobFiles && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenJobFiles(project.id)}
+                                className={`inline-flex min-h-[48px] min-w-[96px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-600/80 bg-slate-800/80 px-3 text-xs font-semibold text-slate-100 transition-colors hover:bg-slate-700 ${BENCH_FOCUS_RING}`}
+                              >
+                                <FolderOpen aria-hidden="true" className="h-4 w-4" />
+                                <span>Files</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleTriggerSignalAction(signal)}
+                              className={`inline-flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-sky-600 px-3.5 text-left text-white transition-colors hover:bg-sky-500 ${BENCH_FOCUS_RING}`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block text-[10px] font-semibold uppercase tracking-wide text-sky-100/80">
+                                  Next step
+                                </span>
+                                <span className="block truncate text-sm font-semibold">
+                                  {signal.nextAction.label}
+                                </span>
+                              </span>
+                              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className={`hidden md:block ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden divide-y divide-[color:var(--bench-border-subtle)]`}>
                     {filteredEntries.map(({ project, signal }) => (
                       <SignalNodeRow
                         key={project.id}
@@ -453,6 +551,20 @@ export const JobStatusBoard: React.FC<Props> = ({
                         onSelect={() => onOpenProjectDetails(project.id)}
                         trailingControls={
                           <div className="flex items-center gap-1.5">
+                            {onOpenJobFiles && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenJobFiles(project.id);
+                                }}
+                                className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800/70 hover:bg-slate-700 border border-slate-600/70 cursor-pointer inline-flex items-center gap-1 ${BENCH_FOCUS_RING}`}
+                                title={`Open files for ${signal.projectNumber}`}
+                              >
+                                <FolderOpen className="w-3.5 h-3.5" />
+                                <span>Files</span>
+                              </button>
+                            )}
                             <select
                               value={signal.stage}
                               disabled={!canMoveStage}
@@ -513,7 +625,8 @@ export const JobStatusBoard: React.FC<Props> = ({
                         onAction={() => handleTriggerSignalAction(signal)}
                       />
                     ))}
-                  </div>
+                    </div>
+                  </>
                 ) : (
                   <LensEmptyState
                     message="No jobs match the current filter."
@@ -581,7 +694,21 @@ export const JobStatusBoard: React.FC<Props> = ({
                             isSelected={project.id === selectedProjectId}
                             onSelect={() => onOpenProjectDetails(project.id)}
                             footerControls={
-                              <div className="flex items-center gap-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                {onOpenJobFiles && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenJobFiles(project.id);
+                                    }}
+                                    className={`min-h-[44px] sm:min-h-[26px] px-2 rounded-md text-[11px] font-semibold text-slate-200 bg-slate-800/70 hover:bg-slate-700 cursor-pointer inline-flex items-center gap-1 ${BENCH_FOCUS_RING}`}
+                                    title={`Open files for ${signal.projectNumber}`}
+                                  >
+                                    <FolderOpen className="w-3.5 h-3.5" />
+                                    <span>Files</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {

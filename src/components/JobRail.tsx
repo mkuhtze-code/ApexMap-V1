@@ -128,10 +128,10 @@ export const JobRail: React.FC<Props> = ({
     badge?: number;
     adminOnly?: boolean;
   }[] = [
-    { tab: 'operation', label: 'Ops Field (Home)', icon: Activity },
-    { tab: 'status_board', label: 'Jobs List Probe', icon: FolderKanban },
-    { tab: 'leads', label: 'Leads Probe', icon: Users },
-    { tab: 'schedule', label: 'Schedule Probe', icon: Calendar },
+    { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
+    { tab: 'operation', label: 'Field dashboard', icon: Activity },
+    { tab: 'leads', label: 'Leads', icon: Users },
+    { tab: 'schedule', label: 'Schedule', icon: Calendar },
     {
       tab: 'approvals',
       label: 'Site Approvals',
@@ -162,18 +162,18 @@ export const JobRail: React.FC<Props> = ({
   if (variant === 'bottom') {
     const mobileNavItems = [
       {
-        id: 'field',
-        label: 'Field',
-        icon: LayoutGrid,
-        active: !inJobShell && activeTab === 'operation',
-        onClick: () => onNavigateTab('operation')
-      },
-      {
         id: 'jobs',
         label: 'Jobs',
         icon: FolderKanban,
         active: !inJobShell && activeTab === 'status_board',
         onClick: () => onNavigateTab('status_board')
+      },
+      {
+        id: 'field',
+        label: 'Field',
+        icon: LayoutGrid,
+        active: !inJobShell && activeTab === 'operation',
+        onClick: () => onNavigateTab('operation')
       },
       {
         id: 'measure',

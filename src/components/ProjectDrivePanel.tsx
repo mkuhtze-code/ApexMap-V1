@@ -62,6 +62,7 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 interface ProjectDrivePanelProps {
   project: Project;
   onUpdateProject: (updated: Project) => void;
+  filesOnly?: boolean;
 }
 
 const APPROVAL_PRESETS = [
@@ -81,7 +82,8 @@ function formatBytes(raw?: string): string {
 
 export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
   project,
-  onUpdateProject
+  onUpdateProject,
+  filesOnly = false
 }) => {
   const {
     driveConnected,
@@ -580,6 +582,8 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
         )}
       </div>
 
+      {!filesOnly && (
+        <>
       {/* Team Members & Operational Approvals */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
@@ -861,6 +865,8 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Explicit Confirmation Modal before Deleting a Google Drive File */}
       {pendingDeleteFile && (

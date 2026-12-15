@@ -11,6 +11,7 @@ import {
   fetchManagedUsers,
   readUserAuditLog,
   toggleManagedUserActive,
+  updateManagedUserAuthority,
   updateManagedUserRole
 } from '../../lib/adminUsers';
 import {
@@ -160,9 +161,46 @@ async function runAccountAdminTests() {
   assert.equal(deactivated.ok, true);
   assert.equal(deactivated.user?.isActive, false);
 
+  // Per-person authority override is saved for one user only.
+  const authorityUpdated = await updateManagedUserAuthority({
+    actorRole: 'admin',
+    actorId: 'team-1',
+    actorName: 'Marcus Kuhtze',
+    hasSupabaseSession: false,
+    targetUser: deactivated.user!,
+    nextOverrides: { viewCosts: false, viewAllJobs: false },
+    localTeamMembers: syncedTeam,
+    onUpdateTeamMembers: (next) => {
+      syncedTeam = next;
+    }
+  });
+  assert.equal(authorityUpdated.ok, true);
+  assert.equal(authorityUpdated.user?.authorityOverrides?.viewCosts, false);
+  assert.equal(authorityUpdated.user?.authorityOverrides?.viewAllJobs, false);
+
+  const deniedAuthority = await updateManagedUserAuthority({
+    actorRole: 'pm',
+    actorName: 'Test PM',
+    hasSupabaseSession: false,
+    targetUser: authorityUpdated.user!,
+    nextOverrides: { viewCosts: true },
+    localTeamMembers: syncedTeam
+  });
+  assert.equal(deniedAuthority.ok, false);
+
+  const clientAuthority = await updateManagedUserAuthority({
+    actorRole: 'admin',
+    actorName: 'Marcus Kuhtze',
+    hasSupabaseSession: false,
+    targetUser: { ...authorityUpdated.user!, role: 'client' },
+    nextOverrides: { viewCosts: true },
+    localTeamMembers: syncedTeam
+  });
+  assert.equal(clientAuthority.ok, false);
+
   const audit = readUserAuditLog();
-  assert.ok(audit.length >= 3);
-  assert.equal(audit[0].action, 'status_toggled');
+  assert.ok(audit.length >= 4);
+  assert.equal(audit[0].action, 'authority_updated');
 
   // 4. Per-user preferences persistence & clamping
   const defaults = loadUserPreferences('user-42');

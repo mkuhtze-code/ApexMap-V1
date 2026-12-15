@@ -1,6 +1,10 @@
 import { TeamMember, TeamRole } from '../types/crm';
 import { AppRoleName, ProfileRow } from '../types/database';
 import { canManageUsers, isValidAppRole, ROLE_LABELS } from './authority';
+import {
+  normalizeAuthorityOverrides,
+  TeamAuthorityOverrides
+} from './teamAuthority';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export interface ManagedUserRecord {
@@ -11,6 +15,7 @@ export interface ManagedUserRecord {
   isActive: boolean;
   phone?: string;
   lbpNumber?: string;
+  authorityOverrides?: TeamAuthorityOverrides;
   avatarUrl?: string | null;
   source: 'supabase' | 'local_workspace';
   createdBy?: string | null;
@@ -20,7 +25,7 @@ export interface ManagedUserRecord {
 
 export interface UserAuditEntry {
   id: string;
-  action: 'user_created' | 'role_updated' | 'status_toggled';
+  action: 'user_created' | 'role_updated' | 'status_toggled' | 'authority_updated';
   targetEmail: string;
   targetName: string;
   actorName: string;
@@ -109,6 +114,7 @@ function seedLocalUsersFromTeam(teamMembers: TeamMember[]): ManagedUserRecord[] 
     isActive: member.activeOnSite !== false,
     phone: member.phone,
     lbpNumber: member.lbpNumber,
+    authorityOverrides: {},
     avatarUrl: null,
     source: 'local_workspace',
     createdBy: 'System Seed',
@@ -199,6 +205,7 @@ function mapProfileRowToManagedUser(row: ProfileRow): ManagedUserRecord {
     isActive: row.is_active,
     phone: row.phone || undefined,
     lbpNumber: row.lbp_number || undefined,
+    authorityOverrides: normalizeAuthorityOverrides(row.authority_overrides),
     avatarUrl: row.avatar_url,
     source: 'supabase',
     createdAt: row.created_at,
@@ -354,6 +361,7 @@ export async function createManagedUser(opts: {
     isActive: true,
     phone: opts.phone?.trim() || undefined,
     lbpNumber: opts.lbpNumber?.trim() || undefined,
+    authorityOverrides: {},
     avatarUrl: null,
     source: 'local_workspace',
     createdBy: opts.actorName,
@@ -404,7 +412,7 @@ export async function updateManagedUserRole(opts: {
   ) {
     const { data, error } = await supabase
       .from('profiles')
-      .update({ role_default: opts.nextRole })
+      .update({ role_default: opts.nextRole, authority_overrides: {} })
       .eq('id', opts.targetUser.id)
       .select('*')
       .single();
@@ -429,7 +437,12 @@ export async function updateManagedUserRole(opts: {
   let updatedRecord: ManagedUserRecord | undefined;
   const nextUsers = existing.map((u) => {
     if (u.id === opts.targetUser.id) {
-      updatedRecord = { ...u, role: opts.nextRole, updatedAt: now };
+      updatedRecord = {
+        ...u,
+        role: opts.nextRole,
+        authorityOverrides: {},
+        updatedAt: now
+      };
       return updatedRecord;
     }
     return u;
@@ -448,6 +461,94 @@ export async function updateManagedUserRole(opts: {
     targetName: updatedRecord.fullName,
     actorName: opts.actorName,
     summary: `Role changed ${ROLE_LABELS[opts.targetUser.role]} -> ${ROLE_LABELS[opts.nextRole]}`
+  });
+
+  return { ok: true, user: updatedRecord };
+}
+
+export async function updateManagedUserAuthority(opts: {
+  actorRole: AppRoleName;
+  actorId?: string | null;
+  actorName: string;
+  hasSupabaseSession: boolean;
+  targetUser: ManagedUserRecord;
+  nextOverrides: TeamAuthorityOverrides;
+  localTeamMembers: TeamMember[];
+  onUpdateTeamMembers?: (next: TeamMember[]) => void;
+}): Promise<{ ok: boolean; user?: ManagedUserRecord; error?: string }> {
+  if (!canManageUsers(opts.actorRole)) {
+    return { ok: false, error: 'Only Admins can change personal authority.' };
+  }
+  if (opts.targetUser.role === 'client') {
+    return { ok: false, error: 'Client access is fixed and cannot be changed.' };
+  }
+
+  const cleanOverrides = normalizeAuthorityOverrides(opts.nextOverrides);
+
+  if (
+    isSupabaseConfigured &&
+    supabase &&
+    opts.hasSupabaseSession &&
+    opts.targetUser.source === 'supabase'
+  ) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ authority_overrides: cleanOverrides })
+      .eq('id', opts.targetUser.id)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'Unable to save personal authority.' };
+    }
+
+    const updated = mapProfileRowToManagedUser(data as ProfileRow);
+    const count = Object.keys(cleanOverrides).length;
+    appendUserAuditEntry({
+      action: 'authority_updated',
+      targetEmail: updated.email,
+      targetName: updated.fullName,
+      actorName: opts.actorName,
+      summary:
+        count === 0
+          ? 'Personal switches reset to role defaults'
+          : `Personal switches changed (${count} override${count === 1 ? '' : 's'})`
+    });
+    return { ok: true, user: updated };
+  }
+
+  const existing = readLocalManagedUsers(opts.localTeamMembers);
+  const now = new Date().toISOString();
+  let updatedRecord: ManagedUserRecord | undefined;
+  const nextUsers = existing.map((u) => {
+    if (u.id === opts.targetUser.id) {
+      updatedRecord = {
+        ...u,
+        authorityOverrides: cleanOverrides,
+        updatedAt: now
+      };
+      return updatedRecord;
+    }
+    return u;
+  });
+
+  if (!updatedRecord) {
+    return { ok: false, error: 'User record not found.' };
+  }
+
+  writeLocalManagedUsers(nextUsers);
+  syncTeamMemberDirectory(nextUsers, opts.localTeamMembers, opts.onUpdateTeamMembers);
+
+  const count = Object.keys(cleanOverrides).length;
+  appendUserAuditEntry({
+    action: 'authority_updated',
+    targetEmail: updatedRecord.email,
+    targetName: updatedRecord.fullName,
+    actorName: opts.actorName,
+    summary:
+      count === 0
+        ? 'Personal switches reset to role defaults'
+        : `Personal switches changed (${count} override${count === 1 ? '' : 's'})`
   });
 
   return { ok: true, user: updatedRecord };

@@ -21,6 +21,10 @@ import {
   updateSupabasePassword
 } from '../lib/supabase';
 import { ensureUserProfileFromAuth } from '../lib/projectsRepository';
+import {
+  normalizeAuthorityOverrides,
+  TeamAuthorityOverrides
+} from '../lib/teamAuthority';
 
 interface AuthContextValue {
   // Google Drive Auth (Firebase GoogleAuthProvider)
@@ -38,6 +42,7 @@ interface AuthContextValue {
   supabaseUser: SupabaseUser | null;
   profile: ProfileRow | null;
   activeRole: AppRoleName;
+  authorityOverrides: TeamAuthorityOverrides;
   isAuthReady: boolean;
   isLocalFallbackMode: boolean;
   setDemoRole: (role: AppRoleName) => void;
@@ -279,6 +284,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ? demoRole
     : profile?.role_default || 'client';
 
+  const authorityOverrides: TeamAuthorityOverrides = isLocalFallbackMode
+    ? {}
+    : normalizeAuthorityOverrides(profile?.authority_overrides);
+
   const setDemoRole = (role: AppRoleName) => {
     if (isLocalFallbackMode) {
       setDemoRoleState(role);
@@ -359,6 +368,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ? { ...localFallbackProfile, role_default: demoRole }
             : null),
         activeRole,
+        authorityOverrides,
         isAuthReady,
         isLocalFallbackMode,
         setDemoRole,

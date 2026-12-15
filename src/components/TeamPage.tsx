@@ -25,11 +25,21 @@ import {
   TEAM_ROLE_ORDER
 } from '../lib/teamAccess';
 import {
+  countAuthorityOverrides,
+  getRoleAuthorityDefaults,
+  normalizeAuthorityOverrides,
+  resolveAuthority,
+  TEAM_AUTHORITY_SWITCHES,
+  TeamAuthorityKey,
+  withAuthorityOverride
+} from '../lib/teamAuthority';
+import {
   createManagedUser,
   fetchManagedUsers,
   ManagedUserRecord,
   readUserAuditLog,
   toggleManagedUserActive,
+  updateManagedUserAuthority,
   updateManagedUserRole,
   UserAuditEntry
 } from '../lib/adminUsers';
@@ -76,6 +86,8 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<ManagedUserRecord | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [authorityBusy, setAuthorityBusy] = useState(false);
+  const [authorityError, setAuthorityError] = useState<string | null>(null);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [addName, setAddName] = useState('');
@@ -130,6 +142,16 @@ export const TeamPage: React.FC<TeamPageProps> = ({
 
   const activeCount = users.filter((user) => user.isActive).length;
   const selectedAccess = selectedUser ? getRoleAccess(selectedUser.role) : null;
+  const selectedDefaults = selectedUser ? getRoleAuthorityDefaults(selectedUser.role) : null;
+  const selectedOverrides = selectedUser
+    ? normalizeAuthorityOverrides(selectedUser.authorityOverrides)
+    : {};
+  const selectedAuthority = selectedUser
+    ? resolveAuthority(selectedUser.role, selectedOverrides)
+    : null;
+  const selectedOverrideCount = selectedUser
+    ? countAuthorityOverrides(selectedUser.role, selectedOverrides)
+    : 0;
   const isSelf = Boolean(
     selectedUser &&
       ((actorId && selectedUser.id === actorId) ||
@@ -265,6 +287,63 @@ export const TeamPage: React.FC<TeamPageProps> = ({
     });
   };
 
+  const handleAuthorityChange = async (key: TeamAuthorityKey, value: boolean) => {
+    if (!selectedUser || authorityBusy) return;
+    const nextOverrides = withAuthorityOverride(selectedUser.role, selectedOverrides, key, value);
+    setAuthorityBusy(true);
+    setAuthorityError(null);
+
+    const res = await updateManagedUserAuthority({
+      actorRole: activeRole,
+      actorId,
+      actorName,
+      hasSupabaseSession,
+      targetUser: selectedUser,
+      nextOverrides,
+      localTeamMembers: teamMembers,
+      onUpdateTeamMembers
+    });
+
+    setAuthorityBusy(false);
+
+    if (!res.ok || !res.user) {
+      setAuthorityError(res.error || 'Unable to save this switch.');
+      return;
+    }
+
+    setUsers((prev) => prev.map((item) => (item.id === res.user!.id ? res.user! : item)));
+    setSelectedUser(res.user!);
+    setAuditEntries(readUserAuditLog());
+  };
+
+  const handleAuthorityReset = async () => {
+    if (!selectedUser || authorityBusy) return;
+    setAuthorityBusy(true);
+    setAuthorityError(null);
+
+    const res = await updateManagedUserAuthority({
+      actorRole: activeRole,
+      actorId,
+      actorName,
+      hasSupabaseSession,
+      targetUser: selectedUser,
+      nextOverrides: {},
+      localTeamMembers: teamMembers,
+      onUpdateTeamMembers
+    });
+
+    setAuthorityBusy(false);
+
+    if (!res.ok || !res.user) {
+      setAuthorityError(res.error || 'Unable to reset these switches.');
+      return;
+    }
+
+    setUsers((prev) => prev.map((item) => (item.id === res.user!.id ? res.user! : item)));
+    setSelectedUser(res.user!);
+    setAuditEntries(readUserAuditLog());
+  };
+
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
       <div className="flex items-start justify-between gap-3">
@@ -351,6 +430,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                 onClick={() => {
                   setSelectedUser(user);
                   setConfirmDeactivate(false);
+                  setAuthorityError(null);
                 }}
                 className="w-full min-h-[92px] text-left bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-3.5 flex items-start gap-3 cursor-pointer transition-colors"
               >
@@ -609,6 +689,95 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                         </li>
                       ))}
                     </ul>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-900">
+                      Can do for this person
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Role defaults are filled in. Change a switch for this person only.
+                    </p>
+                  </div>
+                  {selectedOverrideCount > 0 && selectedUser.role !== 'client' && (
+                    <button
+                      type="button"
+                      disabled={authorityBusy}
+                      onClick={() => handleAuthorityReset()}
+                      className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      Reset all
+                    </button>
+                  )}
+                </div>
+
+                {selectedUser.role === 'client' ? (
+                  <p className="text-[11px] text-slate-500 pt-1">
+                    Client access is fixed. It only shows quotes and updates shared with them.
+                  </p>
+                ) : (
+                  <>
+                    <div className="divide-y divide-slate-100">
+                      {TEAM_AUTHORITY_SWITCHES.map((item) => {
+                        const value = selectedAuthority ? selectedAuthority[item.key] : false;
+                        const roleDefault = selectedDefaults ? selectedDefaults[item.key] : false;
+                        const isChanged = Boolean(
+                          selectedOverrides[item.key] !== undefined &&
+                            selectedOverrides[item.key] !== roleDefault
+                        );
+                        return (
+                          <div
+                            key={item.key}
+                            className="py-2.5 flex items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold text-slate-800">
+                                {item.label}
+                              </div>
+                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                {item.description}
+                              </div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                Role default: {roleDefault ? 'On' : 'Off'}
+                                {isChanged ? ' · Changed for this person' : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={value}
+                              aria-label={`${item.label} for ${selectedUser.fullName}`}
+                              disabled={authorityBusy}
+                              onClick={() => handleAuthorityChange(item.key, !value)}
+                              className={`relative shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+                                value
+                                  ? 'bg-sky-700 border-sky-700'
+                                  : 'bg-slate-200 border-slate-300'
+                              }`}
+                            >
+                              <span
+                                className={`absolute left-0 top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
+                                  value ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {authorityError && (
+                      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{authorityError}</span>
+                      </div>
+                    )}
+                    {authorityBusy && (
+                      <p className="text-[11px] text-slate-400">Saving...</p>
+                    )}
                   </>
                 )}
               </div>

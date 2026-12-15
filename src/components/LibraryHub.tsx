@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, PenTool, ClipboardList, Boxes, Send } from 'lucide-react';
+import { ArrowLeft, BookOpen, PenTool, ClipboardList, Boxes, Send, Layers } from 'lucide-react';
 import {
   AccessoryStock,
   CoilStock,
@@ -13,9 +13,11 @@ import { PricingCatalogueManager } from './PricingCatalogueManager';
 import { FlashingWorkshop } from './FlashingWorkshop';
 import { InventoryManager } from './InventoryManager';
 import { EmailAutomations } from './EmailAutomations';
+import { WallProfileLibraryManager } from './exactroofing/WallProfileLibraryManager';
 
 export type LibrarySubTab =
   | 'catalogue'
+  | 'wall_profiles'
   | 'flashing_library'
   | 'flashing_orders'
   | 'inventory'
@@ -43,6 +45,7 @@ interface Props {
 
 const SECTIONS: { key: LibrarySubTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { key: 'catalogue', label: 'Price Book', icon: BookOpen },
+  { key: 'wall_profiles', label: 'Wall Profiles', icon: Layers },
   { key: 'flashing_library', label: 'Flashing Workshop', icon: PenTool },
   { key: 'flashing_orders', label: 'Flashing Orders', icon: ClipboardList },
   { key: 'inventory', label: 'Inventory & Coils', icon: Boxes },
@@ -131,6 +134,10 @@ export const LibraryHub: React.FC<Props> = ({
           catalogue={catalogue}
           onUpdateCatalogue={onUpdateCatalogue}
         />
+      )}
+
+      {section === 'wall_profiles' && (
+        <WallProfileLibraryManager catalogue={catalogue} onUpdateCatalogue={onUpdateCatalogue} />
       )}
 
       {(section === 'flashing_library' || section === 'flashing_orders') && (

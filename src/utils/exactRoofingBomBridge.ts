@@ -43,6 +43,7 @@ import {
   resolveTrayUnitRate
 } from './pricingSource';
 import { calculateGST } from './formatters';
+import { buildWallQuoteRows, buildWallQuoteSection, buildWallTakeoff } from './wallTakeoff';
 import {
   groupFlashingScheduleLines,
   resolveFlashingProductCode
@@ -1010,7 +1011,7 @@ export function buildQuoteSections(
         'Refusing to build Quote sections: EnvelopeSnapshot failed roof area sanity check.'
     );
   }
-  return buildQuoteSpreadsheetFromRoofBom({
+  const built = buildQuoteSpreadsheetFromRoofBom({
     bom: snapshot.bom,
     profile: opts?.profile,
     material: opts?.material,
@@ -1022,6 +1023,64 @@ export function buildQuoteSections(
     pitchDeg: opts?.pitchDeg,
     accessDifficulty: opts?.accessDifficulty
   });
+  return withWallCladdingRows(built, snapshot.model?.wallPlan, opts?.markupPercent);
+}
+
+/**
+ * Adds priced wall cladding lines to a built roof quote. Roof rows are left
+ * exactly as they are; the wall rows use the same row shape and pricing path.
+ */
+function withWallCladdingRows(
+  built: ReturnType<typeof buildQuoteSpreadsheetFromRoofBom>,
+  wallPlan: WallPlan | null | undefined,
+  markupPercent?: number
+): ReturnType<typeof buildQuoteSpreadsheetFromRoofBom> {
+  if (!wallPlan || !wallPlan.facets || wallPlan.facets.length === 0) return built;
+  const wallTakeoff = buildWallTakeoff(wallPlan);
+  if (wallTakeoff.totals.netAreaM2 <= 0) return built;
+  const wallSection = buildWallQuoteSection(wallTakeoff);
+  const wallRows = buildWallQuoteRows({
+    takeoff: wallTakeoff,
+    sectionId: wallSection.id,
+    markupPercent: markupPercent ?? 18
+  });
+  if (wallRows.length === 0) return built;
+
+  const rows = [...built.rows, ...wallRows];
+  const sections = [...built.sections, wallSection];
+  const sumByCat = (cats: string[]) => {
+    const matched = rows.filter((r) => cats.includes(r.category));
+    return {
+      cost: +matched.reduce((s, r) => s + r.quantity * r.unitCostNZD, 0).toFixed(2),
+      sell: +matched.reduce((s, r) => s + r.totalNZD, 0).toFixed(2)
+    };
+  };
+  const mat = sumByCat(['Roof Cladding']);
+  const wallMat = sumByCat(['Wall Cladding']);
+  const fl = sumByCat(['Flashings']);
+  const hw = sumByCat(['Hardware', 'Underlay']);
+  const lab = sumByCat(['Labour']);
+  const costTotalNZD = +(mat.cost + wallMat.cost + fl.cost + hw.cost + lab.cost).toFixed(2);
+  const subtotalNZD = +(mat.sell + wallMat.sell + fl.sell + hw.sell + lab.sell).toFixed(2);
+  const gstCalc = calculateGST(subtotalNZD);
+
+  return {
+    ...built,
+    sections,
+    rows,
+    materialCostNZD: +(mat.cost + wallMat.cost).toFixed(2),
+    materialTotalNZD: +(mat.sell + wallMat.sell).toFixed(2),
+    flashingsCostNZD: fl.cost,
+    flashingsTotalNZD: fl.sell,
+    hardwareCostNZD: hw.cost,
+    hardwareTotalNZD: hw.sell,
+    labourCostNZD: lab.cost,
+    labourTotalNZD: lab.sell,
+    costTotalNZD,
+    subtotalNZD,
+    gstNZD: gstCalc.gst,
+    totalNZD: gstCalc.total
+  };
 }
 
 export function applyBomToQuoteObject(params: {
@@ -1533,6 +1592,7 @@ export function buildOrderPack(params: {
         dist_from_start_m: op.distFromStartM,
         area_m2: op.areaM2
       })),
+      wallTakeoff: buildWallTakeoff(wallPlan),
       returnNotes: topology.returnFacetIds
         .map((rid) => wallPlan.facets.find((f) => f.id === rid))
         .filter((f): f is NonNullable<typeof f> => Boolean(f))
@@ -1795,6 +1855,73 @@ export function exportOrderPackToCsv(orderPack: OrderPack): string {
     'Warnings',
     orderPack.completenessReport.warningsCount
   ].join(','));
+
+  const wallTakeoff = orderPack.walls?.wallTakeoff;
+  if (wallTakeoff && wallTakeoff.faces.length > 0) {
+    lines.push('');
+    lines.push('SECTION 5: WALL CLADDING TAKE-OFF (per face)');
+    lines.push(
+      [
+        'Face',
+        'Profile',
+        'Direction',
+        'Length (m)',
+        'Height (m)',
+        'Net area (m2)',
+        'Sheets',
+        'Sheet lengths (mm x qty)',
+        'Ordered (lm)',
+        'Waste (%)',
+        'Off-cuts (lm)',
+        'Reused off-cuts (lm)'
+      ].join(',')
+    );
+    wallTakeoff.faces.forEach((f) => {
+      lines.push(
+        [
+          esc(f.faceCode),
+          esc(f.profileName),
+          esc(f.profileId === '' ? 'weatherboard' : f.kind),
+          f.lengthM.toFixed(2),
+          f.heightM.toFixed(2),
+          f.netAreaM2.toFixed(2),
+          f.sheetCount,
+          esc(f.sheetOrder.map((s) => `${s.lengthMm}x${s.count}`).join(' ')),
+          f.orderedLm.toFixed(2),
+          f.wastePercent.toFixed(1),
+          f.offcutLm.toFixed(2),
+          f.reusedOffcutLm.toFixed(2)
+        ].join(',')
+      );
+    });
+    lines.push('');
+    lines.push('WALL FLASHINGS (lm)');
+    lines.push(['Base', 'Head', 'Corner', 'Jamb', 'Opening head', 'Parapet coping', 'Total'].join(','));
+    lines.push(
+      [
+        wallTakeoff.totals.flashings.baseLm.toFixed(2),
+        wallTakeoff.totals.flashings.headLm.toFixed(2),
+        wallTakeoff.totals.flashings.cornerLm.toFixed(2),
+        wallTakeoff.totals.flashings.jambLm.toFixed(2),
+        wallTakeoff.totals.flashings.openingHeadLm.toFixed(2),
+        wallTakeoff.totals.flashings.parapetCopingLm.toFixed(2),
+        wallTakeoff.totals.flashings.totalLm.toFixed(2)
+      ].join(',')
+    );
+    lines.push('');
+    lines.push('WALL SUPPORT LAYERS');
+    lines.push(['Battens (lm)', 'Cavity (m2)', 'Underlay (m2)', 'Underlay rolls', 'Fixings', 'Fixing boxes'].join(','));
+    lines.push(
+      [
+        wallTakeoff.totals.battensLm.toFixed(2),
+        wallTakeoff.totals.cavityM2.toFixed(2),
+        wallTakeoff.totals.underlayM2.toFixed(2),
+        wallTakeoff.totals.underlayRolls,
+        wallTakeoff.totals.fixingsCount + wallTakeoff.totals.battenFixingsCount,
+        wallTakeoff.totals.fixingsBoxes
+      ].join(',')
+    );
+  }
 
   return lines.join('\n');
 }

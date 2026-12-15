@@ -64,6 +64,14 @@ import {
   WALL_FACET_KIND_OPTIONS
 } from '../../utils/wallCladdingEngine';
 import { SAMPLE_PROJECT_PLANS } from '../../data/sampleArchitecturalPlans';
+import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
+import {
+  getActiveWallProfiles,
+  resolveWallProfile,
+  resolveWallProfileForFacet,
+  WALL_PROFILE_EVENT
+} from '../../utils/wallProfileLibrary';
+import { WALL_PROFILE_CATEGORY_LABELS } from '../../types/wallProfiles';
 
 interface Props {
   facet: WallFacet;
@@ -220,6 +228,19 @@ export const WallElevationWorkbench: React.FC<Props> = ({
   }, [facet.openings, selectedOpeningId]);
 
   const metrics = useMemo(() => computeWallFacetMetrics(facet), [facet]);
+  const wallProfile = useMemo(() => resolveWallProfileForFacet(facet), [facet]);
+  // Keep the picker in step with the shared library (for example after a CSV import).
+  const [profileOptions, setProfileOptions] = useState(() => getActiveWallProfiles());
+  useEffect(() => {
+    const sync = () => setProfileOptions(getActiveWallProfiles());
+    window.addEventListener(WALL_PROFILE_EVENT, sync);
+    sync();
+    return () => window.removeEventListener(WALL_PROFILE_EVENT, sync);
+  }, []);
+  const faceLayout = useMemo(
+    () => computeWallSheetLayout([facet], () => wallProfile).faces[0],
+    [facet, wallProfile]
+  );
   const primaryCladding = useMemo(() => getFacetPrimaryDisplayCladding(facet), [facet]);
   const claddingMeta = useMemo(() => getWallCladdingMeta(primaryCladding), [primaryCladding]);
   const roofMatchInfo = useMemo(
@@ -1441,6 +1462,47 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 pointerEvents="none"
               />
 
+              {/* Layer 2A: Real sheet layout for this face (courses, sheets, off-cuts) */}
+              <g pointerEvents="none" opacity="0.9">
+                {Array.from(new Set(faceLayout.pieces.map((p) => +p.bandStartM.toFixed(3))))
+                  .filter((v) => v > 0.001)
+                  .map((v) => (
+                    <line
+                      key={`hl-${v}`}
+                      x1={padL}
+                      y1={toSvgY(v)}
+                      x2={padL + wallW}
+                      y2={toSvgY(v)}
+                      stroke="rgba(15,23,42,0.5)"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                  ))}
+                {faceLayout.pieces.map((p) => (
+                  <line
+                    key={`pj-${p.id}`}
+                    x1={toSvgX(p.runStartM)}
+                    y1={toSvgY(p.bandStartM)}
+                    x2={toSvgX(p.runStartM)}
+                    y2={toSvgY(p.bandEndM)}
+                    stroke={p.isOffcut ? '#f59e0b' : 'rgba(15,23,42,0.5)'}
+                    strokeWidth={p.isOffcut ? 1.3 : 0.8}
+                    strokeDasharray={p.isOffcut ? '2 2' : undefined}
+                  />
+                ))}
+                <text
+                  x={padL + 6}
+                  y={padT + 14}
+                  fill="#0f172a"
+                  fontSize="11"
+                  fontFamily="monospace"
+                  fontWeight="bold"
+                >
+                  {faceLayout.sheetCount} sheets · {faceLayout.orderedLm.toFixed(2)} lm ·{' '}
+                  {faceLayout.wastePercent.toFixed(1)}% waste
+                </text>
+              </g>
+
               {/* Layer 2B: Roof-Linked Top Rake/Eave Profile Overlay */}
               {facet.heightSource === 'roof' &&
                 facet.kind !== 'parapet' &&
@@ -1912,6 +1974,40 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-sky-400 disabled:opacity-60"
                 />
               </label>
+            </div>
+
+            {/* Wall profile library selection for this face */}
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Cladding Profile
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {wallProfile.coverWidthMm}mm cover · {wallProfile.finish.replace('_', ' ')}
+                </span>
+              </div>
+              <select
+                value={facet.profileId || wallProfile.id}
+                disabled={readOnly}
+                onChange={(e) => {
+                  const next = resolveWallProfile(e.target.value);
+                  onUpdateFacet({ ...facet, profileId: next.id, claddingType: next.claddingType });
+                }}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+              >
+                {profileOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {WALL_PROFILE_CATEGORY_LABELS[p.category]}
+                  </option>
+                ))}
+              </select>
+              <div className="text-[11px] text-slate-400 font-mono leading-relaxed">
+                {faceLayout.sheetCount} sheets · {faceLayout.orderedLm.toFixed(2)} lm ·{' '}
+                {faceLayout.wastePercent.toFixed(1)}% waste · {faceLayout.offcutLm.toFixed(2)} lm
+                off-cuts
+                <br />
+                {faceLayout.sheetOrder.map((s) => `${s.count}×${s.lengthMm}`).join(' · ') || 'No sheets'}
+              </div>
             </div>
 
             {/* Single vs Mixed Cladding Regions Mode */}

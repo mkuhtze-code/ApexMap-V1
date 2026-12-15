@@ -600,6 +600,8 @@ export interface MasterPricingCatalogue {
   lastUpdatedDate?: string;
   trayProfiles?: any[];
   coilMaterials?: any[];
+  /** Wall cladding profile library. Stored in the same shared row: no migration. */
+  wallProfiles?: import('./wallProfiles').WallProfile[];
   profileMaterialPrices: ProfileMaterialPrice[];
   flashingGirthMatrix: FlashingGirthMatrixItem[];
   labourMatrixRules: LabourMatrixRule[];

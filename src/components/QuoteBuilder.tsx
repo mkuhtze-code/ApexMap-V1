@@ -152,6 +152,7 @@ import { getCrmFollowUpDays, getTakeoffWastePercent } from '../lib/toolSettings'
 import type { CompanySettings } from '../lib/companySettings';
 import { getSupplierBranchNames } from '../lib/companySettings';
 import { VariationsPanel } from './VariationsPanel';
+import { SalesOrdersPanel } from './SalesOrdersPanel';
 import { approvedVariationSummary, resolveVariationGstPercent, variationLabel } from '../utils/variations';
 import { milestoneSplitError } from '../lib/proposalPreferences';
 
@@ -445,6 +446,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [showSupplierColumn, setShowSupplierColumn] = useState(false);
   const [isQuoteActionsOpen, setIsQuoteActionsOpen] = useState(false);
   const [showQuoteVariations, setShowQuoteVariations] = useState(false);
+  const [showQuoteSalesOrders, setShowQuoteSalesOrders] = useState(false);
   const acceptedQuoteProject =
     scopedProject ||
     (activeQuote.projectId ? projects.find((project) => project.id === activeQuote.projectId) : undefined);
@@ -3521,13 +3523,22 @@ export const QuoteBuilder: React.FC<Props> = ({
                   </span>
                 </div>
                 {acceptedQuoteProject && onUpdateProject && (
-                  <button
-                    type="button"
-                    onClick={() => setShowQuoteVariations((open) => !open)}
-                    className="self-start sm:self-auto shrink-0 rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
-                  >
-                    {showQuoteVariations ? 'Hide variations' : 'Raise variation'}
-                  </button>
+                  <div className="flex flex-wrap gap-1.5 shrink-0 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowQuoteVariations((open) => !open)}
+                      className="rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
+                    >
+                      {showQuoteVariations ? 'Hide variations' : 'Raise variation'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuoteSalesOrders((open) => !open)}
+                      className="rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
+                    >
+                      {showQuoteSalesOrders ? 'Hide sales orders' : 'Raise sales order'}
+                    </button>
+                  </div>
                 )}
               </div>
               {quoteVariationSummary.records.length > 0 && (
@@ -3565,6 +3576,16 @@ export const QuoteBuilder: React.FC<Props> = ({
           {activeQuote.status === 'accepted' && showQuoteVariations && acceptedQuoteProject && onUpdateProject && (
             <div className="rounded-lg border border-slate-200 bg-white p-3 mt-3">
               <VariationsPanel
+                project={acceptedQuoteProject}
+                linkedQuote={activeQuote}
+                onUpdateProject={onUpdateProject}
+              />
+            </div>
+          )}
+
+          {activeQuote.status === 'accepted' && showQuoteSalesOrders && acceptedQuoteProject && onUpdateProject && (
+            <div className="rounded-lg border border-slate-200 bg-white p-3 mt-3">
+              <SalesOrdersPanel
                 project={acceptedQuoteProject}
                 linkedQuote={activeQuote}
                 onUpdateProject={onUpdateProject}

@@ -92,6 +92,17 @@ async function main() {
   const nextPo = await allocateDocumentNumber({ type: 'po', settings, existing: {}, actor: 'staff' });
   assert.equal(nextPo.number, 'PO-1001', 'A void number must not be reused');
 
+  // 5b. Sales order numbers are unique on the server too.
+  const soTogether = await Promise.all(
+    Array.from({ length: 5 }, (_, index) =>
+      allocateDocumentNumber({ type: 'so', settings, existing: {}, actor: `staff-${index}` })
+    )
+  );
+  assert.deepEqual(
+    soTogether.map((item) => item.number),
+    ['SO-1000', 'SO-1001', 'SO-1002', 'SO-1003', 'SO-1004']
+  );
+
   // 6. A lower saved next number cannot move the counter back.
   const lowerNext = {
     ...settings,

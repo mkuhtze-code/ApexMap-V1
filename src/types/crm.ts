@@ -334,6 +334,67 @@ export interface SiteProgressUpdateSubmission {
   approvedEstimatedCompletionDate?: string;
 }
 
+export interface SalesOrderLine {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  rateNZD: number;
+  totalNZD: number;
+}
+
+export interface SalesOrderPaymentLine {
+  id: string;
+  label: string;
+  amountNZD: number;
+  dueDate?: string;
+  notes?: string;
+}
+
+export type SalesOrderStatus =
+  | 'draft'
+  | 'sent'
+  | 'accepted'
+  | 'in_progress'
+  | 'complete'
+  | 'cancelled';
+
+export interface ProjectSalesOrder {
+  id: string;
+  orderNumber: string;
+  quoteId?: string;
+  quoteNumber?: string;
+  projectId?: string;
+  clientName: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  siteAddress: string;
+  orderDate: string;
+  requiredDate?: string;
+  notes?: string;
+  lines: SalesOrderLine[];
+  gstPercent: number;
+  subtotalNZD: number;
+  gstNZD: number;
+  totalNZD: number;
+  depositNZD: number;
+  depositDueDate?: string;
+  paymentSchedule: SalesOrderPaymentLine[];
+  status: SalesOrderStatus;
+  sentAt?: string;
+  sentBy?: string;
+  sentTo?: string;
+  sentChannel?: string;
+  sendNote?: string;
+  acceptedAt?: string;
+  startedAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Project {
   id: string;
   leadId?: string;
@@ -400,6 +461,7 @@ export interface Project {
   siteSurvey?: SiteMeasureRecord;
   snaggingItems?: SnaggingItem[];
   materialOrders?: OnsiteMaterialOrder[];
+  salesOrders?: ProjectSalesOrder[];
   fieldSchedule?: SiteScheduleEvent[];
   siteTasks?: SiteTask[];
   flashingProfiles?: FlashingProfile[];

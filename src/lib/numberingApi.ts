@@ -37,7 +37,11 @@ export function collectLocalExistingNumbers(): ExistingNumberLists {
   const po: string[] = [];
   const invoice: string[] = [];
   const variation: string[] = [];
+  const so: string[] = [];
   for (const project of projects) {
+    for (const order of Array.isArray(project?.salesOrders) ? project.salesOrders : []) {
+      if (typeof order?.orderNumber === 'string' && order.orderNumber) so.push(order.orderNumber);
+    }
     for (const v of Array.isArray(project?.variations) ? project.variations : []) {
       if (typeof v?.variationNumber === 'string' && v.variationNumber) variation.push(v.variationNumber);
     }
@@ -49,7 +53,7 @@ export function collectLocalExistingNumbers(): ExistingNumberLists {
       if (typeof inv?.invoiceNumber === 'string' && inv.invoiceNumber) invoice.push(inv.invoiceNumber);
     }
   }
-  return { quote, job, po, so: [], invoice, variation };
+  return { quote, job, po, so, invoice, variation };
 }
 
 /** Read the saved prefix and next number for each document type. */

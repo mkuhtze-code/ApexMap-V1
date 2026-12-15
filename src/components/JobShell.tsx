@@ -35,6 +35,13 @@ import {
   JobStageId
 } from '../utils/jobStages';
 import { JobBar } from './JobBar';
+import { AssignJobSheet } from './AssignJobSheet';
+import { useAuth } from '../contexts/AuthContext';
+import { useCrews } from '../hooks/useCrews';
+import { fetchTeamDirectory } from '../lib/teamsRepository';
+import type { DirectoryPerson } from '../lib/teamTypes';
+import { resolveProjectAssignment } from '../lib/jobAssignments';
+import { resolveAuthority } from '../lib/teamAuthority';
 import { SiteContextStage } from './SiteContextStage';
 import { ExactRoofingHub } from './exactroofing/ExactRoofingHub';
 import { FlashingsStreamShell, FlashingStreamMode } from './flashing/FlashingsStreamShell';
@@ -163,6 +170,12 @@ export const JobShell: React.FC<Props> = ({
   onSwitchPersona
 }) => {
   const reduced = useReducedMotion();
+  const { supabaseUser, isLocalFallbackMode, activeRole, authorityOverrides } = useAuth();
+  const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
+  const { crews, reload: reloadCrews } = useCrews();
+  const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const canAssignJob = resolveAuthority(activeRole, authorityOverrides).manageTeam;
   const [measureIntakeOverride, setMeasureIntakeOverride] = useState<
     'aerial' | 'plan_triage' | null
   >(null);
@@ -357,6 +370,21 @@ export const JobShell: React.FC<Props> = ({
     onSelectStage('quote_proposal');
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchTeamDirectory({ hasSupabaseSession, localTeamMembers: teamMembers }).then((list) => {
+      if (!cancelled) setDirectory(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSupabaseSession, teamMembers]);
+
+  const currentAssignment = useMemo(
+    () => resolveProjectAssignment(project, directory, crews),
+    [project, directory, crews]
+  );
+
   const isMeasureCanvasActive = isShellActive && activeStage === 'measure_model';
   const handleNextAction = () => {
     if (
@@ -386,6 +414,9 @@ export const JobShell: React.FC<Props> = ({
         nextActionLabel={jobSignal.nextAction.label}
         contractValueNZD={stats.contractTotalNZD}
         pendingApprovalsCount={pendingApprovalsCount}
+        assignedLabel={currentAssignment.label}
+        canAssign={canAssignJob}
+        onOpenAssign={() => setAssignOpen(true)}
         onBack={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
         onNextAction={handleNextAction}
         onSearch={onOpenCommandPalette}
@@ -398,6 +429,22 @@ export const JobShell: React.FC<Props> = ({
         onOpenSettings={onOpenSettings}
         onSwitchPersona={onSwitchPersona}
       />
+
+      {assignOpen && (
+        <AssignJobSheet
+          project={project}
+          teamMembers={teamMembers}
+          onAssign={(next) => {
+            onUpdateProject({
+              ...project,
+              assignedProfileId: next.profileId || undefined,
+              assignedCrewId: next.crewId || undefined
+            });
+            void reloadCrews();
+          }}
+          onClose={() => setAssignOpen(false)}
+        />
+      )}
 
       {/* Embedded Workspace: Measure canvas stays persistently mounted via CSS visibility */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col relative">

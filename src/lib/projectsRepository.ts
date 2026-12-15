@@ -91,6 +91,8 @@ function projectToMetadata(project: Project): Record<string, unknown> {
     status: _st,
     driveFolderId: _dfi,
     roofAreaM2: _ram,
+    assignedProfileId: _api,
+    assignedCrewId: _aci,
     createdBy: _cb,
     ...rest
   } = project;
@@ -118,6 +120,8 @@ export function mapRowToProject(row: ProjectRow): Project {
     exposureZone: meta.exposureZone || 'Zone C (Medium)',
     contractValueNZD: Number(meta.contractValueNZD) || 0,
     startDate: meta.startDate || row.created_at.slice(0, 10),
+    assignedProfileId: row.assigned_profile_id || undefined,
+    assignedCrewId: row.assigned_crew_id || undefined,
     targetCompletionDate: meta.targetCompletionDate || row.created_at.slice(0, 10),
     progressPercent: Number(meta.progressPercent) || 0,
     status: row.status,
@@ -286,6 +290,8 @@ export async function createProjectWithFoundation(opts: {
       drive_folder_id: normalizedProject.driveFolderId || null,
       roof_area_m2: normalizedProject.roofAreaM2,
       metadata: projectToMetadata(normalizedProject),
+      assigned_profile_id: normalizedProject.assignedProfileId || null,
+      assigned_crew_id: normalizedProject.assignedCrewId || null,
       created_by: opts.actorId
     })
     .select('*')
@@ -401,7 +407,9 @@ export async function updateProjectWithEvents(opts: {
       status: opts.updated.status,
       drive_folder_id: opts.updated.driveFolderId || null,
       roof_area_m2: opts.updated.roofAreaM2,
-      metadata: projectToMetadata(opts.updated)
+      metadata: projectToMetadata(opts.updated),
+      assigned_profile_id: opts.updated.assignedProfileId || null,
+      assigned_crew_id: opts.updated.assignedCrewId || null
     })
     .eq('id', opts.updated.id)
     .select('*')

@@ -18,7 +18,9 @@ import {
 import { Project, TeamMember } from '../types/crm';
 import { AppRoleName } from '../types/database';
 import { useAuth } from '../contexts/AuthContext';
-import { canManageUsers } from '../lib/authority';
+import { canManageCrews, canManageUsers } from '../lib/authority';
+import { CrewManagerSheet } from './CrewManagerSheet';
+import type { DirectoryPerson } from '../lib/teamTypes';
 import { useCrews } from '../hooks/useCrews';
 import { formatShortDate, getPersonJobSummary } from '../lib/jobAssignments';
 import {
@@ -75,10 +77,14 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   onUpdateTeamMembers,
   onReturnToJobs
 }) => {
-  const { activeRole, profile, supabaseUser, isLocalFallbackMode } = useAuth();
-  const { crews } = useCrews();
+  const { activeRole, profile, supabaseUser, isLocalFallbackMode, authorityOverrides } = useAuth();
+  const { crews, addCrew, editCrew, removeCrew } = useCrews();
   const today = new Date().toISOString().slice(0, 10);
-  const isAllowed = canManageUsers(activeRole);
+  const isAllowed =
+    canManageUsers(activeRole) &&
+    resolveAuthority(activeRole, authorityOverrides).manageSettings;
+  const canManageCrewsByRole = canManageCrews(activeRole);
+  const [showCrewManager, setShowCrewManager] = useState(false);
   const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
   const actorName = profile?.full_name || 'Admin';
   const actorId = supabaseUser?.id || profile?.id || null;
@@ -379,6 +385,33 @@ export const TeamPage: React.FC<TeamPageProps> = ({
           <Plus className="w-4 h-4" />
           <span>Add person</span>
         </button>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4 text-slate-600" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 tabular-nums">
+              {crews.length} {crews.length === 1 ? 'crew' : 'crews'}
+            </div>
+            <p className="text-[11px] text-slate-500 truncate">
+              {crews.length > 0
+                ? crews.map((crew) => crew.name).join(', ')
+                : 'Plain named groups for job assignments.'}
+            </p>
+          </div>
+        </div>
+        {canManageCrewsByRole && (
+          <button
+            type="button"
+            onClick={() => setShowCrewManager(true)}
+            className="min-h-[40px] px-3 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer shrink-0"
+          >
+            {crews.length > 0 ? 'Manage crews' : 'Add crew'}
+          </button>
+        )}
       </div>
 
       {banner && (
@@ -955,6 +988,26 @@ export const TeamPage: React.FC<TeamPageProps> = ({
           </div>
         </div>
       )}
+
+      <CrewManagerSheet
+        open={showCrewManager}
+        crews={crews}
+        people={users.map(
+          (user): DirectoryPerson => ({
+            id: user.id,
+            fullName: user.fullName,
+            email: user.email,
+            role: user.role,
+            isActive: user.isActive,
+            phone: user.phone
+          })
+        )}
+        canManage={canManageCrewsByRole}
+        onClose={() => setShowCrewManager(false)}
+        onCreate={addCrew}
+        onEdit={editCrew}
+        onRemove={removeCrew}
+      />
     </div>
   );
 };

@@ -146,6 +146,9 @@ import {
   getQuotesForProject
 } from '../utils/projectScoping';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import { useAuth } from '../contexts/AuthContext';
+import { canViewCosts } from '../lib/teamAuthority';
+import { getCrmFollowUpDays, getTakeoffWastePercent } from '../lib/toolSettings';
 import type { CompanySettings } from '../lib/companySettings';
 import { getSupplierBranchNames } from '../lib/companySettings';
 import { milestoneSplitError } from '../lib/proposalPreferences';
@@ -198,6 +201,9 @@ export const QuoteBuilder: React.FC<Props> = ({
   onOpenSettings
 }) => {
   const companySettings = useCompanySettings();
+  const { activeRole, authorityOverrides } = useAuth();
+  const canSeeCosts = canViewCosts(activeRole, authorityOverrides);
+  const minimumGpPercent = companySettings.toolSettings.quoting.minimumGpPercent;
   const scopedProject = useMemo(
     () => (initialProjectId ? projects.find((p) => p.id === initialProjectId) : undefined),
     [initialProjectId, projects]
@@ -422,12 +428,17 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [pastedText, setPastedText] = useState('');
 
   // Column visibility toggles for Excel mode (Clean progressive disclosure)
-  const [showCostColumns, setShowCostColumns] = useState(false);
+  const [showCostColumnsState, setShowCostColumns] = useState(false);
+  const showCostColumns = canSeeCosts && showCostColumnsState;
   const [showWastageColumn, setShowWastageColumn] = useState(false);
   const [showFormulaColumn, setShowFormulaColumn] = useState(false);
   const [showSupplierColumn, setShowSupplierColumn] = useState(false);
   const [isQuoteActionsOpen, setIsQuoteActionsOpen] = useState(false);
-  const activeFollowUp = evaluateQuoteFollowUp(activeQuote);
+  const activeFollowUp = evaluateQuoteFollowUp(
+    activeQuote,
+    undefined,
+    getCrmFollowUpDays(companySettings)
+  );
   const isOpenFollowUpQuote = ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
     activeQuote.status
   );
@@ -1117,7 +1128,7 @@ export const QuoteBuilder: React.FC<Props> = ({
 
     const m2 = section.totalM2;
     const panMm = section.defaultPanSizeMm || 450;
-    const wastePct = 5;
+    const wastePct = getTakeoffWastePercent(companySettings);
     const calculatedLm = Math.round((m2 * (1000 / panMm) * (1 + wastePct / 100)) * 10) / 10;
 
     const existingTrayIndex = rows.findIndex(r => r.sectionId === sectionId && (r.matrixType === 'tray' || r.category === 'Roofing Trays' || r.category === 'Wall Cladding'));
@@ -1309,7 +1320,10 @@ export const QuoteBuilder: React.FC<Props> = ({
       generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
-    const followUpDays = normalizeFollowUpDays(activeQuote.followUpDays);
+    const followUpDays = normalizeFollowUpDays(
+      activeQuote.followUpDays,
+      getCrmFollowUpDays(companySettings)
+    );
     const updated: Quote = {
       ...activeQuote,
       status: 'sent',
@@ -2865,6 +2879,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   return (
     <div className="space-y-4">
       {/* Sticky pricing summary: existing sell and cost totals only */}
+      {canSeeCosts && (
       <div
         data-testid="quote-profit-sticky"
         className="sticky top-0 z-30 -mx-2.5 -mt-2.5 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-2.5 shadow-sm backdrop-blur sm:-mx-5 sm:-mt-5 sm:px-4"
@@ -2885,12 +2900,18 @@ export const QuoteBuilder: React.FC<Props> = ({
               {grossMarginPercent}% GP
             </span>
           </div>
+          {grossMarginPercent < minimumGpPercent && (
+            <div className="text-[10px] font-semibold text-amber-600">
+              Below minimum GP {minimumGpPercent}%
+            </div>
+          )}
         </div>
         <div className="shrink-0 text-right font-mono text-[11px] leading-snug tabular-nums text-muted">
           <div>Sell {formatNZD(subtotalNZD)}</div>
           <div>Cost {formatNZD(costTotalNZD)}</div>
         </div>
       </div>
+      )}
 
       {/* Job row: where this quote sits */}
       {(matchingProject || onBackToJob) && (
@@ -3098,7 +3119,10 @@ export const QuoteBuilder: React.FC<Props> = ({
                         type="number"
                         min={1}
                         max={60}
-                        value={normalizeFollowUpDays(activeQuote.followUpDays)}
+                        value={normalizeFollowUpDays(
+                          activeQuote.followUpDays,
+                          getCrmFollowUpDays(companySettings)
+                        )}
                         onChange={(e) =>
                           handleFollowUpSettings({ followUpDays: Number(e.target.value) })
                         }
@@ -3399,7 +3423,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       {viewMode === 'summary' && (
         <div className="space-y-4">
           {/* Facts first */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 bg-surface border border-line rounded-md">
+          <div className={`grid grid-cols-1 ${canSeeCosts ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} bg-surface border border-line rounded-md`}>
             <div className="p-4 border-b sm:border-b-0 sm:border-r border-line">
               <span className={micro}>Total incl. GST</span>
               <div className="font-mono tabular-nums text-[32px] leading-[36px] font-medium tracking-tight text-ink mt-1">
@@ -3409,6 +3433,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 Excl. {formatNZD(subtotalNZD)} · GST {formatNZD(gstNZD)}
               </div>
             </div>
+            {canSeeCosts && (
             <div className="p-4 border-b sm:border-b-0 sm:border-r border-line">
               <span className={micro}>Gross profit</span>
               <div className="flex items-baseline gap-2 mt-1">
@@ -3423,6 +3448,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 Cost {formatNZD(costTotalNZD)} · Markup {overallMarkupPercent}%
               </div>
             </div>
+            )}
             <div className="p-4">
               <span className={micro}>Status</span>
               <div className="text-[14px] font-semibold text-ink mt-1.5">
@@ -3743,20 +3769,24 @@ export const QuoteBuilder: React.FC<Props> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-surface border border-line rounded-md text-[12px] divide-y sm:divide-y-0 sm:divide-x divide-line">
+          <div className={`grid grid-cols-2 ${canSeeCosts ? 'sm:grid-cols-4' : 'sm:grid-cols-2'} bg-surface border border-line rounded-md text-[12px] divide-y sm:divide-y-0 sm:divide-x divide-line`}>
+            {canSeeCosts && (
             <div className="p-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Wholesale cost</span>
               <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(costTotalNZD)}</span>
             </div>
+            )}
             <div className="p-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Subtotal excl. GST</span>
               <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(subtotalNZD)}</span>
             </div>
+            {canSeeCosts && (
             <div className="p-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Gross margin</span>
               <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{grossMarginPercent}%</span>
               <span className="text-[11px] text-muted font-mono block">Markup {overallMarkupPercent}%</span>
             </div>
+            )}
             <div className="p-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Total incl. GST</span>
               <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(totalNZD)}</span>
@@ -3824,6 +3854,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div className="flex flex-wrap items-center gap-2 sm:border-r sm:border-line sm:pr-3">
                   <span className="text-[11px] text-muted font-medium">Columns:</span>
+                  {canSeeCosts && (
                   <label className="flex items-center gap-1 text-[11px] cursor-pointer text-ink-2 whitespace-nowrap">
                     <input
                       type="checkbox"
@@ -3833,6 +3864,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                     />
                     <span>Cost & Markup</span>
                   </label>
+                  )}
                   <label className="flex items-center gap-1 text-[11px] cursor-pointer text-ink-2 whitespace-nowrap">
                     <input
                       type="checkbox"

@@ -26,6 +26,7 @@ import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
 import { generateInitialLongRunData } from '../utils/longRunRoofEngine';
 import { ProjectDrivePanel } from './ProjectDrivePanel';
 import { useAuth } from '../contexts/AuthContext';
+import { resolveAuthority } from '../lib/teamAuthority';
 import {
   canApproveItem,
   canChangeStage,
@@ -77,7 +78,7 @@ export const ProjectProgress: React.FC<Props> = ({
   onOpenQuoteSummary,
   onOpenApprovals
 }) => {
-  const { activeRole, profile } = useAuth();
+  const { activeRole, authorityOverrides, profile } = useAuth();
   const [internalSelectedId, setInternalSelectedId] = useState<string>(projects[0]?.id || '');
   const selectedProjectId = externalSelectedId || internalSelectedId;
   const setSelectedProjectId = (id: string) => {
@@ -136,8 +137,9 @@ export const ProjectProgress: React.FC<Props> = ({
       ? STAGES_LIST[currentStageIndex + 1]
       : null;
 
-  const canMoveStage = canChangeStage(activeRole);
-  const canDecideVariations = canApproveItem(activeRole);
+  const authority = resolveAuthority(activeRole, authorityOverrides);
+  const canMoveStage = authority.changeStage;
+  const canDecideVariations = authority.approveItems;
 
   const nextStageCheck = nextStageDef
     ? evaluateStageTransition({

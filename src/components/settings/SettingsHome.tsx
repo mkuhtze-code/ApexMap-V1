@@ -29,6 +29,11 @@ interface SearchEntry {
 
 const GROUPS: { label: string; hint: string; ids: SettingsSectionId[] }[] = [
   {
+    label: 'Tools',
+    hint: 'Default parameters for each tool. Tap one tool to open its settings.',
+    ids: ['quoting', 'takeoff', 'ordering', 'crm', 'numbering']
+  },
+  {
     label: 'Business & documents',
     hint: 'Company identity, commercial defaults and delivery.',
     ids: ['business', 'catalogue', 'delivery', 'company']
@@ -46,6 +51,11 @@ const GROUPS: { label: string; hint: string; ids: SettingsSectionId[] }[] = [
 ];
 
 const SEARCH_INDEX: SearchEntry[] = [
+  { section: 'quoting', title: 'Default margin, minimum GP & rounding', keywords: 'quoting pricing margin gp gross profit rounding labour rate gst' },
+  { section: 'takeoff', title: 'Waste factor, default profiles & rates', keywords: 'takeoff waste factor default profile material pitch supplier rate' },
+  { section: 'ordering', title: 'Lead times, supplier defaults & PO notes', keywords: 'ordering lead time supplier default purchase order po notes delivery' },
+  { section: 'crm', title: 'Pipeline stages, follow-up days & sources', keywords: 'crm pipeline stages follow up days lead sources' },
+  { section: 'numbering', title: 'Prefixes, next numbers & preview', keywords: 'numbering prefix next number quote job purchase order preview' },
   { section: 'business', title: 'Legal name, NZBN & GST number', keywords: 'legal name nzbn gst number registration tax company details' },
   { section: 'business', title: 'Trading name', keywords: 'trading name company name brand' },
   { section: 'business', title: 'Logo upload & URL', keywords: 'logo brand image upload header pdf' },
@@ -99,7 +109,7 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900">Settings home</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Find a setting, check what it changes, then open it. Company defaults are edited by Admin.
+              Find a setting, check what it changes, then open it. Tool defaults and company settings are edited by Owner / Admin.
             </p>
           </div>
         </div>
@@ -109,7 +119,7 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search settings: GST, waste, PO number, bank..."
+            placeholder="Search settings: margin, waste, PO notes, numbering..."
             aria-label="Search settings"
             className="w-full min-h-[46px] pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-800 focus:bg-white"
           />

@@ -22,7 +22,7 @@ export const ROLE_PERMISSIONS: Record<AppRoleName, RolePermissions> = {
     manage_learning: true
   },
   pm: {
-    view_all_projects: false,
+    view_all_projects: true,
     create_project: true,
     change_stage: true,
     manage_members: true,
@@ -126,6 +126,11 @@ export function canAccessAdmin(role: AppRoleName): boolean {
 
 export function canManageCompanySettings(role: AppRoleName): boolean {
   return canManageUsers(role);
+}
+
+/** Only Admin and PM can make, edit or remove crews. Overrides cannot open this. */
+export function canManageCrews(role: AppRoleName): boolean {
+  return role === 'admin' || role === 'pm';
 }
 
 export function canAccessSettings(role: AppRoleName): boolean {

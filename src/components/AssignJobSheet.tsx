@@ -7,6 +7,8 @@ import { fetchTeamDirectory } from '../lib/teamsRepository';
 import { getTeamRoleLabel } from '../lib/teamAccess';
 import { formatShortDate, resolveProjectAssignment } from '../lib/jobAssignments';
 import type { DirectoryPerson } from '../lib/teamTypes';
+import { canManageCrews } from '../lib/authority';
+import { CrewManagerSheet } from './CrewManagerSheet';
 
 interface Props {
   project: Project;
@@ -26,9 +28,11 @@ function initials(name: string): string {
 }
 
 export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign, onClose }) => {
-  const { supabaseUser, isLocalFallbackMode } = useAuth();
+  const { supabaseUser, isLocalFallbackMode, activeRole } = useAuth();
   const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
-  const { crews, addCrew } = useCrews();
+  const { crews, addCrew, editCrew, removeCrew } = useCrews();
+  const canManageCrewsByRole = canManageCrews(activeRole);
+  const [showCrewManager, setShowCrewManager] = useState(false);
   const [people, setPeople] = useState<DirectoryPerson[]>([]);
   const [loading, setLoading] = useState(true);
   const [showNewCrew, setShowNewCrew] = useState(false);
@@ -179,22 +183,35 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
               <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                 One crew
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowNewCrew((value) => !value);
-                  setCrewError(null);
-                }}
-                className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-[11px] font-semibold text-cobalt hover:bg-cobalt/10 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New crew
-              </button>
+              {canManageCrewsByRole && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowCrewManager(true)}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-[11px] font-semibold text-ink-2 hover:bg-raised cursor-pointer"
+                  >
+                    Manage
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewCrew((value) => !value);
+                      setCrewError(null);
+                    }}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-[11px] font-semibold text-cobalt hover:bg-cobalt/10 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    New crew
+                  </button>
+                </div>
+              )}
             </div>
 
             {crews.length === 0 ? (
               <div className="px-3 py-3 text-[11px] text-muted">
-                A crew is just a named group of people. Make one here when you need it.
+                {canManageCrewsByRole
+                  ? 'A crew is just a named group of people. Make one here when you need it.'
+                  : 'Only Owner / Admin and PM can add or change crews.'}
               </div>
             ) : (
               <div className="divide-y divide-line">
@@ -230,7 +247,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
               </div>
             )}
 
-            {showNewCrew && (
+            {showNewCrew && canManageCrewsByRole && (
               <form onSubmit={handleCreateCrew} className="border-t border-line p-3 space-y-2.5 bg-paper">
                 <div>
                   <label className="block text-[11px] font-semibold text-ink-2 mb-1">
@@ -299,6 +316,16 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
           </section>
         </div>
       </div>
+      <CrewManagerSheet
+        open={showCrewManager}
+        crews={crews}
+        people={staff}
+        canManage={canManageCrewsByRole}
+        onClose={() => setShowCrewManager(false)}
+        onCreate={addCrew}
+        onEdit={editCrew}
+        onRemove={removeCrew}
+      />
     </div>
   );
 };

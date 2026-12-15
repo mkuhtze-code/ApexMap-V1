@@ -3,8 +3,39 @@ import type { CrewRecord, DirectoryPerson } from './teamTypes';
 import { resolveJobWorkflowStage } from '../ops/signals';
 import { STAGE_META } from './authority';
 import { getTeamRoleLabel } from './teamAccess';
+import { canViewAllJobs, type TeamAuthorityOverrides } from './teamAuthority';
+import type { AppRoleName } from '../types/database';
 
 export const UNASSIGNED_LABEL = 'Unassigned';
+
+/**
+ * Apply the saved See all jobs switch. When off, a person sees only jobs
+ * assigned to them or to a crew they belong to. Client access is handled
+ * before this filter.
+ */
+export function filterProjectsForAuthority(
+  projects: Project[],
+  opts: {
+    role: AppRoleName;
+    overrides?: TeamAuthorityOverrides | null;
+    actorId: string | null;
+    crews: CrewRecord[];
+  }
+): Project[] {
+  if (opts.role === 'client') return [];
+  if (canViewAllJobs(opts.role, opts.overrides)) return projects;
+  if (!opts.actorId) return [];
+  const crewIds = new Set(
+    opts.crews
+      .filter((crew) => crew.isActive && crew.memberIds.includes(opts.actorId as string))
+      .map((crew) => crew.id)
+  );
+  return projects.filter(
+    (project) =>
+      project.assignedProfileId === opts.actorId ||
+      Boolean(project.assignedCrewId && crewIds.has(project.assignedCrewId))
+  );
+}
 
 export interface ResolvedAssignment {
   type: 'person' | 'crew' | 'none';

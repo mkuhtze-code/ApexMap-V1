@@ -17,3 +17,9 @@ export interface CrewRecord {
   isActive: boolean;
   createdAt: string;
 }
+
+export interface CrewResult {
+  ok: boolean;
+  crew?: CrewRecord;
+  error?: string;
+}

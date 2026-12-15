@@ -95,6 +95,8 @@ export interface Lead {
   isReRoof?: boolean;
   createdAt: string;
   nextFollowUpDate: string;
+  /** How the enquiry reached us. Choices come from CRM tool settings. */
+  source?: string;
   notes: string[];
   autoAckSent?: boolean;
   followUpTasks?: LeadFollowUpTask[];

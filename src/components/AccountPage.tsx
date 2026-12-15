@@ -31,6 +31,7 @@ import {
   UserPreferences
 } from '../lib/userPreferences';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { resolveAuthority } from '../lib/teamAuthority';
 
 interface AccountPageProps {
   onOpenSettings?: () => void;
@@ -57,6 +58,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
     supabaseUser,
     profile,
     activeRole,
+    authorityOverrides,
     isLocalFallbackMode,
     setDemoRole,
     connectSupabaseGoogle,
@@ -131,12 +133,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({
   };
 
   const capabilities: { label: string; enabled: boolean }[] = [
-    { label: 'Create & edit jobs', enabled: canCreateProject(activeRole) },
-    { label: 'Advance workflow stages', enabled: canChangeStage(activeRole) },
-    { label: 'Manage project members', enabled: canManageMembers(activeRole) },
-    { label: 'Approve QA & site updates', enabled: canApproveItem(activeRole) },
-    { label: 'Upload job & Drive files', enabled: canUploadDriveFiles(activeRole) },
-    { label: 'Admin user & role control', enabled: canManageUsers(activeRole) }
+    { label: 'Create & edit jobs', enabled: resolveAuthority(activeRole, authorityOverrides).createJobs },
+    { label: 'Advance workflow stages', enabled: resolveAuthority(activeRole, authorityOverrides).changeStage },
+    { label: 'Manage project members', enabled: resolveAuthority(activeRole, authorityOverrides).manageTeam },
+    { label: 'Approve QA & site updates', enabled: resolveAuthority(activeRole, authorityOverrides).approveItems },
+    { label: 'Upload job & Drive files', enabled: resolveAuthority(activeRole, authorityOverrides).uploadFiles },
+    { label: 'Admin user & role control', enabled: resolveAuthority(activeRole, authorityOverrides).manageSettings }
   ];
 
   const lastSignInText = supabaseUser?.last_sign_in_at

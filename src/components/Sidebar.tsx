@@ -17,6 +17,7 @@ import {
 import { Project, Lead, Quote } from '../types/crm';
 import { ArchtechLogo } from './ArchtechLogo';
 import { useAuth } from '../contexts/AuthContext';
+import { resolveAuthority } from '../lib/teamAuthority';
 import {
   canCreateProject,
   canManageLearning,
@@ -117,9 +118,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setIsClientPortalMode,
   onQuickNewJob
 }) => {
-  const { activeRole, profile, supabaseConfigured, supabaseUser } = useAuth();
+  const { activeRole, authorityOverrides, profile, supabaseConfigured, supabaseUser } = useAuth();
 
-  const canCreate = canCreateProject(activeRole);
+  const canCreate = resolveAuthority(activeRole, authorityOverrides).createJobs;
   const isAdminUser = canManageUsers(activeRole);
   const canLearnAdmin = canManageLearning(activeRole);
 

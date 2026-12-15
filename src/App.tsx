@@ -1878,6 +1878,7 @@ export default function App() {
                   projects={visibleProjects}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
+                  canApprove={authority.approveItems}
                 />
               )}
 
@@ -2048,6 +2049,7 @@ export default function App() {
         projects={visibleProjects}
         onUpdateProject={handleUpdateProject}
         activeProjectId={activeProject?.id}
+        canApprove={authority.approveItems}
       />
 
       {/* Global Smart Command Palette (Cmd+K / Ctrl+K) */}

@@ -29,6 +29,7 @@ interface Props {
   onUpdateProject: (updated: Project) => void;
   activeProjectId?: string;
   reviewerName?: string;
+  canApprove?: boolean;
 }
 
 export const SiteApprovalQueueModal: React.FC<Props> = ({
@@ -37,7 +38,8 @@ export const SiteApprovalQueueModal: React.FC<Props> = ({
   projects,
   onUpdateProject,
   activeProjectId,
-  reviewerName = 'Marcus Kuhtze (Project Manager)'
+  reviewerName = 'Marcus Kuhtze (Project Manager)',
+  canApprove = true
 }) => {
   const [filterProject, setFilterProject] = useState<string>(activeProjectId || 'all');
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
@@ -85,6 +87,7 @@ export const SiteApprovalQueueModal: React.FC<Props> = ({
 
   // Handlers
   const handleApproveDirect = (submission: SiteProgressUpdateSubmission, targetProject: Project) => {
+    if (!canApprove) return;
     const nowIso = new Date().toISOString();
     const today = nowIso.split('T')[0];
 
@@ -473,9 +476,10 @@ export const SiteApprovalQueueModal: React.FC<Props> = ({
                     <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                       <div className="text-xs text-slate-500 flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 text-amber-600" />
-                        <span>Client will not see this until you approve or edit.</span>
+                        <span>{canApprove ? 'Client will not see this until you approve or edit.' : 'Waiting for a person with approval rights.'}</span>
                       </div>
 
+                      {canApprove && (
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => setRejectingSubmission({ submission, project: targetProject })}
@@ -498,6 +502,7 @@ export const SiteApprovalQueueModal: React.FC<Props> = ({
                           <span>Approve &amp; Publish</span>
                         </button>
                       </div>
+                      )}
                     </div>
                   ) : (
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">

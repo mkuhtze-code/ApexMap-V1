@@ -141,6 +141,16 @@ export function canViewPricingCatalogue(role: AppRoleName): boolean {
   return role !== 'client';
 }
 
+/** Business reports are staff-only. Clients never see pipeline, wins or GP. */
+export function canViewBusinessReports(role: AppRoleName): boolean {
+  return role !== 'client';
+}
+
+/** GP and margin are limited to Admin, Project Manager and Estimator. */
+export function canViewBusinessGp(role: AppRoleName): boolean {
+  return role === 'admin' || role === 'pm' || role === 'estimator';
+}
+
 export function canUploadDriveFiles(role: AppRoleName): boolean {
   return getCapabilitiesForRole(role).upload_files;
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
   Building2,
   Compass,
@@ -102,6 +103,14 @@ export const ToolRail: React.FC<Props> = ({
       icon: LayoutGrid,
       tab: 'operation',
       active: activeTab === 'operation' && !inJobShell
+    },
+    {
+      kind: 'nav',
+      id: 'business',
+      label: 'Business',
+      icon: BarChart3,
+      tab: 'business',
+      active: activeTab === 'business' && !inJobShell
     },
     {
       kind: 'nav',

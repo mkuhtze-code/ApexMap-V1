@@ -27,6 +27,7 @@ import {
 
 export type NavTab =
   | 'operation'
+  | 'business'
   | 'status_board'
   | 'leads'
   | 'projects'

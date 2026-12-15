@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   Calendar,
   FolderKanban,
   LayoutGrid,
@@ -41,6 +42,7 @@ interface Props {
   onResumeActiveJob?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenProbe: (probe: OpsProbeView) => void;
+  onOpenBusiness?: () => void;
 }
 
 const FILTER_OPTIONS: { id: OpsFieldFilter; label: string }[] = [
@@ -343,7 +345,8 @@ export const OpsField: React.FC<Props> = ({
   onQuickJobAction,
   onSelectLeadEntity,
   onQuickNewJob,
-  onOpenProbe
+  onOpenProbe,
+  onOpenBusiness
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<OpsFieldFilter>(initialFilter);
@@ -480,7 +483,19 @@ export const OpsField: React.FC<Props> = ({
         <header>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight text-ink">Field</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight text-ink">Field</h1>
+                {onOpenBusiness && (
+                  <button
+                    type="button"
+                    onClick={onOpenBusiness}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded border border-line bg-surface px-2 text-[11px] font-semibold text-ink-2 hover:text-ink cursor-pointer"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    <span>Business</span>
+                  </button>
+                )}
+              </div>
               <p className="mt-1 font-mono text-xs tabular-nums text-muted">
                 {pulse.totals.jobs} jobs · {fieldModel.summary.blockedJobs} blocked ·{' '}
                 {fieldModel.summary.dueThisWeek} due · {fieldModel.summary.quotesAwaiting} quotes ·{' '}

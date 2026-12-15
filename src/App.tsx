@@ -106,6 +106,7 @@ import {
 } from './ops/signals';
 import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
 import { OpsField } from './components/ops/OpsField';
+import { BusinessDashboard } from './components/business/BusinessDashboard';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -1508,6 +1509,7 @@ export default function App() {
     admin_learning: 'Aerial Learning',
     admin: 'Users & Roles',
     admin_mcp_keys: 'MCP API Keys',
+    business: 'Business',
     settings: 'Settings',
     account: 'Account & Role',
     signin: 'Sign In',
@@ -1517,6 +1519,7 @@ export default function App() {
 
   const isLensTab =
     activeTab === 'operation' ||
+    activeTab === 'business' ||
     activeTab === 'status_board' ||
     activeTab === 'leads' ||
     activeTab === 'schedule' ||
@@ -1710,6 +1713,20 @@ export default function App() {
                     setIsClientPortalMode(false);
                     setActiveTab(probe);
                   }}
+                  onOpenBusiness={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('business');
+                  }}
+                />
+              )}
+
+              {activeTab === 'business' && (
+                <BusinessDashboard
+                  quotes={quotes}
+                  projects={projects}
+                  leads={leads}
+                  pulse={operationPulse}
+                  onOpenJob={handleOpenProjectDetails}
                 />
               )}
 

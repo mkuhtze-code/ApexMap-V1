@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
+  BarChart3,
   Building2,
   Calendar,
   ClipboardCheck,
@@ -130,6 +131,7 @@ export const JobRail: React.FC<Props> = ({
   }[] = [
     { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
     { tab: 'operation', label: 'Field dashboard', icon: Activity },
+    { tab: 'business', label: 'Business', icon: BarChart3 },
     { tab: 'leads', label: 'Leads', icon: Users },
     { tab: 'schedule', label: 'Schedule', icon: Calendar },
     {
@@ -151,7 +153,10 @@ export const JobRail: React.FC<Props> = ({
   ];
 
   const visibleCompanyItems = companyItems.filter(
-    (item) => (!item.adminOnly || canManageUsers(activeRole)) && (item.tab !== 'settings' || activeRole !== 'client')
+    (item) =>
+      (!item.adminOnly || canManageUsers(activeRole)) &&
+      (item.tab !== 'settings' || activeRole !== 'client') &&
+      (item.tab !== 'business' || activeRole !== 'client')
   );
 
   const handleSelectCompany = (tab: NavTab) => {
@@ -192,6 +197,7 @@ export const JobRail: React.FC<Props> = ({
     ];
     const moreActive =
       isCompanyOpen ||
+      activeTab === 'business' ||
       (inJobShell &&
         ['site_context', 'flashings', 'takeoff_order', 'site_install'].includes(activeStage));
     const secondaryTools = JOB_TOOLS.filter((tool) =>

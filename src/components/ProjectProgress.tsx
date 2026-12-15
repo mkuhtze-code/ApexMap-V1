@@ -13,8 +13,8 @@ import { formatNZD, formatDate } from '../utils/formatters';
 import { PlanMarkupTool } from './PlanMarkupTool';
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
 import { SalesOrdersPanel } from './SalesOrdersPanel';
+import { JobCostingPanel } from './JobCostingPanel';
 import { VariationsPanel } from './VariationsPanel';
-import { jobMaterialCostNZD, roundCostNZD } from '../utils/materialOrderCost';
 import {
   approvedVariationSummary,
   latestVariationEditions,
@@ -343,13 +343,6 @@ export const ProjectProgress: React.FC<Props> = ({
   const variationsIncGst = variationSummary.totals.totalIncGstNZD;
   const adjustedContract = totalContract + variationsIncGst;
   const linkedQuote = resolveProjectScopedQuote(quotes, selectedProject);
-  const baseContractExGst =
-    typeof linkedQuote?.subtotalNZD === 'number'
-      ? linkedQuote.subtotalNZD
-      : totalContract / (1 + gstSettingPercent / 100);
-  const revisedContractExGst = roundCostNZD(baseContractExGst + variationsTotal);
-  const materialCostNZD = jobMaterialCostNZD(selectedProject);
-  const contractLessMaterialNZD = roundCostNZD(revisedContractExGst - materialCostNZD);
 
   const pendingSiteSubmissions = (selectedProject.siteUpdateSubmissions || []).filter(
     (s) => s.approvalStatus === 'pending'
@@ -922,6 +915,15 @@ export const ProjectProgress: React.FC<Props> = ({
                 </div>
               )}
 
+              {/* Live cost and gross profit for this job */}
+              <div className="p-4 sm:p-6 border-t border-slate-100 bg-slate-50/70">
+                <JobCostingPanel
+                  project={selectedProject}
+                  quotes={quotes}
+                  onUpdateProject={onUpdateProject}
+                />
+              </div>
+
               {/* Row 3: Google Drive & Drawings */}
               <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1 min-w-0">
@@ -1153,93 +1155,11 @@ export const ProjectProgress: React.FC<Props> = ({
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4" id="job-cost-report">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm">Job cost report</h3>
-              <p className="text-xs text-slate-500">
-                Revised contract value, approved variation lines and real supplier material cost
-                from received purchase orders.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Revised contract ex GST
-                </div>
-                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
-                  {formatNZD(revisedContractExGst)}
-                </div>
-              </div>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                  Approved variations ex GST
-                </div>
-                <div className="font-mono text-base font-bold text-emerald-700 tabular-nums mt-0.5">
-                  {formatNZD(variationsTotal)}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Material cost ex GST
-                </div>
-                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
-                  {formatNZD(materialCostNZD)}
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Contract less material
-                </div>
-                <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
-                  {formatNZD(contractLessMaterialNZD)}
-                </div>
-              </div>
-            </div>
-            <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
-              <div className="p-2.5 flex justify-between gap-3 font-semibold text-slate-600">
-                <span>Approved variation lines</span>
-                <span>Ex GST</span>
-              </div>
-              {approvedVariations.flatMap((variation) =>
-                (variation.lines || []).map((line) => (
-                  <div
-                    key={`${variation.id}-${line.id}`}
-                    className="p-2.5 flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-medium text-slate-900 break-words">
-                        <span
-                          className={`mr-1.5 rounded px-1 py-0.5 text-[10px] font-bold ${
-                            line.kind === 'remove'
-                              ? 'bg-rose-50 text-rose-700'
-                              : 'bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          {line.kind === 'remove' ? 'Remove' : 'Add'}
-                        </span>
-                        {line.description}
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                        {variationLabelText(variation)} · {line.quantity} {line.unit} ×{' '}
-                        {formatNZD(line.rateNZD)}
-                      </div>
-                    </div>
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
-                      {formatNZD(line.totalNZD)}
-                    </span>
-                  </div>
-                ))
-              )}
-              {approvedVariations.flatMap((v) => v.lines || []).length === 0 && (
-                <div className="p-2.5 text-slate-500">
-                  No approved variation lines yet. Approved older variations still add to the job
-                  value.
-                </div>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-500">
-              Contract less material is not full profit. It does not include labour, plant or other
-              costs.
-            </p>
+            <JobCostingPanel
+              project={selectedProject}
+              quotes={quotes}
+              onUpdateProject={onUpdateProject}
+            />
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 p-5">

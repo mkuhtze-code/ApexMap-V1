@@ -240,6 +240,17 @@ export interface TimeEntry {
   notes?: string;
 }
 
+export interface JobCostEntry {
+  id: string;
+  category: 'subcontract' | 'other';
+  description: string;
+  amountExGstNZD: number;
+  date: string;
+  supplier?: string;
+  notes?: string;
+  createdAt?: string;
+}
+
 export interface ActivityLogItem {
   id: string;
   entityId: string;
@@ -453,6 +464,8 @@ export interface Project {
   photos: SitePhoto[];
   sitePhotos?: SitePhoto[];
   timeEntries?: TimeEntry[];
+  /** Hand-added subcontractor and other job costs, GST exclusive. */
+  jobCostEntries?: JobCostEntry[];
   activityFeed?: ActivityLogItem[];
   allocatedCoilId?: string;
   ps3Status: 'pending' | 'drafted' | 'lodged_with_council' | 'approved';

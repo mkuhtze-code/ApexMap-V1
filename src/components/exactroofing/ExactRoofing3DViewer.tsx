@@ -1384,19 +1384,19 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       )}
 
       {/* Minimal Top-Left Viewport Identity & Active Face Readout */}
-      <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[75%]">
+      <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[calc(100%-4.5rem)]">
         <div className="inline-flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-[#0b101d]/92 border border-slate-700/80 shadow-lg w-fit max-w-full min-w-0">
-          <div className="inline-flex items-center gap-2 min-w-0">
+          <div className="inline-flex items-start gap-2 min-w-0">
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30 mt-[3px] sm:mt-[2px]"
               style={{ backgroundColor: titleDotHex }}
             />
-            <span className="text-xs font-extrabold text-white tracking-tight truncate">
+            <span className="text-[11px] sm:text-xs font-extrabold text-white tracking-tight whitespace-normal break-words leading-snug min-w-0">
               {titleLine}
             </span>
           </div>
           {systemLine && (
-            <span className="text-[11px] font-mono text-slate-200 truncate pl-[18px]">
+            <span className="text-[10px] sm:text-[11px] font-mono text-slate-200 whitespace-normal break-words leading-snug pl-[18px]">
               {systemLine}
             </span>
           )}

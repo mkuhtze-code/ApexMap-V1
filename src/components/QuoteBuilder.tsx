@@ -14,7 +14,6 @@ import {
 } from '../types/crm';
 import { formatNZD, formatNZDWithDecimals, calculateGST, formatDate } from '../utils/formatters';
 import { calculateValidityDate } from '../lib/commercial';
-import { reportSaveError } from '../lib/offlineQueue';
 import {
   findSupplierBranch,
   formatBranchLead,
@@ -75,7 +74,7 @@ import {
 import { ArchtechLogo } from './ArchtechLogo';
 import { ArchitecturalSvgDiagram } from './ArchitecturalSvgDiagram';
 import { 
-  createNewQuoteVersion, 
+  createDraftRevisionFromIssuedQuote,
   recalculateQuoteWithMatrix, 
   switchQuoteMaterialAndProfile, 
   canApplyPriceMatrix, 
@@ -87,7 +86,13 @@ import {
   ensureQuoteManageToken,
   acceptQuoteByClient
 } from '../utils/quoteVersioning';
-import { publishClientQuote, revokeClientQuote } from '../lib/clientQuoteApi';
+import {
+  publishClientQuote,
+  revokeClientQuote,
+  fetchClientQuoteStatuses,
+  type ClientQuoteStatusUpdate
+} from '../lib/clientQuoteApi';
+import { formatQuoteVersion, hasQuoteContentChanged } from '../utils/quoteImmutability';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
@@ -318,17 +323,20 @@ export const QuoteBuilder: React.FC<Props> = ({
   ]);
 
   const persistQuoteUpdate = (updated: Quote) => {
-    // The proposal prints these percentages, so a changed split that does not add
-    // up to 100% must never reach the quote.
     const previous = quotes.find((q) => q.id === updated.id);
-    if (
-      previous?.status === 'accepted' &&
-      updated.status === 'accepted' &&
-      JSON.stringify(previous) !== JSON.stringify(updated)
-    ) {
-      showMatrixToast('Accepted quotes are locked. Create a new version to change them.', 'error');
+    if (previous?.status === 'superseded') {
+      showMatrixToast(
+        'This version was replaced. Open the latest version or create a new version to edit.',
+        'error'
+      );
       return;
     }
+    if (previous?.status === 'accepted') {
+      showMatrixToast('Accepted quotes are locked. Create a variation to change them.', 'error');
+      return;
+    }
+    // The proposal prints these percentages, so a changed split that does not add
+    // up to 100% must never reach the quote.
     const before = JSON.stringify(previous?.proposalPaymentMilestones ?? null);
     const after = JSON.stringify(updated.proposalPaymentMilestones ?? null);
     if (before !== after) {
@@ -338,6 +346,29 @@ export const QuoteBuilder: React.FC<Props> = ({
         return;
       }
     }
+
+    // An issued version is fixed. Any price, scope or term edit becomes a fresh
+    // draft version; the live link keeps showing the previous version until the
+    // draft is sent.
+    const isLiveIssued =
+      previous &&
+      ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(previous.status);
+    if (previous && isLiveIssued && hasQuoteContentChanged(previous, updated)) {
+      const draft = createDraftRevisionFromIssuedQuote(
+        previous,
+        'Price or scope edited in the Quote Builder.',
+        'Marcus Kuhtze (Staff)',
+        updated
+      );
+      onAddQuote(draft);
+      setSelectedQuoteId(draft.id);
+      showMatrixToast(
+        `${formatQuoteVersion(previous.version)} stays on the customer link. Your change is saved in draft ${formatQuoteVersion(draft.version)} (${draft.quoteNumber}). Send it to make it live.`,
+        'info'
+      );
+      return;
+    }
+
     const exists = quotes.some((q) => q.id === updated.id);
     let savedQuote = updated;
     if (exists) {
@@ -354,18 +385,13 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
     }
 
-    // Keep the server copy current once a quote has a client link.
+    // The server copy is published only by an explicit send, reissue or status
+    // action. Routine edits must never change an issued server version.
     if (savedQuote.clientToken && savedQuote.status !== 'draft') {
       const publishable = ensureQuoteManageToken(savedQuote);
       if (publishable !== savedQuote) {
-        savedQuote = publishable;
         onUpdateQuote(publishable);
       }
-      const project = projects.find((entry) => entry.id === publishable.projectId);
-      void publishClientQuote(publishable, project).catch((err) => {
-        console.warn('Client quote link was not refreshed:', err);
-        reportSaveError('The client quote link did not save. Check the connection and try again.');
-      });
     }
   };
 
@@ -403,6 +429,122 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   // Client Portal State
   const [copiedToast, setCopiedToast] = useState(false);
+  const [linkStatuses, setLinkStatuses] = useState<Record<string, ClientQuoteStatusUpdate>>({});
+  const activeQuoteBaseNumber =
+    activeQuote.baseQuoteNumber || activeQuote.quoteNumber.replace(/-v\d+.*$/, '');
+  const quoteFamilyIdsKey = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          quotes
+            .filter(
+              (quote) =>
+                (quote.baseQuoteNumber || quote.quoteNumber.replace(/-v\d+.*$/, '')) ===
+                  activeQuoteBaseNumber &&
+                (quote.clientToken ||
+                  quote.id === activeQuote.id ||
+                  quote.supersedesId ||
+                  quote.supersededById)
+            )
+            .map((quote) => quote.id)
+        )
+      )
+        .sort()
+        .join(','),
+    [quotes, activeQuoteBaseNumber, activeQuote.id]
+  );
+
+  useEffect(() => {
+    const ids = quoteFamilyIdsKey ? quoteFamilyIdsKey.split(',').filter(Boolean) : [];
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void fetchClientQuoteStatuses(ids)
+      .then((updates) => {
+        if (cancelled || updates.length === 0) return;
+        setLinkStatuses((prev) => {
+          const next = { ...prev };
+          for (const update of updates) next[update.id] = update;
+          return next;
+        });
+      })
+      .catch(() => {
+        // Keep the latest known link status when the server is offline.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quoteFamilyIdsKey]);
+
+  const refreshLinkStatuses = async (extraIds: string[] = []) => {
+    const ids = Array.from(
+      new Set(
+        [...quoteFamilyIdsKey.split(','), ...extraIds]
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
+    );
+    if (ids.length === 0) return;
+    try {
+      const updates = await fetchClientQuoteStatuses(ids);
+      if (updates.length === 0) return;
+      setLinkStatuses((prev) => {
+        const next = { ...prev };
+        for (const update of updates) next[update.id] = update;
+        return next;
+      });
+    } catch {
+      // Keep the latest known status; the App activity sync retries.
+    }
+  };
+
+  const familyLinkRecords = useMemo(() => {
+    const ids = quoteFamilyIdsKey ? quoteFamilyIdsKey.split(',').filter(Boolean) : [];
+    return ids
+      .map((id) => linkStatuses[id])
+      .filter((item): item is ClientQuoteStatusUpdate => Boolean(item));
+  }, [quoteFamilyIdsKey, linkStatuses]);
+
+  const latestViewedLink = useMemo(
+    () =>
+      [...familyLinkRecords]
+        .filter((record) => Boolean(record.viewedAt))
+        .sort(
+          (a, b) =>
+            new Date(b.viewedAt || 0).getTime() - new Date(a.viewedAt || 0).getTime()
+        )[0],
+    [familyLinkRecords]
+  );
+
+  const liveLinkRecord = useMemo(
+    () =>
+      [...familyLinkRecords]
+        .filter(
+          (record) =>
+            !record.supersededAt &&
+            !record.supersededByQuoteId &&
+            record.status !== 'superseded' &&
+            !record.revokedAt
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.publishedAt || b.updatedAt).getTime() -
+            new Date(a.publishedAt || a.updatedAt).getTime()
+        )[0],
+    [familyLinkRecords]
+  );
+  const supersededLocalQuote = activeQuote.supersedesId
+    ? quotes.find((quote) => quote.id === activeQuote.supersedesId)
+    : undefined;
+  const liveVersionNumber =
+    liveLinkRecord?.version ??
+    (activeQuote.status !== 'draft' && activeQuote.status !== 'superseded'
+      ? activeQuote.version || 1
+      : supersededLocalQuote?.version);
+  const showVersionPanel =
+    Boolean(activeQuote.clientToken) ||
+    Boolean(activeQuote.supersedesId) ||
+    familyLinkRecords.length > 0 ||
+    activeQuote.status === 'accepted';
 
   // Versioning & Master Matrix Pricing State
   const [isNewVersionModalOpen, setIsNewVersionModalOpen] = useState(false);
@@ -499,24 +641,44 @@ export const QuoteBuilder: React.FC<Props> = ({
   const handleCreateNewVersion = (e: React.FormEvent) => {
     e.preventDefault();
     if (!versionReason.trim()) return;
+    if (activeQuote.status === 'draft') {
+      setIsNewVersionModalOpen(false);
+      setVersionReason('');
+      showMatrixToast('This quote is already a draft. Edit it, then send it when ready.', 'info');
+      return;
+    }
+    if (activeQuote.status === 'accepted') {
+      setIsNewVersionModalOpen(false);
+      setVersionReason('');
+      showMatrixToast('Accepted quotes are locked. Post-acceptance changes need a variation.', 'error');
+      return;
+    }
+    if (!['sent', 'viewed', 'viewed_by_client', 'expired'].includes(activeQuote.status)) {
+      setIsNewVersionModalOpen(false);
+      setVersionReason('');
+      showMatrixToast('Only a live sent, viewed or expired quote can be versioned.', 'error');
+      return;
+    }
     try {
-      const { newQuote, updatedPreviousQuote } = createNewQuoteVersion(
+      const newQuote = createDraftRevisionFromIssuedQuote(
         activeQuote,
         versionReason.trim(),
         'Marcus Kuhtze (Estimator)'
       );
-      onUpdateQuote(updatedPreviousQuote);
       onAddQuote(newQuote);
       setSelectedQuoteId(newQuote.id);
       setIsNewVersionModalOpen(false);
       setVersionReason('');
-      showMatrixToast(`Created Version ${newQuote.version}.0 (${newQuote.quoteNumber}). Previous version marked Superseded.`, 'success');
+      showMatrixToast(
+        `Created draft ${formatQuoteVersion(newQuote.version)} (${newQuote.quoteNumber}). ${formatQuoteVersion(activeQuote.version)} stays live until you send the draft.`,
+        'success'
+      );
     } catch (err: any) {
       showMatrixToast(err.message || 'Failed to create new version.', 'error');
     }
   };
 
-  const handleRecalculateCurrentMatrix = () => {
+  const handleRecalculateCurrentMatrix = async () => {
     if (!canApplyPriceMatrix(activeQuote)) {
       showMatrixToast('Price matrix updates can only be applied to open quotes (Sent/Viewed/Expired). Accepted quotes are legally locked.', 'error');
       return;
@@ -525,10 +687,33 @@ export const QuoteBuilder: React.FC<Props> = ({
     try {
       const { newQuote, updatedPreviousQuote } = recalculateQuoteWithMatrix(activeQuote, catalogue, 'Marcus Kuhtze (Estimator)');
       if (updatedPreviousQuote) {
+        const publishable = ensureQuoteManageToken(newQuote);
+        try {
+          await publishClientQuote(
+            publishable,
+            projects.find((project) => project.id === publishable.projectId)
+          );
+        } catch (error) {
+          showMatrixToast(
+            `The new version was not issued: ${
+              error instanceof Error ? error.message : 'server error'
+            }`,
+            'error'
+          );
+          return;
+        }
         onUpdateQuote(updatedPreviousQuote);
-        onAddQuote(newQuote);
-        setSelectedQuoteId(newQuote.id);
-        showMatrixToast(`Master price matrix refreshed (${catalogue.lastUpdatedDate}). Issued new dated Version ${newQuote.version}.0!`, 'success');
+        onAddQuote(publishable);
+        setSelectedQuoteId(publishable.id);
+        await refreshLinkStatuses([
+          publishable.id,
+          updatedPreviousQuote.id,
+          publishable.supersedesId || ''
+        ]);
+        showMatrixToast(
+          `Master price matrix refreshed (${catalogue.lastUpdatedDate}). Issued ${formatQuoteVersion(publishable.version)} (${publishable.quoteNumber}). The previous link was replaced.`,
+          'success'
+        );
       } else {
         onUpdateQuote(newQuote);
         showMatrixToast(`Draft quote unit rates updated against Master Price Matrix (${catalogue.lastUpdatedDate}).`, 'success');
@@ -538,7 +723,7 @@ export const QuoteBuilder: React.FC<Props> = ({
     }
   };
 
-  const handleExecuteSwitchProfileMaterial = (e: React.FormEvent) => {
+  const handleExecuteSwitchProfileMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canApplyPriceMatrix(activeQuote)) {
       showMatrixToast('Price matrix updates can only be applied to open quotes. Accepted quotes are legally locked.', 'error');
@@ -554,12 +739,32 @@ export const QuoteBuilder: React.FC<Props> = ({
         reason,
         actor: 'Marcus Kuhtze (Estimator)'
       });
+      const publishable = ensureQuoteManageToken(newQuote);
+      try {
+        await publishClientQuote(
+          publishable,
+          projects.find((project) => project.id === publishable.projectId)
+        );
+      } catch (error) {
+        showMatrixToast(
+          `The new version was not issued: ${
+            error instanceof Error ? error.message : 'server error'
+          }`,
+          'error'
+        );
+        return;
+      }
       onUpdateQuote(updatedPreviousQuote);
-      onAddQuote(newQuote);
-      setSelectedQuoteId(newQuote.id);
+      onAddQuote(publishable);
+      setSelectedQuoteId(publishable.id);
       setIsSwitchSpecModalOpen(false);
       setVersionReason('');
-      showMatrixToast(`Switched specification to ${switchProfile} & ${switchMaterial} (${switchPanSizeMm}mm pan). Generated Version ${newQuote.version}.0!`, 'success');
+      await refreshLinkStatuses([
+        publishable.id,
+        updatedPreviousQuote.id,
+        publishable.supersedesId || ''
+      ]);
+      showMatrixToast(`Switched specification to ${switchProfile} & ${switchMaterial} (${switchPanSizeMm}mm pan). Issued ${formatQuoteVersion(publishable.version)} (${publishable.quoteNumber}). The previous link was replaced.`, 'success');
     } catch (err: any) {
       showMatrixToast(err.message || 'Failed to switch profile/material.', 'error');
     }
@@ -1046,15 +1251,22 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   // Quoting Suite Workflow Actions
   const handleSaveDraft = () => {
-    const updated: Quote = {
-      ...activeQuote,
-      status: activeQuote.status === 'sent' || activeQuote.status === 'accepted' ? activeQuote.status : 'draft'
-    };
-    persistQuoteUpdate(updated);
-    showMatrixToast(`Quote draft saved successfully (${activeQuote.quoteNumber}).`);
+    persistQuoteUpdate(activeQuote);
+    showMatrixToast(`Quote saved successfully (${activeQuote.quoteNumber}).`);
   };
 
   const handleIssueAndSend = async () => {
+    if (activeQuote.status !== 'draft') {
+      if (activeQuote.clientToken) {
+        const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${activeQuote.clientToken}`;
+        navigator.clipboard?.writeText(url);
+        showMatrixToast(
+          `${formatQuoteVersion(activeQuote.version)} is already issued and fixed. Link copied. Create a new version to change it.`,
+          'info'
+        );
+      }
+      return;
+    }
     const today = new Date().toISOString().split('T')[0];
     const expiryDate = calculateValidityDate(today);
     const token =
@@ -1068,18 +1280,23 @@ export const QuoteBuilder: React.FC<Props> = ({
     const updated: Quote = {
       ...activeQuote,
       status: 'sent',
-      issueDate: activeQuote.issueDate || today,
-      validUntil: activeQuote.validUntil || expiryDate,
+      issueDate: today,
+      validUntil: expiryDate,
+      expiresAt: expiryDate,
       clientToken: token,
       clientManageToken: manageToken
     };
-    persistQuoteUpdate(updated);
 
+    // The server must accept the version and retire the old link first. Local
+    // state changes only after that succeeds.
     try {
-      await publishClientQuote(updated, projects.find((project) => project.id === updated.projectId));
+      await publishClientQuote(
+        updated,
+        projects.find((project) => project.id === updated.projectId)
+      );
     } catch (err) {
       showMatrixToast(
-        `Quote marked Sent on this device, but the client link could not be saved: ${
+        `The quote was not sent: ${
           err instanceof Error ? err.message : 'server error'
         }`,
         'error'
@@ -1087,8 +1304,27 @@ export const QuoteBuilder: React.FC<Props> = ({
       return;
     }
 
+    const previousId = updated.supersedesId;
+    const previousLocal = previousId
+      ? quotes.find((quote) => quote.id === previousId)
+      : undefined;
+    if (previousLocal) {
+      onUpdateQuote({
+        ...previousLocal,
+        status: 'superseded',
+        isLocked: true,
+        supersededById: updated.id,
+        supersededAt: new Date().toISOString()
+      });
+    }
+    persistQuoteUpdate(updated);
+    await refreshLinkStatuses([updated.id, previousId || '']);
+
     navigator.clipboard?.writeText(url);
-    showMatrixToast(`Quote issued and set to Sent! Secure client proposal link copied to clipboard.`, 'success');
+    showMatrixToast(
+      `${updated.quoteNumber} (${formatQuoteVersion(updated.version)}) is sent and one link is live. Secure client link copied to clipboard.`,
+      'success'
+    );
   };
 
   const handleMarkAccepted = (signerName: string): boolean => {
@@ -1102,6 +1338,20 @@ export const QuoteBuilder: React.FC<Props> = ({
         project
       );
       persistQuoteUpdate(updatedQuote);
+      if (updatedQuote.clientToken) {
+        const publishable = ensureQuoteManageToken(updatedQuote);
+        if (publishable !== updatedQuote) onUpdateQuote(publishable);
+        void publishClientQuote(publishable, project)
+          .then(() => refreshLinkStatuses([publishable.id]))
+          .catch((err) => {
+            showMatrixToast(
+              `Quote locked on this device, but the server did not save the acceptance: ${
+                err instanceof Error ? err.message : 'server error'
+              }`,
+              'error'
+            );
+          });
+      }
       if (project && onUpdateProject) {
         onUpdateProject({
           ...updatedProject,
@@ -1129,22 +1379,43 @@ export const QuoteBuilder: React.FC<Props> = ({
       declinedReason: reason
     };
     persistQuoteUpdate(updated);
+    if (updated.clientToken) {
+      const publishable = ensureQuoteManageToken(updated);
+      if (publishable !== updated) onUpdateQuote(publishable);
+      const project = projects.find((entry) => entry.id === publishable.projectId);
+      void publishClientQuote(publishable, project)
+        .then(() => refreshLinkStatuses([publishable.id]))
+        .catch((err) => {
+          showMatrixToast(
+            `Declined on this device, but the client link did not update: ${
+              err instanceof Error ? err.message : 'server error'
+            }`,
+            'error'
+          );
+        });
+    }
     setIsDeclineModalOpen(false);
     showMatrixToast(`Quote ${activeQuote.quoteNumber} marked as declined.`);
   };
 
   const handleCopyClientLink = async () => {
+    if (activeQuote.status === 'draft') {
+      showMatrixToast('Send the quote first to issue a client link.', 'error');
+      return;
+    }
+    if (activeQuote.status === 'superseded') {
+      showMatrixToast('This version was replaced. Open the latest version for its link.', 'error');
+      return;
+    }
     let linkedQuote = activeQuote;
     if (!linkedQuote.clientToken) {
       linkedQuote = {
         ...linkedQuote,
         clientToken: generateClientQuoteToken(linkedQuote.id, linkedQuote.version || 1)
       };
-      persistQuoteUpdate(linkedQuote);
     }
     if (!linkedQuote.clientManageToken) {
       linkedQuote = ensureQuoteManageToken(linkedQuote);
-      persistQuoteUpdate(linkedQuote);
     }
 
     try {
@@ -1161,12 +1432,17 @@ export const QuoteBuilder: React.FC<Props> = ({
       );
       return;
     }
+    if (linkedQuote !== activeQuote) {
+      // Link tokens and staff keys are not quote content, so this is a link
+      // update only and never changes the issued version.
+      onUpdateQuote(linkedQuote);
+    }
 
     const origin = window.location.origin;
     const path = window.location.pathname;
     const url = `${origin}${path}?quoteId=${linkedQuote.id}&token=${linkedQuote.clientToken}`;
     navigator.clipboard?.writeText(url);
-    showMatrixToast(`Copied secure client portal link (${linkedQuote.quoteNumber}) to clipboard!`, 'info');
+    showMatrixToast(`Copied secure client portal link (${linkedQuote.quoteNumber}, ${formatQuoteVersion(linkedQuote.version)}) to clipboard!`, 'info');
   };
 
   // Matching Project & Takeoff Import Modal State (Scoped hard to initialProjectId when present)
@@ -1185,8 +1461,16 @@ export const QuoteBuilder: React.FC<Props> = ({
     );
 
   const handleReissueClientLink = async () => {
+    if (activeQuote.status === 'draft') {
+      showMatrixToast('Send the quote first to issue a client link.', 'error');
+      return;
+    }
     if (activeQuote.status === 'accepted') {
       showMatrixToast('An accepted quote cannot get a new link.', 'error');
+      return;
+    }
+    if (activeQuote.status === 'superseded') {
+      showMatrixToast('This version was replaced. Open the latest version for its link.', 'error');
       return;
     }
     const manageToken =
@@ -1196,21 +1480,22 @@ export const QuoteBuilder: React.FC<Props> = ({
     const updated: Quote = {
       ...activeQuote,
       clientToken: nextToken,
-      clientManageToken: manageToken,
-      status: activeQuote.status === 'draft' ? 'sent' : activeQuote.status
+      clientManageToken: manageToken
     };
-    persistQuoteUpdate(updated);
     try {
       await publishClientQuote(updated, matchingProject);
-      const url = `${window.location.origin}${window.location.pathname}?quoteId=${updated.id}&token=${nextToken}`;
-      navigator.clipboard?.writeText(url);
-      showMatrixToast('New client link copied. The old link no longer works.', 'success');
     } catch (error) {
       showMatrixToast(
         error instanceof Error ? error.message : 'The new link could not be saved.',
         'error'
       );
+      return;
     }
+    onUpdateQuote(updated);
+    await refreshLinkStatuses([activeQuote.id]);
+    const url = `${window.location.origin}${window.location.pathname}?quoteId=${updated.id}&token=${nextToken}`;
+    navigator.clipboard?.writeText(url);
+    showMatrixToast(`New client link copied for ${formatQuoteVersion(updated.version)}. The old link no longer works.`, 'success');
   };
 
   const handleRevokeClientLink = async () => {
@@ -2702,6 +2987,38 @@ export const QuoteBuilder: React.FC<Props> = ({
                   <span className="text-muted">Not issued</span>
                 )}
               </div>
+              {showVersionPanel && (
+                <div
+                  data-testid="quote-version-status"
+                  className="mt-2 rounded-lg border border-line bg-raised/70 px-2.5 py-2 text-[11px] text-ink-2 space-y-1"
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      <span className="font-semibold">Live customer link:</span>{' '}
+                      {liveVersionNumber
+                        ? formatQuoteVersion(liveVersionNumber)
+                        : 'Not issued'}
+                      {liveLinkRecord?.publishedAt
+                        ? ` · sent ${formatDate(liveLinkRecord.publishedAt.slice(0, 10))}`
+                        : ''}
+                    </span>
+                    <span>
+                      <span className="font-semibold">Customer last saw:</span>{' '}
+                      {latestViewedLink
+                        ? `${formatQuoteVersion(latestViewedLink.version)} · opened ${formatDate(
+                            (latestViewedLink.viewedAt || '').slice(0, 10)
+                          )}`
+                        : 'Not opened yet'}
+                    </span>
+                  </div>
+                  {activeQuote.status === 'draft' && liveVersionNumber ? (
+                    <div className="font-semibold text-warning">
+                      Draft {formatQuoteVersion(activeQuote.version || 1)}. The customer still sees{' '}
+                      {formatQuoteVersion(liveVersionNumber)} until you send this draft.
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2717,22 +3034,29 @@ export const QuoteBuilder: React.FC<Props> = ({
                 </button>
               )}
 
-              {activeQuote.status === 'accepted' ? (
-                <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className={btnPrimary}>
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New version</span>
-                </button>
-              ) : (
+              {activeQuote.status === 'draft' ? (
                 <button
                   type="button"
                   onClick={handleIssueAndSend}
                   className={rows.length === 0 ? btn : btnPrimary}
-                  title="Issue quote, set to Sent, and copy secure client portal link"
+                  title="Issue this version, replace the older link, and copy the secure client portal link"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send quote</span>
                 </button>
-              )}
+              ) : ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
+                  activeQuote.status
+                ) ? (
+                <button
+                  type="button"
+                  onClick={() => setIsNewVersionModalOpen(true)}
+                  className={btn}
+                  title="Create a draft next version. The live link stays on the current version until you send the draft."
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New version</span>
+                </button>
+              ) : null}
 
               {/* Consolidated actions menu */}
               <div className="relative">
@@ -2777,10 +3101,14 @@ export const QuoteBuilder: React.FC<Props> = ({
                     </div>
 
                     <div className="py-1">
-                      <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Plus className="w-3.5 h-3.5 text-cobalt" />
-                        <span>New version (v{(activeQuote.version || 1) + 1})</span>
-                      </button>
+                      {['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
+                        activeQuote.status
+                      ) && (
+                        <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                          <Plus className="w-3.5 h-3.5 text-cobalt" />
+                          <span>New version (v{(activeQuote.version || 1) + 1})</span>
+                        </button>
+                      )}
                       <button type="button" onClick={() => setIsCompareModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <GitCompare className="w-3.5 h-3.5 text-muted" />
                         <span>Compare versions</span>
@@ -4298,7 +4626,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                   Immutability & Version Control
                 </span>
                 <h3 className="text-base font-bold text-slate-900 mt-1">
-                  Create Version {(activeQuote.version || 1) + 1}.0
+                  Create draft Version {(activeQuote.version || 1) + 1}.0
                 </h3>
               </div>
               <button
@@ -4311,7 +4639,7 @@ export const QuoteBuilder: React.FC<Props> = ({
             </div>
 
             <p className="text-xs text-slate-600">
-              The existing version (<strong>{activeQuote.quoteNumber}</strong>) will be locked and marked <strong>Superseded</strong>. A fresh version will be created with its own 30-day validity window and complete audit trail.
+              The live version (<strong>{activeQuote.quoteNumber}</strong>) stays unchanged and keeps its live client link. A new draft version is created with its own 30-day validity window and audit trail. When you send the draft, it goes live and replaces the old link.
             </p>
 
             <form onSubmit={handleCreateNewVersion} className="space-y-4 text-xs">
@@ -4342,7 +4670,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                   className="px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-md shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Issue Version {(activeQuote.version || 1) + 1}.0</span>
+                  <span>Create draft Version {(activeQuote.version || 1) + 1}.0</span>
                 </button>
               </div>
             </form>

@@ -2,9 +2,14 @@
  * Server-side store for quotes shared with clients.
  *
  * A client link carries a quote id and a random link token. A separate
- * staff-only manage token allows the stored copy to change. The store keeps
- * only client-safe data: cost, markup and margin fields are removed before
- * anything is written.
+ * staff-only manage token allows the stored copy to be refreshed. The store
+ * keeps only client-safe data: cost, markup and margin fields are removed
+ * before anything is written.
+ *
+ * An issued version is immutable. A price or scope change must be published
+ * as a new version with `supersedesId` pointing at the live version. Publishing
+ * the new version marks the old one superseded in the same store, so only one
+ * link is live and old links say which version they showed.
  *
  * The store uses Supabase when a service role key is configured. Otherwise it
  * uses a local JSON file, which keeps development and tests simple.
@@ -16,6 +21,7 @@ import { dirname, join } from 'node:path';
 import type { Project, Quote, QuoteStatus } from '../types/crm';
 import type { ClientQuoteRow } from '../types/database';
 import { buildClientProject, buildClientQuote } from '../utils/clientQuotePayload';
+import { formatQuoteVersion, quoteContentFingerprint } from '../utils/quoteImmutability';
 import { acceptQuoteByClient } from '../utils/quoteVersioning';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
@@ -28,17 +34,25 @@ export interface StoredClientQuote {
   viewedAt?: string;
   acceptedAt?: string;
   revokedAt?: string;
+  supersededAt?: string;
+  supersededByQuoteId?: string;
+  supersededByVersion?: number;
 }
 
 export interface ClientQuoteStatus {
   id: string;
   status: QuoteStatus;
+  version: number;
+  publishedAt: string;
   acceptedAt?: string;
   acceptedBy?: Quote['acceptedBy'];
   viewedAt?: string;
   updatedAt: string;
   expiresAt: string;
   revokedAt?: string;
+  supersededAt?: string;
+  supersededByQuoteId?: string;
+  supersededByVersion?: number;
 }
 
 export type ClientQuoteErrorCode =
@@ -47,7 +61,8 @@ export type ClientQuoteErrorCode =
   | 'conflict'
   | 'storage'
   | 'expired'
-  | 'revoked';
+  | 'revoked'
+  | 'superseded';
 
 export class ClientQuoteError extends Error {
   code: ClientQuoteErrorCode;
@@ -61,6 +76,7 @@ export class ClientQuoteError extends Error {
 interface StoredClientQuoteRecord extends StoredClientQuote {
   clientTokenHash: string;
   manageTokenHash: string;
+  contentHash?: string;
 }
 
 type QuoteStoreFile = Record<string, StoredClientQuoteRecord>;
@@ -97,7 +113,29 @@ function isExpired(expiresAt: string): boolean {
   return Number.isFinite(end) && Date.now() > end;
 }
 
+function isSupersededRecord(record: StoredClientQuoteRecord): boolean {
+  return Boolean(
+    record.supersededAt ||
+      record.supersededByQuoteId ||
+      record.quote.status === 'superseded'
+  );
+}
+
+function supersededError(record: StoredClientQuoteRecord): ClientQuoteError {
+  const oldVersion = formatQuoteVersion(record.quote.version);
+  const nextVersion = record.supersededByVersion
+    ? formatQuoteVersion(record.supersededByVersion)
+    : 'a newer version';
+  return new ClientQuoteError(
+    'superseded',
+    `This link showed ${oldVersion}. It has been replaced by ${nextVersion}. Ask Archtech for the current link.`
+  );
+}
+
 function assertUsable(record: StoredClientQuoteRecord): void {
+  if (isSupersededRecord(record)) {
+    throw supersededError(record);
+  }
   if (record.revokedAt) {
     throw new ClientQuoteError('revoked', 'This quote link was revoked. Ask for a new link.');
   }
@@ -108,6 +146,10 @@ function assertUsable(record: StoredClientQuoteRecord): void {
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function hashQuoteContent(quote: Quote): string {
+  return createHash('sha256').update(quoteContentFingerprint(quote)).digest('hex');
 }
 
 function tokensMatch(expectedHash: string, suppliedToken: string): boolean {
@@ -176,18 +218,28 @@ function normalizeFileRecord(value: unknown): StoredClientQuoteRecord | null {
     ...(typeof raw.viewedAt === 'string' ? { viewedAt: raw.viewedAt } : {}),
     ...(typeof raw.acceptedAt === 'string' ? { acceptedAt: raw.acceptedAt } : {}),
     ...(typeof raw.revokedAt === 'string' ? { revokedAt: raw.revokedAt } : {}),
+    ...(typeof raw.supersededAt === 'string' ? { supersededAt: raw.supersededAt } : {}),
+    ...(typeof raw.supersededByQuoteId === 'string'
+      ? { supersededByQuoteId: raw.supersededByQuoteId }
+      : {}),
+    ...(typeof raw.supersededByVersion === 'number'
+      ? { supersededByVersion: raw.supersededByVersion }
+      : {}),
     clientTokenHash:
       typeof raw.clientTokenHash === 'string'
         ? raw.clientTokenHash
         : legacyToken
           ? hashToken(legacyToken)
           : '',
-    manageTokenHash: typeof raw.manageTokenHash === 'string' ? raw.manageTokenHash : ''
+    manageTokenHash: typeof raw.manageTokenHash === 'string' ? raw.manageTokenHash : '',
+    ...(typeof raw.contentHash === 'string' ? { contentHash: raw.contentHash } : {})
   };
 }
 
 function rowToRecord(row: ClientQuoteRow): StoredClientQuoteRecord {
-  const payload = (row.payload || {}) as unknown as Partial<StoredClientQuote>;
+  const payload = (row.payload || {}) as unknown as Partial<
+    StoredClientQuote & { contentHash?: string }
+  >;
   if (!payload.quote || !payload.project) {
     throw new ClientQuoteError('storage', 'The saved client quote is damaged.');
   }
@@ -210,6 +262,14 @@ function rowToRecord(row: ClientQuoteRow): StoredClientQuoteRecord {
     ...(viewedAt ? { viewedAt } : {}),
     ...(acceptedAt ? { acceptedAt } : {}),
     ...(revokedAt ? { revokedAt } : {}),
+    ...(payload.supersededAt ? { supersededAt: payload.supersededAt } : {}),
+    ...(payload.supersededByQuoteId
+      ? { supersededByQuoteId: payload.supersededByQuoteId }
+      : {}),
+    ...(payload.supersededByVersion
+      ? { supersededByVersion: payload.supersededByVersion }
+      : {}),
+    ...(payload.contentHash ? { contentHash: payload.contentHash } : {}),
     clientTokenHash: row.client_token_hash,
     manageTokenHash: row.manage_token_hash
   };
@@ -224,7 +284,15 @@ function recordPayload(record: StoredClientQuoteRecord): Record<string, unknown>
     expiresAt: record.expiresAt,
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
-    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
+    ...(record.supersededAt ? { supersededAt: record.supersededAt } : {}),
+    ...(record.supersededByQuoteId
+      ? { supersededByQuoteId: record.supersededByQuoteId }
+      : {}),
+    ...(record.supersededByVersion
+      ? { supersededByVersion: record.supersededByVersion }
+      : {}),
+    ...(record.contentHash ? { contentHash: record.contentHash } : {})
   };
 }
 
@@ -237,7 +305,14 @@ function toPublicRecord(record: StoredClientQuoteRecord): StoredClientQuote {
     expiresAt: record.expiresAt,
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
-    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
+    ...(record.supersededAt ? { supersededAt: record.supersededAt } : {}),
+    ...(record.supersededByQuoteId
+      ? { supersededByQuoteId: record.supersededByQuoteId }
+      : {}),
+    ...(record.supersededByVersion
+      ? { supersededByVersion: record.supersededByVersion }
+      : {})
   };
 }
 
@@ -383,6 +458,10 @@ function assertOpen(record: StoredClientQuoteRecord): void {
   }
 }
 
+function quoteBaseNumber(quote: Quote): string {
+  return quote.baseQuoteNumber || quote.quoteNumber.replace(/-v\d+.*$/, '');
+}
+
 export async function publishClientQuote(
   quote: Quote,
   project?: Project
@@ -399,8 +478,15 @@ export async function publishClientQuote(
   const existing = await readRecord(quote.id);
   const clientTokenHash = hashToken(quote.clientToken!);
   const manageTokenHash = hashToken(quote.clientManageToken!);
+  const contentHash = hashQuoteContent(quote);
 
   if (existing) {
+    if (isSupersededRecord(existing)) {
+      throw new ClientQuoteError(
+        'conflict',
+        'This version has already been replaced by a newer version. Open the latest version to share it.'
+      );
+    }
     assertOpen(existing);
 
     const manageOk = existing.manageTokenHash
@@ -412,6 +498,60 @@ export async function publishClientQuote(
         'conflict',
         'This quote link belongs to another copy. Open the latest version and try again.'
       );
+    }
+
+    // An issued version can be re-shared or have its link rotated, but its
+    // prices, scope and terms cannot change under the same quote id.
+    const contentMatches = existing.contentHash
+      ? safeEqualHash(existing.contentHash, contentHash)
+      : quoteContentFingerprint(buildClientQuote(existing.quote)) ===
+        quoteContentFingerprint(buildClientQuote(quote));
+    if (!contentMatches) {
+      throw new ClientQuoteError(
+        'conflict',
+        'This quote version is already issued and cannot be changed. Create a new version to change prices or scope.'
+      );
+    }
+  }
+
+  let supersededTarget: StoredClientQuoteRecord | null = null;
+  if (!existing && quote.supersedesId && quote.supersedesId !== quote.id) {
+    const previous = await readRecord(quote.supersedesId);
+    if (previous) {
+      if (previous.supersededByQuoteId && previous.supersededByQuoteId !== quote.id) {
+        throw new ClientQuoteError(
+          'conflict',
+          'The quote you are replacing was already replaced by another version. Refresh and open the latest version.'
+        );
+      }
+      if (previous.acceptedAt || previous.quote.status === 'accepted') {
+        throw new ClientQuoteError(
+          'conflict',
+          'An accepted quote cannot be replaced. Create a separate variation instead.'
+        );
+      }
+      if (
+        previous.manageTokenHash &&
+        !safeEqualHash(previous.manageTokenHash, manageTokenHash)
+      ) {
+        throw new ClientQuoteError(
+          'conflict',
+          'The staff key does not match the version being replaced.'
+        );
+      }
+      if (quoteBaseNumber(previous.quote) !== quoteBaseNumber(quote)) {
+        throw new ClientQuoteError(
+          'conflict',
+          'The replaced version belongs to a different quote.'
+        );
+      }
+      if ((quote.version || 1) <= (previous.quote.version || 1)) {
+        throw new ClientQuoteError(
+          'conflict',
+          'The new version number must be higher than the version it replaces.'
+        );
+      }
+      supersededTarget = previous;
     }
   }
 
@@ -428,16 +568,35 @@ export async function publishClientQuote(
   }
 
   const now = new Date().toISOString();
-  const acceptedAt =
+  let acceptedAt =
     existing?.acceptedAt ||
     (quote.status === 'accepted' ? quote.acceptedBy?.timestamp || now : undefined);
   const revokedAt =
     existing?.revokedAt && existing.clientTokenHash === clientTokenHash
       ? existing.revokedAt
       : undefined;
+
+  let nextQuote: Quote;
+  if (!existing) {
+    nextQuote = buildClientQuote(quote);
+  } else if (quote.status === 'accepted') {
+    nextQuote = buildClientQuote(quote);
+    acceptedAt = acceptedAt || now;
+  } else if (quote.status === 'declined') {
+    nextQuote = buildClientQuote({
+      ...existing.quote,
+      status: 'declined',
+      declinedReason: quote.declinedReason
+    });
+  } else {
+    // Same content and still open: keep the existing customer-visible status
+    // (for example viewed_by_client) and only rotate the link when asked.
+    nextQuote = existing.quote;
+  }
+
   const record: StoredClientQuoteRecord = {
-    quote: buildClientQuote(quote),
-    project: buildClientProject(quote, project),
+    quote: nextQuote,
+    project: existing?.project || buildClientProject(quote, project),
     publishedAt: existing?.publishedAt || now,
     updatedAt: now,
     expiresAt,
@@ -445,8 +604,26 @@ export async function publishClientQuote(
     ...(acceptedAt ? { acceptedAt } : {}),
     ...(revokedAt ? { revokedAt } : {}),
     clientTokenHash,
-    manageTokenHash
+    manageTokenHash,
+    contentHash: existing?.contentHash || contentHash
   };
+
+  if (supersededTarget) {
+    const superseded: StoredClientQuoteRecord = {
+      ...supersededTarget,
+      quote: buildClientQuote({
+        ...supersededTarget.quote,
+        status: 'superseded',
+        isLocked: true,
+        supersededById: quote.id
+      }),
+      updatedAt: now,
+      supersededAt: now,
+      supersededByQuoteId: quote.id,
+      supersededByVersion: quote.version || 1
+    };
+    await writeRecord(superseded);
+  }
 
   await writeRecord(record);
   return toPublicRecord(record);
@@ -461,6 +638,9 @@ export async function getClientQuote(
   const record = await readRecord(quoteId);
   if (!record || !tokensMatch(record.clientTokenHash, token)) return null;
 
+  if (isSupersededRecord(record)) {
+    throw supersededError(record);
+  }
   if (record.acceptedAt || record.quote.status === 'accepted') {
     return toPublicRecord(record);
   }
@@ -495,6 +675,9 @@ export async function acceptClientQuote(params: {
     throw new ClientQuoteError('not_found', 'This quote link is not valid. Ask for a new link.');
   }
 
+  if (isSupersededRecord(record)) {
+    throw supersededError(record);
+  }
   if (record.acceptedAt || record.quote.status === 'accepted') {
     return toPublicRecord(record);
   }
@@ -529,6 +712,7 @@ export async function acceptClientQuote(params: {
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     acceptedAt: now,
     ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
+    ...(record.contentHash ? { contentHash: record.contentHash } : {}),
     clientTokenHash: record.clientTokenHash,
     manageTokenHash: record.manageTokenHash
   };
@@ -551,6 +735,12 @@ export async function revokeClientQuote(params: {
   ) {
     throw new ClientQuoteError('conflict', 'The staff key does not match this quote.');
   }
+  if (isSupersededRecord(record)) {
+    throw new ClientQuoteError(
+      'conflict',
+      'This version has already been replaced. Revoke the latest version instead.'
+    );
+  }
   if (record.acceptedAt || record.quote.status === 'accepted') {
     throw new ClientQuoteError('conflict', 'An accepted quote cannot be revoked.');
   }
@@ -563,9 +753,18 @@ export async function revokeClientQuote(params: {
   return {
     id: record.quote.id,
     status: record.quote.status,
+    version: record.quote.version || 1,
+    publishedAt: record.publishedAt,
     updatedAt: now,
     expiresAt: record.expiresAt,
-    revokedAt: now
+    revokedAt: now,
+    ...(record.supersededAt ? { supersededAt: record.supersededAt } : {}),
+    ...(record.supersededByQuoteId
+      ? { supersededByQuoteId: record.supersededByQuoteId }
+      : {}),
+    ...(record.supersededByVersion
+      ? { supersededByVersion: record.supersededByVersion }
+      : {})
   };
 }
 
@@ -579,11 +778,20 @@ export async function syncClientQuotes(quoteIds: string[]): Promise<ClientQuoteS
   return records.map((record) => ({
     id: record.quote.id,
     status: record.quote.status,
+    version: record.quote.version || 1,
+    publishedAt: record.publishedAt,
     updatedAt: record.updatedAt,
     ...(record.acceptedAt ? { acceptedAt: record.acceptedAt } : {}),
     ...(record.quote.acceptedBy ? { acceptedBy: record.quote.acceptedBy } : {}),
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     expiresAt: record.expiresAt,
-    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {})
+    ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
+    ...(record.supersededAt ? { supersededAt: record.supersededAt } : {}),
+    ...(record.supersededByQuoteId
+      ? { supersededByQuoteId: record.supersededByQuoteId }
+      : {}),
+    ...(record.supersededByVersion
+      ? { supersededByVersion: record.supersededByVersion }
+      : {})
   }));
 }

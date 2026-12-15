@@ -330,8 +330,123 @@ async function main() {
     'An expired link must not load'
   );
 
+  // Piece 1: issued versions are immutable and a new version replaces the old link.
+  const v1Quote: Quote = {
+    ...quote,
+    id: 'q-share-5',
+    quoteNumber: 'QT-2045-v1',
+    clientToken: 'sec_qshare5_v1_0123456789abcdef',
+    clientManageToken: 'mg_qshare5_v1_0123456789abcdef0123456789abcdef'
+  };
+  await publishClientQuote(v1Quote, undefined);
+
+  await assert.rejects(
+    async () => publishClientQuote({ ...v1Quote, totalNZD: 99999 }, undefined),
+    (error: unknown) =>
+      error instanceof ClientQuoteError &&
+      error.code === 'conflict' &&
+      /already issued/.test(error.message),
+    'Changed price content must not replace the issued quote under the same id'
+  );
+  await assert.rejects(
+    async () => publishClientQuote({ ...v1Quote, costTotalNZD: 1 }, undefined),
+    (error: unknown) =>
+      error instanceof ClientQuoteError &&
+      error.code === 'conflict' &&
+      /already issued/.test(error.message),
+    'Staff-only cost edits must not change an issued version either'
+  );
+
+  const refreshedV1 = await publishClientQuote(
+    { ...v1Quote, status: 'viewed_by_client' },
+    undefined
+  );
+  assert.equal(
+    refreshedV1.quote.totalNZD,
+    v1Quote.totalNZD,
+    'Same content can be refreshed for link or status work'
+  );
+  const viewedV1 = await getClientQuote(v1Quote.id, v1Quote.clientToken!);
+  assert.ok(viewedV1?.viewedAt, 'First client view must record a view timestamp');
+
+  const v2Quote: Quote = {
+    ...v1Quote,
+    id: 'q-share-5-v2',
+    quoteNumber: 'QT-2045-v2',
+    baseQuoteNumber: 'QT-2045',
+    version: 2,
+    versionLabel: 'v2.0',
+    supersedesId: v1Quote.id,
+    clientToken: 'sec_qshare5_v2_fedcba9876543210',
+    subtotalNZD: 35652.17,
+    gstNZD: 5347.83,
+    totalNZD: 41000
+  };
+  const publishedV2 = await publishClientQuote(v2Quote, undefined);
+  assert.equal(publishedV2.quote.version, 2, 'The new quote must publish as Version 2.0');
+
+  const versionStatuses = await syncClientQuotes([v1Quote.id, v2Quote.id]);
+  const oldStatus = versionStatuses.find((item) => item.id === v1Quote.id)!;
+  const newStatus = versionStatuses.find((item) => item.id === v2Quote.id)!;
+  assert.equal(oldStatus.status, 'superseded', 'The old link must be retired on the server');
+  assert.equal(oldStatus.version, 1);
+  assert.equal(oldStatus.supersededByQuoteId, v2Quote.id);
+  assert.equal(oldStatus.supersededByVersion, 2);
+  assert.ok(oldStatus.viewedAt, 'Staff sync keeps the old view timestamp');
+  assert.equal(newStatus.status, 'sent');
+  assert.equal(newStatus.version, 2);
+
+  await assert.rejects(
+    async () => getClientQuote(v1Quote.id, v1Quote.clientToken!),
+    (error: unknown) =>
+      error instanceof ClientQuoteError &&
+      error.code === 'superseded' &&
+      /Version 1\.0/.test(error.message) &&
+      /Version 2\.0/.test(error.message),
+    'The replaced link must name the version it showed and the version that replaced it'
+  );
+  await assert.rejects(
+    async () =>
+      acceptClientQuote({
+        quoteId: v1Quote.id,
+        token: v1Quote.clientToken!,
+        clientName: 'Aroha Brown',
+        clientEmail: 'aroha@example.com'
+      }),
+    (error: unknown) =>
+      error instanceof ClientQuoteError && error.code === 'superseded',
+    'The replaced link must not accept after a new version goes live'
+  );
+
+  const acceptedV2 = await acceptClientQuote({
+    quoteId: v2Quote.id,
+    token: v2Quote.clientToken!,
+    clientName: 'Aroha Brown',
+    clientEmail: 'aroha@example.com'
+  });
+  assert.equal(acceptedV2.quote.status, 'accepted');
+
+  const v3Quote: Quote = {
+    ...v2Quote,
+    id: 'q-share-5-v3',
+    quoteNumber: 'QT-2045-v3',
+    version: 3,
+    versionLabel: 'v3.0',
+    supersedesId: v2Quote.id,
+    clientToken: 'sec_qshare5_v3_0123456789abcdef',
+    totalNZD: 42500
+  };
+  await assert.rejects(
+    async () => publishClientQuote(v3Quote, undefined),
+    (error: unknown) =>
+      error instanceof ClientQuoteError &&
+      error.code === 'conflict' &&
+      /accepted/.test(error.message),
+    'An accepted version must never be replaced'
+  );
+
   if (existsSync(storePath)) unlinkSync(storePath);
-  console.log('✓ Client quote store, safe payload, manage token, sync and link life cycle checks passed');
+  console.log('✓ Client quote store, safe payload, manage token, sync, immutability and version replacement checks passed');
 }
 
 main().catch((error) => {

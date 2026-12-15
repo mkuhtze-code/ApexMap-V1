@@ -9,12 +9,17 @@ export interface SharedClientQuote {
 export interface ClientQuoteStatusUpdate {
   id: string;
   status: QuoteStatus;
+  version?: number;
+  publishedAt?: string;
   acceptedAt?: string;
   acceptedBy?: Quote['acceptedBy'];
   viewedAt?: string;
   updatedAt: string;
   expiresAt: string;
   revokedAt?: string;
+  supersededAt?: string;
+  supersededByQuoteId?: string;
+  supersededByVersion?: number;
 }
 
 async function authHeaders(): Promise<Record<string, string>> {

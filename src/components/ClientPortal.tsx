@@ -654,6 +654,12 @@ export const ClientPortal: React.FC<Props> = ({
             >
               {stageLabelMap[portalStage]}
             </span>
+            <span
+              data-testid="client-quote-version"
+              className="inline-flex items-center rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-semibold text-ink-2"
+            >
+              Version {activeQuote?.version || 1}.0
+            </span>
             <span className="text-muted" aria-hidden="true">·</span>
             <span className="font-mono font-bold text-ink tabular-nums">
               {formatNZD(agreedContractTotal)} incl. GST
@@ -1214,7 +1220,7 @@ export const ClientPortal: React.FC<Props> = ({
         <div className="min-w-0 text-xs tabular-nums">
           <div className="font-bold text-ink truncate">{addressHeadline}</div>
           <div className="text-[11px] font-mono text-muted">
-            {formatNZD(agreedContractTotal)}
+            {formatNZD(agreedContractTotal)} · v{activeQuote?.version || 1}.0
           </div>
         </div>
         <button

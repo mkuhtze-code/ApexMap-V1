@@ -797,7 +797,10 @@ export function regenerateQuoteVersionWithMatrix({
     createdAt: todayDate,
     expiresAt: validUntil,
     clientToken: generateClientQuoteToken(newQuoteId, nextVersion),
-    supersedesId: previousQuote.id,
+    supersedesId:
+      previousQuote.status === 'draft' || previousQuote.status === 'superseded'
+        ? previousQuote.supersedesId || previousQuote.id
+        : previousQuote.id,
     supersededById: undefined,
     supersededAt: undefined,
     supersededReason: undefined,

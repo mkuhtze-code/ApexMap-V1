@@ -413,20 +413,20 @@ export default function App() {
         }
         setIsClientPortalMode(true);
 
-        if (token && localQuote?.clientToken && localQuote.clientToken !== token) {
-          setSharedQuoteError('This quote link is not valid. Ask Archtech for a new link.');
-          setSharedQuoteState('error');
-        } else if (token) {
-          if (!localQuote) setSharedQuoteState('loading');
+        if (token) {
+          // A secure link always asks the server. Local device data must not
+          // keep an old or replaced link alive.
+          setSharedQuoteState('loading');
+          setSharedQuoteError('');
+          setSharedQuote(null);
+          setSharedProject(null);
           void fetchClientQuote(qId, token)
             .then((shared) => {
               if (!shared) {
-                if (!localQuote) {
-                  setSharedQuoteError(
-                    'This quote link is not valid or has expired. Ask Archtech for a new link.'
-                  );
-                  setSharedQuoteState('error');
-                }
+                setSharedQuoteError(
+                  'This quote link is not valid or has expired. Ask Archtech for a new link.'
+                );
+                setSharedQuoteState('error');
                 return;
               }
               setSharedQuoteState('idle');
@@ -435,12 +435,10 @@ export default function App() {
               setActivePortalProjectId(shared.project.id);
             })
             .catch((err) => {
-              if (!localQuote) {
-                setSharedQuoteError(
-                  err instanceof Error ? err.message : 'The quote could not be loaded.'
-                );
-                setSharedQuoteState('error');
-              }
+              setSharedQuoteError(
+                err instanceof Error ? err.message : 'The quote could not be loaded.'
+              );
+              setSharedQuoteState('error');
             });
         }
       } else if (pId) {
@@ -510,8 +508,24 @@ export default function App() {
           prev.map((quote) => {
             const update = updates.find((item) => item.id === quote.id);
             if (!update) return quote;
-            if (quote.status === 'accepted' || quote.status === 'declined') return quote;
+            if (
+              quote.status === 'accepted' ||
+              quote.status === 'declined' ||
+              quote.status === 'superseded' ||
+              quote.status === 'cancelled'
+            ) {
+              return quote;
+            }
 
+            if (update.status === 'superseded') {
+              return {
+                ...quote,
+                status: 'superseded',
+                isLocked: true,
+                supersededById: update.supersededByQuoteId || quote.supersededById,
+                supersededAt: update.supersededAt || update.updatedAt
+              };
+            }
             if (update.status === 'accepted') {
               return {
                 ...quote,
@@ -1355,19 +1369,9 @@ export default function App() {
   }
 
   if (isClientPortalMode) {
-    const localSharedQuote =
-      sharedLinkToken
-        ? quotes.find(
-            (quote) =>
-              quote.id === activePortalQuoteId && quote.clientToken === sharedLinkToken
-          )
-        : undefined;
-    const localSharedProject = localSharedQuote?.projectId
-      ? projects.find((project) => project.id === localSharedQuote.projectId)
-      : undefined;
-
-    const portalQuote = sharedQuote || (sharedLinkMode ? localSharedQuote : undefined);
-    const portalProject = sharedProject || (sharedLinkMode ? localSharedProject : undefined);
+    // In shared-link mode the server copy is the only source of truth.
+    const portalQuote = sharedQuote || undefined;
+    const portalProject = sharedProject || undefined;
     const portalQuotes = sharedLinkMode
       ? portalQuote
         ? [portalQuote]

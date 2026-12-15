@@ -9,8 +9,9 @@
 import type { CompanySettings } from '../lib/companySettings';
 import type { CrewRecord } from '../lib/teamTypes';
 import type { Project, ProjectVariation, Quote, QuoteStatus } from '../types/crm';
-import type { ProjectRow, QuoteMetaRow } from '../types/database';
+import type { ClientQuoteRow, ProjectRow, QuoteMetaRow } from '../types/database';
 import type { ClientVariationView } from '../utils/variationPayload';
+import { collectStoredQuotes } from './quoteFactsBackfill';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
 export interface StoredHomeDashboardData {
@@ -19,6 +20,8 @@ export interface StoredHomeDashboardData {
   settings?: Partial<CompanySettings>;
   notes: string[];
   crews: CrewRecord[];
+  quoteMetaRows: QuoteMetaRow[];
+  storedQuotes: Quote[];
 }
 
 type MetadataWithQuotes = Partial<Project> & { quotes?: Quote[] };
@@ -301,16 +304,18 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
   if (!admin) return null;
   const loose = admin as unknown as { from: (table: string) => any };
 
-  const [projectsRes, metaRes, settingsRes, variationsRes, crewsRes] = await Promise.all([
-    admin.from('projects').select('*'),
-    admin.from('quotes_meta').select('*'),
-    admin.from('company_settings').select('*').eq('id', 'default').maybeSingle(),
-    loose
-      .from('client_variations')
-      .select('variation_id, payload, status, approved_at, declined_at, updated_at, superseded_at')
-      .limit(2000),
-    loose.from('crews').select('*')
-  ]);
+  const [projectsRes, metaRes, settingsRes, variationsRes, crewsRes, clientQuotesRes] =
+    await Promise.all([
+      admin.from('projects').select('*'),
+      admin.from('quotes_meta').select('*'),
+      admin.from('company_settings').select('*').eq('id', 'default').maybeSingle(),
+      loose
+        .from('client_variations')
+        .select('variation_id, payload, status, approved_at, declined_at, updated_at, superseded_at')
+        .limit(2000),
+      loose.from('crews').select('*'),
+      loose.from('client_quotes').select('quote_id, payload')
+    ]);
 
   if (projectsRes.error) {
     throw new Error('Saved jobs could not be loaded from the server.');
@@ -341,12 +346,12 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
   const notes: string[] = [];
   if (meta.missingOpenFacts > 0) {
     notes.push(
-      `${meta.missingOpenFacts} sent quote${meta.missingOpenFacts === 1 ? '' : 's'} have no sell value saved on the server yet. Open and save each quote once to include it.`
+      `${meta.missingOpenFacts} sent quote${meta.missingOpenFacts === 1 ? '' : 's'} have no sell value saved on the server. A $0 may be missing data, not a real zero.`
     );
   }
   if (meta.missingAcceptedFacts > 0) {
     notes.push(
-      `${meta.missingAcceptedFacts} accepted quote${meta.missingAcceptedFacts === 1 ? '' : 's'} have no sell or cost saved on the server yet. Open and save each quote once to include its gross profit.`
+      `${meta.missingAcceptedFacts} accepted quote${meta.missingAcceptedFacts === 1 ? '' : 's'} have no sell or cost saved on the server. Gross profit may be missing data, not a real zero.`
     );
   }
 
@@ -354,6 +359,19 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     !crewsRes?.error && Array.isArray(crewsRes?.data)
       ? (crewsRes.data as Record<string, unknown>[]).map(mapCrewRow).filter((crew) => crew.id)
       : [];
+  const clientQuoteRows =
+    !clientQuotesRes?.error && Array.isArray(clientQuotesRes?.data)
+      ? (clientQuotesRes.data as ClientQuoteRow[])
+      : [];
+  const storedQuotes = collectStoredQuotes(projectRows, clientQuoteRows);
 
-  return { projects, quotes, settings, notes, crews };
+  return {
+    projects,
+    quotes,
+    settings,
+    notes,
+    crews,
+    quoteMetaRows: metaRows,
+    storedQuotes
+  };
 }

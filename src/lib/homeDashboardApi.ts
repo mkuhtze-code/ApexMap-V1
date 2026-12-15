@@ -119,6 +119,42 @@ async function authHeaders(): Promise<Record<string, string>> {
   }
 }
 
+export interface QuoteFactsFillResult {
+  filled: number;
+  failed: number;
+  unfillable: number;
+}
+
+/** Fill missing quote facts from full quotes already saved on the server. */
+export async function fillQuoteFacts(): Promise<QuoteFactsFillResult> {
+  const response = await fetch('/api/dashboard/quote-facts/backfill', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(await authHeaders())
+    },
+    body: '{}'
+  });
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = (await response.json()) as Record<string, unknown>;
+  } catch {
+    parsed = {};
+  }
+  if (!response.ok || parsed.ok !== true) {
+    throw new Error(
+      typeof parsed.error === 'string' && parsed.error
+        ? parsed.error
+        : 'The quote facts could not be filled.'
+    );
+  }
+  return {
+    filled: Number(parsed.filled) || 0,
+    failed: Number(parsed.failed) || 0,
+    unfillable: Number(parsed.unfillable) || 0
+  };
+}
+
 export async function fetchHomeDashboard(input: {
   mode: 'stored' | 'device';
   projects?: Project[];

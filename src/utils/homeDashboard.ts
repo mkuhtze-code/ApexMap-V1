@@ -91,6 +91,12 @@ export interface HomeGpTrend {
   months: HomeGpTrendMonth[];
 }
 
+export interface HomeQuoteFactsSummary {
+  missing: number;
+  fillable: number;
+  unfillable: number;
+}
+
 export interface HomeDashboard {
   asAt: string;
   today: string;
@@ -98,6 +104,7 @@ export interface HomeDashboard {
   gstPercent: number;
   minimumGpPercent: number;
   notes: string[];
+  quoteFacts?: HomeQuoteFactsSummary;
   pipeline: HomePipelineCard;
   won: HomePeriodCard;
   invoiced: HomePeriodCard;
@@ -122,6 +129,7 @@ export interface BuildHomeDashboardInput {
   now?: string;
   source?: HomeSource;
   notes?: string[];
+  quoteFacts?: HomeQuoteFactsSummary;
 }
 
 const MONTH_LABELS = [
@@ -439,7 +447,8 @@ export function buildHomeDashboard({
   settings,
   now,
   source = 'stored',
-  notes = []
+  notes = [],
+  quoteFacts
 }: BuildHomeDashboardInput): HomeDashboard {
   const asAt = now || new Date().toISOString();
   const today = dayOf(asAt) || new Date().toISOString().slice(0, 10);
@@ -810,6 +819,7 @@ export function buildHomeDashboard({
     gstPercent,
     minimumGpPercent,
     notes,
+    ...(quoteFacts ? { quoteFacts } : {}),
     pipeline: {
       meaning: 'Quotes sent or viewed and not answered yet, ex GST.',
       empty: 'No quotes are out. Send a quote from a job.',

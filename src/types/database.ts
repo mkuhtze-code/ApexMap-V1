@@ -51,9 +51,26 @@ export type ProjectRow = {
   drive_folder_id: string | null;
   roof_area_m2: number;
   metadata: Record<string, unknown>;
+  assigned_profile_id?: string | null;
+  assigned_crew_id?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type CrewRow = {
+  id: string;
+  name: string;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CrewMemberRow = {
+  crew_id: string;
+  profile_id: string;
+  added_at: string;
 };
 
 export type ProjectMemberRow = {
@@ -233,6 +250,8 @@ export type Database = {
           drive_folder_id?: string | null;
           roof_area_m2?: number;
           metadata?: Record<string, unknown>;
+          assigned_profile_id?: string | null;
+          assigned_crew_id?: string | null;
           created_by?: string | null;
         };
         Update: {
@@ -245,6 +264,33 @@ export type Database = {
           drive_folder_id?: string | null;
           roof_area_m2?: number;
           metadata?: Record<string, unknown>;
+          assigned_profile_id?: string | null;
+          assigned_crew_id?: string | null;
+        };
+        Relationships: [];
+      };
+      crews: {
+        Row: CrewRow;
+        Insert: {
+          id?: string;
+          name: string;
+          is_active?: boolean;
+          created_by?: string | null;
+        };
+        Update: {
+          name?: string;
+          is_active?: boolean;
+        };
+        Relationships: [];
+      };
+      crew_members: {
+        Row: CrewMemberRow;
+        Insert: {
+          crew_id: string;
+          profile_id: string;
+        };
+        Update: {
+          profile_id?: string;
         };
         Relationships: [];
       };

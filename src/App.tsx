@@ -1725,6 +1725,7 @@ export default function App() {
                   quotes={quotes}
                   projects={projects}
                   leads={leads}
+                  teamMembers={teamMembers}
                   pulse={operationPulse}
                   onOpenJob={handleOpenProjectDetails}
                 />
@@ -1919,6 +1920,7 @@ export default function App() {
               {activeTab === 'admin' && (
                 <TeamPage
                   teamMembers={teamMembers}
+                  projects={projects}
                   onUpdateTeamMembers={setTeamMembers}
                   onReturnToJobs={() => setActiveTab('projects')}
                 />

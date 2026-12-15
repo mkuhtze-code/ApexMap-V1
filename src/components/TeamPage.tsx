@@ -15,10 +15,12 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { TeamMember } from '../types/crm';
+import { Project, TeamMember } from '../types/crm';
 import { AppRoleName } from '../types/database';
 import { useAuth } from '../contexts/AuthContext';
 import { canManageUsers } from '../lib/authority';
+import { useCrews } from '../hooks/useCrews';
+import { formatShortDate, getPersonJobSummary } from '../lib/jobAssignments';
 import {
   getRoleAccess,
   getTeamRoleLabel,
@@ -46,6 +48,7 @@ import {
 
 interface TeamPageProps {
   teamMembers: TeamMember[];
+  projects: Project[];
   onUpdateTeamMembers: (members: TeamMember[]) => void;
   onReturnToJobs?: () => void;
 }
@@ -68,10 +71,13 @@ function formatAuditTime(value: string): string {
 
 export const TeamPage: React.FC<TeamPageProps> = ({
   teamMembers,
+  projects,
   onUpdateTeamMembers,
   onReturnToJobs
 }) => {
   const { activeRole, profile, supabaseUser, isLocalFallbackMode } = useAuth();
+  const { crews } = useCrews();
+  const today = new Date().toISOString().slice(0, 10);
   const isAllowed = canManageUsers(activeRole);
   const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
   const actorName = profile?.full_name || 'Admin';
@@ -152,6 +158,9 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   const selectedOverrideCount = selectedUser
     ? countAuthorityOverrides(selectedUser.role, selectedOverrides)
     : 0;
+  const selectedJobSummary = selectedUser
+    ? getPersonJobSummary(selectedUser.id, projects, crews, today)
+    : { jobs: [], nextDate: null };
   const isSelf = Boolean(
     selectedUser &&
       ((actorId && selectedUser.id === actorId) ||
@@ -423,6 +432,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({
         <div className="space-y-2">
           {filteredUsers.map((user) => {
             const access = getRoleAccess(user.role);
+            const jobSummary = getPersonJobSummary(user.id, projects, crews, today);
             return (
               <button
                 key={user.id}
@@ -461,6 +471,15 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                   </span>
                   <span className="block text-[11px] text-slate-500 mt-1">
                     Can see: {access.summary}
+                  </span>
+                  <span className="block text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                    {jobSummary.jobs.length > 0
+                      ? `${jobSummary.jobs.length} open ${jobSummary.jobs.length === 1 ? 'job' : 'jobs'} · ${
+                          jobSummary.nextDate
+                            ? `Next ${formatShortDate(jobSummary.nextDate)}`
+                            : 'No next date'
+                        }`
+                      : 'No open jobs'}
                   </span>
                 </span>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
@@ -623,6 +642,33 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                   <div className="text-slate-800 mt-1">{selectedUser.lbpNumber}</div>
                 </div>
               )}
+
+              <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-900">
+                  Open jobs and next dates
+                </div>
+                {selectedJobSummary.jobs.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">No open jobs yet.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {selectedJobSummary.jobs.map((job) => (
+                      <div key={job.id} className="py-1.5 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-slate-800 truncate">
+                            {job.projectNumber}
+                          </div>
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {job.siteAddress || job.clientName}
+                          </div>
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-600 tabular-nums shrink-0">
+                          {job.nextDate ? formatShortDate(job.nextDate) : 'No date'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div>
                 <label

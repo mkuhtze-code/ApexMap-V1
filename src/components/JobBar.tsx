@@ -11,7 +11,8 @@ import {
   Settings,
   ShieldAlert,
   Truck,
-  UserCheck
+  UserCheck,
+  UserPlus
 } from 'lucide-react';
 import { Project } from '../types/crm';
 import { JobSignalSeverity } from '../ops/signals';
@@ -27,6 +28,9 @@ interface Props {
   nextActionLabel: string;
   contractValueNZD: number;
   pendingApprovalsCount?: number;
+  assignedLabel?: string;
+  canAssign?: boolean;
+  onOpenAssign?: () => void;
   onBack: () => void;
   onNextAction: () => void;
   onSearch: () => void;
@@ -59,6 +63,9 @@ export const JobBar: React.FC<Props> = ({
   nextActionLabel,
   contractValueNZD,
   pendingApprovalsCount,
+  assignedLabel,
+  canAssign = false,
+  onOpenAssign,
   onBack,
   onNextAction,
   onSearch,
@@ -236,6 +243,20 @@ export const JobBar: React.FC<Props> = ({
       <div className="border-t border-line px-3 py-2 sm:px-4">
         <JobFlowStrip steps={flowSteps} tone="light" size="sm" />
       </div>
+      {canAssign && onOpenAssign && (
+        <div className="border-t border-line px-2 py-1.5 sm:px-3">
+          <button
+            type="button"
+            onClick={onOpenAssign}
+            className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-xs text-ink-2 transition-colors hover:bg-raised sm:min-h-8 ${UI_FOCUS_RING}`}
+          >
+            <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
+            <span className="font-semibold text-ink">Assign to</span>
+            <span className="min-w-0 flex-1 truncate">{assignedLabel || 'Unassigned'}</span>
+            <span className="shrink-0 text-[11px] font-semibold text-cobalt">Change</span>
+          </button>
+        </div>
+      )}
     </header>
   );
 };

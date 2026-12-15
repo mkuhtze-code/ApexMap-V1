@@ -369,6 +369,9 @@ export interface Project {
   };
   driveFolderId?: string;
   driveFolderUrl?: string;
+  /** Single job assignment: one person or one named crew. */
+  assignedProfileId?: string;
+  assignedCrewId?: string;
   createdBy?: string;
   colourConfirmedAt?: string;
   colourConfirmationNote?: string;

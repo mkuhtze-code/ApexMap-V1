@@ -8,12 +8,17 @@ import {
   FileText,
   Hammer,
   Percent,
-  TrendingUp
+  TrendingUp,
+  Users
 } from 'lucide-react';
-import type { Lead, Project, Quote } from '../../types/crm';
+import type { Lead, Project, Quote, TeamMember } from '../../types/crm';
 import type { OperationPulse } from '../../ops/signals';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
+import { useCrews } from '../../hooks/useCrews';
+import { fetchTeamDirectory } from '../../lib/teamsRepository';
+import type { DirectoryPerson } from '../../lib/teamTypes';
+import { buildWhoIsOnWhat, formatShortDate } from '../../lib/jobAssignments';
 import { canViewBusinessReports } from '../../lib/authority';
 import { canViewCosts } from '../../lib/teamAuthority';
 import {
@@ -29,6 +34,7 @@ interface Props {
   quotes: Quote[];
   projects: Project[];
   leads: Lead[];
+  teamMembers: TeamMember[];
   pulse: OperationPulse;
   onOpenJob?: (projectId: string) => void;
 }
@@ -472,17 +478,31 @@ export const BusinessDashboard: React.FC<Props> = ({
   quotes,
   projects,
   leads,
+  teamMembers,
   pulse,
   onOpenJob
 }) => {
-  const { activeRole, authorityOverrides } = useAuth();
+  const { activeRole, authorityOverrides, supabaseUser, isLocalFallbackMode } = useAuth();
+  const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
   const companySettings = useCompanySettings();
+  const { crews } = useCrews();
+  const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
   const [period, setPeriod] = useState<DashboardPeriod>('this_month');
   const [openCard, setOpenCard] = useState<CardId | null>(null);
   const [asAt] = useState(() => new Date().toISOString());
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchTeamDirectory({ hasSupabaseSession, localTeamMembers: teamMembers }).then((list) => {
+      if (!cancelled) setDirectory(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSupabaseSession, teamMembers]);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -519,6 +539,7 @@ export const BusinessDashboard: React.FC<Props> = ({
   }
 
   const showGp = canViewCosts(activeRole, authorityOverrides);
+  const whoIsOnWhat = buildWhoIsOnWhat(projects, directory, crews, asAt.slice(0, 10));
   const asAtLabel = new Date(asAt).toLocaleTimeString('en-NZ', {
     hour: '2-digit',
     minute: '2-digit'
@@ -680,6 +701,54 @@ export const BusinessDashboard: React.FC<Props> = ({
             expanded={openCard === 'winRate'}
           />
         </div>
+
+        <section className="rounded-lg border border-line bg-surface p-3 sm:p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-paper">
+                <Users className="h-4 w-4 text-cobalt" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-ink">Who is on what</h2>
+                <p className="text-[11px] text-muted">Open jobs by person or crew.</p>
+              </div>
+            </div>
+            {whoIsOnWhat.length > 0 && (
+              <span className="font-mono text-[11px] tabular-nums text-muted shrink-0">
+                {whoIsOnWhat.reduce((sum, row) => sum + row.jobCount, 0)} jobs
+              </span>
+            )}
+          </div>
+          {whoIsOnWhat.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-line bg-paper px-3 py-3 text-[11px] text-muted">
+              No jobs assigned yet. Open a job and use Assign to.
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {whoIsOnWhat.map((row) => (
+                <button
+                  key={`${row.kind}:${row.id}`}
+                  type="button"
+                  onClick={() => row.jobs[0] && onOpenJob?.(row.jobs[0].id)}
+                  className="w-full min-h-[48px] py-2 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-raised/60 rounded-md px-1 -mx-1"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-ink truncate">{row.name}</span>
+                    <span className="block text-[11px] text-muted truncate">{row.detail}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[11px] font-semibold text-ink tabular-nums">
+                      {row.jobCount} {row.jobCount === 1 ? 'job' : 'jobs'}
+                    </span>
+                    <span className="block text-[10px] text-muted">
+                      {row.nextDate ? `Next ${formatShortDate(row.nextDate)}` : 'No date'}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
         {openCard && (
           <DetailPanel

@@ -64,6 +64,10 @@ import { calculateSlopeDistanceMm } from '../utils/planGeometry';
 import { ARCHITECTURAL_FLASHING_PRESETS } from '../utils/sheetMetalGeometry';
 import { formatDate, formatNZDWithDecimals, formatTimeAgo } from '../utils/formatters';
 import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
+import {
+  buildOrderSourceFromProject,
+  writeMaterialOrder
+} from '../utils/orderWriter';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 
 // Specialized Long-Run Roofing Modules
@@ -128,6 +132,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
   );
   const selectedProject =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const expressOrderSource = useMemo(
+    () => (selectedProject ? buildOrderSourceFromProject(selectedProject) : null),
+    [selectedProject]
+  );
 
   const [activeMemberId, setActiveMemberId] = useState(
     teamMembers[0]?.id || ''
@@ -157,6 +165,8 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const [section, setSection] = useState<HubSection>('roof_map');
   const [isSiteBriefExpanded, setIsSiteBriefExpanded] = useState<boolean>(false);
   const [activeCaptureModal, setActiveCaptureModal] = useState<QuickCaptureType | null>(null);
+  const [orderReason, setOrderReason] = useState('');
+  const [orderModalGuard, setOrderModalGuard] = useState<string[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [flashingView, setFlashingView] = useState<'library' | 'orders'>('library');
   const [selectedPlanForMarkup, setSelectedPlanForMarkup] = useState<ArchitecturalPlan | null>(null);
@@ -277,25 +287,53 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const longRunStats = useMemo(() => calculateOffcutStats(longRunFacets), [longRunFacets]);
 
   const handleDispatchLongRunOrder = (order: OnsiteMaterialOrder) => {
+    if (!selectedProject) return;
+    const result = writeMaterialOrder(selectedProject, {
+      orderedBy: order.orderedBy || activeMember.name,
+      supplier: order.supplier,
+      urgency: order.urgency,
+      deliveryEtaOverride: order.deliveryEta,
+      deliverySiteAddress: order.deliverySiteAddress,
+      manualLines: order.items,
+      manualReason: order.deliveryEta
+        ? `Long-run roll-form schedule · ${order.deliveryEta}`
+        : 'Long-run roll-form schedule',
+      requireRollFormDateBeforeOrderLock: false
+    });
+    if (!result.ok || !result.order) {
+      const primary = result.issues[0];
+      triggerNotice(
+        `Order blocked: ${primary?.message || 'resolve take-off blockers before ordering.'}`
+      );
+      return;
+    }
+    const savedOrder = {
+      ...result.order,
+      orderNumber: order.orderNumber,
+      orderedBy: order.orderedBy,
+      supplier: order.supplier,
+      urgency: order.urgency,
+      deliveryEta: order.deliveryEta
+    };
     const newActivity: ActivityLogItem = {
       id: `act-${Date.now()}`,
       entityId: selectedProject.id,
       entityType: 'project',
       type: 'material_order',
-      title: `Roll-former Order Ready to Send: ${order.orderNumber}`,
-      details: `${order.items.map((i) => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}. Supplier: ${order.supplier}.`,
+      title: `Roll-former Order Ready to Send: ${savedOrder.orderNumber}`,
+      details: `${savedOrder.items.map((i) => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}. Supplier: ${savedOrder.supplier}. Reason: ${savedOrder.manualReason}.`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
     };
 
     const updatedProject: Project = {
       ...selectedProject,
-      materialOrders: [order, ...(selectedProject.materialOrders || [])],
+      materialOrders: [savedOrder, ...(selectedProject.materialOrders || [])],
       activityFeed: [newActivity, ...(selectedProject.activityFeed || [])]
     };
 
     onUpdateProject(updatedProject);
-    triggerNotice(`Order #${order.orderNumber} saved as ready to send for ${order.supplier}. Not sent.`);
+    triggerNotice(`Order #${savedOrder.orderNumber} saved as ready to send for ${savedOrder.supplier}. Not sent.`);
   };
 
   // Quick Action Form States
@@ -672,31 +710,40 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
   // 6. Save Express Order
   const handleSaveExpressOrder = () => {
-    if (!orderItemDesc.trim()) return;
-
-    const orderNum = `TRS-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrder: OnsiteMaterialOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber: orderNum,
-      projectId: selectedProject.id,
-      projectNumber: selectedProject.projectNumber,
+    if (!orderItemDesc.trim() || !selectedProject) return;
+    setOrderModalGuard([]);
+    const manualLines = [
+      {
+        id: `item-${Date.now()}`,
+        itemDescription: orderItemDesc.trim(),
+        category: 'Fixings & Metal',
+        quantity: orderItemQty,
+        unit: orderItemUnit,
+        urgencyReason: 'Onsite urgent need'
+      }
+    ];
+    const result = writeMaterialOrder(selectedProject, {
       orderedBy: activeMember.name,
       supplier: orderSupplier,
-      orderDate: new Date().toISOString().slice(0, 10),
       urgency: orderUrgency,
-      items: [
-        {
-          id: `item-${Date.now()}`,
-          itemDescription: orderItemDesc.trim(),
-          category: 'Fixings & Metal',
-          quantity: orderItemQty,
-          unit: orderItemUnit,
-          urgencyReason: 'Onsite urgent need'
-        }
-      ],
+      deliveryEtaOverride:
+        orderUrgency === 'Urgent Same-Day HIAB' ? 'Today ~2:30 PM' : 'Tomorrow 07:30 AM',
       deliverySiteAddress: selectedProject.siteAddress,
-      status: 'Sent to The Roofing Store',
-      deliveryEta: orderUrgency === 'Urgent Same-Day HIAB' ? 'Today ~2:30 PM' : 'Tomorrow 07:30 AM'
+      manualLines,
+      manualReason: orderReason,
+      requireRollFormDateBeforeOrderLock: false
+    });
+    if (!result.ok || !result.order) {
+      const messages = result.issues.map((issue) => {
+        const detail = issue.details?.slice(0, 2).join(' · ');
+        return detail ? `${issue.message} ${detail}` : issue.message;
+      });
+      setOrderModalGuard(messages);
+      return;
+    }
+    const savedOrder: OnsiteMaterialOrder = {
+      ...result.order,
+      orderNumber: `TRS-${Math.floor(1000 + Math.random() * 9000)}`
     };
 
     const newActivity: ActivityLogItem = {
@@ -705,21 +752,23 @@ export const OnsiteJobHub: React.FC<Props> = ({
       entityType: 'project',
       type: 'material_order',
       title: `Express Order: ${orderItemDesc}`,
-      details: `${orderItemQty} ${orderItemUnit} from ${orderSupplier} (${orderUrgency}). Saved as ready to send by ${activeMember.name}. Not sent.`,
+      details: `${orderItemQty} ${orderItemUnit} from ${orderSupplier} (${orderUrgency}). Reason: ${savedOrder.manualReason}. Saved as ready to send by ${activeMember.name}. Not sent.`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
     };
 
     const updatedProject: Project = {
       ...selectedProject,
-      materialOrders: [newOrder, ...(selectedProject.materialOrders || [])],
+      materialOrders: [savedOrder, ...(selectedProject.materialOrders || [])],
       activityFeed: [newActivity, ...(selectedProject.activityFeed || [])]
     };
 
     onUpdateProject(updatedProject);
     setOrderItemDesc('');
+    setOrderReason('');
+    setOrderModalGuard([]);
     setActiveCaptureModal(null);
-    triggerNotice(`Express Order #${orderNum} saved as ready to send for ${orderSupplier}. Not sent.`);
+    triggerNotice(`Express Order #${savedOrder.orderNumber} saved as ready to send for ${orderSupplier}. Not sent.`);
   };
 
   // 7. Save Quick Note
@@ -1905,7 +1954,22 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="text-xs font-bold text-slate-900">{o.supplier}</div>
+                  <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                    <span>{o.supplier}</span>
+                    {o.sourceKind === 'manual' ? (
+                      <span className="text-[9px] font-bold uppercase text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                        Manual / express
+                      </span>
+                    ) : o.sourceRevision ? (
+                      <span className="text-[9px] font-mono font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
+                        {o.sourceRevision}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {o.manualReason && (
+                    <div className="text-[10px] text-sky-700">Reason: {o.manualReason}</div>
+                  )}
 
                   <div className="text-[11px] text-slate-500">
                     {o.items.map((i) => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}
@@ -2513,7 +2577,11 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 <h3 className="text-sm font-bold text-slate-900">Express Order - The Roofing Store</h3>
               </div>
               <button
-                onClick={() => setActiveCaptureModal(null)}
+                onClick={() => {
+                  setOrderReason('');
+                  setOrderModalGuard([]);
+                  setActiveCaptureModal(null);
+                }}
                 className="text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -2560,6 +2628,34 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 />
               </div>
 
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Reason for manual / express order</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Site run short — urgent fixings for tomorrow"
+                  value={orderReason}
+                  onChange={(e) => setOrderReason(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
+                />
+              </div>
+
+              {orderModalGuard.length > 0 && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-[11px] text-rose-800 space-y-1">
+                  <div className="font-bold">Order blocked — take-off counts are not ready</div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {orderModalGuard.map((msg, idx) => (
+                      <li key={idx}>{msg}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {expressOrderSource && (expressOrderSource.blockersCount > 0 || !expressOrderSource.canLockMeasure) ? (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-800">
+                  {Math.max(expressOrderSource.blockersCount, 1)} take-off blocker(s) open. This express order will stay blocked until they are resolved.
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Quantity</label>
@@ -2588,7 +2684,11 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
-                  onClick={() => setActiveCaptureModal(null)}
+                  onClick={() => {
+                    setOrderReason('');
+                    setOrderModalGuard([]);
+                    setActiveCaptureModal(null);
+                  }}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
                 >
                   Cancel

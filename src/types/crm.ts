@@ -1179,6 +1179,24 @@ export interface OnsiteMaterialOrder {
   invoiceCostNZD?: number;
   receivedAt?: string;
   receivedBy?: string;
+  /** Where the order came from: saved take-off counts or a manual/express line. */
+  sourceKind?: 'model' | 'manual';
+  /** Fingerprint of the exact current take-off lines when the order was written. */
+  sourceFingerprint?: string;
+  /** Saved model / rule revision when the order was written. */
+  sourceRevision?: string;
+  /** Exact order lines captured from current take-off counts. */
+  sourceLines?: {
+    key: string;
+    category: string;
+    description: string;
+    quantity: number;
+    unit: string;
+  }[];
+  /** ISO time when the source snapshot was captured. */
+  sourceCapturedAt?: string;
+  /** Required reason for manual or express lines. */
+  manualReason?: string;
   /** Branch lead time in days, from the supplier register. */
   leadTimeDays?: number;
   /** Branch freight for this order, from the supplier register. */

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { displayOrderStatus } from '../utils/jobFlow';
 import { motion, useReducedMotion } from 'motion/react';
 import { getPressableProps } from '../ui/motion';
@@ -32,13 +32,7 @@ import {
   RoofPlane,
   WallPlan
 } from '../types/exactRoofing';
-import {
-  buildCompleteBomMaterialOrder,
-  buildOrderPack,
-  buildRoofBillOfMaterials,
-  exportOrderPackToCsv
-} from '../utils/exactRoofingBomBridge';
-import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
+import { exportOrderPackToCsv } from '../utils/exactRoofingBomBridge';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { generateCrewJobPackPdf } from '../utils/crewJobPackPdf';
@@ -50,6 +44,14 @@ import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { findSupplierBranch } from '../lib/suppliers';
+import {
+  buildOrderSourceFromProject,
+  diffOrderSourceLines,
+  diffStoredOrderAgainstCurrent,
+  hasScheduledRollFormDate,
+  isOrderStale,
+  writeMaterialOrder
+} from '../utils/orderWriter';
 import { formatNZD } from '../utils/formatters';
 import {
   getDefaultDeliveryMethod,
@@ -128,6 +130,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [orderGuardError, setOrderGuardError] = useState<string | null>(null);
+  const [staleBlockNotice, setStaleBlockNotice] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OnsiteMaterialOrder | null>(null);
   const [isGeneratingPack, setIsGeneratingPack] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
@@ -163,49 +166,32 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     [project]
   );
 
-  const assignableLines = useMemo(() => {
-    if (levels.length === 0) return [];
-    return getAssignableRoofLinesMultiLevel(levels, planes, assets);
-  }, [levels, planes, assets]);
+  const orderSource = useMemo(() => buildOrderSourceFromProject(project), [project]);
+  const bom = orderSource?.bom || null;
+  const orderPack = orderSource?.orderPack || null;
 
-  const bom = useMemo(() => {
-    if (planes.length === 0) return null;
-    return buildRoofBillOfMaterials({
-      planes,
-      levels,
-      layout,
-      assignments,
-      assignableLines,
-      assets
-    });
-  }, [planes, levels, layout, assignments, assignableLines, assets]);
+  // Baseline shown when this order screen opened. If saved counts change later,
+  // the screen shows exactly what changed until the user updates to current counts.
+  const [seenOrderSource, setSeenOrderSource] = useState(() => buildOrderSourceFromProject(project));
+  const [dismissedStaleFingerprint, setDismissedStaleFingerprint] = useState<string | null>(null);
+  const baselineReplacedForProjectRef = useRef<string | null>(project.id);
+  if (baselineReplacedForProjectRef.current !== project.id) {
+    baselineReplacedForProjectRef.current = project.id;
+    setSeenOrderSource(orderSource);
+    setDismissedStaleFingerprint(null);
+  }
 
-  const orderPack = useMemo(() => {
-    if (!bom || planes.length === 0) return null;
-    return buildOrderPack({
-      project,
-      planes,
-      levels,
-      layout,
-      bom,
-      assignableLines,
-      assignments,
-      libraryProfiles,
-      assets,
-      wallPlan
-    });
-  }, [
-    project,
-    planes,
-    levels,
-    layout,
-    bom,
-    assignableLines,
-    assignments,
-    libraryProfiles,
-    assets,
-    wallPlan
-  ]);
+  const staleDiff = useMemo(() => {
+    if (!seenOrderSource || !orderSource || seenOrderSource.fingerprint === orderSource.fingerprint) return [];
+    return diffOrderSourceLines(seenOrderSource.lines, orderSource.lines);
+  }, [seenOrderSource, orderSource]);
+
+  const isStale = Boolean(
+    seenOrderSource &&
+      orderSource &&
+      seenOrderSource.fingerprint !== orderSource.fingerprint &&
+      dismissedStaleFingerprint !== orderSource.fingerprint
+  );
 
   const compliance = useMemo(
     () =>
@@ -235,59 +221,49 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const exceedsMaxRunLength =
     maxSheetLengthM > companySettings.rollForming.maxRunLengthM;
 
-  const hasScheduledRollFormDate = useMemo(() => {
-    const hasRollFormEvent = (project.fieldSchedule || []).some(
-      (evt) => evt.type === 'Rollforming Start' && Boolean(evt.date)
-    );
-    return hasRollFormEvent || Boolean(project.deliveryDate);
-  }, [project.fieldSchedule, project.deliveryDate]);
-
   const handleSaveMaterialOrder = () => {
-    if (!bom || !orderPack) return;
-    if (
-      companySettings.rollForming.requireRollFormDateBeforeOrderLock &&
-      !hasScheduledRollFormDate
-    ) {
-      setOrderGuardError(
-        `Roll-forming booking required before the order can be ready (${companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.`
-      );
-      return;
-    }
+    if (!orderSource) return;
     setOrderGuardError(null);
-
-    const newOrder = buildCompleteBomMaterialOrder({
-      project,
+    const result = writeMaterialOrder(project, {
       orderedBy: activeMemberName,
       supplier,
       supplierBranch: selectedSupplierBranch,
       urgency,
       deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
-      bom,
-      includeSheets: true,
-      includeFlashings: true,
-      includeHardware: true,
-      includeUnderlay: true
+      requireRollFormDateBeforeOrderLock:
+        companySettings.rollForming.requireRollFormDateBeforeOrderLock,
+      workshopLocation: companySettings.rollForming.workshopLocation,
+      seenFingerprint: seenOrderSource?.fingerprint,
+      seenLines: seenOrderSource?.lines
     });
-    const markedOrder: OnsiteMaterialOrder = {
-      ...newOrder,
-      status: 'Sent to The Roofing Store'
-    };
 
+    if (!result.ok || !result.order) {
+      const primary = result.issues[0];
+      const lines = result.issues.length > 1 ? result.issues.map((i) => i.message).join(' ') : '';
+      setOrderGuardError(`${primary?.message || 'Order could not be saved.'}${lines ? ` ${lines}` : ''}`);
+      if (primary?.details?.length) {
+        setOrderGuardError(
+          `${primary.message} ${primary.details.slice(0, 3).join(' · ')}${lines ? ` ${lines}` : ''}`
+        );
+      }
+      return;
+    }
+
+    const newOrder = result.order;
     const snapshotModel: ExactRoofModelSnapshot = {
       ...(model as ExactRoofModelSnapshot),
       planes,
       levels,
       layout: layout ?? undefined,
       flashingAssignments: assignments,
-      bom
+      bom: orderSource.bom
     };
-
     const envelope = buildEnvelopeSnapshot({
       kind: 'measured',
       revision: (project.roofPlanModel?.envelopeSnapshot?.revision || 0) + 1,
       model: snapshotModel,
-      bom,
-      orderPack,
+      bom: orderSource.bom,
+      orderPack: orderSource.orderPack,
       areaSanity: { ok: true }
     });
 
@@ -299,15 +275,85 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       companySettings.delivery.defaultSiteAccessNote.trim()
         ? { siteAccessNote: companySettings.delivery.defaultSiteAccessNote.trim() }
         : {}),
-      materialOrders: [markedOrder, ...(project.materialOrders || [])],
+      materialOrders: [newOrder, ...(project.materialOrders || [])],
       roofPlanModel: {
         ...(project.roofPlanModel || {}),
-        bom,
-        orderPack,
+        bom: orderSource.bom,
+        orderPack: orderSource.orderPack,
         envelopeSnapshot: envelope
       }
     });
-    setSavedNotice(`Saved order ${markedOrder.orderNumber} as ready to send (${markedOrder.items.length} lines). It has not been sent.`);
+    setDismissedStaleFingerprint(null);
+    setSavedNotice(
+      `Saved order ${newOrder.orderNumber} as ready to send (${newOrder.items.length} lines) from current counts. It has not been sent.`
+    );
+    setTimeout(() => setSavedNotice(null), 4000);
+  };
+
+  const handleUpdateToCurrentCounts = () => {
+    if (orderSource) {
+      setSeenOrderSource(orderSource);
+      setDismissedStaleFingerprint(null);
+      setOrderGuardError(null);
+    }
+  };
+
+  const handleRefreshStaleOrders = () => {
+    if (!orderSource || !project) return;
+    const staleOrders = (project.materialOrders || []).filter((order) =>
+      isOrderStale(order, orderSource)
+    );
+    if (staleOrders.length === 0) {
+      setSeenOrderSource(orderSource);
+      setStaleBlockNotice(null);
+      return;
+    }
+    const refreshedIds = new Set(staleOrders.map((order) => order.id));
+    const result = writeMaterialOrder(project, {
+      orderedBy: activeMemberName,
+      supplier,
+      supplierBranch: selectedSupplierBranch,
+      urgency,
+      deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
+      requireRollFormDateBeforeOrderLock:
+        companySettings.rollForming.requireRollFormDateBeforeOrderLock,
+      workshopLocation: companySettings.rollForming.workshopLocation,
+      seenFingerprint: orderSource.fingerprint,
+      seenLines: orderSource.lines,
+      nowIso: new Date().toISOString()
+    });
+    if (!result.ok || !result.order) {
+      const primary = result.issues[0];
+      setStaleBlockNotice(
+        `Cannot refresh stale orders: ${primary?.message || 'resolve blockers first.'}`
+      );
+      return;
+    }
+    const refreshed = result.order;
+    const timestamp = Date.now();
+    const updatedOrders = (project.materialOrders || []).map((order) =>
+      refreshedIds.has(order.id)
+        ? {
+            ...order,
+            items: refreshed.items.map((item, idx) => ({
+              ...item,
+              id: `${order.id}-ref-${timestamp}-${idx + 1}`
+            })),
+            sourceKind: refreshed.sourceKind,
+            sourceFingerprint: refreshed.sourceFingerprint,
+            sourceRevision: refreshed.sourceRevision,
+            sourceLines: refreshed.sourceLines,
+            sourceCapturedAt: refreshed.sourceCapturedAt,
+            trspoReference: undefined
+          }
+        : order
+    );
+    onUpdateProject({ ...project, materialOrders: updatedOrders });
+    setSeenOrderSource(orderSource);
+    setStaleBlockNotice(null);
+    setSavedNotice(
+      `Refreshed ${staleOrders.length} stale order${staleOrders.length === 1 ? '' : 's'} to current counts. Export and dispatch are unblocked.`
+    );
     setTimeout(() => setSavedNotice(null), 4000);
   };
 
@@ -562,6 +608,102 @@ export const TakeoffOrderStage: React.FC<Props> = ({
           </div>
         )}
 
+        {staleBlockNotice && (
+          <div className="px-3 py-2 rounded-lg bg-amber-950/60 border border-amber-500/50 text-xs text-amber-100 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{staleBlockNotice}</span>
+          </div>
+        )}
+
+        {isStale && orderSource && (
+          <div className="rounded-xl bg-amber-950/60 border border-amber-500/60 p-3 space-y-2 text-xs text-amber-100">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="font-extrabold text-amber-200">
+                  Counts changed since this order screen opened. Order is stale.
+                </div>
+                <div className="text-amber-100/90 text-[11px] mt-0.5">
+                  Update to current counts before you save an order. No order will be written from old counts.
+                </div>
+              </div>
+            </div>
+            {staleDiff.length > 0 && (
+              <div className="rounded-lg bg-slate-950/50 border border-amber-500/30 divide-y divide-amber-500/20">
+                {staleDiff.slice(0, 8).map((diffItem) => (
+                  <div key={diffItem.key} className="px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums">
+                    <span className="text-[11px] text-amber-50/90 break-words">{diffItem.description}</span>
+                    <span className={`font-mono font-bold shrink-0 text-[11px] ${
+                      diffItem.delta > 0 ? 'text-amber-200' : 'text-sky-200'
+                    }`}>
+                      {diffItem.change === 'added' ? 'new ' : diffItem.change === 'removed' ? 'removed ' : ''}
+                      {diffItem.previousQuantity !== diffItem.currentQuantity
+                        ? `${diffItem.previousQuantity} → ${diffItem.currentQuantity} (${diffItem.delta > 0 ? '+' : ''}${diffItem.delta})`
+                        : diffItem.currentQuantity}
+                    </span>
+                  </div>
+                ))}
+                {staleDiff.length > 8 && (
+                  <div className="px-2.5 py-1.5 text-[11px] text-amber-200/80">
+                    + {staleDiff.length - 8} more changed line{staleDiff.length - 8 === 1 ? '' : 's'}
+                  </div>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleUpdateToCurrentCounts}
+              className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer w-full sm:w-auto"
+            >
+              Update to current counts
+            </button>
+          </div>
+        )}
+
+        {orderSource && (orderSource.blockersCount > 0 || !orderSource.canLockMeasure) && (
+          <div className="rounded-xl bg-rose-950/50 border border-rose-500/40 p-3 space-y-1.5 text-xs text-rose-100">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold text-rose-200">
+                  {Math.max(orderSource.blockersCount, 1)} take-off blocker{orderSource.blockersCount === 1 ? '' : 's'} open — ordering is blocked.
+                </div>
+                <div className="text-[11px] text-rose-100/80">
+                  Resolve these in the roof model before you save an order.
+                </div>
+              </div>
+            </div>
+            {orderSource.completenessIssues.length > 0 && (
+              <ul className="list-disc pl-8 space-y-0.5 text-[11px] text-rose-100/90">
+                {orderSource.completenessIssues.slice(0, 5).map((issue: any, idx: number) => (
+                  <li key={idx}>{issue.message || issue.title || issue.description || issue.code}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {orderSource?.dirtyFaces && (
+          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>Roof faces have unsaved changes. Rebuild and save the roof model before ordering.</span>
+          </div>
+        )}
+
+        {orderSource && !hasScheduledRollFormDate(project) && companySettings.rollForming.requireRollFormDateBeforeOrderLock && (
+          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Roll-forming booking required before ordering ({companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.</span>
+          </div>
+        )}
+
+        {orderSource?.areaSanityWarning && (
+          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>Area sanity check failed: {orderSource.areaSanityWarning}</span>
+          </div>
+        )}
+
         {savedNotice && (
           <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -770,21 +912,46 @@ export const TakeoffOrderStage: React.FC<Props> = ({
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {(project.materialOrders || []).map((ord) => (
+              {(project.materialOrders || []).map((ord) => {
+                const orderStale = isOrderStale(ord, orderSource);
+                const orderStaleDiff = orderStale && orderSource ? diffStoredOrderAgainstCurrent(ord, orderSource) : [];
+                return (
                 <div
                   key={ord.id}
-                  className="p-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] flex items-center justify-between gap-3 text-xs"
+                  className={`p-2.5 rounded-lg bg-[var(--bench-input)] border flex flex-col gap-2 text-xs ${
+                    orderStale ? 'border-amber-500/60' : 'border-[color:var(--bench-border)]'
+                  }`}
                 >
+                  <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-mono font-bold text-white flex items-center gap-2">
+                    <div className="font-mono font-bold text-white flex flex-wrap items-center gap-2">
                       <span>{ord.orderNumber}</span>
                       <span className="text-[11px] font-sans font-medium text-emerald-300">
                         · {displayOrderStatus(ord.status)}
                       </span>
+                      {ord.sourceKind === 'manual' ? (
+                        <span className="text-[10px] font-sans font-bold uppercase text-sky-300 bg-sky-500/10 border border-sky-500/30 px-1.5 py-0.5 rounded">
+                          Manual
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-sans font-mono text-slate-300">
+                          {ord.sourceRevision || 'no source'}
+                        </span>
+                      )}
+                      {orderStale && (
+                        <span className="text-[10px] font-sans font-bold uppercase text-amber-200 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded">
+                          Stale
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-300 truncate">
                       {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
                     </div>
+                    {ord.manualReason && (
+                      <div className="text-[11px] text-sky-200 mt-0.5">
+                        Reason: {ord.manualReason}
+                      </div>
+                    )}
                     {orderInvoiceCostNZD(ord) > 0 ? (
                       <div className="text-[11px] text-emerald-300 mt-0.5">
                         Invoice {ord.invoiceNumber || '(no number)'} ·{' '}
@@ -807,7 +974,15 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={orderStale}
+                    title={orderStale ? 'Stale order: update to current counts before exporting or dispatching.' : undefined}
                     onClick={() => {
+                      if (orderStale) {
+                        setStaleBlockNotice(
+                          `Order ${ord.orderNumber} is stale. Use “Update to current counts” on the order before export or dispatch.`
+                        );
+                        return;
+                      }
                       const csvRows = [
                         'Category,Item,Quantity,Unit',
                         ...ord.items.map(
@@ -817,14 +992,42 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                       ].join('\n');
                       downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
                     }}
-                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-[color:var(--bench-border)] text-slate-100 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>CSV</span>
                   </button>
                   </div>
+                  </div>
+                  {orderStale && (
+                    <div className="rounded-lg bg-amber-950/50 border border-amber-500/40 p-2.5 space-y-1.5">
+                      <div className="text-[11px] font-bold text-amber-200">
+                        Stale order — counts changed since this order was written. Export and dispatch blocked until refreshed.
+                      </div>
+                      {orderStaleDiff.length > 0 && (
+                        <div className="space-y-0.5 text-[10px] tabular-nums text-amber-100/90">
+                          {orderStaleDiff.slice(0, 4).map((d) => (
+                            <div key={d.key} className="flex justify-between gap-2">
+                              <span className="truncate">{d.description}</span>
+                              <span className="font-mono shrink-0">
+                                {d.previousQuantity} → {d.currentQuantity} ({d.delta > 0 ? '+' : ''}{d.delta})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleRefreshStaleOrders}
+                        className="min-h-[40px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        Update to current counts
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

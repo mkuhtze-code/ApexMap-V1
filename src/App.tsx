@@ -60,6 +60,7 @@ import {
 import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
+import { SalesOrdersList } from './components/SalesOrdersList';
 import { ClientPortal } from './components/ClientPortal';
 import { ClientVariationPage } from './components/ClientVariationPage';
 import { fetchClientQuote, fetchClientQuoteStatuses } from './lib/clientQuoteApi';
@@ -516,6 +517,7 @@ export default function App() {
       } else if (
         tabParam === 'operation' ||
         tabParam === 'projects' ||
+        tabParam === 'sales_orders' ||
         tabParam === 'flashing_designer' ||
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
@@ -1900,6 +1902,13 @@ export default function App() {
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onAddInspection={handleAddInspection}
+                />
+              )}
+
+              {activeTab === 'sales_orders' && (
+                <SalesOrdersList
+                  projects={visibleProjects}
+                  onOpenJob={handleOpenProjectDetails}
                 />
               )}
 

@@ -33,6 +33,7 @@ export type NavTab =
   | 'leads'
   | 'projects'
   | 'quotes'
+  | 'sales_orders'
   | 'approvals'
   | 'exact_roofing'
   | 'schedule'
@@ -94,7 +95,7 @@ interface NavGroupConfig {
 }
 
 function resolveOwningGroup(tab: NavTab): GroupId | null {
-  if (['status_board', 'projects', 'leads', 'quotes'].includes(tab)) return 'jobs';
+  if (['status_board', 'projects', 'leads', 'quotes', 'sales_orders'].includes(tab)) return 'jobs';
   if (tab === 'exact_roofing') return 'studio';
   if (['flashing_designer', 'flashing_library', 'flashing_orders'].includes(tab)) return 'flashings';
   if (['schedule', 'site_visit'].includes(tab)) return 'schedule_site';
@@ -240,7 +241,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FolderKanban,
       active:
         !isClientPortalMode &&
-        ['status_board', 'projects', 'leads', 'quotes'].includes(activeTab),
+        ['status_board', 'projects', 'leads', 'quotes', 'sales_orders'].includes(activeTab),
       count: activeProjectsCount > 0 ? activeProjectsCount : undefined,
       children: [
         {
@@ -270,6 +271,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           subtitle: selectedProject ? 'Job scoped' : undefined,
           active: !isClientPortalMode && activeTab === 'quotes',
           onSelect: () => navigateTo('quotes')
+        },
+        {
+          id: 'sales_orders',
+          label: 'Sales Orders',
+          subtitle: 'Accepted quotes',
+          active: !isClientPortalMode && activeTab === 'sales_orders',
+          onSelect: () => navigateTo('sales_orders')
         }
       ]
     },

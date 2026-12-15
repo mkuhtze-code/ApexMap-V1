@@ -12,6 +12,7 @@ import { ProjectEventRow, ProjectMemberRow } from '../types/database';
 import { formatNZD, formatDate } from '../utils/formatters';
 import { PlanMarkupTool } from './PlanMarkupTool';
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import { SalesOrdersPanel } from './SalesOrdersPanel';
 import { VariationsPanel } from './VariationsPanel';
 import { jobMaterialCostNZD, roundCostNZD } from '../utils/materialOrderCost';
 import {
@@ -909,6 +910,17 @@ export const ProjectProgress: React.FC<Props> = ({
                   onUpdateProject={onUpdateProject}
                 />
               </div>
+
+              {/* Sales orders for this job */}
+              {((selectedProject.salesOrders || []).length > 0 || linkedQuote?.status === 'accepted') && (
+                <div className="p-4 sm:p-6 border-t border-slate-100 bg-white">
+                  <SalesOrdersPanel
+                    project={selectedProject}
+                    linkedQuote={linkedQuote}
+                    onUpdateProject={onUpdateProject}
+                  />
+                </div>
+              )}
 
               {/* Row 3: Google Drive & Drawings */}
               <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

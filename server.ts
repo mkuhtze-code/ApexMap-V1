@@ -2398,7 +2398,7 @@ app.post('/api/mcp/tools/:toolName', async (req, res) => {
 function clientQuoteErrorStatus(error: ClientQuoteError): number {
   if (error.code === 'not_found') return 404;
   if (error.code === 'conflict') return 409;
-  if (error.code === 'expired' || error.code === 'revoked') return 410;
+  if (error.code === 'expired' || error.code === 'revoked' || error.code === 'superseded') return 410;
   if (error.code === 'storage') return 500;
   return 400;
 }

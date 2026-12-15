@@ -4,12 +4,15 @@ import {
   getEffectiveQuoteStatus, 
   getDaysUntilExpiry,
   createNewQuoteVersion,
+  createDraftRevisionFromIssuedQuote,
   canApplyPriceMatrix,
   recalculateQuoteWithMatrix,
   switchQuoteMaterialAndProfile,
   acceptQuoteByClient
 } from '../quoteVersioning';
 import { Quote, MasterPricingCatalogue, Project } from '../../types/crm';
+import { regenerateQuoteVersionWithMatrix } from '../pricingMatrix';
+import { hasQuoteContentChanged } from '../quoteImmutability';
 
 const mockCatalogue: any = {
   lastUpdatedDate: '2026-03-20',
@@ -184,4 +187,49 @@ if (
   throw new Error('Acceptance must record the supplied IP address');
 }
 
-console.log('ALL 6 QUOTE VERSIONING & IMMUTABILITY TESTS PASSED DETERMINISTICALLY! ✓');
+// Test 7: Issued quote edits create a draft revision, keeping the issued version live
+const draftV2 = createDraftRevisionFromIssuedQuote(
+  mockQuote,
+  'Client asked for a revised price',
+  'Test Staff',
+  { totalNZD: 41000 }
+);
+console.log(`Test 7: Draft revision -> ${draftV2.quoteNumber} (${draftV2.status}), supersedes ${draftV2.supersedesId}`);
+if (
+  draftV2.status !== 'draft' ||
+  draftV2.version !== 2 ||
+  draftV2.supersedesId !== mockQuote.id ||
+  draftV2.clientToken !== undefined ||
+  draftV2.totalNZD !== 41000
+) {
+  throw new Error('Draft revision must increment version, keep old link and carry the change');
+}
+if (!hasQuoteContentChanged(mockQuote, { ...mockQuote, totalNZD: 1 })) {
+  throw new Error('A price change must count as changed quote content');
+}
+if (!hasQuoteContentChanged(mockQuote, { ...mockQuote, costTotalNZD: 1 })) {
+  throw new Error('A cost change must count as changed quote content');
+}
+if (
+  hasQuoteContentChanged(mockQuote, {
+    ...mockQuote,
+    status: 'viewed_by_client',
+    clientToken: 'different-token-value',
+    isLocked: true
+  })
+) {
+  throw new Error('Lifecycle and link fields must not count as changed quote content');
+}
+const regeneratedFromDraft = regenerateQuoteVersionWithMatrix({
+  previousQuote: draftV2,
+  targetProfile: 'Super Seam 38mm',
+  targetMaterial: '0.55mm Vitor+® Marine',
+  targetPanSizeMm: 450,
+  reason: 'Spec changed while revising',
+  actor: 'Test Staff'
+});
+if (regeneratedFromDraft.newQuote.supersedesId !== mockQuote.id) {
+  throw new Error('Issuing a draft revision must supersede the live version, not the draft');
+}
+
+console.log('ALL 7 QUOTE VERSIONING & IMMUTABILITY TESTS PASSED DETERMINISTICALLY! ✓');

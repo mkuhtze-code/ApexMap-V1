@@ -171,7 +171,10 @@ export function createNewQuoteVersion(
     createdAt: todayDate,
     expiresAt: validUntil,
     clientToken: generateClientQuoteToken(newQuoteId, nextVersion),
-    supersedesId: previousQuote.id,
+    supersedesId:
+      previousQuote.status === 'draft' || previousQuote.status === 'superseded'
+        ? previousQuote.supersedesId || previousQuote.id
+        : previousQuote.id,
     supersededById: undefined,
     supersededAt: undefined,
     supersededReason: undefined,
@@ -189,6 +192,67 @@ export function createNewQuoteVersion(
 /**
  * Re-prices eligible open quote line items against current Master Matrix Pricing
  */
+/**
+ * Creates the next numbered quote as a draft. The currently issued version
+ * stays untouched and keeps its live client link until the draft is issued.
+ */
+export function createDraftRevisionFromIssuedQuote(
+  previousQuote: Quote,
+  reason: string,
+  actor: string = 'Marcus Kuhtze (Staff)',
+  changes?: Partial<Quote>
+): Quote {
+  const nowIso = new Date().toISOString();
+  const todayDate = nowIso.split('T')[0];
+  const currentVersion = previousQuote.version || 1;
+  const nextVersion = currentVersion + 1;
+  const baseNumber = previousQuote.baseQuoteNumber || previousQuote.quoteNumber.replace(/-v\d+.*$/, '');
+  const newQuoteNumber = `${baseNumber}-v${nextVersion}`;
+  const newQuoteId = `q-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const expiresAt = calculateQuoteValidUntil(todayDate);
+
+  const auditEntry: QuoteAuditEntry = {
+    id: `aud-${Date.now()}-drf`,
+    timestamp: nowIso,
+    action: 'created',
+    actor,
+    actorType: 'staff',
+    details: `Draft Version ${nextVersion} created from ${previousQuote.quoteNumber}. ${reason}`,
+    versionNumber: nextVersion
+  };
+
+  return {
+    ...previousQuote,
+    ...changes,
+    id: newQuoteId,
+    quoteNumber: newQuoteNumber,
+    baseQuoteNumber: baseNumber,
+    version: nextVersion,
+    versionLabel: `v${nextVersion}.0`,
+    revision: `Rev ${String.fromCharCode(64 + nextVersion)}`,
+    status: 'draft',
+    isLocked: false,
+    issueDate: undefined,
+    validUntil: undefined,
+    createdAt: todayDate,
+    expiresAt,
+    clientToken: undefined,
+    supersedesId:
+      previousQuote.status === 'draft' || previousQuote.status === 'superseded'
+        ? previousQuote.supersedesId || previousQuote.id
+        : previousQuote.id,
+    supersededById: undefined,
+    supersededAt: undefined,
+    supersededReason: undefined,
+    clientSignature: undefined,
+    signedAt: undefined,
+    acceptedBy: undefined,
+    declinedReason: undefined,
+    clientAmendmentRequest: undefined,
+    auditTrail: [auditEntry, ...(previousQuote.auditTrail || [])]
+  };
+}
+
 export function recalculateQuoteWithMatrix(
   quote: Quote,
   catalogue: MasterPricingCatalogue,

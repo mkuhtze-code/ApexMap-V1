@@ -579,7 +579,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Ready to Dispatch Long-Run Order to {supplier}
+                  Ready to Send Long-Run Order to {supplier}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Project: {project.projectNumber} · {project.title}
@@ -626,7 +626,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
                   className="flex-1 sm:flex-initial px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Truck className="w-4 h-4" />
-                  <span>Confirm &amp; Transmit Order</span>
+                  <span>Save ready to send</span>
                 </button>
               </div>
             </div>

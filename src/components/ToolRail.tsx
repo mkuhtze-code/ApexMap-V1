@@ -41,11 +41,12 @@ type RailItem =
       active: boolean;
     };
 
+// Display order follows the job line: Map -> Price -> Quote -> Order.
 const TOOL_ITEMS: { id: ActiveToolId; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'measure_model', label: 'Measure', icon: Compass },
   { id: 'flashings', label: 'Flashings', icon: PenTool },
-  { id: 'takeoff_order', label: 'Order', icon: Package },
   { id: 'quote_proposal', label: 'Quote', icon: FileText },
+  { id: 'takeoff_order', label: 'Order', icon: Package },
   { id: 'site_install', label: 'Site', icon: HardHat }
 ];
 

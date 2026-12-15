@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { displayOrderStatus } from '../utils/jobFlow';
 import { motion, useReducedMotion } from 'motion/react';
 import { getPressableProps } from '../ui/motion';
 import {
@@ -243,7 +244,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       !hasScheduledRollFormDate
     ) {
       setOrderGuardError(
-        `Roll-forming booking required before order lock (${companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.`
+        `Roll-forming booking required before the order can be ready (${companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.`
       );
       return;
     }
@@ -301,7 +302,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         envelopeSnapshot: envelope
       }
     });
-    setSavedNotice(`Saved supplier order ${markedOrder.orderNumber} (${markedOrder.items.length} lines).`);
+    setSavedNotice(`Saved order ${markedOrder.orderNumber} as ready to send (${markedOrder.items.length} lines). It has not been sent.`);
     setTimeout(() => setSavedNotice(null), 4000);
   };
 
@@ -445,7 +446,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Lock Order</span>
+                  <span>Ready to send</span>
                 </motion.button>
 
                 <motion.button
@@ -690,7 +691,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <ClipboardList className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Saved Supplier Orders ({(project.materialOrders || []).length})</span>
+                <span>Orders ({(project.materialOrders || []).length})</span>
               </span>
               <button
                 type="button"
@@ -710,7 +711,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     <div className="font-mono font-bold text-white flex items-center gap-2">
                       <span>{ord.orderNumber}</span>
                       <span className="text-[11px] font-sans font-medium text-emerald-300">
-                        · {ord.status}
+                        · {displayOrderStatus(ord.status)}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-300 truncate">

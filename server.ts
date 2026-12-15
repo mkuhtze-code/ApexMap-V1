@@ -44,6 +44,7 @@ import {
   getClientQuote,
   publishClientQuote,
   revokeClientQuote,
+  submitClientQuoteReply,
   syncClientQuotes
 } from './src/server/quoteStore';
 import { requireStaffActor } from './src/server/staffAuth';
@@ -2524,6 +2525,50 @@ app.post('/api/client-quotes/:quoteId/accept', async (req, res) => {
     }
     console.error('Client quote accept error:', error);
     return res.status(500).json({ ok: false, error: 'The quote could not be accepted.' });
+  }
+});
+
+app.post('/api/client-quotes/:quoteId/replies', async (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const token = typeof body.token === 'string' ? body.token : '';
+  const kind = typeof body.kind === 'string' ? body.kind : '';
+  const message = typeof body.message === 'string' ? body.message : '';
+  const replyId = typeof body.replyId === 'string' ? body.replyId : undefined;
+  const authorName = typeof body.authorName === 'string' ? body.authorName : undefined;
+  const authorEmail = typeof body.authorEmail === 'string' ? body.authorEmail : undefined;
+  const photoName = typeof body.photoName === 'string' ? body.photoName : undefined;
+  const photoDataUrl = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
+
+  if (!allowClientQuoteAttempt(`reply:${req.ip}:${req.params.quoteId}`)) {
+    return res
+      .status(429)
+      .json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
+
+  try {
+    const record = await submitClientQuoteReply({
+      quoteId: req.params.quoteId,
+      token,
+      kind: kind as Parameters<typeof submitClientQuoteReply>[0]['kind'],
+      message,
+      replyId,
+      authorName,
+      authorEmail,
+      photoName,
+      photoDataUrl,
+      ipAddress: req.ip
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof ClientQuoteError) {
+      return res.status(clientQuoteErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client quote reply error:', error);
+    return res.status(500).json({ ok: false, error: 'Your reply could not be saved.' });
   }
 });
 

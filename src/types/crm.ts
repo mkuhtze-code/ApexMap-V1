@@ -773,6 +773,27 @@ export type QuoteStatus =
   | 'superseded' 
   | 'cancelled';
 
+export type ClientQuoteReplyKind =
+  | 'question'
+  | 'photo'
+  | 'change_request'
+  | 'pricing_request'
+  | 'decline'
+  | 'colour_confirmation';
+
+export interface ClientQuoteReply {
+  id: string;
+  kind: ClientQuoteReplyKind;
+  message: string;
+  authorName?: string;
+  authorEmail?: string;
+  createdAt: string;
+  version: number;
+  ipAddress?: string;
+  photoName?: string;
+  photoDataUrl?: string;
+}
+
 export interface QuoteAuditEntry {
   id: string;
   timestamp: string;
@@ -831,6 +852,16 @@ export interface Quote {
     signatureUrl?: string;
   };
   declinedReason?: string;
+  // Reply and follow-up clock state. These are stored outside the issued offer
+  // content so adding a reply never creates a new quote version.
+  sentAt?: string;
+  followUpDays?: number;
+  followUpDueDate?: string;
+  followUpOwner?: string;
+  nextAction?: string;
+  lastContactAt?: string;
+  lastContactNote?: string;
+  clientReplies?: ClientQuoteReply[];
   clientAmendmentRequest?: string | {
     requestedAt: string;
     message: string;

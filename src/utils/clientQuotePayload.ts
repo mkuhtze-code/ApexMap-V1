@@ -90,7 +90,15 @@ const CLIENT_HIDDEN_KEYS = new Set([
   'unitCostNZD',
   'costNZD',
   'costPerUnitNZD',
-  'internalNotes'
+  'internalNotes',
+  'sentAt',
+  'followUpDays',
+  'followUpDueDate',
+  'followUpOwner',
+  'nextAction',
+  'lastContactAt',
+  'lastContactNote',
+  'clientReplies'
 ]);
 
 function stripHiddenKeys(value: unknown): void {

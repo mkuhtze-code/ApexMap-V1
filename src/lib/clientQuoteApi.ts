@@ -1,9 +1,16 @@
-import type { Project, Quote, QuoteStatus } from '../types/crm';
+import type {
+  ClientQuoteReply,
+  ClientQuoteReplyKind,
+  Project,
+  Quote,
+  QuoteStatus
+} from '../types/crm';
 import { supabase } from './supabase';
 
 export interface SharedClientQuote {
   quote: Quote;
   project: Project;
+  replies?: ClientQuoteReply[];
 }
 
 export interface ClientQuoteStatusUpdate {
@@ -20,6 +27,7 @@ export interface ClientQuoteStatusUpdate {
   supersededAt?: string;
   supersededByQuoteId?: string;
   supersededByVersion?: number;
+  replies?: ClientQuoteReply[];
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -58,7 +66,11 @@ export async function publishClientQuote(
   if (!response.ok) {
     throw new Error(String(body.error || 'The client quote link could not be saved.'));
   }
-  return { quote: body.quote as Quote, project: body.project as Project };
+  return {
+    quote: body.quote as Quote,
+    project: body.project as Project,
+    ...(Array.isArray(body.replies) ? { replies: body.replies as ClientQuoteReply[] } : {})
+  };
 }
 
 /** Load a shared quote only when the id and token both match. */
@@ -75,7 +87,51 @@ export async function fetchClientQuote(
   if (!response.ok) {
     throw new Error(String(body.error || 'The client quote could not be loaded.'));
   }
-  return { quote: body.quote as Quote, project: body.project as Project };
+  return {
+    quote: body.quote as Quote,
+    project: body.project as Project,
+    ...(Array.isArray(body.replies) ? { replies: body.replies as ClientQuoteReply[] } : {})
+  };
+}
+
+/** Save a client reply on the server so it survives refresh and reaches staff. */
+export async function submitClientQuoteReply(params: {
+  quoteId: string;
+  token: string;
+  kind: ClientQuoteReplyKind;
+  message?: string;
+  replyId?: string;
+  authorName?: string;
+  authorEmail?: string;
+  photoName?: string;
+  photoDataUrl?: string;
+}): Promise<SharedClientQuote> {
+  const response = await fetch(
+    `/api/client-quotes/${encodeURIComponent(params.quoteId)}/replies`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: params.token,
+        kind: params.kind,
+        message: params.message,
+        replyId: params.replyId,
+        authorName: params.authorName,
+        authorEmail: params.authorEmail,
+        photoName: params.photoName,
+        photoDataUrl: params.photoDataUrl
+      })
+    }
+  );
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(String(body.error || 'Your reply could not be saved.'));
+  }
+  return {
+    quote: body.quote as Quote,
+    project: body.project as Project,
+    ...(Array.isArray(body.replies) ? { replies: body.replies as ClientQuoteReply[] } : {})
+  };
 }
 
 /** Accept a quote on the server so the token and client IP are checked there. */
@@ -103,7 +159,11 @@ export async function acceptClientQuote(params: {
   if (!response.ok) {
     throw new Error(String(body.error || 'The quote could not be accepted.'));
   }
-  return { quote: body.quote as Quote, project: body.project as Project };
+  return {
+    quote: body.quote as Quote,
+    project: body.project as Project,
+    ...(Array.isArray(body.replies) ? { replies: body.replies as ClientQuoteReply[] } : {})
+  };
 }
 
 /** Staff-only: revoke a client link. The old link stops working. */

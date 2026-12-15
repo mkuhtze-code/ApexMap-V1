@@ -21,7 +21,15 @@ const LIFECYCLE_FIELDS = new Set([
   'oneDriveSyncStatus',
   'oneDriveFolderUrl',
   'lastTakeoffAppliedAt',
-  'lastTakeoffSource'
+  'lastTakeoffSource',
+  'sentAt',
+  'followUpDays',
+  'followUpDueDate',
+  'followUpOwner',
+  'nextAction',
+  'lastContactAt',
+  'lastContactNote',
+  'clientReplies'
 ]);
 
 function canonicalise(value: unknown): unknown {

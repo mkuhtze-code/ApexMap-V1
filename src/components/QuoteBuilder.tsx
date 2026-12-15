@@ -93,6 +93,13 @@ import {
   type ClientQuoteStatusUpdate
 } from '../lib/clientQuoteApi';
 import { formatQuoteVersion, hasQuoteContentChanged } from '../utils/quoteImmutability';
+import {
+  addCalendarDaysIso,
+  evaluateQuoteFollowUp,
+  getQuoteFollowUpDueDate,
+  normalizeFollowUpDays,
+  updateQuoteFollowUpSettings
+} from '../utils/quoteFollowUp';
 import { 
   MODULAR_COIL_MATERIALS, 
   MODULAR_TRAY_PROFILES, 
@@ -418,6 +425,29 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [showFormulaColumn, setShowFormulaColumn] = useState(false);
   const [showSupplierColumn, setShowSupplierColumn] = useState(false);
   const [isQuoteActionsOpen, setIsQuoteActionsOpen] = useState(false);
+  const activeFollowUp = evaluateQuoteFollowUp(activeQuote);
+  const isOpenFollowUpQuote = ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
+    activeQuote.status
+  );
+  const showFollowUpSettings = isOpenFollowUpQuote || activeQuote.status === 'draft';
+  const quoteReplies = [...(activeQuote.clientReplies || [])].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+  const replyKindLabel: Record<string, string> = {
+    question: 'Question',
+    photo: 'Photo',
+    change_request: 'Change request',
+    pricing_request: 'Pricing request',
+    decline: 'Declined',
+    colour_confirmation: 'Colour confirmation'
+  };
+  const handleFollowUpSettings = (patch: {
+    followUpDays?: number;
+    followUpOwner?: string;
+    nextAction?: string;
+  }) => {
+    persistQuoteUpdate(updateQuoteFollowUpSettings(activeQuote, patch));
+  };
 
   // Active cell in formula bar
   const [selectedCellInfo, setSelectedCellInfo] = useState<{ rowId: string; colKey: string; cellLabel: string; value: string }>({
@@ -1277,12 +1307,18 @@ export const QuoteBuilder: React.FC<Props> = ({
       generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
     const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
 
+    const followUpDays = normalizeFollowUpDays(activeQuote.followUpDays);
     const updated: Quote = {
       ...activeQuote,
       status: 'sent',
       issueDate: today,
       validUntil: expiryDate,
       expiresAt: expiryDate,
+      sentAt: new Date().toISOString(),
+      followUpDays,
+      followUpDueDate: addCalendarDaysIso(today, followUpDays),
+      followUpOwner: activeQuote.followUpOwner || 'Archtech team',
+      nextAction: activeQuote.nextAction || 'Gentle reminder',
       clientToken: token,
       clientManageToken: manageToken
     };
@@ -3017,6 +3053,120 @@ export const QuoteBuilder: React.FC<Props> = ({
                       {formatQuoteVersion(liveVersionNumber)} until you send this draft.
                     </div>
                   ) : null}
+                </div>
+              )}
+              {showFollowUpSettings && (
+                <div
+                  data-testid="quote-follow-up-panel"
+                  className="mt-2 rounded-lg border border-line bg-raised/70 px-2.5 py-2 text-[11px] text-ink-2 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">Client follow-up clock</span>
+                    <span
+                      className={`font-semibold ${
+                        activeFollowUp.needsFollowUp ? 'text-warning' : 'text-ink-2'
+                      }`}
+                    >
+                      {activeQuote.status === 'draft'
+                        ? 'Starts when sent'
+                        : activeFollowUp.needsFollowUp
+                          ? activeFollowUp.dueToday
+                            ? 'Follow-up due today'
+                            : `Quiet ${activeFollowUp.daysOverdue}d · follow up now`
+                          : activeFollowUp.dueDate
+                            ? `Follow-up due ${formatDate(activeFollowUp.dueDate)}`
+                            : 'No follow-up date'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Remind after</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={normalizeFollowUpDays(activeQuote.followUpDays)}
+                        onChange={(e) =>
+                          handleFollowUpSettings({ followUpDays: Number(e.target.value) })
+                        }
+                        aria-label="Follow-up days after sending"
+                        className="h-8 w-14 rounded-md border border-line bg-surface px-2 text-ink tabular-nums focus:outline-none focus:border-cobalt"
+                      />
+                      <span>days</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Owner</span>
+                      <input
+                        type="text"
+                        value={activeQuote.followUpOwner || ''}
+                        onChange={(e) =>
+                          handleFollowUpSettings({ followUpOwner: e.target.value })
+                        }
+                        placeholder="Archtech team"
+                        aria-label="Follow-up owner"
+                        className="h-8 w-32 rounded-md border border-line bg-surface px-2 text-ink focus:outline-none focus:border-cobalt"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Next</span>
+                      <input
+                        type="text"
+                        value={activeQuote.nextAction || ''}
+                        onChange={(e) =>
+                          handleFollowUpSettings({ nextAction: e.target.value })
+                        }
+                        placeholder="Gentle reminder"
+                        aria-label="Follow-up next action"
+                        className="h-8 w-36 rounded-md border border-line bg-surface px-2 text-ink focus:outline-none focus:border-cobalt"
+                      />
+                    </label>
+                  </div>
+                  {activeQuote.lastContactAt && (
+                    <div className="text-muted">
+                      Last contact {formatDate(activeQuote.lastContactAt.slice(0, 10))}
+                      {activeQuote.lastContactNote ? ` · ${activeQuote.lastContactNote}` : ''}
+                      {getQuoteFollowUpDueDate(activeQuote)
+                        ? ` · next ${formatDate(getQuoteFollowUpDueDate(activeQuote)!)}`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+              )}
+              {quoteReplies.length > 0 && (
+                <div
+                  data-testid="client-replies-panel"
+                  className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/25 px-2.5 py-2 text-[11px] text-ink-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">
+                      Client replies ({quoteReplies.length})
+                    </span>
+                    <span className="text-muted">Saved on server</span>
+                  </div>
+                  {quoteReplies.map((reply) => (
+                    <div
+                      key={reply.id}
+                      className="rounded-md border border-line bg-surface/80 px-2 py-1.5 space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-muted">
+                        <span className="font-semibold text-ink">
+                          {replyKindLabel[reply.kind] || 'Reply'}
+                        </span>
+                        <span>
+                          Version {reply.version}.0 ·{' '}
+                          {formatDate(reply.createdAt.slice(0, 10))}
+                        </span>
+                      </div>
+                      <p className="whitespace-pre-wrap text-ink">{reply.message}</p>
+                      {reply.photoDataUrl && (
+                        <img
+                          src={reply.photoDataUrl}
+                          alt={reply.photoName || 'Client photo'}
+                          className="max-h-32 rounded-md border border-line object-cover"
+                        />
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

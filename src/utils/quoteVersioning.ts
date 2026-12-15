@@ -1,6 +1,7 @@
 import { Quote, QuoteStatus, QuoteAuditEntry, MasterPricingCatalogue, RoofingProfile, CoilMaterial, Project } from '../types/crm';
 import { regenerateQuoteVersionWithMatrix } from './pricingMatrix';
 import { calculateValidityDate, getCommercialSettings } from '../lib/commercial';
+import { addCalendarDaysIso, normalizeFollowUpDays } from './quoteFollowUp';
 
 /**
  * Calculates the validity date from issueDate, using the company's validity days
@@ -183,6 +184,17 @@ export function createNewQuoteVersion(
     acceptedBy: undefined,
     declinedReason: undefined,
     clientAmendmentRequest: undefined,
+    sentAt: nowIso,
+    followUpDays: normalizeFollowUpDays(previousQuote.followUpDays),
+    followUpDueDate: addCalendarDaysIso(
+      todayDate,
+      normalizeFollowUpDays(previousQuote.followUpDays)
+    ),
+    followUpOwner: previousQuote.followUpOwner,
+    nextAction: previousQuote.nextAction,
+    lastContactAt: undefined,
+    lastContactNote: undefined,
+    clientReplies: undefined,
     auditTrail: [auditEntryCreated, ...(previousQuote.auditTrail || [])]
   };
 
@@ -249,6 +261,14 @@ export function createDraftRevisionFromIssuedQuote(
     acceptedBy: undefined,
     declinedReason: undefined,
     clientAmendmentRequest: undefined,
+    sentAt: undefined,
+    followUpDays: normalizeFollowUpDays(previousQuote.followUpDays),
+    followUpDueDate: undefined,
+    followUpOwner: previousQuote.followUpOwner,
+    nextAction: previousQuote.nextAction,
+    lastContactAt: undefined,
+    lastContactNote: undefined,
+    clientReplies: undefined,
     auditTrail: [auditEntry, ...(previousQuote.auditTrail || [])]
   };
 }

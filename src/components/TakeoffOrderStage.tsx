@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   Layers,
+  Loader2,
   Package,
   Printer,
   Receipt,
@@ -40,6 +41,8 @@ import {
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
+import { generateCrewJobPackPdf } from '../utils/crewJobPackPdf';
+import type { LongRunFlashingItem, RoofFacet } from '../types/longrun';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
@@ -126,6 +129,8 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [orderGuardError, setOrderGuardError] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OnsiteMaterialOrder | null>(null);
+  const [isGeneratingPack, setIsGeneratingPack] = useState(false);
+  const [packError, setPackError] = useState<string | null>(null);
 
   const selectedDeliveryMethod =
     enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
@@ -334,6 +339,47 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     );
   };
 
+  const handleDownloadCrewPackPdf = async () => {
+    if (isGeneratingPack) return;
+    setIsGeneratingPack(true);
+    setPackError(null);
+    try {
+      let longRunFacets: RoofFacet[] | null = null;
+      let longRunFlashings: LongRunFlashingItem[] | null = null;
+      try {
+        const savedFacets = localStorage.getItem(`archtech_lr_facets_${project.id}`);
+        if (savedFacets) longRunFacets = JSON.parse(savedFacets);
+        const savedFlashings = localStorage.getItem(`archtech_lr_flashings_${project.id}`);
+        if (savedFlashings) longRunFlashings = JSON.parse(savedFlashings);
+      } catch {}
+      const pdfBytes = await generateCrewJobPackPdf({
+        project,
+        bom,
+        orderPack,
+        longRunFacets,
+        longRunFlashings,
+        generatedBy: activeMemberName
+      });
+      const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${project.projectNumber || 'Archtech'}-Crew-Job-Pack.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setPackError(
+        err instanceof Error
+          ? `Could not build the crew job pack: ${err.message}`
+          : 'Could not build the crew job pack. Try again.'
+      );
+    } finally {
+      setIsGeneratingPack(false);
+    }
+  };
+
   const handleDownloadFlashingPdf = async () => {
     if (!orderPack) return;
     const pdfBytes = await generateFlashingShopPackPdf({
@@ -442,6 +488,21 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 <motion.button
                   type="button"
                   {...getPressableProps(reduced)}
+                  onClick={handleDownloadCrewPackPdf}
+                  disabled={isGeneratingPack}
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 border border-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {isGeneratingPack ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileText className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isGeneratingPack ? 'Building pack...' : 'Crew Pack PDF'}</span>
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  {...getPressableProps(reduced)}
                   onClick={handleSaveMaterialOrder}
                   className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
@@ -484,6 +545,13 @@ export const TakeoffOrderStage: React.FC<Props> = ({
               <Ruler className="w-3.5 h-3.5" />
               <span>Open Exact Roofing</span>
             </button>
+          </div>
+        )}
+
+        {packError && (
+          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{packError}</span>
           </div>
         )}
 

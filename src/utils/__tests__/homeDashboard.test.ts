@@ -491,6 +491,16 @@ assert.equal(empty.variationsApproved.count, 0);
 assert.equal(empty.gpTrend.hasActivity, false);
 assert.equal(empty.gpTrend.months.every((month) => month.gpExGst === 0), true);
 
+// The server can pass the quote facts count through for the fill action
+const withFacts = buildHomeDashboard({
+  projects: [],
+  quotes: [],
+  settings,
+  now: NOW,
+  quoteFacts: { missing: 2, fillable: 1, unfillable: 1 }
+});
+assert.deepEqual(withFacts.quoteFacts, { missing: 2, fillable: 1, unfillable: 1 });
+
 // A quiet month after a busy one says so in plain words, not "up" from zero
 const quiet = buildHomeDashboard({
   projects: [

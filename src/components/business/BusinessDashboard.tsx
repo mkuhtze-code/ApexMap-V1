@@ -6,6 +6,7 @@ import { useCompanySettings } from '../../hooks/useCompanySettings';
 import { canViewBusinessReports } from '../../lib/authority';
 import {
   fetchHomeDashboard,
+  fillQuoteFacts,
   readCachedHomeDashboard,
   writeCachedHomeDashboard
 } from '../../lib/homeDashboardApi';
@@ -400,6 +401,7 @@ function ShortListCard({
   primary,
   secondary,
   previewRows,
+  incomplete,
   onOpenAll,
   onOpenRow
 }: {
@@ -411,6 +413,7 @@ function ShortListCard({
   primary: string;
   secondary: string;
   previewRows: HomeRow[];
+  incomplete?: boolean;
   onOpenAll: () => void;
   onOpenRow: (row: HomeRow) => void;
 }) {
@@ -439,6 +442,11 @@ function ShortListCard({
           <span className="block text-[10px] leading-tight text-slate-500">{secondary}</span>
         </span>
       </div>
+      {incomplete && (
+        <p className="mt-1 text-[10px] leading-snug font-medium text-amber-700">
+          May be incomplete: quote data missing.
+        </p>
+      )}
       {count === 0 ? (
         <p className="mt-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] leading-snug text-slate-500">
           {empty}
@@ -472,6 +480,7 @@ function MoneyTile({
   meaning,
   empty,
   count,
+  incomplete,
   onOpen
 }: {
   cardKey: CardKey;
@@ -482,6 +491,7 @@ function MoneyTile({
   meaning: string;
   empty: string;
   count: number;
+  incomplete?: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -510,6 +520,11 @@ function MoneyTile({
       {count === 0 && (
         <span className="mt-0.5 text-[10px] leading-snug font-medium text-amber-700">
           {empty}
+        </span>
+      )}
+      {incomplete && (
+        <span className="mt-0.5 text-[10px] leading-snug font-medium text-amber-700">
+          May be incomplete: quote data missing.
         </span>
       )}
     </button>
@@ -640,6 +655,9 @@ export const BusinessDashboard: React.FC<Props> = ({
   const [error, setError] = useState('');
   const [usingCache, setUsingCache] = useState(false);
   const [openCard, setOpenCard] = useState<CardKey | null>(null);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMessage, setFillMessage] = useState('');
+  const [fillError, setFillError] = useState('');
   const requestIdRef = useRef(0);
 
   const load = useCallback(
@@ -672,6 +690,27 @@ export const BusinessDashboard: React.FC<Props> = ({
     },
     [hasAccess, isDeviceMode, projects, quotes, settings]
   );
+
+  const handleFillQuoteFacts = async () => {
+    setFillBusy(true);
+    setFillError('');
+    setFillMessage('');
+    try {
+      const result = await fillQuoteFacts();
+      setFillMessage(
+        `Filled ${result.filled} quote${result.filled === 1 ? '' : 's'}.${
+          result.failed > 0 ? ` ${result.failed} failed.` : ''
+        }`
+      );
+      await load();
+    } catch (err) {
+      setFillError(
+        err instanceof Error ? err.message : 'The quote facts could not be filled.'
+      );
+    } finally {
+      setFillBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (hasAccess) void load();
@@ -790,6 +829,10 @@ export const BusinessDashboard: React.FC<Props> = ({
     if (projectId) onOpenJob(projectId);
   };
 
+  const quoteFacts = dashboard.quoteFacts;
+  const incomplete = Boolean(quoteFacts && quoteFacts.missing > 0);
+  const isAdmin = activeRole === 'admin';
+
   const openRow = (row: HomeRow) => {
     if (row.kind === 'quote' && row.quoteId) {
       openQuoteOrJob(row.quoteId, row.projectId);
@@ -848,7 +891,7 @@ export const BusinessDashboard: React.FC<Props> = ({
           </div>
         )}
 
-        {dashboard.notes.length > 0 && (
+        {dashboard.notes.length > 0 && !incomplete && (
           <div
             className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800 space-y-1"
             data-testid="home-notes"
@@ -856,6 +899,55 @@ export const BusinessDashboard: React.FC<Props> = ({
             {dashboard.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
+          </div>
+        )}
+
+        {quoteFacts && quoteFacts.missing > 0 && (
+          <div
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[11px] leading-snug text-amber-900 space-y-1.5"
+            data-testid="home-quote-facts-note"
+          >
+            <p className="font-bold">Some quote data is missing</p>
+            <p>
+              {quoteFacts.missing} quote{quoteFacts.missing === 1 ? '' : 's'}{' '}
+              {quoteFacts.missing === 1 ? 'was' : 'were'} saved before quote facts were
+              added. A $0 in Pipeline, Won or Gross profit may be missing data, not a real
+              zero.
+            </p>
+            {quoteFacts.fillable > 0 && isAdmin && (
+              <button
+                type="button"
+                onClick={() => void handleFillQuoteFacts()}
+                disabled={fillBusy}
+                data-testid="home-fill-quote-facts"
+                className="rounded-lg border border-amber-400 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+              >
+                {fillBusy
+                  ? 'Filling…'
+                  : `Fill ${quoteFacts.fillable} quote fact${
+                      quoteFacts.fillable === 1 ? '' : 's'
+                    }`}
+              </button>
+            )}
+            {quoteFacts.fillable > 0 && !isAdmin && (
+              <p>Ask an admin to fill them.</p>
+            )}
+            {quoteFacts.unfillable > 0 && (
+              <p>
+                {quoteFacts.unfillable} cannot be filled from saved data. Open and save
+                each quote once.
+              </p>
+            )}
+            {fillError && <p className="font-semibold text-rose-700">{fillError}</p>}
+          </div>
+        )}
+
+        {fillMessage && (
+          <div
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800"
+            data-testid="home-fill-result"
+          >
+            {fillMessage}
           </div>
         )}
 
@@ -875,6 +967,7 @@ export const BusinessDashboard: React.FC<Props> = ({
             meaning={dashboard.pipeline.meaning}
             empty={dashboard.pipeline.empty}
             count={pipelineCount}
+            incomplete={incomplete}
             onOpen={() => setOpenCard('pipeline')}
           />
           <MoneyTile
@@ -885,6 +978,7 @@ export const BusinessDashboard: React.FC<Props> = ({
             meaning={dashboard.won.meaning}
             empty={dashboard.won.empty}
             count={dashboard.won.count}
+            incomplete={incomplete}
             onOpen={() => setOpenCard('won')}
           />
           <MoneyTile
@@ -913,6 +1007,7 @@ export const BusinessDashboard: React.FC<Props> = ({
             meaning={dashboard.grossProfit.meaning}
             empty={dashboard.grossProfit.empty}
             count={dashboard.grossProfit.count}
+            incomplete={incomplete}
             onOpen={() => setOpenCard('grossProfit')}
           />
         </section>
@@ -968,6 +1063,7 @@ export const BusinessDashboard: React.FC<Props> = ({
               primary={String(dashboard.belowMinimumGp.count)}
               secondary={dashboard.belowMinimumGp.count === 1 ? 'job' : 'jobs'}
               previewRows={dashboard.belowMinimumGp.rows}
+              incomplete={incomplete}
               onOpenAll={() => setOpenCard('belowMinimumGp')}
               onOpenRow={openRow}
             />
@@ -989,6 +1085,7 @@ export const BusinessDashboard: React.FC<Props> = ({
               primary={formatNZD(dashboard.quotesWaiting.valueExGst)}
               secondary={plural(dashboard.quotesWaiting.count, 'quote')}
               previewRows={dashboard.quotesWaiting.rows}
+              incomplete={incomplete}
               onOpenAll={() => setOpenCard('quotesWaiting')}
               onOpenRow={openRow}
             />
@@ -1004,6 +1101,7 @@ export const BusinessDashboard: React.FC<Props> = ({
                 ...dashboard.followUps.today.rows,
                 ...dashboard.followUps.thisWeek.rows
               ]}
+              incomplete={incomplete}
               onOpenAll={() => setOpenCard('followUps')}
               onOpenRow={openRow}
             />

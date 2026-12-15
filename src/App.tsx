@@ -99,6 +99,12 @@ import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettin
 import { useCrews } from './hooks/useCrews';
 import { canManageUsers, ROLE_LABELS } from './lib/authority';
 import { resolveAuthority } from './lib/teamAuthority';
+import {
+  allocateServerNumber,
+  collectLocalExistingNumbers,
+  failedNumberMessage,
+  voidServerNumber
+} from './lib/numberingApi';
 import { filterProjectsForAuthority } from './lib/jobAssignments';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
 import {
@@ -989,51 +995,52 @@ export default function App() {
     const actorId = supabaseUser?.id || profile?.id;
     const actorName = profile?.full_name || teamMembers[0]?.name;
     const remoteJob = supabaseConfigured && Boolean(actorId) && isUuid(newProject.id);
-    const label = `New job ${newProject.projectNumber}`;
-    const queuedPayload = {
-      project: newProject,
-      actorId,
-      actorName,
-      actorRole: activeRole,
-      createDriveFolder: options?.createDriveFolder
-    };
-
     if (remoteJob && typeof navigator !== 'undefined' && !navigator.onLine) {
-      const queuedProject: Project = {
-        ...newProject,
-        jobStage: newProject.jobStage || 'enquiry_measure',
-        createdBy: actorId || newProject.createdBy
-      };
-      setProjects((prev) => [queuedProject, ...prev]);
-      setSelectedProjectId(queuedProject.id);
-      enqueueOfflineChange({
-        kind: 'project_create',
-        label,
-        payload: { ...queuedPayload, project: queuedProject }
-      });
-      return;
+      throw new Error('Connect to the internet so the server can issue a new job number.');
     }
 
-    const result = await createProjectWithFoundation({
-      project: newProject,
-      actorId,
-      actorName,
-      actorRole: activeRole,
-      createDriveFolder: options?.createDriveFolder
-    });
+    // The server issues the job number before anything is saved. If the save
+    // fails, the number is marked void and the message says so plainly.
+    const allocation = await allocateServerNumber(
+      'job',
+      companySettings,
+      collectLocalExistingNumbers(),
+      newProject.id
+    );
+    const numberedProject: Project = { ...newProject, projectNumber: allocation.number };
+    const label = `New job ${numberedProject.projectNumber}`;
+
+    let result: Awaited<ReturnType<typeof createProjectWithFoundation>>;
+    try {
+      result = await createProjectWithFoundation({
+        project: numberedProject,
+        actorId,
+        actorName,
+        actorRole: activeRole,
+        createDriveFolder: options?.createDriveFolder
+      });
+    } catch (error) {
+      await voidServerNumber(allocation.id, 'The job save failed.').catch(() => undefined);
+      throw new Error(
+        failedNumberMessage(
+          allocation,
+          error instanceof Error ? error.message : 'The job did not save.'
+        )
+      );
+    }
+
+    if (remoteJob && !result.dbSaved) {
+      await voidServerNumber(
+        allocation.id,
+        result.dbError || 'The job did not save to the server.'
+      ).catch(() => undefined);
+      throw new Error(
+        failedNumberMessage(allocation, result.dbError || 'The job did not save to the server.')
+      );
+    }
 
     setProjects((prev) => [result.project, ...prev]);
     setSelectedProjectId(result.project.id);
-
-    if (remoteJob && !result.dbSaved) {
-      enqueueOfflineChange(
-        { kind: 'project_create', label, payload: { ...queuedPayload, project: result.project } },
-        {
-          status: 'failed',
-          lastError: result.dbError || 'New job did not save to the server.'
-        }
-      );
-    }
   };
 
   const handleOpenClientPortal = (projectId: string, quoteId?: string) => {
@@ -1168,12 +1175,44 @@ export default function App() {
     syncQuoteMetadata(updated);
   };
 
-  const handleAddQuote = (newQuote: Quote) => {
-    setQuotes((prev) => [newQuote, ...prev]);
-    syncQuoteMetadata(newQuote);
+  const handleAddQuote = async (newQuote: Quote): Promise<Quote> => {
+    const existingQuote = quotesRef.current.find((q) => q.id === newQuote.id);
+    const exists = Boolean(existingQuote);
+    const isRevision =
+      (newQuote.version || 1) > 1 ||
+      Boolean(newQuote.baseQuoteNumber) ||
+      Boolean(newQuote.supersedesId) ||
+      /-v\d+(?:\.\d+)?/i.test(newQuote.quoteNumber || '');
+    let quoteToSave = existingQuote
+      ? {
+          ...newQuote,
+          quoteNumber: existingQuote.quoteNumber,
+          baseQuoteNumber: existingQuote.baseQuoteNumber
+        }
+      : newQuote;
+    if (!exists && !isRevision) {
+      const allocation = await allocateServerNumber(
+        'quote',
+        companySettings,
+        collectLocalExistingNumbers(),
+        newQuote.id
+      );
+      quoteToSave = {
+        ...newQuote,
+        quoteNumber: allocation.number,
+        baseQuoteNumber: allocation.number
+      };
+    }
+    setQuotes((prev) => {
+      const index = prev.findIndex((q) => q.id === quoteToSave.id);
+      if (index < 0) return [quoteToSave, ...prev];
+      return prev.map((q, i) => (i === index ? quoteToSave : q));
+    });
+    syncQuoteMetadata(quoteToSave);
+    return quoteToSave;
   };
 
-  const handlePushBomToQuoteFromStudio = (opts: {
+  const handlePushBomToQuoteFromStudio = async (opts: {
     targetQuoteId: string | 'new';
     profile: RoofingProfile;
     material: CoilMaterial;
@@ -1260,8 +1299,8 @@ export default function App() {
         includeLabourEstimate: opts.includeLabourEstimate,
         replaceExistingSections: replaceExisting
       });
-      handleAddQuote(populated);
-      setSelectedQuoteId(populated.id);
+      const savedQuote = await handleAddQuote(populated);
+      setSelectedQuoteId(savedQuote.id);
     } else {
       const updated = applyBomToQuoteObject({
         quote: {

@@ -171,7 +171,7 @@ interface Props {
   projects?: Project[];
   catalogue: MasterPricingCatalogue;
   onUpdateQuote: (quote: Quote) => void;
-  onAddQuote: (quote: Quote) => void;
+  onAddQuote: (quote: Quote) => Promise<Quote> | Quote;
   onUpdateProject?: (project: Project) => void;
   prefillLead?: Lead | null;
   onClearPrefillLead?: () => void;
@@ -337,7 +337,7 @@ export const QuoteBuilder: React.FC<Props> = ({
     pendingLeadDraft?.id
   ]);
 
-  const persistQuoteUpdate = (updated: Quote) => {
+  const persistQuoteUpdate = async (updated: Quote): Promise<Quote | undefined> => {
     const previous = quotes.find((q) => q.id === updated.id);
     if (previous?.status === 'superseded') {
       showMatrixToast(
@@ -375,13 +375,13 @@ export const QuoteBuilder: React.FC<Props> = ({
         'Marcus Kuhtze (Staff)',
         updated
       );
-      onAddQuote(draft);
-      setSelectedQuoteId(draft.id);
+      const savedDraft = await onAddQuote(draft);
+      setSelectedQuoteId(savedDraft.id);
       showMatrixToast(
-        `${formatQuoteVersion(previous.version)} stays on the customer link. Your change is saved in draft ${formatQuoteVersion(draft.version)} (${draft.quoteNumber}). Send it to make it live.`,
+        `${formatQuoteVersion(previous.version)} stays on the customer link. Your change is saved in draft ${formatQuoteVersion(draft.version)} (${savedDraft.quoteNumber}). Send it to make it live.`,
         'info'
       );
-      return;
+      return savedDraft;
     }
 
     const exists = quotes.some((q) => q.id === updated.id);
@@ -392,9 +392,16 @@ export const QuoteBuilder: React.FC<Props> = ({
       const boundQuote: Quote = scopedProject
         ? { ...updated, projectId: updated.projectId || scopedProject.id }
         : updated;
-      savedQuote = boundQuote;
-      onAddQuote(boundQuote);
-      setSelectedQuoteId(boundQuote.id);
+      try {
+        savedQuote = await onAddQuote(boundQuote);
+      } catch (error) {
+        showMatrixToast(
+          error instanceof Error ? error.message : 'The quote number could not be issued.',
+          'error'
+        );
+        return undefined;
+      }
+      setSelectedQuoteId(savedQuote.id);
       if (prefillLead && onClearPrefillLead) {
         onClearPrefillLead();
       }
@@ -408,6 +415,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         onUpdateQuote(publishable);
       }
     }
+    return savedQuote;
   };
 
   // Primary View Mode: Calm Commercial Summary default -> Full Takeoff Editor -> Proposal Preview
@@ -681,7 +689,7 @@ export const QuoteBuilder: React.FC<Props> = ({
     showMatrixToast('Applied all automated architectural compliance fixes!', 'success');
   };
 
-  const handleCreateNewVersion = (e: React.FormEvent) => {
+  const handleCreateNewVersion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!versionReason.trim()) return;
     if (activeQuote.status === 'draft') {
@@ -708,12 +716,12 @@ export const QuoteBuilder: React.FC<Props> = ({
         versionReason.trim(),
         'Marcus Kuhtze (Estimator)'
       );
-      onAddQuote(newQuote);
-      setSelectedQuoteId(newQuote.id);
+      const savedNewQuote = await onAddQuote(newQuote);
+      setSelectedQuoteId(savedNewQuote.id);
       setIsNewVersionModalOpen(false);
       setVersionReason('');
       showMatrixToast(
-        `Created draft ${formatQuoteVersion(newQuote.version)} (${newQuote.quoteNumber}). ${formatQuoteVersion(activeQuote.version)} stays live until you send the draft.`,
+        `Created draft ${formatQuoteVersion(savedNewQuote.version)} (${savedNewQuote.quoteNumber}). ${formatQuoteVersion(activeQuote.version)} stays live until you send the draft.`,
         'success'
       );
     } catch (err: any) {
@@ -1293,9 +1301,10 @@ export const QuoteBuilder: React.FC<Props> = ({
   };
 
   // Quoting Suite Workflow Actions
-  const handleSaveDraft = () => {
-    persistQuoteUpdate(activeQuote);
-    showMatrixToast(`Quote saved successfully (${activeQuote.quoteNumber}).`);
+  const handleSaveDraft = async () => {
+    const saved = await persistQuoteUpdate(activeQuote);
+    if (!saved) return;
+    showMatrixToast(`Quote saved successfully (${saved.quoteNumber}).`);
   };
 
   const handleIssueAndSend = async () => {
@@ -1310,22 +1319,30 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
       return;
     }
+    // A new quote gets its server number when it is first saved. If the send
+    // fails, the saved draft keeps that number and can be sent again.
+    let baseQuote = activeQuote;
+    if (!quotes.some((quote) => quote.id === activeQuote.id)) {
+      const savedDraft = await persistQuoteUpdate({ ...activeQuote, status: 'draft' });
+      if (!savedDraft) return;
+      baseQuote = savedDraft;
+    }
     const today = new Date().toISOString().split('T')[0];
     const expiryDate = calculateValidityDate(today);
     const token =
-      activeQuote.clientToken ||
-      generateClientQuoteToken(activeQuote.id, activeQuote.version || 1);
+      baseQuote.clientToken ||
+      generateClientQuoteToken(baseQuote.id, baseQuote.version || 1);
     const manageToken =
-      activeQuote.clientManageToken ||
-      generateQuoteManageToken(activeQuote.id, activeQuote.version || 1);
-    const url = `${window.location.origin}${window.location.pathname}?quoteId=${activeQuote.id}&token=${token}`;
+      baseQuote.clientManageToken ||
+      generateQuoteManageToken(baseQuote.id, baseQuote.version || 1);
+    const url = `${window.location.origin}${window.location.pathname}?quoteId=${baseQuote.id}&token=${token}`;
 
     const followUpDays = normalizeFollowUpDays(
-      activeQuote.followUpDays,
+      baseQuote.followUpDays,
       getCrmFollowUpDays(companySettings)
     );
     const updated: Quote = {
-      ...activeQuote,
+      ...baseQuote,
       status: 'sent',
       issueDate: today,
       validUntil: expiryDate,
@@ -1333,8 +1350,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       sentAt: new Date().toISOString(),
       followUpDays,
       followUpDueDate: addCalendarDaysIso(today, followUpDays),
-      followUpOwner: activeQuote.followUpOwner || 'Archtech team',
-      nextAction: activeQuote.nextAction || 'Gentle reminder',
+      followUpOwner: baseQuote.followUpOwner || 'Archtech team',
+      nextAction: baseQuote.nextAction || 'Gentle reminder',
       clientToken: token,
       clientManageToken: manageToken
     };
@@ -1369,7 +1386,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         supersededAt: new Date().toISOString()
       });
     }
-    persistQuoteUpdate(updated);
+    await persistQuoteUpdate(updated);
     await refreshLinkStatuses([updated.id, previousId || '']);
 
     navigator.clipboard?.writeText(url);
@@ -1579,7 +1596,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   const activeTakeoffProject =
     scopedProject || projects.find((p) => p.id === selectedTakeoffProjectId) || matchingProject;
 
-  const handlePushBomFromApex = (opts: {
+  const handlePushBomFromApex = async (opts: {
     targetQuoteId: string | 'new';
     profile: RoofingProfile;
     material: CoilMaterial;
@@ -1643,8 +1660,8 @@ export const QuoteBuilder: React.FC<Props> = ({
         includeLabourEstimate: opts.includeLabourEstimate,
         replaceExistingSections: true
       });
-      onAddQuote(populated);
-      setSelectedQuoteId(populated.id);
+      const savedPopulated = await onAddQuote(populated);
+      setSelectedQuoteId(savedPopulated.id);
       if (targetProject && onUpdateProject) {
         onUpdateProject({
           ...targetProject,
@@ -1654,7 +1671,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
       setIsApexStudioModalOpen(false);
       showMatrixToast(
-        `Created quote ${populated.quoteNumber} from ${opts.revisionKind} envelope rev ${opts.envelope.revision} (${formatNZD(populated.totalNZD || 0)} incl. GST).`,
+        `Created quote ${savedPopulated.quoteNumber} from ${opts.revisionKind} envelope rev ${opts.envelope.revision} (${formatNZD(savedPopulated.totalNZD || 0)} incl. GST).`,
         'success'
       );
     } else {

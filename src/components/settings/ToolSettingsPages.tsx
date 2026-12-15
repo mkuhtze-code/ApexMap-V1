@@ -8,6 +8,7 @@ import {
   type DefaultProfileFamily
 } from '../../lib/companySettings';
 import { buildNumberingPreview, getToolSettings } from '../../lib/toolSettings';
+import { previewServerNumbers, type NumberPreview } from '../../lib/numberingApi';
 
 export type ToolSettingsSectionId =
   | 'quoting'
@@ -151,6 +152,9 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
   const tools = getToolSettings(draft);
   const supplierBranches = getSupplierBranchNames(draft);
   const [sourcesText, setSourcesText] = useState(() => tools.crm.sources.join('\n'));
+  const [serverPreview, setServerPreview] = useState<NumberPreview[]>([]);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     setSourcesText(getToolSettings(draft).crm.sources.join('\n'));
@@ -232,6 +236,62 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
       };
     });
   };
+
+  const fallbackPreview = buildNumberingPreview(draft.commercial, tools);
+  const previewLabel: Record<string, string> = {
+    quote: 'Next quote',
+    job: 'Next job',
+    po: 'Next purchase order',
+    so: 'Next sales order',
+    invoice: 'Next invoice'
+  };
+  const preview =
+    serverPreview.length > 0
+      ? serverPreview.map((row) => ({
+          key: row.type,
+          label: previewLabel[row.type] || row.type,
+          value: row.number
+        }))
+      : fallbackPreview;
+
+  const previewKey = JSON.stringify({
+    quotePrefix: draft.commercial.quoteNumberPrefix,
+    quoteNext: draft.commercial.quoteNumberNext,
+    numbering: tools.numbering
+  });
+
+  useEffect(() => {
+    if (section !== 'numbering') return;
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    const timer = window.setTimeout(() => {
+      previewServerNumbers(draft)
+        .then((rows) => {
+          if (cancelled) return;
+          setServerPreview(rows);
+          setPreviewError(null);
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          setServerPreview([]);
+          setPreviewError(
+            error instanceof Error
+              ? error.message
+              : 'The number service could not be reached. The next number is issued when you save.'
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // Refresh when the numbering page opens or a prefix/next value changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, previewKey]);
 
   if (section === 'quoting') {
     return (
@@ -675,14 +735,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
     );
   }
 
-  const preview = buildNumberingPreview(draft.commercial, tools);
   return (
     <div className="space-y-1">
       <SectionIntro>
-        Prefixes and next numbers for quotes, jobs and purchase orders. The preview updates as
-        you type.
+        Prefixes and next numbers for quotes, jobs, purchase orders, sales orders and invoices.
+        The server issues the next number. Existing numbers do not change.
       </SectionIntro>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <label className="text-xs font-semibold text-slate-800">Quote prefix</label>
@@ -714,7 +773,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <label className="text-xs font-semibold text-slate-800">Job prefix</label>
@@ -746,7 +805,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <label className="text-xs font-semibold text-slate-800">Purchase order prefix</label>
@@ -782,16 +841,84 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Sales order prefix</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="text"
+            maxLength={16}
+            value={tools.numbering.soPrefix}
+            onChange={(event) => updateToolNumbering({ soPrefix: event.target.value })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">
+            Starts every new sales order number.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Next sales order number</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="number"
+            min={1}
+            max={999999}
+            step={1}
+            value={tools.numbering.soNext}
+            onChange={(event) => updateToolNumbering({ soNext: Number(event.target.value) })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Invoice prefix</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="text"
+            maxLength={16}
+            value={tools.numbering.invoicePrefix}
+            onChange={(event) => updateToolNumbering({ invoicePrefix: event.target.value })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">
+            Starts every new invoice number.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <label className="text-xs font-semibold text-slate-800">Next invoice number</label>
+            <WhoCanEdit />
+          </div>
+          <input
+            type="number"
+            min={1}
+            max={999999}
+            step={1}
+            value={tools.numbering.invoiceNext}
+            onChange={(event) => updateToolNumbering({ invoiceNext: Number(event.target.value) })}
+            className={monoClass}
+          />
+          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+        </div>
+      </div>
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Next number preview
           </span>
           <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            Read only
+            {previewLoading ? 'Checking server...' : 'Read only'}
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {preview.map((row) => (
             <div key={row.key} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
@@ -803,10 +930,16 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             </div>
           ))}
         </div>
-        <p className="text-[11px] leading-snug text-slate-500">
-          Existing job and quote creation still keeps its own safe number generator. This page
-          stores the next number for new documents and shows the result.
-        </p>
+        {previewError ? (
+          <p className="text-[11px] leading-snug text-amber-700">
+            {previewError}
+          </p>
+        ) : (
+          <p className="text-[11px] leading-snug text-slate-500">
+            The server issues the real next number when a document is saved. It starts after the
+            highest existing number. Issued numbers are never reused.
+          </p>
+        )}
       </div>
     </div>
   );

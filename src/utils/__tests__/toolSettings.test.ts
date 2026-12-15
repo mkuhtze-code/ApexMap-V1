@@ -32,7 +32,7 @@ const normalized = normalizeToolSettings({
   takeoff: { wasteFactorPercent: 90 },
   ordering: { poNotes: '   ' },
   crm: { followUpDays: 0, sources: [] },
-  numbering: { jobPrefix: '', jobNext: 0, poPrefix: '   ', poNext: -4 }
+  numbering: { jobPrefix: '', jobNext: 0, poPrefix: '   ', poNext: -4, soPrefix: '', soNext: 0, invoicePrefix: '  ', invoiceNext: 0 }
 });
 assert.equal(normalized.quoting.minimumGpPercent, 95);
 assert.equal(normalized.quoting.labourRatePerHour, 0);
@@ -45,6 +45,10 @@ assert.equal(normalized.numbering.jobPrefix, DEFAULT_TOOL_SETTINGS.numbering.job
 assert.equal(normalized.numbering.jobNext, 1);
 assert.equal(normalized.numbering.poPrefix, DEFAULT_TOOL_SETTINGS.numbering.poPrefix);
 assert.equal(normalized.numbering.poNext, 1);
+assert.equal(normalized.numbering.soPrefix, DEFAULT_TOOL_SETTINGS.numbering.soPrefix);
+assert.equal(normalized.numbering.soNext, 1);
+assert.equal(normalized.numbering.invoicePrefix, DEFAULT_TOOL_SETTINGS.numbering.invoicePrefix);
+assert.equal(normalized.numbering.invoiceNext, 1);
 
 // 3. GST off passes 0 into the same commercial helper without changing the saved rate.
 const off = getEffectiveCommercialSettings(DEFAULT_COMMERCIAL_SETTINGS, {
@@ -61,12 +65,12 @@ const preview = buildNumberingPreview(
   { ...DEFAULT_COMMERCIAL_SETTINGS, quoteNumberPrefix: 'QT-', quoteNumberNext: 1042 },
   {
     ...DEFAULT_TOOL_SETTINGS,
-    numbering: { jobPrefix: 'ARCH-2026-', jobNext: 104, poPrefix: 'PO-', poNext: 88 }
+    numbering: { ...DEFAULT_TOOL_SETTINGS.numbering, jobPrefix: 'ARCH-2026-', jobNext: 104, poPrefix: 'PO-', poNext: 88, soPrefix: 'SO-', soNext: 55, invoicePrefix: 'INV-', invoiceNext: 77 }
   }
 );
 assert.deepEqual(
   preview.map((row) => row.value),
-  ['QT-1042', 'ARCH-2026-104', 'PO-88']
+  ['QT-1042', 'ARCH-2026-104', 'PO-88', 'SO-55', 'INV-77']
 );
 
 // 5. Validation catches bad tool values.
@@ -74,12 +78,13 @@ const errors = validateToolSettings({
   ...DEFAULT_TOOL_SETTINGS,
   quoting: { ...DEFAULT_TOOL_SETTINGS.quoting, minimumGpPercent: 100 },
   crm: { ...DEFAULT_TOOL_SETTINGS.crm, followUpDays: 0, sources: [] },
-  numbering: { ...DEFAULT_TOOL_SETTINGS.numbering, jobPrefix: ' ' }
+  numbering: { ...DEFAULT_TOOL_SETTINGS.numbering, jobPrefix: ' ', soPrefix: '' }
 });
 assert.ok(errors.some((error) => error.includes('Minimum GP')));
 assert.ok(errors.some((error) => error.includes('Follow-up days')));
 assert.ok(errors.some((error) => error.includes('lead source')));
 assert.ok(errors.some((error) => error.includes('Job number prefix')));
+assert.ok(errors.some((error) => error.includes('Sales order prefix')));
 assert.deepEqual(validateToolSettings(DEFAULT_TOOL_SETTINGS), []);
 
 console.log('toolSettings tests passed');

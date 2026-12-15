@@ -195,8 +195,8 @@ const SECTION_FACTS: Record<
     editor: 'Owner / Admin'
   },
   numbering: {
-    changes: 'Prefixes and next numbers for quotes, jobs and purchase orders.',
-    fallback: 'QT-1000 · ARCH-1000 · PO-1000',
+    changes: 'Prefixes and next numbers for quotes, jobs, purchase orders, sales orders and invoices.',
+    fallback: 'QT-1000 · ARCH-1000 · PO-1000 · SO-1000 · INV-1000',
     editor: 'Owner / Admin'
   },
   business: {

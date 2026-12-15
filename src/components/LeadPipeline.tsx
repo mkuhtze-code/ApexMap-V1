@@ -30,7 +30,9 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { canCreateProject, ROLE_LABELS } from '../lib/authority';
+import { ROLE_LABELS } from '../lib/authority';
+import { resolveAuthority } from '../lib/teamAuthority';
+import { getCrmFollowUpDays, getToolSettings } from '../lib/toolSettings';
 import { useCompanySettings, useUserPreferences } from '../hooks/useCompanySettings';
 import { getActiveJobTypes, resolveCompanyDefaultPitchDeg } from '../lib/companySettings';
 import {
@@ -96,12 +98,13 @@ export const LeadPipeline: React.FC<Props> = ({
   onFocusProject,
   onOpenSettings
 }) => {
-  const { activeRole } = useAuth();
+  const { activeRole, authorityOverrides } = useAuth();
   const reduced = useReducedMotion();
   const companySettings = useCompanySettings();
   const userPrefs = useUserPreferences();
   const activeJobTypes = getActiveJobTypes(companySettings);
-  const canCreate = canCreateProject(activeRole);
+  const canCreate = resolveAuthority(activeRole, authorityOverrides).createJobs;
+  const leadSources = getToolSettings(companySettings).crm.sources;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [regionFilter, setRegionFilter] = useState<string>('all');
@@ -117,6 +120,7 @@ export const LeadPipeline: React.FC<Props> = ({
   const [leadSiteAddress, setLeadSiteAddress] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
+  const [leadSource, setLeadSource] = useState('');
   const [leadJobType, setLeadJobType] = useState<string>('');
   const [leadProfile, setLeadProfile] = useState<RoofingProfile | ''>('');
   const [leadMaterial, setLeadMaterial] = useState<CoilMaterial | ''>('');
@@ -241,6 +245,7 @@ export const LeadPipeline: React.FC<Props> = ({
     setLeadSiteAddress('');
     setLeadPhone('');
     setLeadEmail('');
+    setLeadSource('');
     setLeadJobType('');
     setLeadProfile('');
     setLeadMaterial('');
@@ -276,6 +281,7 @@ export const LeadPipeline: React.FC<Props> = ({
       companyOrArchitect: trimmedProject || undefined,
       email: leadEmail.trim(),
       phone: leadPhone.trim(),
+      source: leadSource || undefined,
       projectAddress: trimmedAddress || trimmedProject,
       region: companySettings.companyProfile.defaultRegion || '',
       roofAreaM2: 0,
@@ -290,7 +296,11 @@ export const LeadPipeline: React.FC<Props> = ({
       category: selectedType?.category,
       isReRoof: selectedType?.isReRoof ? true : undefined,
       createdAt: new Date().toISOString().split('T')[0],
-      nextFollowUpDate: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
+      nextFollowUpDate: new Date(
+        Date.now() + getCrmFollowUpDays(companySettings) * 86400000
+      )
+        .toISOString()
+        .split('T')[0],
       notes: [
         trimmedProject && trimmedAddress
           ? `Enquiry logged for ${trimmedProject} (${trimmedAddress}).`
@@ -1024,6 +1034,24 @@ export const LeadPipeline: React.FC<Props> = ({
                     className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>
+                  Lead source
+                </label>
+                <select
+                  value={leadSource}
+                  onChange={(e) => setLeadSource(e.target.value)}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white focus:outline-none focus:border-sky-500 cursor-pointer`}
+                >
+                  <option value="">Optional</option>
+                  {leadSources.map((source) => (
+                    <option key={source} value={source}>
+                      {source}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">

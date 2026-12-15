@@ -20,12 +20,8 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  canChangeStage,
-  canCreateProject,
-  evaluateStageTransition,
-  ROLE_LABELS
-} from '../lib/authority';
+import { evaluateStageTransition, ROLE_LABELS } from '../lib/authority';
+import { resolveAuthority } from '../lib/teamAuthority';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { getVisibleBoardStages } from '../lib/companySettings';
 import {
@@ -122,10 +118,11 @@ export const JobStatusBoard: React.FC<Props> = ({
   leadsContent,
   initialView = 'list'
 }) => {
-  const { activeRole, profile } = useAuth();
+  const { activeRole, authorityOverrides, profile } = useAuth();
   const companySettings = useCompanySettings();
-  const canCreate = canCreateProject(activeRole);
-  const canMoveStage = canChangeStage(activeRole);
+  const authority = resolveAuthority(activeRole, authorityOverrides);
+  const canCreate = authority.createJobs;
+  const canMoveStage = authority.changeStage;
 
   const visibleBoardColumns = useMemo(() => {
     const visibleSet = new Set(getVisibleBoardStages(companySettings));

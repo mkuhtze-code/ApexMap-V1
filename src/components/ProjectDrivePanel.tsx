@@ -26,6 +26,7 @@ import {
   QuoteMetaRow
 } from '../types/database';
 import { useAuth } from '../contexts/AuthContext';
+import { resolveAuthority } from '../lib/teamAuthority';
 import {
   canApproveItem,
   canManageMembers,
@@ -95,7 +96,8 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
     supabaseConfigured,
     supabaseUser,
     profile,
-    activeRole
+    activeRole,
+    authorityOverrides
   } = useAuth();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -125,10 +127,11 @@ export const ProjectDrivePanel: React.FC<ProjectDrivePanelProps> = ({
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [decidingApprovalId, setDecidingApprovalId] = useState<string | null>(null);
 
-  const canUpload = canUploadDriveFiles(activeRole);
-  const canAddMember = canManageMembers(activeRole);
+  const authority = resolveAuthority(activeRole, authorityOverrides);
+  const canUpload = authority.uploadFiles;
+  const canAddMember = authority.manageTeam;
   const canReqApproval = canRequestApproval(activeRole);
-  const canDecideApproval = canApproveItem(activeRole);
+  const canDecideApproval = authority.approveItems;
 
   const refreshDriveFiles = useCallback(async () => {
     if (!project.driveFolderId || !driveConnected) {

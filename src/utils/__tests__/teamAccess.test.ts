@@ -40,7 +40,7 @@ function runTeamAccessTests() {
   assert.equal(roleCanSeeCosts('client'), false);
 
   assert.equal(roleCanSeeAllJobs('admin'), true);
-  assert.equal(roleCanSeeAllJobs('pm'), false);
+  assert.equal(roleCanSeeAllJobs('pm'), true);
   assert.equal(roleCanSeeAllJobs('estimator'), false);
 
   assert.equal(getRoleAccess('client').canSee[0].includes('shared'), true);

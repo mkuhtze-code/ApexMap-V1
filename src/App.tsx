@@ -96,7 +96,10 @@ import {
 import { RoofingProfile, CoilMaterial } from './types/crm';
 import { useAuth } from './contexts/AuthContext';
 import { useCompanySettings, useUserPreferences } from './hooks/useCompanySettings';
-import { canCreateProject, canManageUsers, ROLE_LABELS } from './lib/authority';
+import { useCrews } from './hooks/useCrews';
+import { canManageUsers, ROLE_LABELS } from './lib/authority';
+import { resolveAuthority } from './lib/teamAuthority';
+import { filterProjectsForAuthority } from './lib/jobAssignments';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './utils/sheetMetalGeometry';
 import {
   buildOperationPulseFromProjects,
@@ -135,10 +138,19 @@ function mergeQuoteReplies(
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
-  const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady, passwordRecovery } =
-    useAuth();
+  const {
+    supabaseConfigured,
+    supabaseUser,
+    profile,
+    activeRole,
+    authorityOverrides,
+    isAuthReady,
+    passwordRecovery
+  } = useAuth();
   const companySettings = useCompanySettings();
   const userPrefs = useUserPreferences();
+  const { crews } = useCrews();
+  const authority = resolveAuthority(activeRole, authorityOverrides);
   // State with LocalStorage persistence (non-project modules retained in Phase 1)
   const [leads, setLeads] = useState<Lead[]>(() => {
     const saved = localStorage.getItem('archtech_leads');
@@ -268,15 +280,27 @@ export default function App() {
     </div>
   ) : null;
 
-  const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const actorId = supabaseUser?.id || profile?.id || null;
+  const visibleProjects = useMemo(
+    () =>
+      filterProjectsForAuthority(projects, {
+        role: activeRole,
+        overrides: authorityOverrides,
+        actorId,
+        crews
+      }),
+    [projects, activeRole, authorityOverrides, actorId, crews]
+  );
+  const activeProject =
+    visibleProjects.find((p) => p.id === selectedProjectId) || visibleProjects[0];
   const filesProject = filesProjectId
-    ? projects.find((p) => p.id === filesProjectId) || null
+    ? visibleProjects.find((p) => p.id === filesProjectId) || null
     : null;
   const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
 
   const operationPulse = useMemo(
-    () => buildOperationPulseFromProjects(projects, quotes, companySettings),
-    [projects, quotes, companySettings]
+    () => buildOperationPulseFromProjects(visibleProjects, quotes, companySettings),
+    [visibleProjects, quotes, companySettings]
   );
 
   const handleFocusJobFromSignal = (signal: JobSignal) => {
@@ -1305,7 +1329,7 @@ export default function App() {
     return (
       <div className="min-h-screen min-h-[100dvh] bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         <OfflineIndicator />
-        <OnsiteJobHub projects={projects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
+        <OnsiteJobHub projects={visibleProjects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
       </div>
     );
   }
@@ -1317,7 +1341,7 @@ export default function App() {
         {gmpQuotaBanner}
         <ExactRoofingHub
           project={activeProject}
-          projects={projects}
+          projects={visibleProjects}
           quotes={quotes}
           activeQuote={activeProjectQuote}
           onSelectProject={(id) => {
@@ -1370,7 +1394,7 @@ export default function App() {
                   setIsMobileNavOpen(false);
                   handleSelectStudioTool(tool);
                 }}
-                projects={projects}
+                projects={visibleProjects}
                 selectedProject={activeProject}
                 leads={leads}
                 quotes={quotes}
@@ -1607,7 +1631,7 @@ export default function App() {
               <div className="flex-1 flex flex-col min-w-0 min-h-0">
                 <JobShell
                   project={activeProject}
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   leads={leads}
                   catalogue={catalogue}
@@ -1629,7 +1653,9 @@ export default function App() {
                     setIsClientPortalMode(false);
                     setActiveTab(isMobile ? 'status_board' : 'operation');
                   }}
-                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onQuickNewJob={() => {
+                    if (authority.createJobs) setIsNewJobModalOpen(true);
+                  }}
                   onOpenSettings={() => openSettings()}
                   onOpenAccount={() => {
                     setIsClientPortalMode(false);
@@ -1692,7 +1718,7 @@ export default function App() {
                 <OpsField
                   pulse={operationPulse}
                   leads={leads}
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   companySettings={companySettings}
                   activeProjectId={activeProject?.id}
@@ -1701,12 +1727,14 @@ export default function App() {
                       ? activeProject.siteAddress.split(',')[0] || activeProject.projectNumber
                       : undefined
                   }
-                  canCreateJob={canCreateProject(activeRole)}
+                  canCreateJob={authority.createJobs}
                   initialFilter={opsFieldFilter}
                   onFocusJob={handleFocusJobFromSignal}
                   onQuickJobAction={handleQuickJobAction}
                   onSelectLeadEntity={handleSelectLeadEntity}
-                  onQuickNewJob={() => setIsNewJobModalOpen(true)}
+                  onQuickNewJob={() => {
+                    if (authority.createJobs) setIsNewJobModalOpen(true);
+                  }}
                   onResumeActiveJob={activeProject ? () => setActiveTab('projects') : undefined}
                   onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
                   onOpenProbe={(probe: OpsProbeView) => {
@@ -1723,7 +1751,7 @@ export default function App() {
               {activeTab === 'business' && (
                 <BusinessDashboard
                   quotes={quotes}
-                  projects={projects}
+                  projects={visibleProjects}
                   leads={leads}
                   teamMembers={teamMembers}
                   pulse={operationPulse}
@@ -1733,7 +1761,7 @@ export default function App() {
 
               {activeTab === 'status_board' && (
                 <JobStatusBoard
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   selectedProjectId={activeProject?.id}
                   onUpdateProject={handleUpdateProject}
@@ -1749,7 +1777,7 @@ export default function App() {
               {activeTab === 'leads' && (
                 <LeadPipeline
                   leads={leads}
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   onUpdateLead={handleUpdateLead}
                   onAddLead={handleAddLead}
@@ -1768,7 +1796,7 @@ export default function App() {
               {activeTab === 'exact_roofing' && (
                 <ExactRoofingHub
                   project={activeProject}
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   activeQuote={activeProjectQuote}
                   onSelectProject={(id) => {
@@ -1811,7 +1839,7 @@ export default function App() {
               {(activeTab === 'schedule' || activeTab === 'site_visit') && (
                 <ScheduleSiteHub
                   initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
-                  projects={projects}
+                  projects={visibleProjects}
                   quotes={quotes}
                   teamMembers={teamMembers}
                   selectedProjectId={activeProject?.id}
@@ -1826,7 +1854,7 @@ export default function App() {
                 <QuoteBuilder
                   quotes={quotes}
                   leads={leads}
-                  projects={projects}
+                  projects={visibleProjects}
                   catalogue={catalogue}
                   onUpdateQuote={handleUpdateQuote}
                   onAddQuote={handleAddQuote}
@@ -1847,7 +1875,7 @@ export default function App() {
 
               {activeTab === 'approvals' && (
                 <ApprovalQueueView
-                  projects={projects}
+                  projects={visibleProjects}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                 />
@@ -1874,7 +1902,7 @@ export default function App() {
                   initialSection={activeTab as LibrarySubTab}
                   catalogue={catalogue}
                   onUpdateCatalogue={handleUpdateCatalogue}
-                  projects={projects}
+                  projects={visibleProjects}
                   activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
                   coils={coils}
                   accessories={accessories}
@@ -1920,7 +1948,7 @@ export default function App() {
               {activeTab === 'admin' && (
                 <TeamPage
                   teamMembers={teamMembers}
-                  projects={projects}
+                  projects={visibleProjects}
                   onUpdateTeamMembers={setTeamMembers}
                   onReturnToJobs={() => setActiveTab('projects')}
                 />
@@ -1935,7 +1963,7 @@ export default function App() {
 
               {activeTab === 'admin_learning' && (
                 <AdminLearningPage
-                  projects={projects}
+                  projects={visibleProjects}
                   onReturnToJobs={() => setActiveTab('projects')}
                   onOpenAdminUsers={
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
@@ -1952,7 +1980,7 @@ export default function App() {
         {isMobile && (
           <JobRail
             variant="bottom"
-            projects={projects}
+            projects={visibleProjects}
             selectedProjectId={activeProject?.id || ''}
             activeTab={activeTab}
             activeStage={activeJobStage}
@@ -1971,7 +1999,9 @@ export default function App() {
             onOpenClientPortal={(projId) =>
               handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
             }
-            onQuickNewJob={() => setIsNewJobModalOpen(true)}
+            onQuickNewJob={() => {
+                    if (authority.createJobs) setIsNewJobModalOpen(true);
+                  }}
           />
         )}
 
@@ -1980,7 +2010,7 @@ export default function App() {
       <LogTimeModal
         isOpen={isLogTimeModalOpen}
         onClose={() => setIsLogTimeModalOpen(false)}
-        projects={projects}
+        projects={visibleProjects}
         activeProjectId={selectedProjectId}
         initialHours={1.5}
         onSaveTimeEntry={handleSaveTimeEntry}
@@ -2015,7 +2045,7 @@ export default function App() {
       <SiteApprovalQueueModal
         isOpen={isSiteApprovalsModalOpen}
         onClose={() => setIsSiteApprovalsModalOpen(false)}
-        projects={projects}
+        projects={visibleProjects}
         onUpdateProject={handleUpdateProject}
         activeProjectId={activeProject?.id}
       />
@@ -2025,7 +2055,7 @@ export default function App() {
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
         quotes={quotes}
-        projects={projects}
+        projects={visibleProjects}
         leads={leads}
         recentProjectIds={recentNav.recentProjectIds}
         recentTools={recentNav.recentTools}

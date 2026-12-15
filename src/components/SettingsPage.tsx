@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   Calendar,
+  Calculator,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -9,15 +10,19 @@ import {
   ExternalLink,
   Factory,
   FolderKanban,
+  Hash,
   Plus,
   RotateCcw,
+  Ruler,
   Save,
   ShieldAlert,
   Sliders,
+  ShoppingCart,
   Store,
   Trash2,
   Truck,
-  User as UserIcon
+  User as UserIcon,
+  Users
 } from 'lucide-react';
 import {
   CoilMaterial,
@@ -36,6 +41,7 @@ import {
   STAGE_META,
   STAGE_ORDER
 } from '../lib/authority';
+import { resolveAuthority } from '../lib/teamAuthority';
 import {
   CompanySettings,
   DefaultProfileFamily,
@@ -58,6 +64,10 @@ import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
 import { SettingsHome } from './settings/SettingsHome';
 import { BusinessDetailsSection } from './settings/BusinessDetailsSection';
 import {
+  ToolSettingsPages,
+  type ToolSettingsSectionId
+} from './settings/ToolSettingsPages';
+import {
   linesToItems,
   milestonePercentTotal,
   MILESTONE_PRESETS,
@@ -68,6 +78,11 @@ import {
 } from '../lib/proposalPreferences';
 
 export type SettingsSectionId =
+  | 'quoting'
+  | 'takeoff'
+  | 'ordering'
+  | 'crm'
+  | 'numbering'
   | 'business'
   | 'personal'
   | 'company'
@@ -139,6 +154,11 @@ const SECTION_DEFS: {
   adminOnly?: boolean;
   icon: React.FC<{ className?: string }>;
 }[] = [
+  { id: 'quoting', label: 'Quoting & pricing', adminOnly: true, icon: Calculator },
+  { id: 'takeoff', label: 'Take-off', adminOnly: true, icon: Ruler },
+  { id: 'ordering', label: 'Ordering', adminOnly: true, icon: ShoppingCart },
+  { id: 'crm', label: 'CRM', adminOnly: true, icon: Users },
+  { id: 'numbering', label: 'Numbering', adminOnly: true, icon: Hash },
   { id: 'business', label: 'Business details', adminOnly: true, icon: Store },
   { id: 'personal', label: 'Personal', icon: UserIcon },
   { id: 'company', label: 'Company profile', adminOnly: true, icon: Building2 },
@@ -154,6 +174,31 @@ const SECTION_FACTS: Record<
   SettingsSectionId,
   { changes: string; fallback: string; editor: string }
 > = {
+  quoting: {
+    changes: 'Default margin, minimum GP, rounding, labour rate and GST on quotes.',
+    fallback: 'Margin 17% · minimum GP 15% · exact cents · labour $85/hr · GST on',
+    editor: 'Owner / Admin'
+  },
+  takeoff: {
+    changes: 'Waste factor, default profile, material, pitch and supplier branch for take-offs.',
+    fallback: 'Waste 5% · Super Seam 38mm · pitch 22.5° · TRS Albany',
+    editor: 'Owner / Admin'
+  },
+  ordering: {
+    changes: 'Default supplier branch, roll-forming lead time, delivery method and PO notes.',
+    fallback: 'TRS Albany · 3-day lead · Standard Truck Delivery',
+    editor: 'Owner / Admin'
+  },
+  crm: {
+    changes: 'Job board stages, default stage, follow-up days and lead sources.',
+    fallback: 'All 7 stages · follow-up 3 days · 6 lead sources',
+    editor: 'Owner / Admin'
+  },
+  numbering: {
+    changes: 'Prefixes and next numbers for quotes, jobs and purchase orders.',
+    fallback: 'QT-1000 · ARCH-1000 · PO-1000',
+    editor: 'Owner / Admin'
+  },
   business: {
     changes: 'Company identity, logo, bank details and quote/payment defaults on every document.',
     fallback: 'Blank fields hide; legal name falls back to trading name; existing Archtech logo.',
@@ -208,9 +253,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onOpenUsersAdmin,
   onReturnToJobs
 }) => {
-  const { activeRole, profile, supabaseUser, isLocalFallbackMode, updateOwnProfile } = useAuth();
+  const { activeRole, profile, supabaseUser, isLocalFallbackMode, authorityOverrides, updateOwnProfile } =
+    useAuth();
   const canView = canAccessSettings(activeRole);
-  const isAdmin = canManageCompanySettings(activeRole);
+  const isAdmin =
+    canManageCompanySettings(activeRole) &&
+    resolveAuthority(activeRole, authorityOverrides).manageSettings;
   const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
   const userId = supabaseUser?.id || profile?.id || 'local-operator';
 
@@ -305,6 +353,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const sectionSummary = (id: SettingsSectionId): string => {
     switch (id) {
+      case 'quoting':
+        return `Margin ${draftCompany.commercial.defaultMarginPercent}% · min GP ${draftCompany.toolSettings.quoting.minimumGpPercent}% · GST ${draftCompany.toolSettings.quoting.gstEnabled ? 'on' : 'off'}`;
+      case 'takeoff':
+        return `Waste ${draftCompany.toolSettings.takeoff.wasteFactorPercent}% · ${draftCompany.catalogueDefaults.defaultProfile}`;
+      case 'ordering':
+        return `${draftCompany.catalogueDefaults.defaultSupplier} · ${draftCompany.rollForming.defaultLeadDays}d lead`;
+      case 'crm':
+        return `${draftCompany.jobsPipeline.visibleBoardColumns.length} stages · follow-up ${draftCompany.toolSettings.crm.followUpDays}d`;
+      case 'numbering':
+        return `${draftCompany.commercial.quoteNumberPrefix}${draftCompany.commercial.quoteNumberNext} · ${draftCompany.toolSettings.numbering.jobPrefix}${draftCompany.toolSettings.numbering.jobNext}`;
       case 'business': {
         const bd = draftCompany.businessDetails;
         const name = bd.legalName.trim() || draftCompany.companyProfile.tradeName || 'Archtech Roofing';
@@ -432,6 +490,80 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     setDraftCompany((prev) => {
       switch (activeSection) {
+        case 'quoting':
+          return {
+            ...prev,
+            commercial: {
+              ...prev.commercial,
+              defaultMarginPercent: defaults.commercial.defaultMarginPercent,
+              roundingMode: defaults.commercial.roundingMode
+            },
+            toolSettings: {
+              ...prev.toolSettings,
+              quoting: defaults.toolSettings.quoting
+            }
+          };
+        case 'takeoff':
+          return {
+            ...prev,
+            catalogueDefaults: {
+              ...prev.catalogueDefaults,
+              defaultProfile: defaults.catalogueDefaults.defaultProfile,
+              defaultMaterial: defaults.catalogueDefaults.defaultMaterial,
+              defaultSupplier: defaults.catalogueDefaults.defaultSupplier
+            },
+            geometryDefaults: defaults.geometryDefaults,
+            toolSettings: {
+              ...prev.toolSettings,
+              takeoff: defaults.toolSettings.takeoff
+            }
+          };
+        case 'ordering':
+          return {
+            ...prev,
+            catalogueDefaults: {
+              ...prev.catalogueDefaults,
+              defaultSupplier: defaults.catalogueDefaults.defaultSupplier
+            },
+            rollForming: {
+              ...prev.rollForming,
+              defaultLeadDays: defaults.rollForming.defaultLeadDays
+            },
+            delivery: {
+              ...prev.delivery,
+              defaultMethodId: defaults.delivery.defaultMethodId
+            },
+            toolSettings: {
+              ...prev.toolSettings,
+              ordering: defaults.toolSettings.ordering
+            }
+          };
+        case 'crm':
+          return {
+            ...prev,
+            jobsPipeline: {
+              ...prev.jobsPipeline,
+              visibleBoardColumns: defaults.jobsPipeline.visibleBoardColumns,
+              defaultStageOnCreate: defaults.jobsPipeline.defaultStageOnCreate
+            },
+            toolSettings: {
+              ...prev.toolSettings,
+              crm: defaults.toolSettings.crm
+            }
+          };
+        case 'numbering':
+          return {
+            ...prev,
+            commercial: {
+              ...prev.commercial,
+              quoteNumberPrefix: defaults.commercial.quoteNumberPrefix,
+              quoteNumberNext: defaults.commercial.quoteNumberNext
+            },
+            toolSettings: {
+              ...prev.toolSettings,
+              numbering: defaults.toolSettings.numbering
+            }
+          };
         case 'business':
           return { ...prev, businessDetails: defaults.businessDetails };
         case 'company':
@@ -758,6 +890,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ))}
             </div>
           )}
+
+          {/* TOOL SETTINGS: ONE SHORT PAGE PER TOOL */}
+          {isAdmin &&
+            (['quoting', 'takeoff', 'ordering', 'crm', 'numbering'] as ToolSettingsSectionId[]).includes(
+              activeSection as ToolSettingsSectionId
+            ) && (
+              <ToolSettingsPages
+                section={activeSection as ToolSettingsSectionId}
+                draft={draftCompany}
+                onChange={setDraftCompany}
+              />
+            )}
 
           {/* 0. BUSINESS DETAILS */}
           {activeSection === 'business' && isAdmin && (

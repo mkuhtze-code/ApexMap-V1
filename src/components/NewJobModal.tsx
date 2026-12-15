@@ -7,7 +7,8 @@ import {
   CoilMaterial
 } from '../types/crm';
 import { useAuth } from '../contexts/AuthContext';
-import { canCreateProject, ROLE_LABELS } from '../lib/authority';
+import { ROLE_LABELS } from '../lib/authority';
+import { resolveAuthority } from '../lib/teamAuthority';
 import { generateProjectUuid } from '../lib/projectsRepository';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { getActiveJobTypes, getDefaultDeliveryMethod } from '../lib/companySettings';
@@ -41,10 +42,10 @@ const MATERIAL_OPTIONS: { value: CoilMaterial; label: string }[] = [
 ];
 
 export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) => {
-  const { driveConnected, connectGoogleDrive, profile, activeRole } = useAuth();
+  const { driveConnected, connectGoogleDrive, profile, activeRole, authorityOverrides } = useAuth();
   const companySettings = useCompanySettings();
   const activeJobTypes = getActiveJobTypes(companySettings);
-  const canCreate = canCreateProject(activeRole);
+  const canCreate = resolveAuthority(activeRole, authorityOverrides).createJobs;
 
   const [clientName, setClientName] = useState('');
   const [title, setTitle] = useState('');

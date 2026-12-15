@@ -158,3 +158,74 @@ export async function createCrew(opts: {
   writeLocalCrews([...existing, crew]);
   return { ok: true, crew };
 }
+
+export async function updateCrew(opts: {
+  id: string;
+  name: string;
+  memberIds: string[];
+  hasSupabaseSession: boolean;
+}): Promise<{ ok: boolean; crew?: CrewRecord; error?: string }> {
+  const name = opts.name.trim();
+  const memberIds = Array.from(new Set(opts.memberIds.filter(Boolean)));
+  if (!name) return { ok: false, error: 'Give the crew a name.' };
+  if (name.length > 60) return { ok: false, error: 'Crew name is too long.' };
+  if (memberIds.length === 0) return { ok: false, error: 'Pick at least one person for the crew.' };
+
+  if (isSupabaseConfigured && supabase && opts.hasSupabaseSession) {
+    const { data, error } = await supabase
+      .from('crews')
+      .update({ name })
+      .eq('id', opts.id)
+      .select('id, name, is_active, created_at')
+      .single();
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'Unable to rename the crew.' };
+    }
+    const { error: removeError } = await supabase
+      .from('crew_members')
+      .delete()
+      .eq('crew_id', opts.id);
+    if (removeError) return { ok: false, error: removeError.message };
+    const { error: insertError } = await supabase.from('crew_members').insert(
+      memberIds.map((profileId) => ({ crew_id: opts.id, profile_id: profileId }))
+    );
+    if (insertError) return { ok: false, error: insertError.message };
+    return {
+      ok: true,
+      crew: {
+        id: data.id,
+        name: data.name,
+        memberIds,
+        isActive: data.is_active !== false,
+        createdAt: data.created_at
+      }
+    };
+  }
+
+  const existing = readLocalCrews();
+  if (existing.some((crew) => crew.id !== opts.id && crew.name.toLowerCase() === name.toLowerCase())) {
+    return { ok: false, error: `A crew named "${name}" already exists.` };
+  }
+  const current = existing.find((crew) => crew.id === opts.id);
+  if (!current) return { ok: false, error: 'That crew no longer exists.' };
+  const next: CrewRecord = { ...current, name, memberIds };
+  writeLocalCrews(existing.map((crew) => (crew.id === opts.id ? next : crew)));
+  return { ok: true, crew: next };
+}
+
+export async function deleteCrew(opts: {
+  id: string;
+  hasSupabaseSession: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (isSupabaseConfigured && supabase && opts.hasSupabaseSession) {
+    const { error } = await supabase.from('crews').delete().eq('id', opts.id);
+    if (error) return { ok: false, error: error.message || 'Unable to remove the crew.' };
+    return { ok: true };
+  }
+  const existing = readLocalCrews();
+  if (!existing.some((crew) => crew.id === opts.id)) {
+    return { ok: false, error: 'That crew no longer exists.' };
+  }
+  writeLocalCrews(existing.filter((crew) => crew.id !== opts.id));
+  return { ok: true };
+}

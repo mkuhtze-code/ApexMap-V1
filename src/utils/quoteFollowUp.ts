@@ -54,12 +54,15 @@ export function getQuoteFollowUpBaseDay(quote: Quote): string | null {
   );
 }
 
-export function getQuoteFollowUpDueDate(quote: Quote): string | undefined {
+export function getQuoteFollowUpDueDate(
+  quote: Quote,
+  fallbackDays: number = DEFAULT_FOLLOW_UP_DAYS
+): string | undefined {
   const stored = toIsoDay(quote.followUpDueDate);
   if (stored) return stored;
   const base = getQuoteFollowUpBaseDay(quote);
   if (!base) return undefined;
-  return addCalendarDaysIso(base, normalizeFollowUpDays(quote.followUpDays));
+  return addCalendarDaysIso(base, normalizeFollowUpDays(quote.followUpDays, fallbackDays));
 }
 
 export function hasClientReplied(quote: Quote): boolean {
@@ -84,11 +87,15 @@ export interface QuoteFollowUpState {
  * client has not replied. A reminder or call moves lastContactAt and the due
  * date, which resets the clock.
  */
-export function evaluateQuoteFollowUp(quote: Quote, nowIso?: string): QuoteFollowUpState {
+export function evaluateQuoteFollowUp(
+  quote: Quote,
+  nowIso?: string,
+  fallbackDays: number = DEFAULT_FOLLOW_UP_DAYS
+): QuoteFollowUpState {
   const today = toIsoDay(nowIso) || new Date().toISOString().slice(0, 10);
   const replyCount = quote.clientReplies?.length || 0;
   const active = OPEN_QUOTE_STATUSES.has(quote.status) && replyCount === 0;
-  const dueDate = getQuoteFollowUpDueDate(quote);
+  const dueDate = getQuoteFollowUpDueDate(quote, fallbackDays);
 
   let daysOverdue = 0;
   if (active && dueDate) {

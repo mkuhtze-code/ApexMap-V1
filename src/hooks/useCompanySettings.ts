@@ -7,6 +7,7 @@ import {
 } from '../lib/companySettings';
 import { useAuth } from '../contexts/AuthContext';
 import { setCommercialSettings } from '../lib/commercial';
+import { getEffectiveCommercialSettings, getToolSettings } from '../lib/toolSettings';
 import {
   loadUserPreferences,
   USER_PREFERENCES_EVENT,
@@ -17,13 +18,13 @@ export function useCompanySettings(): CompanySettings {
   const { isAuthReady, supabaseConfigured, supabaseUser } = useAuth();
   const [settings, setSettings] = useState<CompanySettings>(() => {
     const initial = readCachedCompanySettings();
-    setCommercialSettings(initial.commercial);
+    setCommercialSettings(getEffectiveCommercialSettings(initial.commercial, getToolSettings(initial)));
     return initial;
   });
 
   // Keep the quoting helpers (GST, validity, numbering) in step with the active settings.
   useEffect(() => {
-    setCommercialSettings(settings.commercial);
+    setCommercialSettings(getEffectiveCommercialSettings(settings.commercial, getToolSettings(settings)));
   }, [settings]);
 
   useEffect(() => {

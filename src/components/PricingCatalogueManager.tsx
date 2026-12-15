@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { INITIAL_PRICING_CATALOGUE } from '../data/pricingCatalogue';
 import { useAuth } from '../contexts/AuthContext';
+import { resolveAuthority } from '../lib/teamAuthority';
 import { canEditPricingCatalogue, ROLE_LABELS } from '../lib/authority';
 import { PRICING_CATALOGUE_EVENT } from '../lib/pricingCatalogueStore';
 import { 
@@ -67,7 +68,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   catalogue,
   onUpdateCatalogue,
 }) => {
-  const { activeRole } = useAuth();
+  const { activeRole, authorityOverrides } = useAuth();
+  const canEdit = canEditPricingCatalogue(activeRole) && resolveAuthority(activeRole, authorityOverrides).viewCosts;
   const [activeTab, setActiveTab] = useState<'dynamic_matrix' | 'price_book' | 'profiles' | 'flashings' | 'labour' | 'hardware'>('dynamic_matrix');
   const [searchTerm, setSearchTerm] = useState('');
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
@@ -725,7 +727,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
     }
   };
 
-  if (!canEditPricingCatalogue(activeRole)) {
+  if (!canEdit) {
     return (
       <div className="bg-white p-5 sm:p-6 rounded-lg border border-slate-200 space-y-4">
         <div className="flex items-center gap-2">
@@ -733,7 +735,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           <h2 className="text-base font-bold text-slate-900">Pricing Catalogue (read only)</h2>
         </div>
         <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-          Company rates are visible to all staff, but only an Admin or an Estimator can change them.
+          Company rates are visible to all staff, but only an Admin or an Estimator with cost access can change them.
           Ask an Admin if a rate, profile or material must change.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">

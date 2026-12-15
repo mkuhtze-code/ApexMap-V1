@@ -24,6 +24,12 @@ import {
 import { isSupabaseConfigured, supabase } from './supabase';
 import { UserPreferences } from './userPreferences';
 import { DEFAULT_SUPPLIERS, normalizeSuppliers, Supplier, supplierBranchNames } from './suppliers';
+import {
+  DEFAULT_TOOL_SETTINGS,
+  normalizeToolSettings,
+  ToolSettings,
+  validateToolSettings
+} from './toolSettings';
 
 export const COMPANY_SETTINGS_STORAGE_KEY = 'archtech_company_settings_v1';
 export const COMPANY_SETTINGS_EVENT = 'archtech-company-settings-updated';
@@ -169,6 +175,8 @@ export interface CompanySettings {
   commercial: CommercialSettings;
   /** Default inclusions, exclusions, payment milestones and terms for proposals. */
   proposal: ProposalPreferences;
+  /** Additive per-tool defaults. Missing values load with safe defaults. */
+  toolSettings: ToolSettings;
 }
 
 export const SUPPLIER_BRANCH_OPTIONS: string[] = [
@@ -392,6 +400,17 @@ export function getDefaults(): CompanySettings {
       inclusions: [...DEFAULT_PROPOSAL_PREFERENCES.inclusions],
       exclusions: [...DEFAULT_PROPOSAL_PREFERENCES.exclusions],
       paymentMilestones: DEFAULT_PROPOSAL_PREFERENCES.paymentMilestones.map((m) => ({ ...m }))
+    },
+    toolSettings: {
+      ...DEFAULT_TOOL_SETTINGS,
+      quoting: { ...DEFAULT_TOOL_SETTINGS.quoting },
+      takeoff: { ...DEFAULT_TOOL_SETTINGS.takeoff },
+      ordering: { ...DEFAULT_TOOL_SETTINGS.ordering },
+      crm: {
+        ...DEFAULT_TOOL_SETTINGS.crm,
+        sources: [...DEFAULT_TOOL_SETTINGS.crm.sources]
+      },
+      numbering: { ...DEFAULT_TOOL_SETTINGS.numbering }
     }
   };
 }
@@ -614,7 +633,8 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
       ...sd
     },
     commercial: normalizeCommercialSettings({ ...base.commercial, ...cm }),
-    proposal: normalizeProposalPreferences(pp, base.proposal)
+    proposal: normalizeProposalPreferences(pp, base.proposal),
+    toolSettings: normalizeToolSettings(raw.toolSettings)
   };
 }
 
@@ -762,6 +782,8 @@ export function validateCompanySettings(settings: CompanySettings): {
       );
     }
   }
+
+  errors.push(...validateToolSettings(settings.toolSettings));
 
   if (!settings.commercial) {
     errors.push('Commercial settings are missing.');

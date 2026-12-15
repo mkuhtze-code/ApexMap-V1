@@ -16,7 +16,8 @@ import { formatNZD } from '../utils/formatters';
 import { NavTab, StudioSubTool } from './Sidebar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useAuth } from '../contexts/AuthContext';
-import { canCreateProject, ROLE_LABELS } from '../lib/authority';
+import { ROLE_LABELS } from '../lib/authority';
+import { resolveAuthority } from '../lib/teamAuthority';
 
 interface TopBarProps {
   activeTab: NavTab;
@@ -58,9 +59,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSwitchPersona,
   onOpenMobileMenu
 }) => {
-  const { activeRole } = useAuth();
+  const { activeRole, authorityOverrides } = useAuth();
 
-  const canCreate = canCreateProject(activeRole);
+  const canCreate = resolveAuthority(activeRole, authorityOverrides).createJobs;
   const activeProject = projects.find((p) => p.id === selectedProjectId);
 
   const [searchQuery, setSearchQuery] = useState('');

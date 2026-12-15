@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { canManageCrews } from '../../lib/authority';
 import {
   canViewAllJobs,
   canViewCosts,
@@ -22,6 +23,8 @@ function runTeamAuthorityTests() {
   assert.equal(estimatorDefaults.createJobs, true);
   assert.equal(estimatorDefaults.manageTeam, false);
   assert.equal(estimatorDefaults.manageSettings, false);
+
+  assert.equal(getRoleAuthorityDefaults('pm').viewAllJobs, true);
 
   const siteLeadDefaults = getRoleAuthorityDefaults('site_lead');
   assert.equal(siteLeadDefaults.viewAllJobs, false);
@@ -47,6 +50,13 @@ function runTeamAuthorityTests() {
   assert.equal(canViewCosts('client', { viewCosts: true }), false);
   assert.equal(canViewAllJobs('client', { viewAllJobs: true }), false);
   assert.equal(resolveAuthority('client', { viewCosts: true }).viewCosts, false);
+
+  // Only Admin and PM can make, edit or remove crews, even with an override.
+  assert.equal(canManageCrews('admin'), true);
+  assert.equal(canManageCrews('pm'), true);
+  assert.equal(canManageCrews('estimator'), false);
+  assert.equal(canManageCrews('site_lead'), false);
+  assert.equal(canManageCrews('client'), false);
 
   // Unknown keys and non-boolean values are ignored.
   assert.deepEqual(

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { Project } from '../../types/crm';
 import {
   buildWhoIsOnWhat,
+  filterProjectsForAuthority,
   formatShortDate,
   getNextJobDate,
   getOpenJobsForPerson,
@@ -128,5 +129,52 @@ assert.equal(
 
 // 5. Empty data gives an empty card.
 assert.deepEqual(buildWhoIsOnWhat([], people, crews, TODAY), []);
+
+// 6. See all jobs off keeps only jobs assigned to the person or their crew.
+assert.deepEqual(
+  filterProjectsForAuthority(projects, {
+    role: 'estimator',
+    overrides: { viewAllJobs: false },
+    actorId: 'p3',
+    crews
+  }).map((job) => job.id),
+  ['j1', 'j3']
+);
+assert.deepEqual(
+  filterProjectsForAuthority(projects, {
+    role: 'site_lead',
+    overrides: {},
+    actorId: 'p1',
+    crews
+  }).map((job) => job.id),
+  ['j2']
+);
+assert.deepEqual(
+  filterProjectsForAuthority(projects, {
+    role: 'estimator',
+    overrides: { viewAllJobs: true },
+    actorId: 'p3',
+    crews
+  }).map((job) => job.id),
+  ['j1', 'j2', 'j3', 'j4']
+);
+assert.deepEqual(
+  filterProjectsForAuthority(projects, {
+    role: 'estimator',
+    overrides: { viewAllJobs: false },
+    actorId: null,
+    crews
+  }),
+  []
+);
+assert.deepEqual(
+  filterProjectsForAuthority(projects, {
+    role: 'client',
+    overrides: { viewAllJobs: true },
+    actorId: 'p3',
+    crews
+  }),
+  []
+);
 
 console.log('jobAssignments tests passed');

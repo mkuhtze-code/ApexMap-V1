@@ -2006,8 +2006,9 @@ export const QuoteBuilder: React.FC<Props> = ({
   const costTotalNZD = rows.reduce((acc, r) => acc + ((r.unitCostNZD || 0) * (r.quantity || 0) * (1 + (r.wastagePercent || 0) / 100)), 0);
   const gstNZD = calculateGST(subtotalNZD).gst;
   const totalNZD = subtotalNZD + gstNZD;
-  const grossMarginPercent = subtotalNZD > 0 ? Math.round(((subtotalNZD - costTotalNZD) / subtotalNZD) * 1000) / 10 : 0;
-  const overallMarkupPercent = costTotalNZD > 0 ? Math.round(((subtotalNZD - costTotalNZD) / costTotalNZD) * 1000) / 10 : 0;
+  const grossProfitNZD = subtotalNZD - costTotalNZD;
+  const grossMarginPercent = subtotalNZD > 0 ? Math.round((grossProfitNZD / subtotalNZD) * 1000) / 10 : 0;
+  const overallMarkupPercent = costTotalNZD > 0 ? Math.round((grossProfitNZD / costTotalNZD) * 1000) / 10 : 0;
 
   // Synchronize spreadsheet rows back to quote state
   const syncQuoteSpreadsheet = (newSections: SpreadsheetSection[], newRows: SpreadsheetRow[]) => {
@@ -2538,6 +2539,34 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
+      {/* Sticky pricing summary: existing sell and cost totals only */}
+      <div
+        data-testid="quote-profit-sticky"
+        className="sticky top-0 z-30 -mx-2.5 -mt-2.5 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-2.5 shadow-sm backdrop-blur sm:-mx-5 sm:-mt-5 sm:px-4"
+      >
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
+            Gross profit (excl. GST)
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span
+              className={`font-mono text-[22px] leading-7 font-semibold tabular-nums ${
+                grossProfitNZD < 0 ? 'text-danger' : 'text-ink'
+              }`}
+            >
+              {formatNZD(grossProfitNZD)}
+            </span>
+            <span className="font-mono text-[13px] font-semibold tabular-nums text-ink-2">
+              {grossMarginPercent}% GP
+            </span>
+          </div>
+        </div>
+        <div className="shrink-0 text-right font-mono text-[11px] leading-snug tabular-nums text-muted">
+          <div>Sell {formatNZD(subtotalNZD)}</div>
+          <div>Cost {formatNZD(costTotalNZD)}</div>
+        </div>
+      </div>
+
       {/* Job row: where this quote sits */}
       {(matchingProject || onBackToJob) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2888,9 +2917,14 @@ export const QuoteBuilder: React.FC<Props> = ({
               </div>
             </div>
             <div className="p-4 border-b sm:border-b-0 sm:border-r border-line">
-              <span className={micro}>Gross margin</span>
-              <div className="font-mono tabular-nums text-[24px] leading-[30px] font-semibold text-ink mt-1">
-                {grossMarginPercent}%
+              <span className={micro}>Gross profit</span>
+              <div className="flex items-baseline gap-2 mt-1">
+                <span className="font-mono tabular-nums text-[24px] leading-[30px] font-semibold text-ink">
+                  {formatNZD(grossProfitNZD)}
+                </span>
+                <span className="font-mono tabular-nums text-[13px] font-semibold text-ink-2">
+                  {grossMarginPercent}%
+                </span>
               </div>
               <div className="text-[12px] text-muted font-mono tabular-nums mt-1">
                 Cost {formatNZD(costTotalNZD)} · Markup {overallMarkupPercent}%

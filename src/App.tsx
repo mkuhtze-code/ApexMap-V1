@@ -109,9 +109,16 @@ import { OpsField } from './components/ops/OpsField';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
+  isUuid,
   updateProjectWithEvents,
   upsertQuoteMeta
 } from './lib/projectsRepository';
+import {
+  applyOfflineQueueOverlay,
+  enqueueOfflineChange,
+  OFFLINE_SYNCED_EVENT,
+  reportSaveError
+} from './lib/offlineQueue';
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
@@ -126,18 +133,16 @@ export default function App() {
   });
 
   const [projects, setProjects] = useState<Project[]>(() => {
-    if (!supabaseConfigured) {
-      const saved = localStorage.getItem('archtech_projects');
-      if (saved) {
-        try {
-          const parsed: Project[] = JSON.parse(saved);
-          // The wall render demo job stays available even on devices with saved data.
-          return parsed.some((p) => p.id === 'proj-wall-demo')
-            ? parsed
-            : [...parsed, ...INITIAL_PROJECTS.filter((p) => p.id === 'proj-wall-demo')];
-        } catch {
-          return INITIAL_PROJECTS;
-        }
+    const saved = localStorage.getItem('archtech_projects');
+    if (saved) {
+      try {
+        const parsed: Project[] = JSON.parse(saved);
+        // The wall render demo job stays available even on devices with saved data.
+        return parsed.some((p) => p.id === 'proj-wall-demo')
+          ? parsed
+          : [...parsed, ...INITIAL_PROJECTS.filter((p) => p.id === 'proj-wall-demo')];
+      } catch {
+        return INITIAL_PROJECTS;
       }
     }
     return INITIAL_PROJECTS;
@@ -693,13 +698,14 @@ export default function App() {
     fetchVisibleProjects({ hasSupabaseSession: true }).then((res) => {
       if (cancelled) return;
       if (res.source === 'supabase') {
-        setProjects(res.projects);
-        if (res.projects.length > 0) {
+        const mergedProjects = applyOfflineQueueOverlay(res.projects);
+        setProjects(mergedProjects);
+        if (mergedProjects.length > 0) {
           setSelectedProjectId((prev) =>
-            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+            mergedProjects.some((p) => p.id === prev) ? prev : mergedProjects[0].id
           );
           setActivePortalProjectId((prev) =>
-            res.projects.some((p) => p.id === prev) ? prev : res.projects[0].id
+            mergedProjects.some((p) => p.id === prev) ? prev : mergedProjects[0].id
           );
         }
       }
@@ -716,10 +722,33 @@ export default function App() {
   }, [leads]);
 
   useEffect(() => {
-    if (!supabaseConfigured || !supabaseUser) {
-      localStorage.setItem('archtech_projects', JSON.stringify(projects));
-    }
-  }, [projects, supabaseConfigured, supabaseUser]);
+    localStorage.setItem('archtech_projects', JSON.stringify(projects));
+  }, [projects]);
+
+  // A queued job change has synced: replace the optimistic copy with the server copy.
+  useEffect(() => {
+    const onSynced = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ item?: { kind?: string }; project?: Project }>
+      ).detail;
+      const syncedProject = detail?.project;
+      if (
+        !syncedProject ||
+        (detail?.item?.kind !== 'project_update' && detail?.item?.kind !== 'project_create')
+      ) {
+        return;
+      }
+      setProjects((prev) =>
+        prev.some((project) => project.id === syncedProject.id)
+          ? prev.map((project) =>
+              project.id === syncedProject.id ? syncedProject : project
+            )
+          : [syncedProject, ...prev]
+      );
+    };
+    window.addEventListener(OFFLINE_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(OFFLINE_SYNCED_EVENT, onSynced);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('archtech_coils', JSON.stringify(coils));
@@ -796,11 +825,30 @@ export default function App() {
       prev.map((p) => (p.id === updated.id ? updated : p))
     );
 
+    const actorId = supabaseUser?.id || profile?.id;
+    const actorName = profile?.full_name || teamMembers[0]?.name;
+    const remoteJob = supabaseConfigured && Boolean(actorId) && isUuid(updated.id);
+    const queuedPayload = {
+      projectId: updated.id,
+      updated,
+      previousStage: previousProject?.jobStage,
+      actorId,
+      actorName,
+      actorRole: activeRole,
+      enforceStrictSequence: true
+    };
+    const label = `Job ${updated.projectNumber}`;
+
+    if (remoteJob && typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOfflineChange({ kind: 'project_update', label, payload: queuedPayload });
+      return;
+    }
+
     void updateProjectWithEvents({
       previous: previousProject,
       updated,
-      actorId: supabaseUser?.id || profile?.id,
-      actorName: profile?.full_name || teamMembers[0]?.name,
+      actorId,
+      actorName,
       actorRole: activeRole,
       enforceStrictSequence: true
     }).then((res) => {
@@ -808,12 +856,24 @@ export default function App() {
         setProjects((prev) =>
           prev.map((p) => (p.id === updated.id ? previousProject : p))
         );
+        reportSaveError(`Could not change stage for ${updated.projectNumber}: ${res.transitionError}`);
         return;
       }
       if (res.dbSaved) {
         setProjects((prev) =>
           prev.map((p) => (p.id === res.project.id ? res.project : p))
         );
+        return;
+      }
+      if (remoteJob) {
+        if (res.dbError) {
+          enqueueOfflineChange(
+            { kind: 'project_update', label, payload: queuedPayload },
+            { status: 'failed', lastError: res.dbError }
+          );
+        } else {
+          reportSaveError(`Could not save ${updated.projectNumber}.`);
+        }
       }
     });
   };
@@ -822,16 +882,54 @@ export default function App() {
     newProject: Project,
     options?: { createDriveFolder?: boolean }
   ) => {
+    const actorId = supabaseUser?.id || profile?.id;
+    const actorName = profile?.full_name || teamMembers[0]?.name;
+    const remoteJob = supabaseConfigured && Boolean(actorId) && isUuid(newProject.id);
+    const label = `New job ${newProject.projectNumber}`;
+    const queuedPayload = {
+      project: newProject,
+      actorId,
+      actorName,
+      actorRole: activeRole,
+      createDriveFolder: options?.createDriveFolder
+    };
+
+    if (remoteJob && typeof navigator !== 'undefined' && !navigator.onLine) {
+      const queuedProject: Project = {
+        ...newProject,
+        jobStage: newProject.jobStage || 'enquiry_measure',
+        createdBy: actorId || newProject.createdBy
+      };
+      setProjects((prev) => [queuedProject, ...prev]);
+      setSelectedProjectId(queuedProject.id);
+      enqueueOfflineChange({
+        kind: 'project_create',
+        label,
+        payload: { ...queuedPayload, project: queuedProject }
+      });
+      return;
+    }
+
     const result = await createProjectWithFoundation({
       project: newProject,
-      actorId: supabaseUser?.id || profile?.id,
-      actorName: profile?.full_name || teamMembers[0]?.name,
+      actorId,
+      actorName,
       actorRole: activeRole,
       createDriveFolder: options?.createDriveFolder
     });
 
     setProjects((prev) => [result.project, ...prev]);
     setSelectedProjectId(result.project.id);
+
+    if (remoteJob && !result.dbSaved) {
+      enqueueOfflineChange(
+        { kind: 'project_create', label, payload: { ...queuedPayload, project: result.project } },
+        {
+          status: 'failed',
+          lastError: result.dbError || 'New job did not save to the server.'
+        }
+      );
+    }
   };
 
   const handleOpenClientPortal = (projectId: string, quoteId?: string) => {
@@ -929,14 +1027,35 @@ export default function App() {
   // Quote Handlers
   const syncQuoteMetadata = (quote: Quote) => {
     if (!quote.projectId) return;
-    void upsertQuoteMeta({
+    const actorId = supabaseUser?.id || profile?.id;
+    const actorName = profile?.full_name || teamMembers[0]?.name;
+    const payload = {
       projectId: quote.projectId,
       quoteNumber: quote.quoteNumber,
       status: quote.status,
       version: quote.version || 1,
       total: Number(quote.totalNZD) || 0,
-      actorId: supabaseUser?.id || profile?.id,
-      actorName: profile?.full_name || teamMembers[0]?.name
+      actorId,
+      actorName
+    };
+    const remoteQuote =
+      supabaseConfigured && Boolean(actorId) && isUuid(quote.projectId);
+    if (!remoteQuote) {
+      void upsertQuoteMeta(payload);
+      return;
+    }
+    const label = `Quote ${quote.quoteNumber}`;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOfflineChange({ kind: 'quote_meta', label, payload });
+      return;
+    }
+    void upsertQuoteMeta(payload).then((row) => {
+      if (!row) {
+        enqueueOfflineChange(
+          { kind: 'quote_meta', label, payload },
+          { status: 'failed', lastError: 'Quote details did not save to the server.' }
+        );
+      }
     });
   };
 
@@ -1105,8 +1224,8 @@ export default function App() {
   if (isFieldRoute) {
     return (
       <div className="min-h-screen min-h-[100dvh] bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
-        <OnsiteJobHub projects={projects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
         <OfflineIndicator />
+        <OnsiteJobHub projects={projects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
       </div>
     );
   }
@@ -1114,6 +1233,7 @@ export default function App() {
   if (isExactRoofingRoute) {
     return (
       <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
+        <OfflineIndicator />
         {gmpQuotaBanner}
         <ExactRoofingHub
           project={activeProject}
@@ -1189,7 +1309,6 @@ export default function App() {
             </div>
           </div>
         )}
-        <OfflineIndicator />
       </div>
     );
   }
@@ -1262,6 +1381,7 @@ export default function App() {
 
     return (
       <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased">
+        <OfflineIndicator />
         {gmpQuotaBanner}
         <ClientPortal
           projects={portalProjects}
@@ -1290,7 +1410,6 @@ export default function App() {
             if (!sharedLinkMode) setIsClientPortalMode(false);
           }}
         />
-        <OfflineIndicator />
       </div>
     );
   }
@@ -1350,6 +1469,7 @@ export default function App() {
             : 'min-h-screen bg-paper text-ink flex flex-col font-sans antialiased overflow-x-hidden'
         }
       >
+        <OfflineIndicator />
         {!isMobile && (
           <AppTopBar
             project={activeProject}
@@ -1765,7 +1885,6 @@ export default function App() {
           />
         )}
 
-        <OfflineIndicator />
 
       {/* Labour Time Logging Modal */}
       <LogTimeModal

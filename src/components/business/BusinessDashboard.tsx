@@ -14,7 +14,8 @@ import type { Lead, Project, Quote } from '../../types/crm';
 import type { OperationPulse } from '../../ops/signals';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
-import { canViewBusinessGp, canViewBusinessReports } from '../../lib/authority';
+import { canViewBusinessReports } from '../../lib/authority';
+import { canViewCosts } from '../../lib/teamAuthority';
 import {
   buildDashboardReport,
   DASHBOARD_PERIOD_LABELS,
@@ -474,7 +475,7 @@ export const BusinessDashboard: React.FC<Props> = ({
   pulse,
   onOpenJob
 }) => {
-  const { activeRole } = useAuth();
+  const { activeRole, authorityOverrides } = useAuth();
   const companySettings = useCompanySettings();
   const [period, setPeriod] = useState<DashboardPeriod>('this_month');
   const [openCard, setOpenCard] = useState<CardId | null>(null);
@@ -517,7 +518,7 @@ export const BusinessDashboard: React.FC<Props> = ({
     );
   }
 
-  const showGp = canViewBusinessGp(activeRole);
+  const showGp = canViewCosts(activeRole, authorityOverrides);
   const asAtLabel = new Date(asAt).toLocaleTimeString('en-NZ', {
     hour: '2-digit',
     minute: '2-digit'

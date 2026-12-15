@@ -291,7 +291,7 @@ export const JobStatusBoard: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setViewFormat('list')}
-                className={`min-h-[38px] sm:min-h-[30px] inline-flex items-center gap-1 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1 px-3 sm:px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   viewFormat === 'list'
                     ? 'bg-sky-600/25 text-white border border-sky-500/45'
                     : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
@@ -303,7 +303,7 @@ export const JobStatusBoard: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setViewFormat('board')}
-                className={`min-h-[38px] sm:min-h-[30px] inline-flex items-center gap-1 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1 px-3 sm:px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                   viewFormat === 'board'
                     ? 'bg-sky-600/25 text-white border border-sky-500/45'
                     : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
@@ -316,7 +316,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setViewFormat('enquiries')}
-                  className={`min-h-[38px] sm:min-h-[30px] inline-flex items-center gap-1 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                  className={`min-h-[44px] sm:min-h-[30px] inline-flex items-center gap-1 px-3 sm:px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
                     viewFormat === 'enquiries'
                       ? 'bg-sky-600/25 text-white border border-sky-500/45'
                       : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
@@ -360,7 +360,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                       key={btn.id}
                       type="button"
                       onClick={() => setSeverityFilter(btn.id)}
-                      className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
+                      className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
                         active
                           ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
                           : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
@@ -383,16 +383,16 @@ export const JobStatusBoard: React.FC<Props> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Filter jobs"
-                  className={`w-full min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-7 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
+                  className={`w-full min-h-[44px] sm:min-h-0 sm:h-8 pl-8 pr-10 sm:pr-7 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
                 />
                 {searchTerm && (
                   <button
                     type="button"
                     onClick={() => setSearchTerm('')}
                     aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400 hover:text-white sm:right-2 sm:h-auto sm:w-auto cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   </button>
                 )}
               </div>
@@ -401,7 +401,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value)}
                 aria-label="Filter by stage"
-                className={`min-h-[40px] sm:min-h-0 sm:h-8 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
+                className={`min-h-[44px] sm:min-h-0 sm:h-8 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 sm:px-2 text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
               >
                 <option value="all">All Stages</option>
                 {STAGES.map((st) => (
@@ -419,7 +419,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                     setStageFilter('all');
                     setSeverityFilter('all');
                   }}
-                  className="min-h-[36px] sm:min-h-0 text-xs text-sky-300 hover:text-white px-2 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 text-xs text-sky-300 hover:text-white px-3 sm:px-2 cursor-pointer"
                 >
                   Clear
                 </button>

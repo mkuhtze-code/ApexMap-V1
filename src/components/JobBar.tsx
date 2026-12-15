@@ -148,13 +148,13 @@ export const JobBar: React.FC<Props> = ({
 
   return (
     <header className="shrink-0 border-b border-line bg-surface">
-      <div className="flex h-12 items-center gap-2 px-2 sm:px-3">
+      <div className="flex min-h-14 items-center gap-1.5 px-2 sm:h-12 sm:gap-2 sm:px-3">
         <button
           type="button"
           onClick={onBack}
           title="Back"
           aria-label="Back"
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:h-8 sm:w-8 sm:rounded ${UI_FOCUS_RING}`}
         >
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </button>
@@ -186,7 +186,7 @@ export const JobBar: React.FC<Props> = ({
           onClick={onNextAction}
           title={nextActionLabel}
           aria-label={`Next step: ${nextActionLabel}`}
-          className={`inline-flex h-8 max-w-[148px] shrink-0 items-center gap-1 rounded bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:max-w-[240px] ${UI_FOCUS_RING}`}
+          className={`inline-flex min-h-11 max-w-[148px] shrink-0 items-center gap-1 rounded-lg bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:min-h-0 sm:h-8 sm:max-w-[240px] sm:rounded ${UI_FOCUS_RING}`}
         >
           <span className="truncate">{nextActionLabel}</span>
           <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
@@ -198,9 +198,9 @@ export const JobBar: React.FC<Props> = ({
             onClick={() => setMenuOpen((open) => !open)}
             aria-label="Job actions"
             aria-expanded={menuOpen}
-            className={`flex h-8 w-8 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING}`}
+            className={`flex h-11 w-11 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:h-8 sm:w-8 sm:rounded ${UI_FOCUS_RING}`}
           >
-            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+            <MoreHorizontal aria-hidden="true" className="h-5 w-5 sm:h-4 sm:w-4" />
           </button>
 
           {menuOpen && (
@@ -215,7 +215,7 @@ export const JobBar: React.FC<Props> = ({
                     key={item.label}
                     type="button"
                     onClick={item.onClick}
-                    className={`flex h-9 w-full items-center gap-2 rounded px-2 text-left text-xs font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING} ${
+                    className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:min-h-0 sm:h-9 sm:rounded sm:px-2 sm:text-xs ${UI_FOCUS_RING} ${
                       item.divider ? 'mt-1 border-t border-line pt-1' : ''
                     }`}
                   >

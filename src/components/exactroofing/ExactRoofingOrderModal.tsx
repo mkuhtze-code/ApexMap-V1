@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CoilMaterial,
   FlashingProfile,
@@ -40,13 +40,18 @@ import {
 } from '../../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../../utils/flashingShopPackPdf';
 import {
-  buildCompleteBomMaterialOrder,
   buildQuoteSpreadsheetFromRoofBom,
   exportOrderPackToCsv,
   exportOrderPackToJson,
   exportRoofBomToCsv,
   getSheetOrderAssumptionText
 } from '../../utils/exactRoofingBomBridge';
+import {
+  buildOrderSourceFromProject,
+  diffOrderSourceLines,
+  hasScheduledRollFormDate,
+  writeMaterialOrder
+} from '../../utils/orderWriter';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
 import {
   getDefaultDeliveryMethod,
@@ -285,8 +290,44 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   }, [project?.id, activeQuote?.id, openQuotes]);
 
   const [dispatchedNotice, setDispatchedNotice] = useState<string | null>(null);
+  const [orderGuardIssues, setOrderGuardIssues] = useState<string[]>([]);
   const [expandedOrderPackGroupMm, setExpandedOrderPackGroupMm] = useState<number | null>(null);
   const [expandedBomGroupMm, setExpandedBomGroupMm] = useState<number | null>(null);
+
+  const currentOrderSource = useMemo(
+    () => (project ? buildOrderSourceFromProject(project) : null),
+    [project]
+  );
+  const [seenOrderSource, setSeenOrderSource] = useState(() => currentOrderSource);
+  const lastOpenKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) {
+      lastOpenKeyRef.current = null;
+      return;
+    }
+    const key = project?.id || 'no-project';
+    if (lastOpenKeyRef.current !== key) {
+      lastOpenKeyRef.current = key;
+      setSeenOrderSource(currentOrderSource);
+      setOrderGuardIssues([]);
+    }
+  }, [isOpen, project?.id, currentOrderSource]);
+
+  const orderStaleDiff = useMemo(() => {
+    if (!seenOrderSource || !currentOrderSource) return [];
+    if (seenOrderSource.fingerprint === currentOrderSource.fingerprint) return [];
+    return diffOrderSourceLines(seenOrderSource.lines, currentOrderSource.lines);
+  }, [seenOrderSource, currentOrderSource]);
+  const isOrderScreenStale = Boolean(
+    seenOrderSource &&
+      currentOrderSource &&
+      seenOrderSource.fingerprint !== currentOrderSource.fingerprint
+  );
+
+  const handleUpdateOrderToCurrentCounts = () => {
+    setSeenOrderSource(currentOrderSource);
+    setOrderGuardIssues([]);
+  };
 
   const activeOrderMode: SheetOrderMode =
     sheetOrderMode ?? bom.sheetOrderMode ?? layout?.sheetOrderMode ?? 'practical';
@@ -724,44 +765,47 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   };
 
   const handleDispatchCompleteOrder = () => {
-    if (isInstalling || isBomAreaBlocked) return;
+    if (isInstalling || isBomAreaBlocked || !project) return;
+    setOrderGuardIssues([]);
     const hasSheets = includeSheets && bom.sheetGroups.length > 0;
     const hasFlash = includeFlashings && bom.flashingAssignments.length > 0;
     const hasHw = includeHardware && bom.estimatedScrewBoxes > 0;
     const hasUl = includeUnderlay && bom.estimatedUnderlayRolls > 0;
     if (!hasSheets && !hasFlash && !hasHw && !hasUl) return;
 
-    if (
-      companySettings.rollForming.requireRollFormDateBeforeOrderLock &&
-      project &&
-      !(project.fieldSchedule || []).some((e) => e.type === 'Rollforming Start' && Boolean(e.date)) &&
-      !project.deliveryDate
-    ) {
-      setDispatchedNotice(
-        `Schedule a Rollforming Start date (${companySettings.rollForming.workshopLocation}) before dispatching this order.`
-      );
-      return;
-    }
-
-    if (hasFlash) {
-      pushAssignmentsToFlashingWorkshop(assignments, project);
-    }
-
-    const materialOrder = buildCompleteBomMaterialOrder({
-      project,
+    const result = writeMaterialOrder(project, {
       orderedBy: activeMemberName,
       supplier,
       supplierBranch: selectedSupplierBranch,
       urgency,
       deliveryEtaOverride: getDeliveryEtaLabel(selectedDeliveryMethod),
-      bom,
       includeSheets: hasSheets,
       includeFlashings: hasFlash,
       includeHardware: hasHw,
-      includeUnderlay: hasUl
+      includeUnderlay: hasUl,
+      requireRollFormDateBeforeOrderLock:
+        companySettings.rollForming.requireRollFormDateBeforeOrderLock,
+      workshopLocation: companySettings.rollForming.workshopLocation,
+      seenFingerprint: seenOrderSource?.fingerprint,
+      seenLines: seenOrderSource?.lines
     });
 
-    if (project && onUpdateProject) {
+    if (!result.ok || !result.order) {
+      const issueMessages = result.issues.map((issue) => {
+        const detail = issue.details?.slice(0, 3).join(' · ');
+        return detail ? `${issue.message} ${detail}` : issue.message;
+      });
+      setOrderGuardIssues(issueMessages);
+      setDispatchedNotice(`Order blocked: ${issueMessages[0] || 'counts are not current.'}`);
+      return;
+    }
+
+    const materialOrder = result.order;
+    if (hasFlash) {
+      pushAssignmentsToFlashingWorkshop(assignments, project);
+    }
+
+    if (onUpdateProject) {
       onUpdateProject({
         ...project,
         materialOrders: [materialOrder, ...(project.materialOrders || [])]
@@ -776,7 +820,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     setDispatchedNotice(
       `Saved BOM Order #${materialOrder.orderNumber} (${materialOrder.items.length} line item${
         materialOrder.items.length === 1 ? '' : 's'
-      }) to ${project ? project.title : 'Job Material Orders'}. Not sent.`
+      }) from current counts to ${project.title}. Not sent.`
     );
   };
 
@@ -931,6 +975,80 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   BOM / Quote Push Blocked — Area Sanity Check Failed
                 </div>
                 <div className="text-rose-100/90 leading-relaxed">{bomAreaBlockMessage}</div>
+              </div>
+            </div>
+          )}
+
+          {isOrderScreenStale && currentOrderSource && (
+            <div className="p-3.5 rounded-2xl bg-amber-950/85 border border-amber-500/60 text-amber-100 text-xs space-y-2">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-extrabold text-amber-200">
+                    Counts changed since this order screen opened. Order is stale.
+                  </div>
+                  <div className="text-[11px] text-amber-100/90 mt-0.5">
+                    Update to current counts before saving an order. No order will be written from old counts.
+                  </div>
+                </div>
+              </div>
+              {orderStaleDiff.length > 0 && (
+                <div className="rounded-xl bg-slate-950/50 border border-amber-500/30 divide-y divide-amber-500/20">
+                  {orderStaleDiff.slice(0, 8).map((d) => (
+                    <div key={d.key} className="px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums">
+                      <span className="text-[11px] text-amber-50/90 break-words">{d.description}</span>
+                      <span className={`font-mono font-bold text-[11px] shrink-0 ${
+                        d.delta > 0 ? 'text-amber-200' : 'text-sky-200'
+                      }`}>
+                        {d.change === 'added' ? 'new ' : d.change === 'removed' ? 'removed ' : ''}
+                        {d.previousQuantity !== d.currentQuantity
+                          ? `${d.previousQuantity} → ${d.currentQuantity} (${d.delta > 0 ? '+' : ''}${d.delta})`
+                          : d.currentQuantity}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleUpdateOrderToCurrentCounts}
+                className="min-h-[42px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                Update to current counts
+              </button>
+            </div>
+          )}
+
+          {(orderGuardIssues.length > 0 || Boolean(currentOrderSource && (currentOrderSource.blockersCount > 0 || !currentOrderSource.canLockMeasure))) && (
+            <div className="p-3.5 rounded-2xl bg-rose-950/85 border border-rose-500/60 text-rose-100 text-xs space-y-1.5">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-extrabold uppercase tracking-wider text-rose-300">
+                    Ordering blocked — counts are not ready
+                  </div>
+                  {currentOrderSource && currentOrderSource.blockersCount > 0 && (
+                    <div className="text-rose-100/90 mt-0.5">
+                      {Math.max(currentOrderSource.blockersCount, 1)} take-off blocker{currentOrderSource.blockersCount === 1 ? '' : 's'} open. Resolve them in the roof model first.
+                    </div>
+                  )}
+                  {orderGuardIssues.length > 0 && (
+                    <ul className="list-disc pl-4 mt-1 space-y-0.5 text-[11px] text-rose-100/90">
+                      {orderGuardIssues.map((msg, idx) => (
+                        <li key={idx}>{msg}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {currentOrderSource && !hasScheduledRollFormDate(project!) && companySettings.rollForming.requireRollFormDateBeforeOrderLock && (
+            <div className="p-3 rounded-2xl bg-amber-950/70 border border-amber-500/50 text-amber-100 text-xs flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                Roll-forming booking required before ordering ({companySettings.rollForming.workshopLocation}). Add a Rollforming Start date or job delivery date first.
               </div>
             </div>
           )}
@@ -2346,7 +2464,15 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   className="px-5 py-2.5 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  <span>{isBomAreaBlocked ? 'Blocked by Area Check' : 'Save Material Order'}</span>
+                  <span>
+                    {isBomAreaBlocked
+                      ? 'Blocked by Area Check'
+                      : isOrderScreenStale
+                      ? 'Update Counts First'
+                      : currentOrderSource && (currentOrderSource.blockersCount > 0 || !currentOrderSource.canLockMeasure)
+                      ? `Resolve ${Math.max(currentOrderSource.blockersCount, 1)} Blocker(s)`
+                      : 'Save Material Order'}
+                  </span>
                 </button>
               )
             )}

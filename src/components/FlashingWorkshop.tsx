@@ -45,6 +45,7 @@ import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
 import { logProjectEvent } from '../lib/projectsRepository';
+import { writeMaterialOrder } from '../utils/orderWriter';
 import { useAuth } from '../contexts/AuthContext';
 
 type WorkshopView = 'library' | 'orders';
@@ -452,19 +453,27 @@ export const FlashingWorkshop: React.FC<Props> = ({
       urgencyReason: 'Workshop batch order'
     }));
 
-    const newOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber: `FL-WS-${Math.floor(1000 + Math.random() * 9000)}`,
-      projectId: targetProj.id,
-      projectNumber: targetProj.projectNumber,
+    const result = writeMaterialOrder(targetProj, {
       orderedBy: activeMemberName || 'Workshop Lead',
-      supplier: 'The Roofing Store (Highbrook)' as const,
-      orderDate: new Date().toISOString().split('T')[0],
+      supplier: 'The Roofing Store (Highbrook)',
+      urgency: 'Standard Delivery',
+      deliveryEtaOverride: '2 business days',
       deliverySiteAddress: targetProj.siteAddress,
-      status: 'Draft' as const,
-      urgency: 'Standard Delivery' as const,
-      items,
-      deliveryEta: '2 business days'
+      manualLines: items,
+      manualReason: `Workshop batch order (${visibleOrders.length} flashing line${
+        visibleOrders.length === 1 ? '' : 's'
+      })`
+    });
+    if (!result.ok || !result.order) {
+      const primary = result.issues[0];
+      setOrderMessage(
+        `Order blocked: ${primary?.message || 'resolve take-off blockers or stale counts first.'}`
+      );
+      return;
+    }
+    const newOrder = {
+      ...result.order,
+      orderNumber: `FL-WS-${Math.floor(1000 + Math.random() * 9000)}`
     };
 
     if (onUpdateProject) {

@@ -16,6 +16,7 @@ import {
   ActivityLogItem
 } from '../types/crm';
 import { formatDate } from '../utils/formatters';
+import { writeMaterialOrder } from '../utils/orderWriter';
 import { 
   Camera, 
   FileText, 
@@ -483,17 +484,14 @@ export const MobileSiteVisit: React.FC<Props> = ({
     }
 
     const orderNum = `TRS-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newOrder: OnsiteMaterialOrder = {
-      id: `ord-${Date.now()}`,
-      orderNumber: orderNum,
-      projectId: selectedProject.id,
-      projectNumber: selectedProject.projectNumber,
+    const result = writeMaterialOrder(selectedProject, {
       orderedBy: activeMember.name,
       supplier: orderSupplier,
-      orderDate: new Date().toISOString().slice(0, 10),
       urgency: orderUrgency,
-      items: [
+      deliveryEtaOverride:
+        orderUrgency === 'Urgent Same-Day HIAB' ? 'Today ~2:30 PM' : 'Tomorrow 07:30 AM',
+      deliverySiteAddress: selectedProject.siteAddress,
+      manualLines: [
         {
           id: `item-${Date.now()}`,
           itemDescription: orderItemDesc.trim(),
@@ -503,9 +501,16 @@ export const MobileSiteVisit: React.FC<Props> = ({
           urgencyReason: 'On-site need'
         }
       ],
-      deliverySiteAddress: selectedProject.siteAddress,
-      status: 'Sent to The Roofing Store',
-      deliveryEta: orderUrgency === 'Urgent Same-Day HIAB' ? 'Today ~2:30 PM' : 'Tomorrow 07:30 AM'
+      manualReason: `On-site quick order: ${orderItemDesc.trim()}`
+    });
+    if (!result.ok || !result.order) {
+      const primary = result.issues[0];
+      showToast(`Order blocked: ${primary?.message || 'resolve take-off blockers or stale counts first.'}`);
+      return;
+    }
+    const newOrder: OnsiteMaterialOrder = {
+      ...result.order,
+      orderNumber: orderNum
     };
 
     const updatedProject: Project = {

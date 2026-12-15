@@ -19,13 +19,15 @@ interface Props {
   onUpdateProject: (updated: Project) => void;
   onOpenProjectDetails?: (projectId: string) => void;
   reviewerName?: string;
+  canApprove?: boolean;
 }
 
 export const ApprovalQueueView: React.FC<Props> = ({
   projects,
   onUpdateProject,
   onOpenProjectDetails,
-  reviewerName = 'Marcus Kuhtze (Project Manager)'
+  reviewerName = 'Marcus Kuhtze (Project Manager)',
+  canApprove = true
 }) => {
   const [filterProject, setFilterProject] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
@@ -68,6 +70,7 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
   // Direct Approval
   const handleApproveDirect = (submission: SiteProgressUpdateSubmission, targetProject: Project) => {
+    if (!canApprove) return;
     const nowIso = new Date().toISOString();
     const today = nowIso.split('T')[0];
 
@@ -385,7 +388,12 @@ export const ApprovalQueueView: React.FC<Props> = ({
                   </div>
 
                   {/* Actions Zone */}
-                  {isPending && (
+                  {isPending && !canApprove && (
+                    <div className="pt-2.5 border-t border-slate-200 text-xs text-slate-500">
+                      Waiting for a person with approval rights.
+                    </div>
+                  )}
+                  {isPending && canApprove && (
                     <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
                       <button
                         type="button"

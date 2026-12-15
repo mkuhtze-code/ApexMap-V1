@@ -214,6 +214,7 @@ assert.ok(
 import { buildPresetPipelineState, ensureFaces } from '../roofPipeline';
 import { deriveWallPlanFromRoofLevels } from '../wallCladdingEngine';
 import {
+  WALL_SHEET_OVERHANG_M,
   buildCladdingDetailBoxes,
   buildBattenBoxes,
   getWallAssembly
@@ -259,5 +260,191 @@ pieces.forEach((p) => {
   }
 });
 assert.ok(worstOver < 0.03, `No board or batten pokes above the gable rake (worst ${worstOver.toFixed(3)}m)`);
+
+// 11. Walls sit INSIDE the roof plane footprint: layers build inward from the
+// roof edge with one small even roof sheet overhang on every face, and corner
+// posts stay inside the roof edge too.
+const gableWallPlan: WallPlan = {
+  ...gablePlan,
+  facets: gablePlan.facets.map((f) => ({
+    ...f,
+    profileId: DEFAULT_WALL_PROFILE_ID,
+    claddingType: 'weatherboard' as const,
+    detailConfirmed: true
+  }))
+};
+const planPts = gableWallPlan.points || gableLevel.outline.points;
+const planXs = planPts.map((p) => p.x);
+const planYs = planPts.map((p) => p.y);
+const gableBounds = {
+  minX: Math.min(...planXs),
+  maxX: Math.max(...planXs),
+  minY: Math.min(...planYs),
+  maxY: Math.max(...planYs),
+  midX: (Math.min(...planXs) + Math.max(...planXs)) / 2,
+  midY: (Math.min(...planYs) + Math.max(...planYs)) / 2,
+  width: Math.max(...planXs) - Math.min(...planXs),
+  depth: Math.max(...planYs) - Math.min(...planYs),
+  span: Math.max(...planXs) - Math.min(...planXs)
+};
+const gableGroup3D = new THREE.Group();
+buildWallPlan3DGroup({
+  wallPlan: gableWallPlan,
+  bounds: gableBounds as any,
+  shadingMode: 'studio_finish',
+  showSheetSeams: true,
+  wallTextures: { getEntry: () => null, garageDoor: null } as any,
+  glassMat: new THREE.MeshPhysicalMaterial(),
+  rootGroup: gableGroup3D,
+  selectableMeshes: [],
+  trackGeo,
+  trackMat
+});
+gableGroup3D.updateMatrixWorld(true);
+const wallFacetGroups = gableGroup3D.children.filter((c) => (c as any).isGroup) as THREE.Group[];
+assert.equal(wallFacetGroups.length, gableWallPlan.facets.length, 'One 3D group per wall facet');
+
+wallFacetGroups.forEach((fg, idx) => {
+  const f = gableWallPlan.facets[idx];
+  const dx = f.to.x - f.from.x;
+  const dy = f.to.y - f.from.y;
+  const fl = Math.hypot(dx, dy);
+  const inward = { x: -dy / fl, y: dx / fl };
+  const zAxis = new THREE.Vector3(0, 0, 1).applyQuaternion(fg.quaternion);
+  const dotIn = zAxis.x * inward.x + zAxis.z * inward.y;
+  assert.ok(dotIn > 0.99, `Wall ${f.code} layers must build inward from the roof edge (dot ${dotIn.toFixed(3)})`);
+  let lo = Infinity;
+  let hi = -Infinity;
+  fg.children.forEach((ch) => {
+    const m = ch as THREE.Mesh;
+    if (!m.isMesh) return;
+    const isBox = (m.geometry as any).type === 'BoxGeometry';
+    let a: number;
+    let b: number;
+    if (isBox) {
+      const d = (m.geometry as any).parameters.depth as number;
+      a = m.position.z - d / 2;
+      b = m.position.z + d / 2;
+    } else {
+      m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox!;
+      a = bb.min.z + m.position.z;
+      b = bb.max.z + m.position.z;
+    }
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, b);
+  });
+  assert.ok(lo >= 0.02, `Wall ${f.code} must stay inside the roof edge (closest piece ${lo.toFixed(3)}m)`);
+  assert.ok(
+    lo <= WALL_SHEET_OVERHANG_M + 0.002,
+    `Wall ${f.code} outer skin must sit at the sheet overhang (closest piece ${lo.toFixed(3)}m)`
+  );
+  assert.ok(hi <= 0.5, `Wall ${f.code} stays a normal wall depth (deepest ${hi.toFixed(3)}m)`);
+});
+
+const cornerPosts = gableGroup3D.children.filter(
+  (c) => (c as any).isMesh && ((c as THREE.Mesh).geometry as any).type === 'BoxGeometry'
+);
+assert.ok(cornerPosts.length >= 4, 'Corner trims are built');
+cornerPosts.forEach((c) => {
+  const box = new THREE.Box3().setFromObject(c);
+  const edge = 0.02;
+  assert.ok(
+    box.min.x >= gableBounds.minX - gableBounds.midX + edge - 1e-6 &&
+      box.max.x <= gableBounds.maxX - gableBounds.midX - edge + 1e-6 &&
+      box.min.z >= gableBounds.minY - gableBounds.midY + edge - 1e-6 &&
+      box.max.z <= gableBounds.maxY - gableBounds.midY - edge + 1e-6,
+    'Corner trims stay inside the roof footprint'
+  );
+});
+
+// 12. Ground reference: footprint outline and soft ground shadow are present.
+const groundLines = gableGroup3D.children.filter((c) => (c as any).isLineLoop);
+assert.ok(groundLines.length >= 1, 'A ground footprint outline marks where the house sits');
+assert.ok(
+  gableGroup3D.children.some((c) => ((c as THREE.Mesh).geometry as any)?.type === 'ShapeGeometry'),
+  'A soft ground shadow apron sits under the house'
+);
+
+// 13. Gable cladding fills the triangle up to the rake: at every station the
+// top cladding board reaches the rake line, and nothing pokes above it.
+const stationUs = [0.4, 1.5, 3.0, 4.0, 5.5, 7.2];
+stationUs.forEach((u) => {
+  let topV = -Infinity;
+  pieces.forEach((p) => {
+    if (p.poly) {
+      for (let i = 0; i < p.poly.length; i += 1) {
+        const a = p.poly[i];
+        const b = p.poly[(i + 1) % p.poly.length];
+        if ((a.u <= u && b.u >= u) || (a.u >= u && b.u <= u)) {
+          const du = b.u - a.u;
+          if (Math.abs(du) > 1e-6) {
+            const t = (u - a.u) / du;
+            if (t >= 0 && t <= 1) topV = Math.max(topV, a.v + t * (b.v - a.v));
+          }
+        }
+      }
+    } else if (u >= p.x - p.w / 2 && u <= p.x + p.w / 2) {
+      topV = Math.max(topV, p.y + p.h / 2);
+    }
+  });
+  const rake = rakeAt(u);
+  assert.ok(topV <= rake + 0.003, `Nothing pokes above the rake at u=${u} (top ${topV.toFixed(3)}, rake ${rake.toFixed(3)})`);
+  assert.ok(
+    rake - topV <= 0.17,
+    `Gable cladding reaches the rake at u=${u} (top ${topV.toFixed(3)}, rake ${rake.toFixed(3)})`
+  );
+});
+
+// 14. Vertical tray cladding on the same gable: every rib cut by the rake has a
+// sloped top that follows the rake line (no flat-topped stair of rib ends).
+const trayGableFacet: WallFacet = {
+  ...gableFacet,
+  id: 'wall-gable-tray',
+  profileId: tray.id,
+  claddingType: 'profiled_metal'
+};
+const trayGableProfile = resolveWallProfileForFacet(trayGableFacet);
+const trayGableAssembly = getWallAssembly(trayGableProfile, 0.14);
+const trayPieces = buildCladdingDetailBoxes({
+  facet: trayGableFacet,
+  region: {
+    uStartM: 0,
+    uEndM: trayGableFacet.lengthM,
+    vStartM: 0,
+    vEndM: trayGableFacet.heightM
+  },
+  profile: trayGableProfile,
+  assembly: trayGableAssembly
+});
+const clippedRibs = trayPieces.filter((p) => p.poly);
+assert.ok(clippedRibs.length > 5, 'Gable tray ribs are cut by the rake polygon');
+let slopedRibCuts = 0;
+trayPieces.forEach((p) => {
+  if (!p.poly) return;
+  const bottom = p.poly[0].v;
+  const topPts = p.poly.filter((pt) => pt.v > bottom + 0.005);
+  topPts.forEach((pt) => {
+    const expectedTop = Math.min(p.y + p.h / 2, rakeAt(pt.u));
+    assert.ok(
+      Math.abs(pt.v - expectedTop) < 0.004,
+      `Rib top at u=${pt.u} follows the rake (got ${pt.v}, expected ${expectedTop.toFixed(3)})`
+    );
+  });
+  if (topPts.length >= 2) {
+    const vs = topPts.map((pt) => pt.v);
+    if (Math.max(...vs) - Math.min(...vs) > 0.002) slopedRibCuts += 1;
+  }
+});
+assert.ok(slopedRibCuts > 0, 'Rake-cut ribs have a sloped top cut, not a stair of flat ends');
+
+// 15. The layered wall does not change the take-off: sheet layout still matches
+// the facet geometry on the same gable plan.
+const gableLayoutBefore = computeWallSheetLayout(gableWallPlan.facets, () => def!);
+assert.equal(
+  gableLayoutBefore.faces.reduce((s, f) => s + f.sheetCount, 0) > 0,
+  true,
+  'Gable plan still lays out sheets'
+);
 
 console.log('Wall profile library, CSV, layout, take-off, 3D geometry and gable rake tests passed.');

@@ -54,6 +54,10 @@ import {
   computeWallFacetMetrics,
   getWallCladdingMeta
 } from '../../utils/wallCladdingEngine';
+import {
+  WALL_PROFILE_EVENT,
+  resolveWallProfileForFacet
+} from '../../utils/wallProfileLibrary';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 
 interface Props {
@@ -81,6 +85,8 @@ interface Props {
   onSelectFlashingLine?: (lineId: string | null) => void;
   portalMode?: boolean;
   portalTitle?: string;
+  /** Job name shown in the viewport title badge. */
+  jobTitle?: string;
 }
 
 type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
@@ -128,14 +134,14 @@ const LIGHTING_PRESETS: Record<Roof3DLightingMode, LightingPreset> = {
     hemiGround: '#64748b',
     hemiIntensity: 0.92,
     keyColor: '#fff8ed',
-    keyIntensity: 2.95,
+    keyIntensity: 2.15,
     fillColor: '#dbeafe',
-    fillIntensity: 0.58,
+    fillIntensity: 1.35,
     rimColor: '#bae6fd',
-    rimIntensity: 0.68,
-    envIntensity: 1.05,
+    rimIntensity: 0.72,
+    envIntensity: 1.18,
     exposure: 1.04,
-    contactOpacity: 0.56,
+    contactOpacity: 0.64,
     glassEmissiveColor: '#000000',
     glassEmissiveIntensity: 0.0
   },
@@ -243,8 +249,15 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   selectedFlashingLineId,
   onSelectFlashingLine,
   portalMode = false,
-  portalTitle
+  portalTitle,
+  jobTitle
 }) => {
+  const [profileLibRev, setProfileLibRev] = useState(0);
+  useEffect(() => {
+    const onProfiles = () => setProfileLibRev((v) => v + 1);
+    window.addEventListener(WALL_PROFILE_EVENT, onProfiles);
+    return () => window.removeEventListener(WALL_PROFILE_EVENT, onProfiles);
+  }, []);
   const { isMobile } = useDeviceDetection();
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -516,7 +529,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.15, 280);
     const targetY = Math.max(1.2, bounds.midZ * 0.72);
     const distInit = Math.max(15, bounds.span * 1.48);
-    camera.position.set(distInit * 0.72, distInit * 0.62, distInit * 0.78);
+    camera.position.set(distInit * 0.72, distInit * 0.8, distInit * 0.78);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, targetY, 0);
@@ -885,7 +898,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           break;
         case 'iso':
         default:
-          camTargetPos.set(d * 0.72, d * 0.62, d * 0.78);
+          camTargetPos.set(d * 0.72, d * 0.8, d * 0.78);
           break;
       }
 
@@ -1294,6 +1307,50 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     () => wallPlan?.facets.find((f) => f.id === hoveredWallFacetId) || null,
     [wallPlan, hoveredWallFacetId]
   );
+
+  // Wall system readout for the viewport title: the profile and colour a wall
+  // uses (the hovered wall first, otherwise the profile covering the most area).
+  const wallSystemInfo = useMemo(() => {
+    const facets = wallPlan?.facets || [];
+    if (facets.length === 0) return null;
+    const describe = (profile: ReturnType<typeof resolveWallProfileForFacet>, extra: string) => ({
+      label: `${profile.name.replace(/\s*\(default\)\s*/gi, ' ').trim()} · ${profile.colourName}${extra}`,
+      hex: profile.colourHex
+    });
+    if (hoveredWallFacet) return describe(resolveWallProfileForFacet(hoveredWallFacet), '');
+    const byProfile = new Map<
+      string,
+      { profile: ReturnType<typeof resolveWallProfileForFacet>; area: number }
+    >();
+    facets.forEach((f) => {
+      const p = resolveWallProfileForFacet(f);
+      const area = Math.max(0, f.lengthM * f.heightM);
+      const cur = byProfile.get(p.id);
+      if (cur) cur.area += area;
+      else byProfile.set(p.id, { profile: p, area });
+    });
+    const list = Array.from(byProfile.values()).sort((a, b) => b.area - a.area);
+    if (list.length === 0) return null;
+    return describe(list[0].profile, list.length > 1 ? ` +${list.length - 1}` : '');
+    // profileLibRev re-reads the library when profiles are edited or imported.
+  }, [wallPlan, hoveredWallFacet, selectedWallFacet, profileLibRev]);
+
+  const roofProfileLabel =
+    profileKey === 'standing_seam'
+      ? 'Standing Seam'
+      : profileKey === 'trapezoidal'
+      ? 'Trapezoidal'
+      : 'Corrugate';
+  const titleLine = portalMode
+    ? portalTitle || 'Proposed Roof'
+    : jobTitle ||
+      (allLevels.length > 1 ? `${allLevels.length}-Tier 3D Model` : 'Architectural 3D Studio');
+  const systemLine = portalMode
+    ? null
+    : wallSystemInfo
+    ? wallSystemInfo.label
+    : `${roofProfileLabel} · ${activeSwatch.name}`;
+  const titleDotHex = !portalMode && wallSystemInfo ? wallSystemInfo.hex : activeSwatch.hex;
   const badgeFlashingId = hoveredFlashingLineId || selectedFlashingLineId || null;
   const badgeFlashingLine = useMemo(
     () => (badgeFlashingId ? assignableLines.find((l) => l.lineId === badgeFlashingId) || null : null),
@@ -1328,21 +1385,21 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       {/* Minimal Top-Left Viewport Identity & Active Face Readout */}
       <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[75%]">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0b101d]/92 border border-slate-700/80 shadow-lg w-fit">
-          <span
-            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
-            style={{ backgroundColor: activeSwatch.hex }}
-          />
-          <span className="text-xs font-extrabold text-white tracking-tight">
-            {portalMode
-              ? portalTitle || 'Proposed Roof'
-              : allLevels.length > 1
-              ? `${allLevels.length}-Tier 3D Model`
-              : 'Architectural 3D Studio'}
-          </span>
-          <span className="text-[11px] font-mono text-slate-300 hidden sm:inline">
-            · {activeSwatch.name}
-          </span>
+        <div className="inline-flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-[#0b101d]/92 border border-slate-700/80 shadow-lg w-fit max-w-full min-w-0">
+          <div className="inline-flex items-center gap-2 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+              style={{ backgroundColor: titleDotHex }}
+            />
+            <span className="text-xs font-extrabold text-white tracking-tight truncate">
+              {titleLine}
+            </span>
+          </div>
+          {systemLine && (
+            <span className="text-[11px] font-mono text-slate-200 truncate pl-[18px]">
+              {systemLine}
+            </span>
+          )}
         </div>
 
         {!portalMode && badgePlane && (

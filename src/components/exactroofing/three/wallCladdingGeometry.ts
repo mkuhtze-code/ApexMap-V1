@@ -1,14 +1,32 @@
 /**
  * Layered wall assembly and real cladding profile geometry.
  *
- * Layers, from inside out: structural core, drained cavity with battens,
- * underlay, then the cladding profile with its real board steps or tray ribs.
- * The same numbers drive the take-off, so the picture matches the order.
+ * Depth convention (local z of a wall facet group): z = 0 is the roof plane
+ * footprint edge (the facet line), and +z runs INWARD into the building.
+ * Every wall layer therefore sits inside the drawn roof footprint, with the
+ * same small roof sheet overhang (WALL_SHEET_OVERHANG_M) past the outer wall
+ * skin on every face.
+ *
+ * Layers, from outside in: cladding profile (board steps or tray ribs),
+ * backing sheet, underlay, drained cavity with battens, then the structural
+ * core. The same profile numbers drive the take-off, so the picture matches
+ * the order.
  */
 
 import type { WallCladdingRegion, WallFacet } from '../../../types/exactRoofing';
 import type { WallProfile } from '../../../types/wallProfiles';
 import { NZ_WALL_CLADDING_DEFAULTS } from '../../../types/wallProfiles';
+
+/** Roof sheet overhang from the roof plane edge to the outer wall skin (m). */
+export const WALL_SHEET_OVERHANG_M = 0.05;
+
+/** Profile detail depth: tray rib height, or board thickness for boards. */
+export function wallProfileDetailDepth(profile: WallProfile, cladT: number): number {
+  if (profile.direction === 'vertical') {
+    return Math.max(0.004, Math.min(0.06, (profile.ribHeightMm || 16) / 1000));
+  }
+  return Math.max(0.004, cladT);
+}
 
 export interface WallAssembly {
   totalT: number;
@@ -16,14 +34,24 @@ export interface WallAssembly {
   cavityT: number;
   battenT: number;
   cladT: number;
-  /** z of the inner face (back of the core). */
-  zBack: number;
-  /** z of the cavity face of the core (start of the battens). */
+  /** Roof sheet overhang from the roof plane edge to the outermost wall skin. */
+  overhang: number;
+  /** Profile detail depth: board thickness (horizontal) or rib height (vertical). */
+  detailDepth: number;
+  /** Depth of the outermost wall skin (rib top or board face), from the roof edge. */
+  zSkin: number;
+  /** Outer face of the cladding backing sheet. */
+  zCladFace: number;
+  /** Inner face of the cladding backing sheet = front of the drained cavity. */
+  zCladBack: number;
+  /** Front face of the cavity battens (the underlay sits just in front of this). */
+  zBattenFront: number;
+  /** Front face of the structural core (cavity side). */
   zCoreFront: number;
-  /** z where the cladding starts (front of the battens). */
-  zCladBase: number;
-  /** z of the outer cladding face. */
-  zOuter: number;
+  /** Back face of the structural core (deepest, inside the building). */
+  zBack: number;
+  backingT: number;
+  underlayT: number;
 }
 
 export interface DetailBox {
@@ -36,7 +64,7 @@ export interface DetailBox {
   /**
    * Set instead of a plain rectangle when the piece is cut by a gable rake.
    * Polygon points are in face-local (u along the face, v up) metres, the
-   * extrusion starts at z and runs d outward.
+   * extrusion starts at z and runs d inward.
    */
   poly?: Array<{ u: number; v: number }>;
 }
@@ -92,7 +120,6 @@ function clipBandToRake(params: {
 }): Array<Array<{ u: number; v: number }>> | null {
   const { a, b, vy0, vy1, top, rakePoints } = params;
   if (b - a < 0.02 || vy1 - vy0 < 0.004) return [];
-  const eps = 0.004;
   const samples = [a, ...rakePoints.filter((u) => u > a + 1e-4 && u < b - 1e-4), b].sort(
     (x, y) => x - y
   );
@@ -155,26 +182,84 @@ function clipBandToRake(params: {
   return polys;
 }
 
-/** Resolve the layer thicknesses for a profile inside a nominal wall depth. */
+/**
+ * Polygon for a narrow vertical piece (tray rib or vertical batten) that is
+ * cut by the rake. The top edge follows the rake line exactly, so the gable
+ * reads as one clean cut instead of a stair of flat-topped pieces.
+ * Returns null when the piece is fully above the rake or still a plain
+ * rectangle below it.
+ */
+function verticalRakePolygon(params: {
+  u: number;
+  halfW: number;
+  v0: number;
+  v1: number;
+  top: (u: number) => number;
+  lengthM: number;
+}): { poly: Array<{ u: number; v: number }> } | null {
+  const { u, halfW, v0, v1, top, lengthM } = params;
+  const uL = clamp(u - halfW, 0, lengthM);
+  const uR = clamp(u + halfW, 0, lengthM);
+  if (uR - uL < 0.002) return null;
+  const tL = Math.min(v1, top(uL));
+  const tR = Math.min(v1, top(uR));
+  const tMax = Math.max(tL, tR);
+  if (tMax <= v0 + 0.02) return null;
+  if (tL >= v1 - 1e-4 && tR >= v1 - 1e-4) return null;
+  const pts: Array<{ u: number; v: number }> = [];
+  const push = (pu: number, pv: number) => {
+    const vv = +(Math.max(v0, Math.min(v1, pv))).toFixed(4);
+    const uu = +pu.toFixed(4);
+    const last = pts[pts.length - 1];
+    if (last && Math.abs(last.u - uu) < 0.003 && Math.abs(last.v - vv) < 0.003) return;
+    pts.push({ u: uu, v: vv });
+  };
+  push(uL, v0);
+  push(uR, v0);
+  if (tR > v0 + 0.004) push(uR, tR);
+  if (tL > v0 + 0.004) push(uL, tL);
+  if (pts.length >= 3) {
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    if (Math.abs(first.u - last.u) < 0.003 && Math.abs(first.v - last.v) < 0.003) pts.pop();
+  }
+  if (pts.length < 3) return null;
+  return { poly: pts };
+}
+
+/** Resolve the layer depths for a profile inside a nominal wall depth. */
 export function getWallAssembly(profile: WallProfile, nominalT = 0.14): WallAssembly {
   const cavityT = Math.max(0, (profile.cavityDepthMm || NZ_WALL_CLADDING_DEFAULTS.cavityDepthMm) / 1000);
   const battenT = Math.max(0, (profile.battenDepthMm || NZ_WALL_CLADDING_DEFAULTS.battenDepthMm) / 1000);
   const cladT = Math.max(0.004, (profile.sheetThicknessMm || 18) / 1000);
   const totalT = Math.max(0.06, nominalT);
   const coreT = Math.max(0.03, totalT - cavityT - battenT - cladT);
-  const zBack = -totalT / 2;
-  const zCoreFront = zBack + coreT;
-  const zCladBase = zCoreFront + cavityT + battenT;
+  const overhang = WALL_SHEET_OVERHANG_M;
+  const detailDepth = wallProfileDetailDepth(profile, cladT);
+  const backingT = Math.max(0.0015, Math.min(0.003, cladT * 0.5));
+  const underlayT = Math.min(0.004, Math.max(0.001, cavityT));
+  const zSkin = overhang;
+  const zCladFace = zSkin + detailDepth;
+  const zCladBack = zCladFace + backingT;
+  const zBattenFront = zCladBack + cavityT;
+  const zCoreFront = zBattenFront + battenT;
+  const zBack = zCoreFront + coreT;
   return {
     totalT,
     coreT,
     cavityT,
     battenT,
     cladT,
-    zBack,
-    zCoreFront,
-    zCladBase,
-    zOuter: zCladBase + cladT
+    overhang,
+    detailDepth,
+    zSkin: +zSkin.toFixed(4),
+    zCladFace: +zCladFace.toFixed(4),
+    zCladBack: +zCladBack.toFixed(4),
+    zBattenFront: +zBattenFront.toFixed(4),
+    zCoreFront: +zCoreFront.toFixed(4),
+    zBack: +zBack.toFixed(4),
+    backingT: +backingT.toFixed(4),
+    underlayT: +underlayT.toFixed(4)
   };
 }
 
@@ -214,7 +299,7 @@ function spansExcluding(
 /**
  * Board steps (horizontal cladding) or tray ribs (vertical cladding) for one
  * region of one face. Boxes are in face-local space: x along the face, y up,
- * z outward.
+ * z inward from the roof plane edge (the outermost skin is `assembly.zSkin`).
  */
 export function buildCladdingDetailBoxes(params: {
   facet: WallFacet;
@@ -237,12 +322,13 @@ export function buildCladdingDetailBoxes(params: {
   const rakePoints = topFn
     ? (facet.roofProfile || []).map((p) => clamp(p.distM, 0, facet.lengthM))
     : [];
-  const bandZ = +(assembly.zCladBase + 0.002).toFixed(4);
 
   if (horizontal) {
     const courseH = Math.max(0.04, (profile.courseHeightMm || profile.coverWidthMm) / 1000);
     const visibleH = Math.max(0.02, courseH - Math.min(0.012, courseH * 0.09));
     const boardDepth = Math.max(0.004, cladT);
+    // Outer board face sits on the outermost wall skin; the board runs inward.
+    const boardFaceZ = assembly.zSkin;
     let v = v0;
     let guard = 0;
     while (v < v1 - 0.01 && guard < 500) {
@@ -264,7 +350,7 @@ export function buildCladdingDetailBoxes(params: {
                 d: boardDepth,
                 x: +((a + b) / 2).toFixed(4),
                 y: +(v + bandH / 2).toFixed(4),
-                z: bandZ,
+                z: +boardFaceZ.toFixed(4),
                 poly
               });
             });
@@ -277,7 +363,7 @@ export function buildCladdingDetailBoxes(params: {
           d: boardDepth,
           x: +((a + b) / 2).toFixed(4),
           y: +(v + bandH / 2).toFixed(4),
-          z: +(assembly.zCladBase + 0.002 + boardDepth / 2).toFixed(4)
+          z: +(boardFaceZ + boardDepth / 2).toFixed(4)
         });
       });
       v = top;
@@ -287,8 +373,9 @@ export function buildCladdingDetailBoxes(params: {
 
   const cover = Math.max(0.05, profile.coverWidthMm / 1000);
   const ribW = Math.max(0.02, Math.min(0.06, (profile.ribCentresMm || 76) / 1000 / 1.6));
-  const ribH = Math.max(0.004, Math.min(0.06, (profile.ribHeightMm || 16) / 1000));
+  const ribH = assembly.detailDepth;
   const centres = Math.max(0.03, (profile.ribCentresMm || cover * 1000) / 1000);
+  const ribFaceZ = assembly.zSkin;
   const firstU = u0 + Math.min(centres, cover) * 0.5;
   let guard = 0;
   for (let u = firstU; u < u1 - 0.01 && guard < 400; u += centres) {
@@ -296,19 +383,41 @@ export function buildCladdingDetailBoxes(params: {
     const cuts = openings
       .filter((o) => o.u1 > u - ribW / 2 && o.u0 < u + ribW / 2)
       .map((o) => [o.v0, o.v1] as [number, number]);
-    const rakedLimit = topFn
-      ? Math.min(topFn(Math.max(0, u - ribW / 2)), topFn(Math.min(facet.lengthM, u + ribW / 2))) - 0.002
-      : Infinity;
     spansExcluding(v0, v1, cuts).forEach(([a, b]) => {
-      const topV = Math.min(b, rakedLimit);
-      if (topV - a < 0.05) return;
+      if (topFn) {
+        const clipped = verticalRakePolygon({
+          u,
+          halfW: ribW / 2,
+          v0: a,
+          v1: b,
+          top: topFn,
+          lengthM: facet.lengthM
+        });
+        if (clipped) {
+          boxes.push({
+            w: ribW,
+            h: +(b - a).toFixed(4),
+            d: ribH,
+            x: +u.toFixed(4),
+            y: +((a + b) / 2).toFixed(4),
+            z: +ribFaceZ.toFixed(4),
+            poly: clipped.poly
+          });
+          return;
+        }
+        // Fully above the rake: nothing left of this piece.
+        const uL = clamp(u - ribW / 2, 0, facet.lengthM);
+        const uR = clamp(u + ribW / 2, 0, facet.lengthM);
+        if (Math.min(b, topFn(uL), topFn(uR)) <= a + 0.02) return;
+      }
+      if (b - a < 0.05) return;
       boxes.push({
         w: ribW,
-        h: +(topV - a).toFixed(4),
+        h: +(b - a).toFixed(4),
         d: ribH,
         x: +u.toFixed(4),
-        y: +((a + topV) / 2).toFixed(4),
-        z: +(assembly.zOuter + ribH / 2 - 0.001).toFixed(4)
+        y: +((a + b) / 2).toFixed(4),
+        z: +(ribFaceZ + ribH / 2).toFixed(4)
       });
     });
   }
@@ -331,7 +440,7 @@ export function buildBattenBoxes(params: {
   const spacing = Math.max(0.2, (profile.battenCentresMm || 600) / 1000);
   const width = Math.max(0.02, (profile.battenWidthMm || 45) / 1000);
   const depth = Math.max(0.005, assembly.battenT || 0.02);
-  const z = +(assembly.zCoreFront + depth / 2).toFixed(4);
+  const battenFrontZ = assembly.zBattenFront;
   const boxes: DetailBox[] = [];
   const topFn = rakedTopFn(facet);
   const rakePoints = topFn
@@ -343,17 +452,40 @@ export function buildBattenBoxes(params: {
       const cuts = openings
         .filter((o) => o.u1 > u - width / 2 && o.u0 < u + width / 2)
         .map((o) => [o.v0, o.v1] as [number, number]);
-      const rakedLimit = topFn ? topFn(u) - 0.004 : Infinity;
       spansExcluding(v0, v1, cuts).forEach(([a, b]) => {
-        const topV = Math.min(b, rakedLimit);
-        if (topV - a < 0.05) return;
+        if (topFn) {
+          const clipped = verticalRakePolygon({
+            u,
+            halfW: width / 2,
+            v0: a,
+            v1: b,
+            top: topFn,
+            lengthM: facet.lengthM
+          });
+          if (clipped) {
+            boxes.push({
+              w: width,
+              h: +(b - a).toFixed(4),
+              d: depth,
+              x: +u.toFixed(4),
+              y: +((a + b) / 2).toFixed(4),
+              z: +battenFrontZ.toFixed(4),
+              poly: clipped.poly
+            });
+            return;
+          }
+          const uL = clamp(u - width / 2, 0, facet.lengthM);
+          const uR = clamp(u + width / 2, 0, facet.lengthM);
+          if (Math.min(b, topFn(uL), topFn(uR)) <= a + 0.02) return;
+        }
+        if (b - a < 0.05) return;
         boxes.push({
           w: width,
-          h: +(topV - a).toFixed(4),
+          h: +(b - a).toFixed(4),
           d: depth,
           x: +u.toFixed(4),
-          y: +((a + topV) / 2).toFixed(4),
-          z
+          y: +((a + b) / 2).toFixed(4),
+          z: +(battenFrontZ + depth / 2).toFixed(4)
         });
       });
     }
@@ -383,7 +515,7 @@ export function buildBattenBoxes(params: {
               d: depth,
               x: +((a + b) / 2).toFixed(4),
               y: +v.toFixed(4),
-              z: +(assembly.zCoreFront).toFixed(4),
+              z: +battenFrontZ.toFixed(4),
               poly
             });
           });
@@ -396,7 +528,7 @@ export function buildBattenBoxes(params: {
         d: depth,
         x: +((a + b) / 2).toFixed(4),
         y: +v.toFixed(4),
-        z
+        z: +(battenFrontZ + depth / 2).toFixed(4)
       });
     });
   }

@@ -21,13 +21,12 @@ import {
   X
 } from 'lucide-react';
 import {
-  ClientPortalMessage,
+  ClientQuoteReplyKind,
   MasterPricingCatalogue,
   Project,
   ProjectClientDocument,
   ProjectProgressNote,
   Quote,
-  QuoteAuditEntry,
   QuoteStatus,
   SitePhoto
 } from '../types/crm';
@@ -37,7 +36,7 @@ import {
   getEffectiveQuoteStatus,
   isQuoteExpired
 } from '../utils/quoteVersioning';
-import { acceptClientQuote } from '../lib/clientQuoteApi';
+import { acceptClientQuote, submitClientQuoteReply } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
 import { ClientPortalRoofView } from './portal/ClientPortalRoofView';
 import { WeatherTightSequence } from './portal/WeatherTightSequence';
@@ -167,6 +166,7 @@ export const ClientPortal: React.FC<Props> = ({
     type: 'success' | 'info' | 'error';
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [replySending, setReplySending] = useState(false);
 
   const sequenceRef = useRef<HTMLDivElement>(null);
 
@@ -294,102 +294,95 @@ export const ClientPortal: React.FC<Props> = ({
     }
   };
 
-  const handleConfirmDeclineQuote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeQuote) return;
-    const nowIso = new Date().toISOString();
-    const auditEntry: QuoteAuditEntry = {
-      id: `aud-${Date.now()}-dec`,
-      timestamp: nowIso,
-      action: 'declined',
-      actor: signerName || project.clientName,
-      actorType: 'client',
-      details: `Client declined quote. Reason: ${declineReason || 'None provided.'}`,
-      versionNumber: activeQuote.version || 1
-    };
-    if (onUpdateQuote) {
-      onUpdateQuote({
-        ...activeQuote,
-        status: 'declined',
-        declinedReason: declineReason,
-        auditTrail: [auditEntry, ...(activeQuote.auditTrail || [])]
-      });
+  const saveClientReply = async (input: {
+    kind: ClientQuoteReplyKind;
+    message?: string;
+    replyId?: string;
+    authorName?: string;
+    authorEmail?: string;
+    photoName?: string;
+    photoDataUrl?: string;
+  }) => {
+    if (!activeQuote) return null;
+    const token = clientToken || activeQuote.clientToken;
+    if (!token) {
+      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      return null;
     }
-    setIsDeclineModalOpen(false);
-    showToast('Proposal feedback saved. Our team will follow up.', 'info');
+    if (replySending) return null;
+    setReplySending(true);
+    try {
+      const shared = await submitClientQuoteReply({
+        quoteId: activeQuote.id,
+        token,
+        authorName: input.authorName || signerName.trim() || project.clientName,
+        authorEmail: input.authorEmail || signerEmail.trim() || activeQuote.clientEmail,
+        ...input
+      });
+      if (onUpdateQuote) onUpdateQuote(shared.quote);
+      onUpdateProject(shared.project);
+      return shared;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Your reply could not be saved.', 'error');
+      return null;
+    } finally {
+      setReplySending(false);
+    }
   };
 
-  const handleRequestPricing = (e: React.FormEvent) => {
+  const handleConfirmDeclineQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeQuote) return;
-    const nowIso = new Date().toISOString();
-    const auditEntry: QuoteAuditEntry = {
-      id: `aud-${Date.now()}-rq`,
-      timestamp: nowIso,
-      action: 'amendment_requested',
-      actor: project.clientName,
-      actorType: 'client',
-      details: `Client requested updated matrix pricing on expired quote (${activeQuote.quoteNumber}). Notes: ${
-        requestNote || 'Refresh requested.'
+    const shared = await saveClientReply({
+      kind: 'decline',
+      message: declineReason.trim() || 'Client declined the quote.',
+      replyId: `reply-decline-${Date.now()}`,
+      authorName: signerName.trim() || project.clientName
+    });
+    if (!shared) return;
+    setIsDeclineModalOpen(false);
+    showToast('Proposal feedback saved on the server. Our team will follow up.', 'info');
+  };
+
+  const handleRequestPricing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeQuote) return;
+    const shared = await saveClientReply({
+      kind: 'pricing_request',
+      message: `[Pricing Refresh Requested ${new Date().toISOString().slice(0, 10)}]: ${
+        requestNote.trim() || 'Please refresh pricing to current coil schedule.'
       }`,
-      versionNumber: activeQuote.version || 1
-    };
-    if (onUpdateQuote) {
-      onUpdateQuote({
-        ...activeQuote,
-        clientAmendmentRequest: `[Pricing Refresh Requested ${nowIso.slice(0, 10)}]: ${
-          requestNote || 'Please refresh pricing to current coil schedule.'
-        }`,
-        auditTrail: [auditEntry, ...(activeQuote.auditTrail || [])]
-      });
-    }
+      replyId: `reply-pricing-${Date.now()}`
+    });
+    if (!shared) return;
     setIsRequestPricingModalOpen(false);
     setRequestNote('');
-    showToast('Current pricing request sent to Archtech estimating.', 'success');
+    showToast('Current pricing request saved to Archtech estimating.', 'success');
   };
 
-  const handleRequestAmendment = (e: React.FormEvent) => {
+  const handleRequestAmendment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeQuote || !requestNote.trim()) return;
-    const nowIso = new Date().toISOString();
-    const auditEntry: QuoteAuditEntry = {
-      id: `aud-${Date.now()}-amend`,
-      timestamp: nowIso,
-      action: 'amendment_requested',
-      actor: project.clientName,
-      actorType: 'client',
-      details: `Client requested change on ${activeQuote.quoteNumber}: ${requestNote}`,
-      versionNumber: activeQuote.version || 1
-    };
-    if (onUpdateQuote) {
-      onUpdateQuote({
-        ...activeQuote,
-        clientAmendmentRequest: requestNote,
-        auditTrail: [auditEntry, ...(activeQuote.auditTrail || [])]
-      });
-    }
+    const shared = await saveClientReply({
+      kind: 'change_request',
+      message: requestNote.trim(),
+      replyId: `reply-change-${Date.now()}`
+    });
+    if (!shared) return;
     setIsRequestAmendmentModalOpen(false);
     setRequestNote('');
-    showToast('Change request sent. We will reply with an updated version.', 'success');
+    showToast('Change request saved. We will reply with an updated version.', 'success');
   };
 
-  const handleConfirmColourAndDetails = (e: React.FormEvent) => {
+  const handleConfirmColourAndDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nowIso = new Date().toISOString();
-    const msg: ClientPortalMessage = {
-      id: `msg-${Date.now()}`,
-      senderType: 'client',
-      senderName: project.clientName,
-      message: colourNote.trim() || `Confirmed ${project.profile} in ${project.colorName}.`,
-      createdAt: nowIso,
-      category: 'colour_confirm'
-    };
-    onUpdateProject({
-      ...project,
-      colourConfirmedAt: nowIso,
-      colourConfirmationNote: msg.message,
-      portalMessages: [msg, ...(project.portalMessages || [])]
+    const message = colourNote.trim() || `Confirmed ${project.profile} in ${project.colorName}.`;
+    const shared = await saveClientReply({
+      kind: 'colour_confirmation',
+      message,
+      replyId: `reply-colour-${Date.now()}`
     });
+    if (!shared) return;
     setIsColourModalOpen(false);
     showToast('Colour & roof details confirmed for fabrication.', 'success');
   };
@@ -408,27 +401,23 @@ export const ClientPortal: React.FC<Props> = ({
     e.target.value = '';
   };
 
-  const handleSendClientMessage = (e: React.FormEvent) => {
+  const handleSendClientMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!msgText.trim() && !msgPhotoUrl) return;
-    const newMsg: ClientPortalMessage = {
-      id: `msg-${Date.now()}`,
-      senderType: 'client',
-      senderName: project.clientName,
+    if ((!msgText.trim() && !msgPhotoUrl) || replySending) return;
+    const kind: ClientQuoteReplyKind =
+      msgCategory === 'variation' ? 'change_request' : msgPhotoUrl ? 'photo' : 'question';
+    const shared = await saveClientReply({
+      kind,
       message: msgText.trim() || (msgPhotoName ? `Shared photo: ${msgPhotoName}` : ''),
-      createdAt: new Date().toISOString(),
-      category: msgCategory,
-      photoDataUrl: msgPhotoUrl,
-      photoCaption: msgPhotoName
-    };
-    onUpdateProject({
-      ...project,
-      portalMessages: [newMsg, ...(project.portalMessages || [])]
+      replyId: `reply-msg-${Date.now()}`,
+      photoName: msgPhotoName,
+      photoDataUrl: msgPhotoUrl
     });
+    if (!shared) return;
     setMsgText('');
     setMsgPhotoUrl(undefined);
     setMsgPhotoName(undefined);
-    showToast('Message sent to your Archtech project lead.', 'success');
+    showToast('Message saved to your Archtech project lead.', 'success');
   };
 
   const handleDownloadHandoverPack = () => {

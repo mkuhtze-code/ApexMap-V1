@@ -1,17 +1,19 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Project, Quote, JobWorkflowStage } from '../types/crm';
-import { formatNZD } from '../utils/formatters';
+import { formatDate, formatNZD } from '../utils/formatters';
 import { ActiveToolId } from '../utils/jobStages';
 import { deriveJobFlow } from '../utils/jobFlow';
 import { JobFlowStrip } from './JobFlowStrip';
 import {
   AlertCircle,
   ArrowRight,
+  Clock,
   Compass,
   FolderKanban,
   FolderOpen,
   Kanban,
   List,
+  Mail,
   Plus,
   Search,
   Users,
@@ -45,12 +47,19 @@ import {
   SignalNodeRow
 } from './ops/SignalNodeRow';
 import { buildJobSignalMetaItems } from './ops/OperationSurface';
+import {
+  buildGentleReminder,
+  evaluateQuoteFollowUp,
+  recordQuoteFollowUpContact,
+  type QuoteFollowUpState
+} from '../utils/quoteFollowUp';
 
 interface Props {
   projects: Project[];
   quotes?: Quote[];
   selectedProjectId?: string;
   onUpdateProject: (updated: Project) => void;
+  onUpdateQuote?: (updated: Quote) => void;
   onOpenProjectDetails: (projectId: string) => void;
   onQuickJobAction?: (
     projectId: string,
@@ -104,6 +113,7 @@ export const JobStatusBoard: React.FC<Props> = ({
   quotes = [],
   selectedProjectId,
   onUpdateProject,
+  onUpdateQuote,
   onOpenProjectDetails,
   onQuickJobAction,
   onOpenJobFiles,
@@ -127,6 +137,7 @@ export const JobStatusBoard: React.FC<Props> = ({
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [viewFormat, setViewFormat] = useState<'list' | 'board' | 'enquiries'>(initialView);
   const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const [followUpNotice, setFollowUpNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setViewFormat(initialView);
@@ -231,6 +242,79 @@ export const JobStatusBoard: React.FC<Props> = ({
         return matchesSearch && matchesStage && matchesSeverity;
       });
   }, [projects, signalByJobId, searchTerm, stageFilter, severityFilter]);
+
+  const followUpEntries = useMemo(() => {
+    const visibleIds = new Set(filteredEntries.map(({ project }) => project.id));
+    return quotes
+      .map((quote) => ({ quote, state: evaluateQuoteFollowUp(quote) }))
+      .filter(
+        ({ quote, state }) =>
+          Boolean(quote.projectId && visibleIds.has(quote.projectId)) && state.needsFollowUp
+      )
+      .map(({ quote, state }) => ({
+        quote,
+        state,
+        project: projects.find((project) => project.id === quote.projectId)
+      }))
+      .filter(
+        (entry): entry is { quote: Quote; state: QuoteFollowUpState; project: Project } =>
+          Boolean(entry.project)
+      )
+      .sort(
+        (a, b) =>
+          b.state.daysOverdue - a.state.daysOverdue ||
+          (b.quote.totalNZD || 0) - (a.quote.totalNZD || 0)
+      );
+  }, [quotes, projects, filteredEntries]);
+
+  const followUpByProjectId = useMemo(() => {
+    const map = new Map<string, { quote: Quote; state: QuoteFollowUpState }>();
+    for (const entry of followUpEntries) {
+      if (entry.quote.projectId && !map.has(entry.quote.projectId)) {
+        map.set(entry.quote.projectId, { quote: entry.quote, state: entry.state });
+      }
+    }
+    return map;
+  }, [followUpEntries]);
+
+  const handleSendGentleReminder = (quote: Quote) => {
+    if (!onUpdateQuote) return;
+    const reminder = buildGentleReminder(quote);
+    const email = quote.clientEmail?.trim() || '';
+    const updated = recordQuoteFollowUpContact(quote, {
+      now: new Date(),
+      note: email
+        ? `Gentle reminder opened in email to ${email}`
+        : 'Gentle reminder message copied for follow-up'
+    });
+    onUpdateQuote(updated);
+
+    const copyText = `${reminder.subject}\n\n${reminder.body}`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(copyText).catch(() => undefined);
+    }
+    if (email) {
+      const link = document.createElement('a');
+      link.href = `mailto:${email}?subject=${encodeURIComponent(
+        reminder.subject
+      )}&body=${encodeURIComponent(reminder.body)}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    const nextDue = updated.followUpDueDate
+      ? formatDate(updated.followUpDueDate)
+      : '';
+    setFollowUpNotice(
+      `Gentle reminder ready for ${quote.clientName} (${quote.quoteNumber}). Clock reset${
+        nextDue ? ` to ${nextDue}` : ''
+      } (${updated.followUpDays} ${updated.followUpDays === 1 ? 'day' : 'days'}).`
+    );
+  };
 
   const activeProjects = projects.filter((p) => p.status !== 'completed');
   const totalActiveValue = activeProjects.reduce(
@@ -456,6 +540,83 @@ export const JobStatusBoard: React.FC<Props> = ({
               </div>
             )}
 
+            {followUpNotice && (
+              <div className="bg-emerald-950/55 border border-emerald-500/45 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-200">
+                <span>{followUpNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setFollowUpNotice(null)}
+                  className="text-emerald-300 hover:text-white cursor-pointer"
+                  aria-label="Dismiss follow-up notice"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {viewFormat !== 'enquiries' && followUpEntries.length > 0 && (
+              <div
+                data-testid="quote-follow-up-list"
+                className="rounded-xl border border-amber-500/45 bg-amber-950/35 p-3 space-y-2.5"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  <span>Open quotes needing a follow-up</span>
+                  <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[11px] tabular-nums">
+                    {followUpEntries.length}
+                  </span>
+                </div>
+                {followUpEntries.map(({ quote, state, project }) => (
+                  <div
+                    key={quote.id}
+                    className="rounded-lg border border-amber-500/35 bg-slate-950/45 p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProjectDetails(project.id)}
+                        className={`min-w-0 flex-1 rounded-lg text-left ${BENCH_FOCUS_RING}`}
+                      >
+                        <span className="block truncate text-sm font-semibold text-white">
+                          {project.title}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-slate-300">
+                          {quote.quoteNumber} · Version {quote.version || 1}.0 ·{' '}
+                          {formatNZD(quote.totalNZD)}
+                        </span>
+                      </button>
+                      <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                        {state.dueToday ? 'Due today' : `Quiet ${state.daysOverdue}d`}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                      <span>
+                        Owner: <span className="font-semibold text-slate-100">{state.owner}</span>
+                      </span>
+                      <span>
+                        Next: <span className="font-semibold text-slate-100">{state.nextAction}</span>
+                      </span>
+                      <span>Due {state.dueDate ? formatDate(state.dueDate) : '—'}</span>
+                      {quote.lastContactAt && (
+                        <span>
+                          Last contact {formatDate(quote.lastContactAt.slice(0, 10))}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSendGentleReminder(quote)}
+                      disabled={!onUpdateQuote}
+                      className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-3.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:opacity-50 sm:w-auto ${BENCH_FOCUS_RING}`}
+                    >
+                      <Mail className="h-4 w-4" />
+                      <span>Send gentle reminder</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* DENSE SIGNAL LIST */}
             {viewFormat === 'list' && (
               <>
@@ -505,6 +666,29 @@ export const JobStatusBoard: React.FC<Props> = ({
                               </span>
                             </div>
                           </div>
+
+                          {followUpByProjectId.get(project.id) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-950/35 px-2.5 py-2 text-[11px] text-amber-200">
+                              <span className="min-w-0 truncate font-semibold">
+                                Needs follow-up: {followUpByProjectId.get(project.id)!.quote.quoteNumber}
+                                {' · '}
+                                {followUpByProjectId.get(project.id)!.state.dueToday
+                                  ? 'due today'
+                                  : `quiet ${followUpByProjectId.get(project.id)!.state.daysOverdue}d`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSendGentleReminder(followUpByProjectId.get(project.id)!.quote);
+                                }}
+                                disabled={!onUpdateQuote}
+                                className={`min-h-[40px] shrink-0 rounded-lg bg-amber-500 px-2.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 ${BENCH_FOCUS_RING}`}
+                              >
+                                Remind
+                              </button>
+                            </div>
+                          )}
 
                           <JobFlowStrip
                             steps={(flowByJobId.get(project.id) || deriveJobFlow(project, quotes)).steps}

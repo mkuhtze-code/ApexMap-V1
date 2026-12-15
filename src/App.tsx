@@ -120,6 +120,18 @@ import {
   reportSaveError
 } from './lib/offlineQueue';
 
+function mergeQuoteReplies(
+  existing: Quote['clientReplies'],
+  incoming: Quote['clientReplies']
+): NonNullable<Quote['clientReplies']> {
+  const byId = new Map<string, NonNullable<Quote['clientReplies']>[number]>();
+  for (const reply of existing || []) byId.set(reply.id, reply);
+  for (const reply of incoming || []) byId.set(reply.id, reply);
+  return Array.from(byId.values()).sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
+}
+
 export default function App() {
   const { isMobile } = useDeviceDetection();
   const { supabaseConfigured, supabaseUser, profile, activeRole, isAuthReady, passwordRecovery } =
@@ -504,22 +516,52 @@ export default function App() {
             )
         );
 
+        const newReplies = updates.flatMap((update) => {
+          const localQuote = quotesRef.current.find((quote) => quote.id === update.id);
+          return (update.replies || [])
+            .filter(
+              (reply) =>
+                !(localQuote?.clientReplies || []).some((existing) => existing.id === reply.id)
+            )
+            .map((reply) => ({ update, reply }));
+        });
+
         setQuotes((prev) =>
           prev.map((quote) => {
             const update = updates.find((item) => item.id === quote.id);
             if (!update) return quote;
+            const mergedReplies = mergeQuoteReplies(quote.clientReplies, update.replies);
+            const latestChange = mergedReplies
+              .slice()
+              .reverse()
+              .find(
+                (reply) =>
+                  reply.kind === 'change_request' || reply.kind === 'pricing_request'
+              );
+            const latestDecline = mergedReplies
+              .slice()
+              .reverse()
+              .find((reply) => reply.kind === 'decline');
+            const quoteWithReplies: Quote = {
+              ...quote,
+              ...(mergedReplies.length ? { clientReplies: mergedReplies } : {}),
+              ...(latestChange && !quote.clientAmendmentRequest
+                ? { clientAmendmentRequest: latestChange.message }
+                : {})
+            };
+
             if (
               quote.status === 'accepted' ||
               quote.status === 'declined' ||
               quote.status === 'superseded' ||
               quote.status === 'cancelled'
             ) {
-              return quote;
+              return quoteWithReplies;
             }
 
             if (update.status === 'superseded') {
               return {
-                ...quote,
+                ...quoteWithReplies,
                 status: 'superseded',
                 isLocked: true,
                 supersededById: update.supersededByQuoteId || quote.supersededById,
@@ -528,7 +570,7 @@ export default function App() {
             }
             if (update.status === 'accepted') {
               return {
-                ...quote,
+                ...quoteWithReplies,
                 status: 'accepted',
                 isLocked: true,
                 acceptedBy: update.acceptedBy,
@@ -537,14 +579,30 @@ export default function App() {
               };
             }
             if (update.status === 'viewed_by_client' || update.status === 'viewed') {
-              return { ...quote, status: 'viewed_by_client' };
+              return { ...quoteWithReplies, status: 'viewed_by_client' };
             }
             if (update.status === 'declined') {
-              return { ...quote, status: 'declined' };
+              return {
+                ...quoteWithReplies,
+                status: 'declined',
+                declinedReason: quote.declinedReason || latestDecline?.message
+              };
             }
-            return quote;
+            return quoteWithReplies;
           })
         );
+
+        if (newReplies.length > 0) {
+          const latest = newReplies[newReplies.length - 1];
+          const localQuote = quotesRef.current.find(
+            (quote) => quote.id === latest.update.id
+          );
+          setClientQuoteNotice(
+            `New client reply on ${localQuote?.quoteNumber || 'a quote'} (Version ${
+              latest.reply.version
+            }.0): ${latest.reply.message.slice(0, 140)}`
+          );
+        }
 
         if (acceptedNow.length > 0) {
           const accepted = acceptedNow[0];
@@ -1656,6 +1714,7 @@ export default function App() {
                   quotes={quotes}
                   selectedProjectId={activeProject?.id}
                   onUpdateProject={handleUpdateProject}
+                  onUpdateQuote={handleUpdateQuote}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onQuickJobAction={handleQuickJobAction}
                   onOpenJobFiles={(projectId) => setFilesProjectId(projectId)}

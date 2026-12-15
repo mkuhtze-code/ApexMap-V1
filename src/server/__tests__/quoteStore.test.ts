@@ -9,6 +9,7 @@ import {
   getClientQuote,
   publishClientQuote,
   revokeClientQuote,
+  submitClientQuoteReply,
   syncClientQuotes
 } from '../quoteStore';
 
@@ -445,8 +446,133 @@ async function main() {
     'An accepted version must never be replaced'
   );
 
+  // Piece 3: every client reply is kept on the server and returned to staff sync.
+  const replyQuote: Quote = {
+    ...quote,
+    id: 'q-share-6',
+    quoteNumber: 'QT-2046-v1',
+    clientToken: 'sec_qshare6_v1_0123456789abcdef',
+    clientManageToken: 'mg_qshare6_v1_0123456789abcdef0123456789abcdef',
+    sentAt: '2026-12-10T21:00:00.000Z',
+    followUpDays: 3
+  };
+  await publishClientQuote(replyQuote, undefined);
+
+  await assert.rejects(
+    async () =>
+      submitClientQuoteReply({
+        quoteId: replyQuote.id,
+        token: 'wrong-token',
+        kind: 'change_request',
+        message: 'Please add a skylight.'
+      }),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'not_found',
+    'A reply with a wrong token must be rejected'
+  );
+
+  const changeReply = await submitClientQuoteReply({
+    quoteId: replyQuote.id,
+    token: replyQuote.clientToken!,
+    kind: 'change_request',
+    message: 'Please add a skylight to the west roof.',
+    replyId: 'client-reply-1',
+    authorName: 'Aroha Brown',
+    authorEmail: 'aroha@example.com',
+    ipAddress: '203.0.113.30'
+  });
+  assert.equal(changeReply.replies?.length, 1, 'The change request must be stored on the server');
+  assert.equal(changeReply.replies?.[0].message, 'Please add a skylight to the west roof.');
+  assert.equal(changeReply.replies?.[0].version, 1, 'The reply must record the quote version shown');
+  assert.equal(changeReply.replies?.[0].kind, 'change_request');
+  assert.equal(
+    changeReply.project.portalMessages?.[0].message,
+    'Please add a skylight to the west roof.',
+    'The reply must appear in the client message list after refresh'
+  );
+
+  const duplicateReply = await submitClientQuoteReply({
+    quoteId: replyQuote.id,
+    token: replyQuote.clientToken!,
+    kind: 'change_request',
+    message: 'Please add a skylight to the west roof.',
+    replyId: 'client-reply-1',
+    authorName: 'Aroha Brown'
+  });
+  assert.equal(duplicateReply.replies?.length, 1, 'A repeated reply id must not store a duplicate');
+
+  const reopened = await getClientQuote(replyQuote.id, replyQuote.clientToken!);
+  assert.equal(reopened?.replies?.length, 1, 'A refreshed client link must still show the reply');
+  const replySync = await syncClientQuotes([replyQuote.id]);
+  assert.equal(replySync[0].replies?.length, 1, 'Staff sync must return the stored reply');
+  assert.equal(replySync[0].replies?.[0].message, 'Please add a skylight to the west roof.');
+  assert.equal(replySync[0].replies?.[0].version, 1);
+
+  const photoReply = await submitClientQuoteReply({
+    quoteId: replyQuote.id,
+    token: replyQuote.clientToken!,
+    kind: 'photo',
+    message: 'Here is the roof access photo.',
+    photoName: 'access.jpg',
+    photoDataUrl: 'data:image/jpeg;base64,AAAA',
+    authorName: 'Aroha Brown'
+  });
+  assert.equal(photoReply.replies?.length, 2, 'A photo reply must persist next to the change request');
+  assert.equal(photoReply.replies?.[1].photoName, 'access.jpg');
+  assert.ok(photoReply.replies?.[1].photoDataUrl);
+
+  const declinedReply = await submitClientQuoteReply({
+    quoteId: replyQuote.id,
+    token: replyQuote.clientToken!,
+    kind: 'decline',
+    message: 'We chose another roofer.',
+    authorName: 'Aroha Brown'
+  });
+  assert.equal(declinedReply.quote.status, 'declined', 'A client decline must close the server quote');
+  assert.equal(declinedReply.replies?.length, 3, 'The decline must be kept with the earlier replies');
+  const declinedSync = await syncClientQuotes([replyQuote.id]);
+  assert.equal(declinedSync[0].status, 'declined');
+  assert.equal(declinedSync[0].replies?.length, 3);
+
+  await assert.rejects(
+    async () =>
+      submitClientQuoteReply({
+        quoteId: replyQuote.id,
+        token: replyQuote.clientToken!,
+        kind: 'question',
+        message: 'One more thing.'
+      }),
+    (error: unknown) => error instanceof ClientQuoteError && error.code === 'conflict',
+    'A declined quote must not accept more replies'
+  );
+
+  const questionQuote: Quote = {
+    ...replyQuote,
+    id: 'q-share-7',
+    quoteNumber: 'QT-2047-v1',
+    clientToken: 'sec_qshare7_v1_0123456789abcdef',
+    clientManageToken: 'mg_qshare7_v1_0123456789abcdef0123456789abcdef'
+  };
+  await publishClientQuote(questionQuote, undefined);
+  await submitClientQuoteReply({
+    quoteId: questionQuote.id,
+    token: questionQuote.clientToken!,
+    kind: 'question',
+    message: 'Is the ridge flashing included?'
+  });
+  const acceptedWithReply = await acceptClientQuote({
+    quoteId: questionQuote.id,
+    token: questionQuote.clientToken!,
+    clientName: 'Aroha Brown',
+    clientEmail: 'aroha@example.com'
+  });
+  assert.equal(
+    acceptedWithReply.replies?.length,
+    1,
+    'Accepting a quote must keep the earlier client reply'
+  );
+
   if (existsSync(storePath)) unlinkSync(storePath);
-  console.log('✓ Client quote store, safe payload, manage token, sync, immutability and version replacement checks passed');
+  console.log('✓ Client quote store, safe payload, manage token, sync, immutability, version replacement and client reply checks passed');
 }
 
 main().catch((error) => {

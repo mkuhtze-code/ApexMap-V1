@@ -15,10 +15,18 @@
  * uses a local JSON file, which keeps development and tests simple.
  */
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Project, Quote, QuoteStatus } from '../types/crm';
+import type {
+  ClientPortalMessage,
+  ClientQuoteReply,
+  ClientQuoteReplyKind,
+  Project,
+  Quote,
+  QuoteAuditEntry,
+  QuoteStatus
+} from '../types/crm';
 import type { ClientQuoteRow } from '../types/database';
 import { buildClientProject, buildClientQuote } from '../utils/clientQuotePayload';
 import { formatQuoteVersion, quoteContentFingerprint } from '../utils/quoteImmutability';
@@ -37,6 +45,7 @@ export interface StoredClientQuote {
   supersededAt?: string;
   supersededByQuoteId?: string;
   supersededByVersion?: number;
+  replies?: ClientQuoteReply[];
 }
 
 export interface ClientQuoteStatus {
@@ -53,6 +62,7 @@ export interface ClientQuoteStatus {
   supersededAt?: string;
   supersededByQuoteId?: string;
   supersededByVersion?: number;
+  replies?: ClientQuoteReply[];
 }
 
 export type ClientQuoteErrorCode =
@@ -225,6 +235,9 @@ function normalizeFileRecord(value: unknown): StoredClientQuoteRecord | null {
     ...(typeof raw.supersededByVersion === 'number'
       ? { supersededByVersion: raw.supersededByVersion }
       : {}),
+    ...(Array.isArray(raw.replies)
+      ? { replies: raw.replies as ClientQuoteReply[] }
+      : {}),
     clientTokenHash:
       typeof raw.clientTokenHash === 'string'
         ? raw.clientTokenHash
@@ -270,6 +283,9 @@ function rowToRecord(row: ClientQuoteRow): StoredClientQuoteRecord {
       ? { supersededByVersion: payload.supersededByVersion }
       : {}),
     ...(payload.contentHash ? { contentHash: payload.contentHash } : {}),
+    ...(Array.isArray(payload.replies)
+      ? { replies: payload.replies as ClientQuoteReply[] }
+      : {}),
     clientTokenHash: row.client_token_hash,
     manageTokenHash: row.manage_token_hash
   };
@@ -292,6 +308,7 @@ function recordPayload(record: StoredClientQuoteRecord): Record<string, unknown>
     ...(record.supersededByVersion
       ? { supersededByVersion: record.supersededByVersion }
       : {}),
+    ...(record.replies?.length ? { replies: record.replies } : {}),
     ...(record.contentHash ? { contentHash: record.contentHash } : {})
   };
 }
@@ -312,7 +329,8 @@ function toPublicRecord(record: StoredClientQuoteRecord): StoredClientQuote {
       : {}),
     ...(record.supersededByVersion
       ? { supersededByVersion: record.supersededByVersion }
-      : {})
+      : {}),
+    ...(record.replies?.length ? { replies: record.replies } : {})
   };
 }
 
@@ -603,6 +621,7 @@ export async function publishClientQuote(
     ...(existing?.viewedAt ? { viewedAt: existing.viewedAt } : {}),
     ...(acceptedAt ? { acceptedAt } : {}),
     ...(revokedAt ? { revokedAt } : {}),
+    ...(existing?.replies?.length ? { replies: existing.replies } : {}),
     clientTokenHash,
     manageTokenHash,
     contentHash: existing?.contentHash || contentHash
@@ -712,6 +731,7 @@ export async function acceptClientQuote(params: {
     ...(record.viewedAt ? { viewedAt: record.viewedAt } : {}),
     acceptedAt: now,
     ...(record.revokedAt ? { revokedAt: record.revokedAt } : {}),
+    ...(record.replies?.length ? { replies: record.replies } : {}),
     ...(record.contentHash ? { contentHash: record.contentHash } : {}),
     clientTokenHash: record.clientTokenHash,
     manageTokenHash: record.manageTokenHash
@@ -792,6 +812,166 @@ export async function syncClientQuotes(quoteIds: string[]): Promise<ClientQuoteS
       : {}),
     ...(record.supersededByVersion
       ? { supersededByVersion: record.supersededByVersion }
-      : {})
+      : {}),
+    ...(record.replies?.length ? { replies: record.replies } : {})
   }));
+}
+
+export interface SubmitClientQuoteReplyParams {
+  quoteId: string;
+  token: string;
+  kind: ClientQuoteReplyKind;
+  message?: string;
+  replyId?: string;
+  authorName?: string;
+  authorEmail?: string;
+  photoName?: string;
+  photoDataUrl?: string;
+  ipAddress?: string;
+}
+
+const REPLY_KINDS: ClientQuoteReplyKind[] = [
+  'question',
+  'photo',
+  'change_request',
+  'pricing_request',
+  'decline',
+  'colour_confirmation'
+];
+
+export async function submitClientQuoteReply(
+  params: SubmitClientQuoteReplyParams
+): Promise<StoredClientQuote> {
+  if (!REPLY_KINDS.includes(params.kind)) {
+    throw new ClientQuoteError('invalid', 'The reply type is not valid.');
+  }
+
+  const message = (params.message || '').trim().slice(0, 5000);
+  const photoDataUrl = params.photoDataUrl?.trim() || undefined;
+  if (photoDataUrl) {
+    if (!photoDataUrl.startsWith('data:image/')) {
+      throw new ClientQuoteError('invalid', 'The attached file must be an image.');
+    }
+    if (photoDataUrl.length > 2_500_000) {
+      throw new ClientQuoteError('invalid', 'The attached photo is too large.');
+    }
+  }
+  if (!message && !photoDataUrl) {
+    throw new ClientQuoteError('invalid', 'Write a message before sending.');
+  }
+  if (params.kind === 'change_request' && !message) {
+    throw new ClientQuoteError('invalid', 'Describe the change you would like.');
+  }
+
+  const record = await readRecord(params.quoteId);
+  if (!record || !tokensMatch(record.clientTokenHash, params.token)) {
+    throw new ClientQuoteError('not_found', 'This quote link is not valid. Ask for a new link.');
+  }
+
+  if (isSupersededRecord(record)) {
+    throw supersededError(record);
+  }
+  assertUsable(record);
+
+  if (record.acceptedAt || record.quote.status === 'accepted') {
+    throw new ClientQuoteError('conflict', 'This quote has already been accepted.');
+  }
+  if (record.quote.status === 'declined') {
+    throw new ClientQuoteError('conflict', 'This quote was already declined.');
+  }
+
+  const replyId = (params.replyId || '').trim().slice(0, 120) || randomUUID();
+  const existingReplies = record.replies || [];
+  const duplicate = existingReplies.find((reply) => reply.id === replyId);
+  if (duplicate) {
+    return toPublicRecord(record);
+  }
+
+  const now = new Date().toISOString();
+  const version = record.quote.version || 1;
+  const photoName = params.photoName?.trim().slice(0, 200) || undefined;
+  const reply: ClientQuoteReply = {
+    id: replyId,
+    kind: params.kind,
+    message: message || (photoName ? `Shared photo: ${photoName}` : 'Photo shared.'),
+    version,
+    createdAt: now,
+    ...(params.authorName?.trim() ? { authorName: params.authorName.trim().slice(0, 160) } : {}),
+    ...(params.authorEmail?.trim() ? { authorEmail: params.authorEmail.trim().slice(0, 200) } : {}),
+    ...(params.ipAddress ? { ipAddress: params.ipAddress } : {}),
+    ...(photoName ? { photoName } : {}),
+    ...(photoDataUrl ? { photoDataUrl } : {})
+  };
+
+  let nextQuote: Quote = record.quote;
+  if (params.kind === 'decline' || params.kind === 'pricing_request' || params.kind === 'change_request') {
+    const auditAction =
+      params.kind === 'decline'
+        ? 'declined'
+        : params.kind === 'pricing_request'
+          ? 'pricing_requested'
+          : 'amendment_requested';
+    const auditEntry: QuoteAuditEntry = {
+      id: `aud-${Date.now()}-reply`,
+      timestamp: now,
+      action: auditAction,
+      actor: params.authorName?.trim() || record.quote.clientName || 'Client',
+      actorType: 'client' as const,
+      details:
+        params.kind === 'decline'
+          ? `Client declined quote. Reason: ${reply.message}`
+          : params.kind === 'pricing_request'
+            ? `Client requested updated pricing: ${reply.message}`
+            : `Client requested change on ${record.quote.quoteNumber}: ${reply.message}`,
+      versionNumber: version,
+      ...(params.ipAddress ? { ipAddress: params.ipAddress } : {})
+    };
+
+    nextQuote = {
+      ...record.quote,
+      ...(params.kind === 'decline'
+        ? { status: 'declined' as const, declinedReason: reply.message }
+        : { clientAmendmentRequest: reply.message }),
+      auditTrail: [auditEntry, ...(record.quote.auditTrail || [])]
+    };
+  }
+
+  const replyCategory = (reply.kind === 'change_request'
+    ? 'variation'
+    : reply.kind === 'colour_confirmation'
+      ? 'colour_confirm'
+      : 'question') as ClientPortalMessage['category'];
+  const portalMessage: ClientPortalMessage = {
+    id: reply.id,
+    senderType: 'client',
+    senderName: reply.authorName || record.quote.clientName || 'Client',
+    message: reply.message,
+    createdAt: now,
+    ...(replyCategory ? { category: replyCategory } : {}),
+    ...(reply.photoDataUrl ? { photoDataUrl: reply.photoDataUrl } : {}),
+    ...(reply.photoName ? { photoCaption: reply.photoName } : {})
+  };
+
+  const baseProject: Project = {
+    ...record.project,
+    portalMessages: [portalMessage, ...(record.project.portalMessages || [])],
+    ...(reply.kind === 'colour_confirmation'
+      ? {
+          colourConfirmedAt: now,
+          colourConfirmationNote: reply.message
+        }
+      : {})
+  };
+
+  const next: StoredClientQuoteRecord = {
+    ...record,
+    quote: buildClientQuote(nextQuote),
+    project: buildClientProject(nextQuote, baseProject),
+    updatedAt: now,
+    replies: [...existingReplies, reply],
+    contentHash: record.contentHash || hashQuoteContent(nextQuote)
+  };
+
+  await writeRecord(next);
+  return toPublicRecord(next);
 }

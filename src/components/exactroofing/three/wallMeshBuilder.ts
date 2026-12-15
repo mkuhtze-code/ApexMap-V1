@@ -20,6 +20,7 @@ import {
 import { Roof3DBounds } from './roofMeshBuilder';
 import { resolveWallProfileForFacet } from '../../../utils/wallProfileLibrary';
 import {
+  WALL_SHEET_OVERHANG_M,
   buildBattenBoxes,
   buildCladdingDetailBoxes,
   getWallAssembly,
@@ -133,24 +134,32 @@ function buildWallRegionShapes(params: {
     shape.lineTo(su1, v0);
 
     if (roofProfilePts && roofProfilePts.length >= 2) {
-      const clippedTop = roofProfilePts
-        .filter((p) => p.u >= su0 - 0.02 && p.u <= su1 + 0.02)
-        .map((p) => ({
-          u: Math.max(su0, Math.min(su1, p.u)),
-          v: Math.max(v0 + 0.12, p.v)
-        }))
-        .sort((a, b) => b.u - a.u);
-
-      const firstRightV =
-        clippedTop[0]?.v ??
-        Math.max(v0 + 0.12, roofProfilePts[roofProfilePts.length - 1].v);
-      shape.lineTo(su1, firstRightV);
+      const rakeAt = (u: number) => {
+        const pts = roofProfilePts;
+        if (u <= pts[0].u) return pts[0].v;
+        if (u >= pts[pts.length - 1].u) return pts[pts.length - 1].v;
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          if (u >= a.u && u <= b.u && b.u - a.u > 1e-6) {
+            return a.v + ((b.v - a.v) * (u - a.u)) / (b.u - a.u);
+          }
+        }
+        return pts[pts.length - 1].v;
+      };
+      // The span may be trimmed at the corners: evaluate the rake at both
+      // cut ends so the gable still reaches the roof line exactly.
+      const innerPts = roofProfilePts.filter((p) => p.u > su0 + 0.01 && p.u < su1 - 0.01);
+      const clippedTop = [
+        { u: su1, v: Math.max(v0 + 0.12, rakeAt(su1)) },
+        ...innerPts
+          .map((p) => ({ u: p.u, v: Math.max(v0 + 0.12, p.v) }))
+          .sort((a, b) => b.u - a.u),
+        { u: su0, v: Math.max(v0 + 0.12, rakeAt(su0)) }
+      ];
       clippedTop.forEach((pt) => {
         shape.lineTo(pt.u, pt.v);
       });
-      const lastLeftV =
-        clippedTop[clippedTop.length - 1]?.v ?? Math.max(v0 + 0.12, roofProfilePts[0].v);
-      shape.lineTo(su0, lastLeftV);
     } else {
       shape.lineTo(su1, v1);
       let lastTopU = su1;
@@ -202,6 +211,62 @@ function buildWallRegionShapes(params: {
   });
 
   return shapes;
+}
+
+function sameWallRing(a: WallFacet, b: WallFacet): boolean {
+  const aVoid = a.kind === 'void_edge';
+  const bVoid = b.kind === 'void_edge';
+  if (aVoid !== bVoid) return false;
+  const aKey = a.levelId || a.bodyId || '';
+  const bKey = b.levelId || b.bodyId || '';
+  return !aKey || !bKey || aKey === bKey;
+}
+
+/**
+ * Distance along a facet (from its `from` point) where its outer wall skin
+ * meets the adjacent wall's outer skin: the intersection of the two facet
+ * lines offset inward by the roof sheet overhang. Returns null for collinear
+ * walls, where no corner cut is needed.
+ */
+function skinCornerCutU(facet: WallFacet, neighbour: WallFacet, overhang: number): number | null {
+  const dx = facet.to.x - facet.from.x;
+  const dy = facet.to.y - facet.from.y;
+  const L = Math.hypot(dx, dy);
+  if (L < 0.05) return null;
+  const nx = -dy / L;
+  const ny = dx / L;
+  const gx = neighbour.to.x - neighbour.from.x;
+  const gy = neighbour.to.y - neighbour.from.y;
+  const gL = Math.hypot(gx, gy);
+  if (gL < 0.05) return null;
+  const gnx = -gy / gL;
+  const gny = gx / gL;
+  const det = nx * gny - ny * gnx;
+  if (Math.abs(det) < 0.08) return null;
+  const b1 = overhang + nx * facet.from.x + ny * facet.from.y;
+  const b2 = overhang + gnx * neighbour.from.x + gny * neighbour.from.y;
+  const px = (b1 * gny - ny * b2) / det;
+  const py = (nx * b2 - b1 * gnx) / det;
+  return ((px - facet.from.x) * dx + (py - facet.from.y) * dy) / L;
+}
+
+/** Render span of a facet between the two mitred outer skin corners. */
+function facetSkinRange(facet: WallFacet, all: WallFacet[], L: number): { u0: number; u1: number } {
+  const close = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.abs(a.x - b.x) < 0.03 && Math.abs(a.y - b.y) < 0.03;
+  const prev = all.find((g) => g.id !== facet.id && sameWallRing(facet, g) && close(g.to, facet.from));
+  const next = all.find((g) => g.id !== facet.id && sameWallRing(facet, g) && close(g.from, facet.to));
+  let u0 = 0;
+  let u1 = L;
+  if (prev) {
+    const cut = skinCornerCutU(facet, prev, WALL_SHEET_OVERHANG_M);
+    if (cut !== null && cut > 0.001 && cut < L * 0.45) u0 = cut;
+  }
+  if (next) {
+    const cut = skinCornerCutU(facet, next, WALL_SHEET_OVERHANG_M);
+    if (cut !== null && cut > L * 0.55 && cut < L - 0.001) u1 = cut;
+  }
+  return { u0: +u0.toFixed(4), u1: +u1.toFixed(4) };
 }
 
 function getCladdingVisualProps(
@@ -418,6 +483,11 @@ export function buildWallPlan3DGroup(params: {
       count: number;
       allDimmed: boolean;
       hasParapetCap: boolean;
+      /** Inward normals of the first and latest walls meeting at this corner. */
+      n1x: number;
+      n1y: number;
+      n2x: number;
+      n2y: number;
     }
   >();
   const registerCornerVertex = (
@@ -426,7 +496,9 @@ export function buildWallPlan3DGroup(params: {
     bottomZ: number,
     topZ: number,
     isDimmed: boolean,
-    parapetCapZ: number | null
+    parapetCapZ: number | null,
+    inX: number,
+    inY: number
   ) => {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(bottomZ) || !Number.isFinite(topZ)) return;
     const key = `${Math.round(x * 40)},${Math.round(y * 40)}`; // 2.5cm spatial weld tolerance
@@ -440,7 +512,11 @@ export function buildWallPlan3DGroup(params: {
         parapetMaxZ: parapetCapZ,
         count: 1,
         allDimmed: isDimmed,
-        hasParapetCap: parapetCapZ !== null
+        hasParapetCap: parapetCapZ !== null,
+        n1x: inX,
+        n1y: inY,
+        n2x: inX,
+        n2y: inY
       });
     } else {
       prev.minBottomZ = Math.min(prev.minBottomZ, bottomZ);
@@ -450,6 +526,8 @@ export function buildWallPlan3DGroup(params: {
         prev.hasParapetCap = true;
       }
       prev.allDimmed = prev.allDimmed && isDimmed;
+      prev.n2x = inX;
+      prev.n2y = inY;
       prev.count += 1;
     }
   };
@@ -464,6 +542,10 @@ export function buildWallPlan3DGroup(params: {
     const dirX = dx / L;
     const dirY = dy / L;
     const rotY = Math.atan2(-dirY, dirX);
+    // Local +z points INTO the building for a counter-clockwise wall ring, so
+    // the inward plan normal is the same rotation of the facet direction.
+    const inNX = -dirY;
+    const inNY = dirX;
 
     const facetGroup = new THREE.Group();
     facetGroup.position.set(
@@ -514,9 +596,27 @@ export function buildWallPlan3DGroup(params: {
       ? facet.bottomZ + roofProfileLocal[roofProfileLocal.length - 1].v
       : facet.bottomZ + H;
     const parapetCapZ = isParapet && facet.hasCopingFlashing !== false ? facet.bottomZ + H : null;
-    registerCornerVertex(facet.from.x, facet.from.y, facet.bottomZ, startTopZ, isDimmedByFilter, parapetCapZ);
-    registerCornerVertex(facet.to.x, facet.to.y, facet.bottomZ, endTopZ, isDimmedByFilter, parapetCapZ);
+    registerCornerVertex(facet.from.x, facet.from.y, facet.bottomZ, startTopZ, isDimmedByFilter, parapetCapZ, inNX, inNY);
+    registerCornerVertex(facet.to.x, facet.to.y, facet.bottomZ, endTopZ, isDimmedByFilter, parapetCapZ, inNX, inNY);
 
+    // One profile and layer stack per facet: drives cladding, trims and openings.
+    const wallProfile = resolveWallProfileForFacet(facet);
+    const assembly = getWallAssembly(wallProfile, wallThickness);
+    // All trim and joinery sit inside the roof footprint: the outer wall skin
+    // is WALL_SHEET_OVERHANG_M inside the roof edge, so trims only project a
+    // few millimetres past that skin and never past the roof plane edge.
+    const trimFrontZ = assembly.zSkin - 0.012;
+    const trimDepth = assembly.zBack - trimFrontZ;
+    const trimCenterZ = (trimFrontZ + assembly.zBack) / 2;
+    const frameFrontZ = assembly.zSkin - 0.015;
+    const frameBackZ = assembly.zCoreFront + 0.02;
+    const frameDepth = frameBackZ - frameFrontZ;
+    const frameCenterZ = (frameFrontZ + frameBackZ) / 2;
+    const glassZ = frameFrontZ + 0.035;
+
+    // Wall skins stop at the mitred outer corners so adjacent walls meet
+    // cleanly instead of each one poking past the other at the corner.
+    const skinRange = facetSkinRange(facet, wallPlan.facets, L);
     const regionsToBuild =
       facet.regions && facet.regions.length > 0
         ? facet.regions.slice(0, 3).map((r) => clampWallRegionToFacet(facet, r))
@@ -531,7 +631,13 @@ export function buildWallPlan3DGroup(params: {
             }
           ];
 
-    regionsToBuild.forEach((reg) => {
+    regionsToBuild.forEach((rawReg) => {
+      const reg = {
+        ...rawReg,
+        uStartM: Math.max(rawReg.uStartM, skinRange.u0),
+        uEndM: Math.min(rawReg.uEndM, skinRange.u1)
+      };
+      if (reg.uEndM - reg.uStartM < 0.05) return;
       const useRoofProfile =
         Boolean(roofProfileLocal) &&
         Math.abs(reg.vEndM - H) < 0.08 &&
@@ -545,8 +651,6 @@ export function buildWallPlan3DGroup(params: {
         roofProfilePts: useRoofProfile ? roofProfileLocal : undefined
       });
 
-      const wallProfile = resolveWallProfileForFacet(facet);
-      const assembly = getWallAssembly(wallProfile, wallThickness);
       const finish = profileFinishMaterial(wallProfile);
       const useProfileFinish = shadingMode !== 'facet_zones' && reg.claddingType !== 'none';
       const isDetailedFinish = !isWireframe && !isDimmedByFilter && reg.claddingType !== 'none';
@@ -597,7 +701,7 @@ export function buildWallPlan3DGroup(params: {
             steps: 1
           })
         );
-        wallGeo.translate(0, 0, assembly.zBack);
+        wallGeo.translate(0, 0, assembly.zCoreFront);
         if (wallGeo.attributes.uv) {
           wallGeo.setAttribute('uv2', wallGeo.attributes.uv);
         }
@@ -616,11 +720,11 @@ export function buildWallPlan3DGroup(params: {
         if (isDetailedFinish) {
           // Layer 3: underlay over the cavity face.
           if (wallProfile.underlay) {
-            const ulDepth = Math.min(0.004, Math.max(0.001, assembly.cavityT));
+            const ulDepth = assembly.underlayT;
             const ulGeo = trackGeo(
               new THREE.ExtrudeGeometry(shape, { depth: ulDepth, bevelEnabled: false, steps: 1 })
             );
-            ulGeo.translate(0, 0, assembly.zCoreFront + Math.max(0, assembly.cavityT - ulDepth));
+            ulGeo.translate(0, 0, assembly.zBattenFront - ulDepth);
             const ulMesh = new THREE.Mesh(
               ulGeo,
               trackMat(
@@ -637,7 +741,7 @@ export function buildWallPlan3DGroup(params: {
           }
 
           // Layer 5: cladding backing sheet behind the board or rib detail.
-          const backingDepth = Math.max(0.0015, Math.min(0.003, assembly.cladT * 0.5));
+          const backingDepth = assembly.backingT;
           const backingGeo = trackGeo(
             new THREE.ExtrudeGeometry(shape, {
               depth: backingDepth,
@@ -645,7 +749,7 @@ export function buildWallPlan3DGroup(params: {
               steps: 1
             })
           );
-          backingGeo.translate(0, 0, assembly.zCladBase);
+          backingGeo.translate(0, 0, assembly.zCladFace);
           const backingMesh = new THREE.Mesh(backingGeo, wallMat);
           backingMesh.castShadow = false;
           backingMesh.receiveShadow = true;
@@ -718,10 +822,10 @@ export function buildWallPlan3DGroup(params: {
       if (regionsToBuild.length >= 2 && reg.vEndM < H - 0.04 && reg.uEndM - reg.uStartM > 0.25 && !isDimmedByFilter) {
         const divSpan = reg.uEndM - reg.uStartM;
         const divBar = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(divSpan + 0.01, 0.026, wallThickness + 0.024)),
+          trackGeo(new THREE.BoxGeometry(divSpan + 0.01, 0.026, trimDepth + 0.002)),
           trimFlashingMat
         );
-        divBar.position.set((reg.uStartM + reg.uEndM) / 2, reg.vEndM, 0);
+        divBar.position.set((reg.uStartM + reg.uEndM) / 2, reg.vEndM, trimCenterZ);
         divBar.castShadow = true;
         facetGroup.add(divBar);
       }
@@ -750,11 +854,12 @@ export function buildWallPlan3DGroup(params: {
           });
           if (reg.vEndM - cursor >= 0.05) spans.push([cursor, reg.vEndM]);
           spans.forEach(([a, b]) => {
+            const seamD = assembly.detailDepth + 0.004;
             const seamGeo = trackGeo(
-              new THREE.BoxGeometry(0.008, b - a, assembly.cladT + 0.002)
+              new THREE.BoxGeometry(0.008, b - a, seamD)
             );
             const seamMesh = new THREE.Mesh(seamGeo, seamLineMat);
-            seamMesh.position.set(su, (a + b) / 2, assembly.zOuter - assembly.cladT / 2);
+            seamMesh.position.set(su, (a + b) / 2, assembly.zSkin + seamD / 2 - 0.002);
             facetGroup.add(seamMesh);
           });
         }
@@ -776,10 +881,10 @@ export function buildWallPlan3DGroup(params: {
         if (reg.uEndM - curU >= 0.12) baseSegs.push([curU, reg.uEndM]);
         baseSegs.forEach(([bu0, bu1]) => {
           const barMesh = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(bu1 - bu0, 0.024, wallThickness + 0.018)),
+            trackGeo(new THREE.BoxGeometry(bu1 - bu0, 0.024, trimDepth)),
             trimFlashingMat
           );
-          barMesh.position.set((bu0 + bu1) / 2, 0.012, 0);
+          barMesh.position.set((bu0 + bu1) / 2, 0.012, trimCenterZ);
           facetGroup.add(barMesh);
         });
       }
@@ -787,9 +892,13 @@ export function buildWallPlan3DGroup(params: {
 
     // Architectural metal coping cap + joint ticks on parapet walls
     if (isParapet && facet.hasCopingFlashing !== false) {
-      const copingGeo = trackGeo(new THREE.BoxGeometry(L + 0.06, 0.044, wallThickness + 0.064));
+      const copeFrontZ = assembly.zSkin - 0.03;
+      const copeBackZ = assembly.zCoreFront + 0.02;
+      const copeDepth = copeBackZ - copeFrontZ;
+      const copeCenterZ = (copeFrontZ + copeBackZ) / 2;
+      const copingGeo = trackGeo(new THREE.BoxGeometry(L + 0.06, 0.044, copeDepth));
       const copingMesh = new THREE.Mesh(copingGeo, parapetCopingMat);
-      copingMesh.position.set(L / 2, H + 0.02, 0);
+      copingMesh.position.set(L / 2, H + 0.02, copeCenterZ);
       copingMesh.castShadow = !isDimmedByFilter;
       copingMesh.receiveShadow = true;
       copingMesh.userData = { wallFacetId: facet.id };
@@ -798,10 +907,10 @@ export function buildWallPlan3DGroup(params: {
       if (showSheetSeams && !isWireframe && L > 3.2) {
         for (let ju = 3.0; ju < L - 0.2; ju += 3.0) {
           const tick = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.016, 0.05, wallThickness + 0.072)),
+            trackGeo(new THREE.BoxGeometry(0.016, 0.05, copeDepth + 0.008)),
             trimFlashingMat
           );
-          tick.position.set(ju, H + 0.02, 0);
+          tick.position.set(ju, H + 0.02, copeCenterZ);
           facetGroup.add(tick);
         }
       }
@@ -817,35 +926,33 @@ export function buildWallPlan3DGroup(params: {
       if (op.raw.type === 'void') {
         if (!op.raw.linkedSecondaryZoneId) {
           const revealW = 0.026;
-          const revealDepth = wallThickness + 0.016;
           const headMesh = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(w, revealW, revealDepth)),
+            trackGeo(new THREE.BoxGeometry(w, revealW, frameDepth)),
             frameMat
           );
-          headMesh.position.set(uMid, op.v1 - revealW / 2, 0);
+          headMesh.position.set(uMid, op.v1 - revealW / 2, frameCenterZ);
           facetGroup.add(headMesh);
         }
         return;
       }
 
       const jambW = 0.045;
-      const frameDepth = wallThickness + 0.032;
 
       // Head & Jamb frames
       const headMesh = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(w, jambW, frameDepth)),
         frameMat
       );
-      headMesh.position.set(uMid, op.v1 - jambW / 2, 0);
+      headMesh.position.set(uMid, op.v1 - jambW / 2, frameCenterZ);
       headMesh.castShadow = !isDimmedByFilter;
       facetGroup.add(headMesh);
 
       // Projecting metal head flashing apron above every glazed/door opening
       const headFlashingMesh = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(w + 0.05, 0.024, wallThickness + 0.068)),
+        trackGeo(new THREE.BoxGeometry(w + 0.05, 0.024, frameDepth + 0.008)),
         trimFlashingMat
       );
-      headFlashingMesh.position.set(uMid, op.v1 + 0.01, 0);
+      headFlashingMesh.position.set(uMid, op.v1 + 0.01, frameCenterZ - 0.004);
       headFlashingMesh.castShadow = !isDimmedByFilter;
       facetGroup.add(headFlashingMesh);
 
@@ -853,7 +960,7 @@ export function buildWallPlan3DGroup(params: {
         trackGeo(new THREE.BoxGeometry(jambW, h, frameDepth)),
         frameMat
       );
-      leftJamb.position.set(op.u0 + jambW / 2, vMid, 0);
+      leftJamb.position.set(op.u0 + jambW / 2, vMid, frameCenterZ);
       leftJamb.castShadow = !isDimmedByFilter;
       facetGroup.add(leftJamb);
 
@@ -861,16 +968,16 @@ export function buildWallPlan3DGroup(params: {
         trackGeo(new THREE.BoxGeometry(jambW, h, frameDepth)),
         frameMat
       );
-      rightJamb.position.set(op.u1 - jambW / 2, vMid, 0);
+      rightJamb.position.set(op.u1 - jambW / 2, vMid, frameCenterZ);
       rightJamb.castShadow = !isDimmedByFilter;
       facetGroup.add(rightJamb);
 
       if (!op.isThreshold) {
         const sillMesh = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(w + 0.05, jambW * 1.15, frameDepth + 0.034)),
+          trackGeo(new THREE.BoxGeometry(w + 0.05, jambW * 1.15, frameDepth + 0.01)),
           trimFlashingMat
         );
-        sillMesh.position.set(uMid, op.v0 + jambW / 2, 0);
+        sillMesh.position.set(uMid, op.v0 + jambW / 2, frameCenterZ - 0.005);
         sillMesh.castShadow = !isDimmedByFilter;
         facetGroup.add(sillMesh);
       }
@@ -883,14 +990,14 @@ export function buildWallPlan3DGroup(params: {
             trackGeo(new THREE.BoxGeometry(Math.max(0.04, innerW - 0.008), Math.max(0.04, innerH - 0.008), 0.006)),
             windowBackingMat
           );
-          backingMesh.position.set(uMid, vMid, 0);
+          backingMesh.position.set(uMid, vMid, glassZ + 0.014);
           facetGroup.add(backingMesh);
         }
         const glassMesh = new THREE.Mesh(
           trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.022)),
           glassMat
         );
-        glassMesh.position.set(uMid, vMid, 0);
+        glassMesh.position.set(uMid, vMid, glassZ);
         glassMesh.castShadow = false;
         glassMesh.receiveShadow = true;
         facetGroup.add(glassMesh);
@@ -901,7 +1008,7 @@ export function buildWallPlan3DGroup(params: {
             trackGeo(new THREE.BoxGeometry(0.032, innerH, 0.044)),
             frameMat
           );
-          mullionMesh.position.set(uMid, vMid, 0);
+          mullionMesh.position.set(uMid, vMid, glassZ);
           facetGroup.add(mullionMesh);
         }
 
@@ -911,17 +1018,18 @@ export function buildWallPlan3DGroup(params: {
             trackGeo(new THREE.BoxGeometry(innerW, 0.03, 0.042)),
             frameMat
           );
-          transomMesh.position.set(uMid, op.v1 - jambW - Math.min(0.45, innerH * 0.28), 0);
+          transomMesh.position.set(uMid, op.v1 - jambW - Math.min(0.45, innerH * 0.28), glassZ);
           facetGroup.add(transomMesh);
         }
       } else if (op.raw.type === 'door') {
         const innerW = Math.max(0.08, w - jambW * 1.8);
         const innerH = Math.max(0.1, h - jambW);
+        const doorZ = frameFrontZ + 0.045;
         const doorMesh = new THREE.Mesh(
           trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.048)),
           doorLeafMat
         );
-        doorMesh.position.set(uMid, op.v0 + innerH / 2, 0);
+        doorMesh.position.set(uMid, op.v0 + innerH / 2, doorZ);
         doorMesh.castShadow = !isDimmedByFilter;
         doorMesh.receiveShadow = true;
         facetGroup.add(doorMesh);
@@ -934,20 +1042,21 @@ export function buildWallPlan3DGroup(params: {
             trackGeo(new THREE.BoxGeometry(liteW, liteH, 0.058)),
             glassMat
           );
-          liteMesh.position.set(uMid - innerW * 0.22, op.v0 + innerH * 0.52, 0);
+          liteMesh.position.set(uMid - innerW * 0.22, op.v0 + innerH * 0.52, doorZ);
           facetGroup.add(liteMesh);
 
           const handleOffset = innerW * 0.34;
           const handleMesh = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.022, 0.42, 0.082)),
+            trackGeo(new THREE.BoxGeometry(0.022, 0.42, 0.06)),
             stainlessHardwareMat
           );
-          handleMesh.position.set(uMid + handleOffset, op.v0 + 1.05, 0);
+          handleMesh.position.set(uMid + handleOffset, op.v0 + 1.05, doorZ - 0.008);
           facetGroup.add(handleMesh);
         }
       } else if (op.raw.type === 'garage') {
         const innerW = Math.max(0.1, w - jambW * 1.8);
         const innerH = Math.max(0.1, h - jambW);
+        const garageZ = frameFrontZ + 0.04;
         const garageGeo = trackGeo(new THREE.BoxGeometry(innerW, innerH, 0.055));
         if (garageGeo.attributes.uv) {
           garageGeo.setAttribute('uv2', garageGeo.attributes.uv);
@@ -956,7 +1065,7 @@ export function buildWallPlan3DGroup(params: {
           garageGeo,
           garageLeafMat
         );
-        garageMesh.position.set(uMid, op.v0 + innerH / 2, 0);
+        garageMesh.position.set(uMid, op.v0 + innerH / 2, garageZ);
         garageMesh.castShadow = !isDimmedByFilter;
         garageMesh.receiveShadow = true;
         facetGroup.add(garageMesh);
@@ -966,7 +1075,7 @@ export function buildWallPlan3DGroup(params: {
           trackGeo(new THREE.BoxGeometry(innerW + 0.01, 0.026, 0.068)),
           frameMat
         );
-        sealMesh.position.set(uMid, op.v0 + 0.013, 0);
+        sealMesh.position.set(uMid, op.v0 + 0.013, garageZ);
         facetGroup.add(sealMesh);
       }
     });
@@ -974,12 +1083,27 @@ export function buildWallPlan3DGroup(params: {
     rootGroup.add(facetGroup);
   });
 
-  // Render crisp vertical Corner Box Flashings & Parapet Corner Coping Caps at connected wall vertices
+  // Render crisp vertical Corner Box Flashings & Parapet Corner Coping Caps at connected wall vertices.
+  // Each corner trim is pulled inside the roof footprint by one wall depth so it
+  // covers the wall corner without ever projecting past the roof plane edge.
   cornerAgg.forEach((c) => {
     const colH = c.maxTopZ - c.minBottomZ;
     if (!Number.isFinite(colH) || colH < 0.2) return;
+    const insetsFor = (halfSize: number, proud: number) => {
+      const d = halfSize + WALL_SHEET_OVERHANG_M - proud;
+      const det = c.n1x * c.n2y - c.n1y * c.n2x;
+      if (Math.abs(det) > 0.2) {
+        return {
+          x: c.x + (d * (c.n2y - c.n1y)) / det,
+          y: c.y + (d * (c.n1x - c.n2x)) / det
+        };
+      }
+      // Collinear walls share one line: step straight in along the wall normal.
+      return { x: c.x + c.n1x * d, y: c.y + c.n1y * d };
+    };
     // Render corner box post wherever 2+ walls meet, or where a wing end cap needs clean closure
     const postSize = wallThickness + 0.018;
+    const postAt = insetsFor(postSize / 2, 0.008);
     const postGeo = trackGeo(new THREE.BoxGeometry(postSize, colH, postSize));
     const postMat = c.allDimmed
       ? trackMat(
@@ -994,15 +1118,17 @@ export function buildWallPlan3DGroup(params: {
         )
       : trimFlashingMat;
     const postMesh = new THREE.Mesh(postGeo, postMat);
-    postMesh.position.set(c.x - bounds.midX, c.minBottomZ + colH / 2, c.y - bounds.midY);
+    postMesh.position.set(postAt.x - bounds.midX, c.minBottomZ + colH / 2, postAt.y - bounds.midY);
     postMesh.castShadow = !c.allDimmed;
     postMesh.receiveShadow = true;
     rootGroup.add(postMesh);
 
     if (c.hasParapetCap && c.parapetMaxZ !== null) {
-      const capGeo = trackGeo(new THREE.BoxGeometry(wallThickness + 0.072, 0.048, wallThickness + 0.072));
+      const capSize = wallThickness + 0.072;
+      const capAt = insetsFor(capSize / 2, 0.014);
+      const capGeo = trackGeo(new THREE.BoxGeometry(capSize, 0.048, capSize));
       const capMesh = new THREE.Mesh(capGeo, parapetCopingMat);
-      capMesh.position.set(c.x - bounds.midX, c.parapetMaxZ + 0.022, c.y - bounds.midY);
+      capMesh.position.set(capAt.x - bounds.midX, c.parapetMaxZ + 0.022, capAt.y - bounds.midY);
       capMesh.castShadow = !c.allDimmed;
       rootGroup.add(capMesh);
     }
@@ -1051,6 +1177,51 @@ export function buildWallPlan3DGroup(params: {
       padMesh.receiveShadow = true;
       rootGroup.add(padMesh);
     }
+  });
+
+  // Ground reference: a soft shadow apron and a crisp footprint outline at
+  // ground level so the house reads as sitting on the ground.
+  const footShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#0f172a',
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  const footOutlineMat = trackMat(
+    new THREE.LineBasicMaterial({
+      color: '#334155',
+      transparent: true,
+      opacity: 0.72
+    })
+  );
+  padRings.forEach((ring) => {
+    if (!ring.points || ring.points.length < 3) return;
+    const cx = ring.points.reduce((s, p) => s + p.x, 0) / ring.points.length;
+    const cy = ring.points.reduce((s, p) => s + p.y, 0) / ring.points.length;
+    const grow = 1.06;
+    const shadowPts = ring.points.map(
+      (pt) =>
+        new THREE.Vector2(
+          (pt.x - cx) * grow + cx - bounds.midX,
+          (pt.y - cy) * grow + cy - bounds.midY
+        )
+    );
+    if (Math.abs(THREE.ShapeUtils.area(shadowPts)) > 0.05) {
+      const shadowGeo = trackGeo(new THREE.ShapeGeometry(new THREE.Shape(shadowPts)));
+      shadowGeo.rotateX(Math.PI / 2);
+      const shadowMesh = new THREE.Mesh(shadowGeo, footShadowMat);
+      shadowMesh.position.y = ring.baseZ + 0.003;
+      shadowMesh.renderOrder = 1;
+      rootGroup.add(shadowMesh);
+    }
+    const outlinePts = ring.points.map(
+      (pt) => new THREE.Vector3(pt.x - bounds.midX, ring.baseZ + 0.016, pt.y - bounds.midY)
+    );
+    const outlineGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(outlinePts));
+    rootGroup.add(new THREE.LineLoop(outlineGeo, footOutlineMat));
   });
 
   // Secondary Zone concrete plinth pads (for outward patio/entry alcove enclosures)

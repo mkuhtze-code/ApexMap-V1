@@ -12,6 +12,8 @@ import {
 import { ProjectEventRow, ProjectMemberRow } from '../types/database';
 import { formatNZD, formatDate } from '../utils/formatters';
 import { PlanMarkupTool } from './PlanMarkupTool';
+import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   Plus,
   ExternalLink,
@@ -79,6 +81,7 @@ export const ProjectProgress: React.FC<Props> = ({
   onOpenApprovals
 }) => {
   const { activeRole, authorityOverrides, profile } = useAuth();
+  const companySettings = useCompanySettings();
   const [internalSelectedId, setInternalSelectedId] = useState<string>(projects[0]?.id || '');
   const selectedProjectId = externalSelectedId || internalSelectedId;
   const setSelectedProjectId = (id: string) => {
@@ -885,6 +888,16 @@ export const ProjectProgress: React.FC<Props> = ({
                     </button>
                   )}
                 </div>
+              </div>
+
+              {/* Purchase orders for this job */}
+              <div className="p-4 sm:p-6 border-t border-slate-100 bg-slate-50/70">
+                <PurchaseOrdersPanel
+                  project={selectedProject}
+                  companySettings={companySettings}
+                  activeMemberName={profile?.full_name || teamMembers[0]?.name || 'Archtech team'}
+                  onUpdateProject={onUpdateProject}
+                />
               </div>
 
               {/* Row 3: Google Drive & Drawings */}

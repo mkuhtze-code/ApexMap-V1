@@ -43,6 +43,13 @@ import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
 import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
+import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import {
+  allocateServerNumber,
+  collectLocalExistingNumbers,
+  failedNumberMessage,
+  voidServerNumber
+} from '../lib/numberingApi';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 import { findSupplierBranch } from '../lib/suppliers';
@@ -226,7 +233,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const exceedsMaxRunLength =
     maxSheetLengthM > companySettings.rollForming.maxRunLengthM;
 
-  const handleSaveMaterialOrder = () => {
+  const handleSaveMaterialOrder = async () => {
     if (!orderSource) return;
     setOrderGuardError(null);
     const result = writeMaterialOrder(project, {
@@ -254,7 +261,30 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       return;
     }
 
-    const newOrder = result.order;
+    let allocation: Awaited<ReturnType<typeof allocateServerNumber>>;
+    try {
+      allocation = await allocateServerNumber(
+        'po',
+        companySettings,
+        collectLocalExistingNumbers(),
+        result.order.id
+      );
+    } catch (error) {
+      setOrderGuardError(
+        error instanceof Error
+          ? error.message
+          : 'A PO number could not be issued. Check your connection and try again.'
+      );
+      return;
+    }
+    const newOrder = {
+      ...result.order,
+      orderNumber: allocation.number,
+      status: 'Ready to send' as const,
+      gstPercent: companySettings.toolSettings.quoting.gstEnabled
+        ? companySettings.commercial.gstPercent
+        : 0
+    };
     const snapshotModel: ExactRoofModelSnapshot = {
       ...(model as ExactRoofModelSnapshot),
       planes,
@@ -272,22 +302,33 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       areaSanity: { ok: true }
     });
 
-    onUpdateProject({
-      ...project,
-      deliveryMethodId: selectedDeliveryMethod.id,
-      ...(selectedDeliveryMethod.requiresAccessNote &&
-      !project.siteAccessNote?.trim() &&
-      companySettings.delivery.defaultSiteAccessNote.trim()
-        ? { siteAccessNote: companySettings.delivery.defaultSiteAccessNote.trim() }
-        : {}),
-      materialOrders: [newOrder, ...(project.materialOrders || [])],
-      roofPlanModel: {
-        ...(project.roofPlanModel || {}),
-        bom: orderSource.bom,
-        orderPack: orderSource.orderPack,
-        envelopeSnapshot: envelope
-      }
-    });
+    try {
+      onUpdateProject({
+        ...project,
+        deliveryMethodId: selectedDeliveryMethod.id,
+        ...(selectedDeliveryMethod.requiresAccessNote &&
+        !project.siteAccessNote?.trim() &&
+        companySettings.delivery.defaultSiteAccessNote.trim()
+          ? { siteAccessNote: companySettings.delivery.defaultSiteAccessNote.trim() }
+          : {}),
+        materialOrders: [newOrder, ...(project.materialOrders || [])],
+        roofPlanModel: {
+          ...(project.roofPlanModel || {}),
+          bom: orderSource.bom,
+          orderPack: orderSource.orderPack,
+          envelopeSnapshot: envelope
+        }
+      });
+    } catch (error) {
+      await voidServerNumber(allocation.id, 'The purchase order save failed.').catch(() => undefined);
+      setOrderGuardError(
+        failedNumberMessage(
+          allocation,
+          error instanceof Error ? error.message : 'The purchase order did not save.'
+        )
+      );
+      return;
+    }
     setDismissedStaleFingerprint(null);
     setSavedNotice(
       `Saved order ${newOrder.orderNumber} as ready to send (${newOrder.items.length} lines) from current counts. It has not been sent.`
@@ -470,6 +511,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   return (
     <div className="h-full overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4">
       <div className="max-w-7xl mx-auto space-y-3">
+        <PurchaseOrdersPanel
+          project={project}
+          companySettings={companySettings}
+          activeMemberName={activeMemberName}
+          onUpdateProject={onUpdateProject}
+        />
         {/* Top Action & Order Pack Bar */}
         <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white min-w-0">

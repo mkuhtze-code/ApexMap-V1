@@ -53,6 +53,12 @@ import {
   writeMaterialOrder
 } from '../../utils/orderWriter';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
+import {
+  allocateServerNumber,
+  collectLocalExistingNumbers,
+  failedNumberMessage,
+  voidServerNumber
+} from '../../lib/numberingApi';
 import { resolveBusinessDocumentBrand } from '../../lib/businessDetails';
 import {
   getDefaultDeliveryMethod,
@@ -766,7 +772,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     );
   };
 
-  const handleDispatchCompleteOrder = () => {
+  const handleDispatchCompleteOrder = async () => {
     if (isInstalling || isBomAreaBlocked || !project) return;
     setOrderGuardIssues([]);
     const hasSheets = includeSheets && bom.sheetGroups.length > 0;
@@ -802,16 +808,51 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
       return;
     }
 
-    const materialOrder = result.order;
+    let allocation: Awaited<ReturnType<typeof allocateServerNumber>>;
+    try {
+      allocation = await allocateServerNumber(
+        'po',
+        companySettings,
+        collectLocalExistingNumbers(),
+        result.order.id
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'A PO number could not be issued. Check your connection and try again.';
+      setOrderGuardIssues([message]);
+      setDispatchedNotice(`Order blocked: ${message}`);
+      return;
+    }
+    const materialOrder: OnsiteMaterialOrder = {
+      ...result.order,
+      orderNumber: allocation.number,
+      status: 'Ready to send',
+      gstPercent: companySettings.toolSettings.quoting.gstEnabled
+        ? companySettings.commercial.gstPercent
+        : 0
+    };
     if (hasFlash) {
       pushAssignmentsToFlashingWorkshop(assignments, project);
     }
 
     if (onUpdateProject) {
-      onUpdateProject({
-        ...project,
-        materialOrders: [materialOrder, ...(project.materialOrders || [])]
-      });
+      try {
+        onUpdateProject({
+          ...project,
+          materialOrders: [materialOrder, ...(project.materialOrders || [])]
+        });
+      } catch (error) {
+        await voidServerNumber(allocation.id, 'The purchase order save failed.').catch(() => undefined);
+        const message = failedNumberMessage(
+          allocation,
+          error instanceof Error ? error.message : 'The purchase order did not save.'
+        );
+        setOrderGuardIssues([message]);
+        setDispatchedNotice(`Order blocked: ${message}`);
+        return;
+      }
     }
 
     onMarkOrdered({

@@ -1,4 +1,4 @@
-import { OnsiteMaterialOrder } from '../types/crm';
+import { OnsiteMaterialOrder, Project, PurchaseOrderReceipt } from '../types/crm';
 
 type MaterialOrderLine = OnsiteMaterialOrder['items'][number];
 
@@ -20,9 +20,39 @@ export function lineInvoiceCostNZD(line: MaterialOrderLine): number {
   return roundCostNZD(unit * quantity);
 }
 
-/** Sum of every line's real invoice cost, GST exclusive. */
+/** Cost of one receipt, GST exclusive, from its received quantities and invoice unit costs. */
+export function receiptInvoiceCostNZD(receipt: PurchaseOrderReceipt): number {
+  if (!receipt || !Array.isArray(receipt.lines)) return 0;
+  return roundCostNZD(
+    receipt.lines.reduce((sum, line) => {
+      const unit = Number(line.invoiceUnitCostNZD);
+      const quantity = Number(line.quantity);
+      if (!Number.isFinite(unit) || unit <= 0) return sum;
+      if (!Number.isFinite(quantity) || quantity <= 0) return sum;
+      return sum + roundCostNZD(unit * quantity);
+    }, 0)
+  );
+}
+
+/**
+ * Real supplier material cost for an order, GST exclusive.
+ * Receipts are the source when any exist (including partial receipts); legacy
+ * orders without receipts fall back to their item invoice costs.
+ */
 export function orderInvoiceCostNZD(order: OnsiteMaterialOrder): number {
+  if (Array.isArray(order.receipts)) {
+    return roundCostNZD(
+      order.receipts.reduce((sum, receipt) => sum + receiptInvoiceCostNZD(receipt), 0)
+    );
+  }
   return roundCostNZD(
     order.items.reduce((sum, line) => sum + lineInvoiceCostNZD(line), 0)
+  );
+}
+
+/** Real material cost on a job, GST exclusive, from its supplier orders and receipts. */
+export function jobMaterialCostNZD(project: Pick<Project, 'materialOrders'>): number {
+  return roundCostNZD(
+    (project.materialOrders || []).reduce((sum, order) => sum + orderInvoiceCostNZD(order), 0)
   );
 }

@@ -75,6 +75,13 @@ import {
   writeMaterialOrder
 } from '../utils/orderWriter';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
+import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import {
+  allocateServerNumber,
+  collectLocalExistingNumbers,
+  failedNumberMessage,
+  voidServerNumber
+} from '../lib/numberingApi';
 
 // Specialized Long-Run Roofing Modules
 import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
@@ -295,7 +302,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
   const longRunStats = useMemo(() => calculateOffcutStats(longRunFacets), [longRunFacets]);
 
-  const handleDispatchLongRunOrder = (order: OnsiteMaterialOrder) => {
+  const handleDispatchLongRunOrder = async (order: OnsiteMaterialOrder) => {
     if (!selectedProject) return;
     const result = writeMaterialOrder(selectedProject, {
       orderedBy: order.orderedBy || activeMember.name,
@@ -316,9 +323,29 @@ export const OnsiteJobHub: React.FC<Props> = ({
       );
       return;
     }
+    let allocation: Awaited<ReturnType<typeof allocateServerNumber>>;
+    try {
+      allocation = await allocateServerNumber(
+        'po',
+        companySettings,
+        collectLocalExistingNumbers(),
+        result.order.id
+      );
+    } catch (error) {
+      triggerNotice(
+        error instanceof Error
+          ? error.message
+          : 'A PO number could not be issued. Check your connection and try again.'
+      );
+      return;
+    }
     const savedOrder = {
       ...result.order,
-      orderNumber: order.orderNumber,
+      orderNumber: allocation.number,
+      status: 'Ready to send' as const,
+      gstPercent: companySettings.toolSettings.quoting.gstEnabled
+        ? companySettings.commercial.gstPercent
+        : 0,
       orderedBy: order.orderedBy,
       supplier: order.supplier,
       urgency: order.urgency,
@@ -341,7 +368,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
       activityFeed: [newActivity, ...(selectedProject.activityFeed || [])]
     };
 
-    onUpdateProject(updatedProject);
+    try {
+      onUpdateProject(updatedProject);
+    } catch (error) {
+      await voidServerNumber(allocation.id, 'The purchase order save failed.').catch(() => undefined);
+      triggerNotice(
+        failedNumberMessage(
+          allocation,
+          error instanceof Error ? error.message : 'The purchase order did not save.'
+        )
+      );
+      return;
+    }
     triggerNotice(`Order #${savedOrder.orderNumber} saved as ready to send for ${savedOrder.supplier}. Not sent.`);
   };
 
@@ -718,7 +756,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   };
 
   // 6. Save Express Order
-  const handleSaveExpressOrder = () => {
+  const handleSaveExpressOrder = async () => {
     if (!orderItemDesc.trim() || !selectedProject) return;
     setOrderModalGuard([]);
     const manualLines = [
@@ -750,9 +788,29 @@ export const OnsiteJobHub: React.FC<Props> = ({
       setOrderModalGuard(messages);
       return;
     }
+    let allocation: Awaited<ReturnType<typeof allocateServerNumber>>;
+    try {
+      allocation = await allocateServerNumber(
+        'po',
+        companySettings,
+        collectLocalExistingNumbers(),
+        result.order.id
+      );
+    } catch (error) {
+      setOrderModalGuard([
+        error instanceof Error
+          ? error.message
+          : 'A PO number could not be issued. Check your connection and try again.'
+      ]);
+      return;
+    }
     const savedOrder: OnsiteMaterialOrder = {
       ...result.order,
-      orderNumber: `TRS-${Math.floor(1000 + Math.random() * 9000)}`
+      orderNumber: allocation.number,
+      status: 'Ready to send',
+      gstPercent: companySettings.toolSettings.quoting.gstEnabled
+        ? companySettings.commercial.gstPercent
+        : 0
     };
 
     const newActivity: ActivityLogItem = {
@@ -772,7 +830,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
       activityFeed: [newActivity, ...(selectedProject.activityFeed || [])]
     };
 
-    onUpdateProject(updatedProject);
+    try {
+      onUpdateProject(updatedProject);
+    } catch (error) {
+      await voidServerNumber(allocation.id, 'The purchase order save failed.').catch(() => undefined);
+      setOrderModalGuard([
+        failedNumberMessage(
+          allocation,
+          error instanceof Error ? error.message : 'The purchase order did not save.'
+        )
+      ]);
+      return;
+    }
     setOrderItemDesc('');
     setOrderReason('');
     setOrderModalGuard([]);
@@ -1929,7 +1998,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* 7. ORDERS & MATERIAL LOG                                         */}
       {/* ---------------------------------------------------------------- */}
       {section === 'orders' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="space-y-4">
+          <PurchaseOrdersPanel
+            project={selectedProject}
+            companySettings={companySettings}
+            activeMemberName={activeMember.name}
+            onUpdateProject={onUpdateProject}
+          />
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
           <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Onsite Supply &amp; Flashing Orders</h3>
@@ -2018,6 +2094,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 

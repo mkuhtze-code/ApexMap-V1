@@ -21,7 +21,14 @@ import {
   sanitizeAerialVisualVerifyResult,
   typologyToVisualFamily
 } from './src/linzAerial/visualVerifyShared';
-import { isValidAppRole } from './src/lib/authority';
+import { isValidAppRole, canViewBusinessReports } from './src/lib/authority';
+import type { CompanySettings } from './src/lib/companySettings';
+import type { Project, Quote } from './src/types/crm';
+import { INITIAL_PROJECTS, INITIAL_QUOTES } from './src/data/initialData';
+import { buildHomeDashboard, type HomeSource } from './src/utils/homeDashboard';
+import { loadStoredHomeDashboardData } from './src/server/homeDashboardStore';
+import { filterProjectsForAuthority } from './src/lib/jobAssignments';
+import { getServerSupabaseAdmin } from './src/server/serverSupabase';
 import type { Database } from './src/types/database';
 import {
   LINZ_ATTRIBUTION,
@@ -2840,6 +2847,125 @@ app.post('/api/client-quotes/:quoteId/revoke', async (req, res) => {
     }
     console.error('Client quote revoke error:', error);
     return res.status(500).json({ ok: false, error: 'The client link could not be revoked.' });
+  }
+});
+
+// ============================================================================
+// HOME DASHBOARD (morning numbers built on the server from saved records)
+// ============================================================================
+
+function readDeviceDashboardData(
+  body: unknown
+): { projects: Project[]; quotes: Quote[]; settings?: Partial<CompanySettings> } | null {
+  const raw =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as { device?: unknown }).device
+      : undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const device = raw as Record<string, unknown>;
+  if (!Array.isArray(device.projects) || !Array.isArray(device.quotes)) return null;
+  const projects = (device.projects as unknown[])
+    .filter((item): item is Project => Boolean(item && typeof item === 'object'))
+    .slice(0, 2000);
+  const quotes = (device.quotes as unknown[])
+    .filter((item): item is Quote => Boolean(item && typeof item === 'object'))
+    .slice(0, 5000);
+  const rawSettings =
+    device.settings && typeof device.settings === 'object' && !Array.isArray(device.settings)
+      ? (device.settings as Record<string, unknown>)
+      : undefined;
+  let settings: Partial<CompanySettings> | undefined;
+  if (rawSettings) {
+    const commercial = rawSettings.commercial as { gstPercent?: unknown } | undefined;
+    const gstValue = Number(commercial?.gstPercent);
+    const toolSettings =
+      rawSettings.toolSettings && typeof rawSettings.toolSettings === 'object'
+        ? rawSettings.toolSettings
+        : undefined;
+    settings = {
+      commercial: {
+        gstPercent: Number.isFinite(gstValue) ? gstValue : 15
+      } as CompanySettings['commercial'],
+      ...(toolSettings ? { toolSettings: toolSettings as CompanySettings['toolSettings'] } : {})
+    } as Partial<CompanySettings>;
+  }
+  return { projects, quotes, ...(settings ? { settings } : {}) };
+}
+
+app.post('/api/dashboard/home', async (req, res) => {
+  const admin = getServerSupabaseAdmin();
+  let source: HomeSource = 'demo';
+  let projects: Project[] = INITIAL_PROJECTS;
+  let quotes: Quote[] = INITIAL_QUOTES;
+  let settings: Partial<CompanySettings> | undefined;
+  let notes: string[] = [];
+
+  try {
+    if (admin) {
+      const auth = await requireStaffActor(req);
+      if (auth.ok) {
+        if (!canViewBusinessReports(auth.actor.role)) {
+          return res
+            .status(403)
+            .json({ ok: false, error: 'Business reports are available to staff roles only.' });
+        }
+        const stored = await loadStoredHomeDashboardData();
+        if (!stored) {
+          return res.status(503).json({
+            ok: false,
+            error: 'The saved records are not available on the server yet.'
+          });
+        }
+        const visibleProjects = filterProjectsForAuthority(stored.projects, {
+          role: auth.actor.role,
+          overrides: null,
+          actorId: auth.actor.id,
+          crews: stored.crews
+        });
+        const visibleIds = new Set(visibleProjects.map((project) => project.id));
+        projects = visibleProjects;
+        quotes = stored.quotes.filter(
+          (quote) => !quote.projectId || visibleIds.has(quote.projectId)
+        );
+        settings = stored.settings;
+        notes = stored.notes;
+        source = 'stored';
+      } else {
+        const device = readDeviceDashboardData(req.body);
+        if (!device) {
+          return res.status(401).json({ ok: false, error: auth.reason });
+        }
+        projects = device.projects;
+        quotes = device.quotes;
+        settings = device.settings;
+        source = 'device';
+      }
+    } else {
+      const device = readDeviceDashboardData(req.body);
+      if (device) {
+        projects = device.projects;
+        quotes = device.quotes;
+        settings = device.settings;
+        source = 'device';
+      }
+    }
+
+    const dashboard = buildHomeDashboard({
+      projects,
+      quotes,
+      settings,
+      now: new Date().toISOString(),
+      source,
+      notes
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, source, dashboard });
+  } catch (error) {
+    console.error('Home dashboard error:', error);
+    return res.status(500).json({
+      ok: false,
+      error: 'The home dashboard could not be built from saved records.'
+    });
   }
 });
 

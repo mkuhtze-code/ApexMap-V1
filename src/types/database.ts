@@ -145,6 +145,21 @@ export type QuoteMetaRow = {
   drive_pdf_id: string | null;
   created_at: string;
   updated_at: string;
+  /** Additive facts from migration 016. Null on old rows. */
+  quote_id?: string | null;
+  base_quote_number?: string | null;
+  client_name?: string | null;
+  site_address?: string | null;
+  subtotal_ex_gst?: number | null;
+  cost_ex_gst?: number | null;
+  issue_date?: string | null;
+  sent_at?: string | null;
+  decided_at?: string | null;
+  follow_up_days?: number | null;
+  follow_up_due_date?: string | null;
+  next_action?: string | null;
+  last_contact_at?: string | null;
+  client_reply_count?: number | null;
 };
 
 export type McpApiKeyRow = {
@@ -356,12 +371,40 @@ export type Database = {
           version?: number;
           total?: number;
           drive_pdf_id?: string | null;
+          quote_id?: string | null;
+          base_quote_number?: string | null;
+          client_name?: string | null;
+          site_address?: string | null;
+          subtotal_ex_gst?: number | null;
+          cost_ex_gst?: number | null;
+          issue_date?: string | null;
+          sent_at?: string | null;
+          decided_at?: string | null;
+          follow_up_days?: number | null;
+          follow_up_due_date?: string | null;
+          next_action?: string | null;
+          last_contact_at?: string | null;
+          client_reply_count?: number;
         };
         Update: {
           status?: string;
           version?: number;
           total?: number;
           drive_pdf_id?: string | null;
+          quote_id?: string | null;
+          base_quote_number?: string | null;
+          client_name?: string | null;
+          site_address?: string | null;
+          subtotal_ex_gst?: number | null;
+          cost_ex_gst?: number | null;
+          issue_date?: string | null;
+          sent_at?: string | null;
+          decided_at?: string | null;
+          follow_up_days?: number | null;
+          follow_up_due_date?: string | null;
+          next_action?: string | null;
+          last_contact_at?: string | null;
+          client_reply_count?: number;
         };
         Relationships: [];
       };

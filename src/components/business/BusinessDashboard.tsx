@@ -1,474 +1,621 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Bell,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  FileText,
-  Hammer,
-  Percent,
-  TrendingUp,
-  Users
-} from 'lucide-react';
-import type { Lead, Project, Quote, TeamMember } from '../../types/crm';
-import type { OperationPulse } from '../../ops/signals';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ChevronRight, RefreshCw, X } from 'lucide-react';
+import type { Project, Quote } from '../../types/crm';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
-import { useCrews } from '../../hooks/useCrews';
-import { fetchTeamDirectory } from '../../lib/teamsRepository';
-import type { DirectoryPerson } from '../../lib/teamTypes';
-import { buildWhoIsOnWhat, formatShortDate } from '../../lib/jobAssignments';
 import { canViewBusinessReports } from '../../lib/authority';
-import { canViewCosts } from '../../lib/teamAuthority';
 import {
-  buildDashboardReport,
-  DASHBOARD_PERIOD_LABELS,
-  formatCompactNZD,
-  type DashboardPeriod,
-  type DashboardReport
-} from '../../utils/dashboardReport';
+  fetchHomeDashboard,
+  readCachedHomeDashboard,
+  writeCachedHomeDashboard
+} from '../../lib/homeDashboardApi';
+import { formatCompactNZD } from '../../utils/dashboardReport';
 import { formatNZD } from '../../utils/formatters';
+import type {
+  HomeCardBase,
+  HomeDashboard,
+  HomeRow,
+  HomeSource,
+  HomeValueCard
+} from '../../utils/homeDashboard';
 
 interface Props {
   quotes: Quote[];
   projects: Project[];
-  leads: Lead[];
-  teamMembers: TeamMember[];
-  pulse: OperationPulse;
-  onOpenJob?: (projectId: string) => void;
+  onOpenJob: (projectId: string) => void;
+  onOpenQuote?: (quoteId: string) => void;
 }
 
-type CardId =
+type CardKey =
   | 'pipeline'
   | 'won'
-  | 'gpBooked'
-  | 'quotesOut'
-  | 'jobsInProgress'
-  | 'gpForecast'
+  | 'invoiced'
+  | 'grossProfit'
+  | 'onSiteThisWeek'
+  | 'startingSoon'
+  | 'overdue'
+  | 'belowMinimumGp'
+  | 'quotesWaiting'
   | 'followUps'
-  | 'winRate';
+  | 'posAwaiting'
+  | 'posLate'
+  | 'salesAwaiting'
+  | 'variationsApproved'
+  | 'gpTrend';
 
-const PERIODS: DashboardPeriod[] = ['this_month', 'last_30_days', 'this_quarter', 'this_year'];
+interface SheetRow {
+  key: string;
+  title: string;
+  subtitle?: string;
+  detail: string;
+  right?: string;
+  rightSub?: string;
+  tone?: HomeRow['tone'];
+  target?: { projectId?: string; quoteId?: string };
+}
 
-function statusLabel(status: Quote['status']): string {
-  switch (status) {
-    case 'sent':
-      return 'Sent';
-    case 'viewed':
-    case 'viewed_by_client':
-      return 'Viewed';
-    case 'accepted':
-      return 'Accepted';
-    case 'declined':
-      return 'Declined';
-    case 'expired':
-      return 'Expired';
-    case 'superseded':
-      return 'Superseded';
-    case 'cancelled':
-      return 'Cancelled';
-    default:
-      return 'Draft';
+interface DetailSection {
+  label?: string;
+  rows: SheetRow[];
+  empty?: string;
+}
+
+interface DetailSpec {
+  title: string;
+  valueLine: string;
+  meaning: string;
+  note?: string;
+  empty: string;
+  sections: DetailSection[];
+}
+
+function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function sourceLabel(source: HomeSource): string {
+  if (source === 'stored') return 'Live from saved records on the server';
+  if (source === 'device') return 'Built on the server from this device’s data';
+  return 'Demo numbers';
+}
+
+function formatAsAt(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleString('en-NZ', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+}
+
+function rowRight(row: HomeRow): { right?: string; rightSub?: string } {
+  if (row.kind === 'quote' && typeof row.days === 'number') {
+    return {
+      right: row.days === 0 ? 'Today' : `${row.days}d`,
+      ...(row.valueExGst !== undefined ? { rightSub: formatNZD(row.valueExGst) } : {})
+    };
+  }
+  if (row.kind === 'sales_order' && typeof row.days === 'number') {
+    return {
+      right: `${row.days}d`,
+      ...(row.valueExGst !== undefined ? { rightSub: formatNZD(row.valueExGst) } : {})
+    };
+  }
+  if (row.kind === 'job' && typeof row.gpPercent === 'number') {
+    return {
+      right: `${Math.round(row.gpPercent * 10) / 10}% GP`,
+      ...(row.valueExGst !== undefined ? { rightSub: formatNZD(row.valueExGst) } : {})
+    };
+  }
+  if (row.kind === 'job' && typeof row.days === 'number') {
+    return { right: `${row.days}d late` };
+  }
+  if (row.valueExGst !== undefined) return { right: formatNZD(row.valueExGst) };
+  return {};
+}
+
+function sheetRowFromHomeRow(row: HomeRow): SheetRow {
+  const target: SheetRow['target'] =
+    row.kind === 'quote' && row.quoteId
+      ? { quoteId: row.quoteId, ...(row.projectId ? { projectId: row.projectId } : {}) }
+      : row.projectId
+        ? { projectId: row.projectId }
+        : row.quoteId
+          ? { quoteId: row.quoteId }
+          : undefined;
+  return {
+    key: row.key,
+    title: row.title,
+    subtitle: row.subtitle,
+    detail: row.detail,
+    ...rowRight(row),
+    ...(row.tone ? { tone: row.tone } : {}),
+    ...(target ? { target } : {})
+  };
+}
+
+function listDetail(
+  title: string,
+  card: HomeCardBase,
+  valueLine: string,
+  options?: { note?: string; meaningSuffix?: string; emptyLabel?: string }
+): DetailSpec {
+  return {
+    title,
+    valueLine,
+    meaning: options?.meaningSuffix ? `${card.meaning} ${options.meaningSuffix}` : card.meaning,
+    ...(options?.note ? { note: options.note } : {}),
+    empty: card.empty,
+    sections: [
+      {
+        ...(options?.emptyLabel ? { label: options.emptyLabel } : {}),
+        rows: card.rows.map(sheetRowFromHomeRow),
+        empty: card.empty
+      }
+    ]
+  };
+}
+
+function valueCardDetail(
+  title: string,
+  card: HomeValueCard,
+  valueLine: string,
+  emptyLabel: string
+): DetailSpec {
+  return {
+    title,
+    valueLine,
+    meaning: card.meaning,
+    empty: card.empty,
+    sections: [
+      {
+        label: emptyLabel,
+        rows: card.rows.map(sheetRowFromHomeRow),
+        empty: card.empty
+      }
+    ]
+  };
+}
+
+function buildDetail(key: CardKey, d: HomeDashboard): DetailSpec {
+  switch (key) {
+    case 'pipeline':
+      return {
+        title: 'Pipeline',
+        valueLine: `${formatNZD(d.pipeline.valueExGst)} · ${plural(d.pipeline.count, 'quote')} out`,
+        meaning: `${d.pipeline.meaning} Sell is the quote plus approved variations.`,
+        empty: d.pipeline.empty,
+        sections: d.pipeline.stages.map((stage) => ({
+          label: `${stage.label} · ${plural(stage.count, 'quote')} · ${formatNZD(stage.valueExGst)}`,
+          rows: stage.rows.map(sheetRowFromHomeRow),
+          empty: `No ${stage.label.toLowerCase()} quotes.`
+        }))
+      };
+    case 'won':
+      return listDetail(
+        'Won this month',
+        d.won,
+        `${formatNZD(d.won.valueExGst)} · ${plural(d.won.count, 'win')}`,
+        {
+          note: `${d.won.comparison} Last month: ${formatNZD(d.won.previousValueExGst)} (${plural(d.won.previousCount, 'win')}).`,
+          meaningSuffix: 'Value is the quote plus approved variations.',
+          emptyLabel: 'Accepted this month'
+        }
+      );
+    case 'invoiced':
+      return listDetail(
+        'Invoiced this month',
+        d.invoiced,
+        `${formatNZD(d.invoiced.valueExGst)} · ${plural(d.invoiced.count, 'invoice')}`,
+        {
+          note: `${d.invoiced.comparison} Last month: ${formatNZD(d.invoiced.previousValueExGst)} (${plural(d.invoiced.previousCount, 'invoice')}).`,
+          emptyLabel: 'Issued this month'
+        }
+      );
+    case 'grossProfit':
+      return listDetail(
+        'Gross profit this month',
+        d.grossProfit,
+        `${formatNZD(d.grossProfit.valueExGst)}${
+          d.grossProfit.percent !== null && d.grossProfit.percent !== undefined
+            ? ` · ${d.grossProfit.percent}% GP`
+            : ''
+        } · ${plural(d.grossProfit.count, 'job')}`,
+        {
+          note: `${d.grossProfit.comparison} Last month: ${formatNZD(d.grossProfit.previousValueExGst)}${
+            d.grossProfit.previousPercent !== null && d.grossProfit.previousPercent !== undefined
+              ? ` (${d.grossProfit.previousPercent}% GP)`
+              : ''
+          }. Same numbers as the job cost report.`,
+          emptyLabel: 'Jobs with activity this month'
+        }
+      );
+    case 'onSiteThisWeek':
+      return listDetail(
+        'Jobs on site this week',
+        d.onSiteThisWeek,
+        plural(d.onSiteThisWeek.count, 'job'),
+        { emptyLabel: 'On site this week' }
+      );
+    case 'startingSoon':
+      return listDetail(
+        'Jobs starting in the next 14 days',
+        d.startingSoon,
+        plural(d.startingSoon.count, 'job'),
+        { emptyLabel: 'Starting in the next 14 days' }
+      );
+    case 'overdue':
+      return listDetail('Jobs overdue', d.overdue, plural(d.overdue.count, 'job'), {
+        emptyLabel: 'Past target completion date'
+      });
+    case 'belowMinimumGp':
+      return listDetail(
+        'Jobs below minimum GP',
+        d.belowMinimumGp,
+        `${plural(d.belowMinimumGp.count, 'job')} · minimum ${d.belowMinimumGp.minimumGpPercent}%`,
+        { emptyLabel: `Below the ${d.belowMinimumGp.minimumGpPercent}% minimum` }
+      );
+    case 'quotesWaiting':
+      return valueCardDetail(
+        'Quotes waiting on the client',
+        d.quotesWaiting,
+        `${formatNZD(d.quotesWaiting.valueExGst)} · ${plural(d.quotesWaiting.count, 'quote')}`,
+        'Waiting on the client'
+      );
+    case 'followUps':
+      return {
+        title: 'Follow-ups',
+        valueLine: `${plural(d.followUps.today.count, 'follow-up')} today · ${d.followUps.thisWeek.count} this week`,
+        meaning: d.followUps.meaning,
+        empty: d.followUps.empty,
+        sections: [
+          {
+            label: `Due today · ${d.followUps.today.count}`,
+            rows: d.followUps.today.rows.map(sheetRowFromHomeRow),
+            empty: 'No follow-ups due today.'
+          },
+          {
+            label: `Due this week · ${d.followUps.thisWeek.count}`,
+            rows: d.followUps.thisWeek.rows.map(sheetRowFromHomeRow),
+            empty: 'No follow-ups later this week.'
+          }
+        ]
+      };
+    case 'posAwaiting':
+      return valueCardDetail(
+        'POs awaiting receipt',
+        d.posAwaiting,
+        `${formatNZD(d.posAwaiting.valueExGst)} · ${plural(d.posAwaiting.count, 'PO')}`,
+        'Awaiting receipt'
+      );
+    case 'posLate':
+      return valueCardDetail(
+        'POs past required-by date',
+        d.posLate,
+        `${formatNZD(d.posLate.valueExGst)} · ${plural(d.posLate.count, 'PO')}`,
+        'Past required-by date'
+      );
+    case 'salesAwaiting':
+      return valueCardDetail(
+        'Sales orders awaiting the client',
+        d.salesAwaiting,
+        `${formatNZD(d.salesAwaiting.valueExGst)} · ${plural(d.salesAwaiting.count, 'sales order')}`,
+        'Awaiting the client'
+      );
+    case 'variationsApproved':
+      return valueCardDetail(
+        'Approved variations this month',
+        d.variationsApproved,
+        `${formatNZD(d.variationsApproved.valueExGst)} · ${plural(d.variationsApproved.count, 'variation')}`,
+        'Approved this month'
+      );
+    case 'gpTrend': {
+      const months = d.gpTrend.months || [];
+      return {
+        title: 'Gross profit trend',
+        valueLine: `Last 6 months · ex GST`,
+        meaning: `${d.gpTrend.meaning} Same numbers as the job cost report.`,
+        empty: d.gpTrend.empty,
+        sections: [
+          {
+            label: 'Month by month',
+            rows: d.gpTrend.hasActivity
+              ? months.map((month) => ({
+                  key: `trend-${month.key}`,
+                  title: `${month.label} ${month.year}`,
+                  detail: `${plural(month.jobCount, 'job')}${
+                    month.gpPercent !== null && month.gpPercent !== undefined
+                      ? ` · ${month.gpPercent}% GP`
+                      : ''
+                  }`,
+                  right: formatNZD(month.gpExGst)
+                }))
+              : [],
+            empty: d.gpTrend.empty
+          }
+        ]
+      };
+    }
   }
 }
 
-function EmptyLine({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-dashed border-line bg-paper px-3 py-4 text-xs text-muted">
-      {children}
-    </div>
-  );
-}
-
-function DetailRow({
-  title,
-  detail,
-  amount,
-  meta,
-  action,
-  onAction
+function PreviewRow({
+  row,
+  onOpenRow
 }: {
-  title: string;
-  detail: string;
-  amount?: number;
-  meta?: string;
-  action?: string;
-  onAction?: () => void;
+  row: HomeRow;
+  onOpenRow: (row: HomeRow) => void;
 }) {
-  return (
-    <div className="flex items-start justify-between gap-3 border-b border-line/70 py-2.5 last:border-b-0">
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-ink truncate">{title}</div>
-        <div className="text-[11px] text-muted truncate">{detail}</div>
-        {meta && <div className="text-[11px] text-ink-2 mt-0.5">{meta}</div>}
-      </div>
-      <div className="text-right shrink-0">
-        {typeof amount === 'number' && (
-          <div className="font-mono text-xs font-semibold tabular-nums text-ink">
-            {formatNZD(amount)}
-          </div>
-        )}
-        {action && onAction && (
-          <button
-            type="button"
-            onClick={onAction}
-            className="mt-1 inline-flex min-h-[32px] items-center gap-1 rounded border border-line bg-surface px-2 text-[11px] font-semibold text-ink-2 hover:text-ink cursor-pointer"
-          >
-            {action}
-            <ArrowRight className="h-3 w-3" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function HeadlineCard({
-  label,
-  value,
-  sub,
-  onClick,
-  expanded
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  onClick: () => void;
-  expanded: boolean;
-}) {
+  const right = rowRight(row);
+  const target =
+    row.kind === 'quote' && row.quoteId
+      ? row.quoteId
+      : row.projectId || row.quoteId;
   return (
     <button
       type="button"
-      onClick={onClick}
-      aria-expanded={expanded}
-      className={`min-h-[86px] rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
-        expanded
-          ? 'border-cobalt bg-cobalt-tint'
-          : 'border-line bg-surface hover:border-line-strong'
-      }`}
+      onClick={() => onOpenRow(row)}
+      disabled={!target}
+      data-testid={`home-preview-${row.key}`}
+      className={`w-full text-left flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
+        row.tone === 'warning'
+          ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
+          : 'border-slate-100 bg-slate-50/70 hover:bg-slate-100'
+      } ${target ? 'cursor-pointer' : 'cursor-default'}`}
     >
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted truncate">
-        {label}
-      </div>
-      <div className="mt-1 font-mono text-lg font-bold leading-none tabular-nums text-ink">
-        {value}
-      </div>
-      <div className="mt-1 text-[10px] leading-snug text-muted line-clamp-2">{sub}</div>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[11px] font-semibold text-slate-900">
+          {row.title}
+        </span>
+        <span className="block truncate text-[10px] text-slate-500">{row.subtitle}</span>
+      </span>
+      <span className="shrink-0 flex items-center gap-0.5 text-right">
+        <span>
+          {right.right && (
+            <span className="block text-[10px] font-semibold tabular-nums text-slate-700">
+              {right.right}
+            </span>
+          )}
+          {right.rightSub && (
+            <span className="block text-[9px] tabular-nums text-slate-500">
+              {right.rightSub}
+            </span>
+          )}
+        </span>
+        {target && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+      </span>
     </button>
   );
 }
 
-function MetricCard({
-  icon: Icon,
-  label,
+function ShortListCard({
+  cardKey,
+  title,
+  meaning,
+  empty,
+  count,
   primary,
   secondary,
-  onClick,
-  expanded
+  previewRows,
+  onOpenAll,
+  onOpenRow
 }: {
-  icon: React.FC<{ className?: string }>;
-  label: string;
+  cardKey: CardKey;
+  title: string;
+  meaning: string;
+  empty: string;
+  count: number;
   primary: string;
   secondary: string;
-  onClick: () => void;
-  expanded: boolean;
+  previewRows: HomeRow[];
+  onOpenAll: () => void;
+  onOpenRow: (row: HomeRow) => void;
+}) {
+  const shown = previewRows.slice(0, 2);
+  return (
+    <div
+      data-testid={`home-card-${cardKey}`}
+      className="px-3 py-2.5"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={onOpenAll}
+            data-testid={`home-open-${cardKey}`}
+            className="text-left text-sm font-semibold leading-tight text-slate-900 hover:underline"
+          >
+            {title}
+          </button>
+          <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{meaning}</p>
+        </div>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-bold leading-tight tabular-nums text-slate-900">
+            {primary}
+          </span>
+          <span className="block text-[10px] leading-tight text-slate-500">{secondary}</span>
+        </span>
+      </div>
+      {count === 0 ? (
+        <p className="mt-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] leading-snug text-slate-500">
+          {empty}
+        </p>
+      ) : (
+        <div className="mt-1.5 space-y-1">
+          {shown.map((row) => (
+            <PreviewRow key={row.key} row={row} onOpenRow={onOpenRow} />
+          ))}
+          {count > shown.length && (
+            <button
+              type="button"
+              onClick={onOpenAll}
+              className="w-full px-2 py-1 text-left text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+            >
+              See all {count} →
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MoneyTile({
+  cardKey,
+  label,
+  value,
+  percentLine,
+  subLine,
+  meaning,
+  empty,
+  count,
+  onOpen
+}: {
+  cardKey: CardKey;
+  label: string;
+  value: string;
+  percentLine?: string;
+  subLine?: string;
+  meaning: string;
+  empty: string;
+  count: number;
+  onOpen: () => void;
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      aria-expanded={expanded}
-      className={`min-h-[58px] w-full rounded-lg border px-3 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-        expanded
-          ? 'border-cobalt bg-cobalt-tint'
-          : 'border-line bg-surface hover:border-line-strong'
-      }`}
+      onClick={onOpen}
+      data-testid={`home-card-${cardKey}`}
+      className="text-left rounded-xl border border-slate-200 bg-white p-3 flex flex-col gap-0.5 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
     >
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-paper">
-          <Icon className="h-4 w-4 text-cobalt" />
+      <span className="flex items-center justify-between gap-1">
+        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          {label}
         </span>
-        <span className="min-w-0">
-          <span className="block text-xs font-semibold text-ink truncate">{label}</span>
-          <span className="block text-[11px] text-muted truncate">{secondary}</span>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+      </span>
+      <span className="text-[19px] leading-tight font-bold tabular-nums text-slate-900 break-words">
+        {value}
+      </span>
+      {percentLine && (
+        <span className="text-[11px] font-semibold leading-snug text-slate-700">
+          {percentLine}
         </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1.5">
-        <span className="font-mono text-xs font-semibold tabular-nums text-ink">{primary}</span>
-        {expanded ? (
-          <ChevronUp className="h-4 w-4 text-muted" />
-        ) : (
-          <ChevronDown className="h-4 w-4 text-muted" />
-        )}
-      </span>
+      )}
+      {subLine && <span className="text-[11px] leading-snug text-slate-600">{subLine}</span>}
+      <span className="mt-0.5 text-[10px] leading-snug text-slate-500">{meaning}</span>
+      {count === 0 && (
+        <span className="mt-0.5 text-[10px] leading-snug font-medium text-amber-700">
+          {empty}
+        </span>
+      )}
     </button>
   );
 }
 
-function DetailPanel({
-  card,
-  report,
-  showGp,
-  onClose,
-  onOpenJob
+function GpTrendCard({
+  dashboard,
+  onOpen
 }: {
-  card: CardId;
-  report: DashboardReport;
-  showGp: boolean;
-  onClose: () => void;
-  onOpenJob?: (projectId: string) => void;
+  dashboard: HomeDashboard;
+  onOpen: () => void;
 }) {
-  const title: Record<CardId, string> = {
-    pipeline: 'Pipeline detail',
-    won: 'Won this period',
-    gpBooked: 'GP booked detail',
-    quotesOut: 'Quotes out & waiting',
-    jobsInProgress: 'Jobs in progress',
-    gpForecast: 'GP forecast detail',
-    followUps: 'Follow-ups due',
-    winRate: 'Win rate & days to accept'
-  };
-
+  const trend = dashboard.gpTrend;
+  const months = trend.months || [];
+  const hasNegative = months.some((month) => month.gpExGst < 0);
   return (
-    <section className="rounded-lg border border-line bg-surface p-3 sm:p-4 space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-bold text-ink">{title[card]}</h2>
+    <section
+      data-testid="home-card-gpTrend"
+      className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">Gross profit trend</h2>
+          <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{trend.meaning}</p>
+        </div>
         <button
           type="button"
-          onClick={onClose}
-          className="min-h-[32px] rounded border border-line px-2 text-[11px] font-semibold text-muted hover:text-ink cursor-pointer"
+          onClick={onOpen}
+          data-testid="home-open-gpTrend"
+          className="shrink-0 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
         >
-          Close
+          See months
+          <ChevronRight className="w-3 h-3" />
         </button>
       </div>
-
-      {card === 'pipeline' && (
-        <div className="space-y-2">
-          {report.pipeline.quoteRows.length === 0 && report.pipeline.leadRows.length === 0 ? (
-            <EmptyLine>Nothing open yet. Sent quotes and unlinked open leads appear here.</EmptyLine>
-          ) : (
-            <>
-              {report.pipeline.quoteRows.map((row) => (
-                <DetailRow
-                  key={row.id}
-                  title={row.quoteNumber}
-                  detail={`${row.clientName} · ${row.siteAddress}`}
-                  amount={row.amountExGst}
-                  meta={statusLabel(row.status)}
-                />
-              ))}
-              {report.pipeline.leadRows.map((row) => (
-                <DetailRow
-                  key={row.id}
-                  title={row.clientName}
-                  detail={row.projectAddress}
-                  amount={row.estimatedValueExGst}
-                  meta={`Lead · ${row.stage.replace(/_/g, ' ')}`}
-                />
-              ))}
-            </>
-          )}
-        </div>
-      )}
-
-      {card === 'won' && (
-        <div className="space-y-2">
-          {report.won.rows.length === 0 ? (
-            <EmptyLine>No wins yet in this period. Accepted quotes appear here.</EmptyLine>
-          ) : (
-            report.won.rows.map((row) => (
-              <DetailRow
-                key={row.id}
-                title={row.quoteNumber}
-                detail={`${row.clientName} · ${row.siteAddress}`}
-                amount={row.amountExGst}
-                meta={`Accepted · ${statusLabel(row.status)}`}
-              />
-            ))
-          )}
-        </div>
-      )}
-
-      {card === 'gpBooked' && showGp && (
-        <div className="space-y-2">
-          {report.gpBooked.rows.length === 0 ? (
-            <EmptyLine>No booked GP yet. Accepted quotes with a saved cost appear here.</EmptyLine>
-          ) : (
-            report.gpBooked.rows.map((row) => (
-              <DetailRow
-                key={row.id}
-                title={row.quoteNumber}
-                detail={`${row.clientName} · ${row.siteAddress}`}
-                amount={row.gpExGst ?? row.amountExGst}
-                meta="Quoted GP ex GST"
-              />
-            ))
-          )}
-          {report.gpBooked.missingCostCount > 0 && (
-            <div className="text-[11px] text-warning">
-              {report.gpBooked.missingCostCount} accepted quote
-              {report.gpBooked.missingCostCount === 1 ? '' : 's'} have no saved cost. They are
-              excluded from GP booked, not guessed.
-            </div>
-          )}
-        </div>
-      )}
-
-      {card === 'quotesOut' && (
-        <div className="space-y-2">
-          {report.quotesOut.rows.length === 0 ? (
-            <EmptyLine>No quotes out. Sent and viewed quotes appear here.</EmptyLine>
-          ) : (
-            report.quotesOut.rows.map((row) => (
-              <DetailRow
-                key={row.id}
-                title={row.quoteNumber}
-                detail={`${row.clientName} · ${row.siteAddress}`}
-                amount={row.amountExGst}
-                meta={[
-                  statusLabel(row.status),
-                  row.daysOverdue && row.daysOverdue > 0
-                    ? `Follow-up ${row.daysOverdue}d overdue`
-                    : row.followUpDueDate
-                      ? `Follow-up ${row.followUpDueDate}`
-                      : ''
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            ))
-          )}
-        </div>
-      )}
-
-      {card === 'jobsInProgress' && (
-        <div className="space-y-2">
-          {report.jobsInProgress.rows.length === 0 ? (
-            <EmptyLine>No jobs on site. Active and QA jobs appear here.</EmptyLine>
-          ) : (
-            report.jobsInProgress.rows.map((row) => (
-              <DetailRow
-                key={row.id}
-                title={row.projectNumber}
-                detail={`${row.clientName} · ${row.siteAddress}`}
-                amount={row.valueExGst}
-                meta={row.stage.replace(/_/g, ' ')}
-                action={onOpenJob ? 'Open job' : undefined}
-                onAction={onOpenJob ? () => onOpenJob(row.id) : undefined}
-              />
-            ))
-          )}
-        </div>
-      )}
-
-      {card === 'gpForecast' && showGp && (
-        <div className="space-y-2 text-xs text-ink-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                In hand
-              </div>
-              <div className="mt-1 font-mono text-sm font-bold tabular-nums text-ink">
-                {formatNZD(report.gpForecast.inHandExGst)}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                Quoted GP on {report.gpForecast.activeJobCount} active accepted job
-                {report.gpForecast.activeJobCount === 1 ? '' : 's'}.
-              </div>
-            </div>
-            <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Pipeline
-              </div>
-              <div className="mt-1 font-mono text-sm font-bold tabular-nums text-ink">
-                {formatNZD(
-                  report.gpForecast.winRateUsed === null
-                    ? report.gpForecast.pipelineUnweightedExGst
-                    : report.gpForecast.pipelineWeightedExGst
-                )}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                {report.gpForecast.winRateUsed === null
-                  ? `Unweighted quoted GP on ${report.gpForecast.openQuoteCount} open quote${report.gpForecast.openQuoteCount === 1 ? '' : 's'}. No decisions yet, so no weighting is invented.`
-                  : `Quoted GP on open quotes × ${Math.round(report.gpForecast.winRateUsed * 100)}% win rate.`}
-              </div>
-            </div>
+      {!trend.hasActivity ? (
+        <p className="mt-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-2 text-[11px] leading-snug text-slate-500">
+          {trend.empty}
+        </p>
+      ) : (
+        <>
+          <div className="mt-2 grid grid-cols-6 gap-1 items-end" data-testid="home-gp-trend-bars">
+            {months.map((month) => {
+              const barStyle = {
+                height: `${Math.max(month.gpExGst === 0 ? 0 : 6, month.barPercent)}%`
+              };
+              const label = `${month.label} ${month.year}: ${formatNZD(month.gpExGst)}${
+                month.gpPercent !== null && month.gpPercent !== undefined
+                  ? `, ${month.gpPercent}% gross profit`
+                  : ''
+              }, ${plural(month.jobCount, 'job')}`;
+              return (
+                <div
+                  key={month.key}
+                  className="flex flex-col items-center min-w-0"
+                  role="img"
+                  aria-label={label}
+                  title={label}
+                >
+                  {hasNegative ? (
+                    <div className="w-full flex flex-col">
+                      <div className="h-8 w-full flex items-end justify-center border-b border-slate-200">
+                        {!month.negative && month.gpExGst !== 0 && (
+                          <div
+                            className="w-4 sm:w-5 rounded-t bg-emerald-500"
+                            style={barStyle}
+                          />
+                        )}
+                      </div>
+                      <div className="h-8 w-full flex items-start justify-center">
+                        {month.negative && (
+                          <div className="w-4 sm:w-5 rounded-b bg-rose-400" style={barStyle} />
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="h-16 w-full flex items-end justify-center border-b border-slate-200">
+                      {month.gpExGst !== 0 && (
+                        <div
+                          className={`w-4 sm:w-5 rounded-t ${
+                            month.negative ? 'bg-rose-400' : 'bg-emerald-500'
+                          }`}
+                          style={barStyle}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <span className="mt-1 text-[10px] font-semibold leading-none text-slate-600">
+                    {month.label}
+                  </span>
+                  <span className="mt-0.5 w-full truncate text-center text-[9px] leading-none tabular-nums text-slate-500">
+                    {month.gpExGst === 0 && month.jobCount === 0
+                      ? '—'
+                      : formatCompactNZD(month.gpExGst)}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          <div className="text-[11px] text-muted">
-            Forecast = in hand + pipeline. Quoted GP only, not actual cost. Missing cost is excluded.
-          </div>
-        </div>
-      )}
-
-      {card === 'followUps' && (
-        <div className="space-y-2">
-          {report.followUps.rows.length === 0 ? (
-            <EmptyLine>Nothing due. Quiet quotes, overdue jobs and overdue leads appear here.</EmptyLine>
-          ) : (
-            report.followUps.rows.map((row) => (
-              <DetailRow
-                key={`${row.kind}-${row.id}`}
-                title={`${row.kind === 'quote' ? 'Quote' : row.kind === 'job' ? 'Job' : 'Lead'} · ${row.label}`}
-                detail={row.detail}
-                amount={row.amountExGst}
-                meta={row.nextAction}
-                action={row.kind === 'job' && onOpenJob ? 'Open job' : undefined}
-                onAction={row.kind === 'job' && onOpenJob ? () => onOpenJob(row.id) : undefined}
-              />
-            ))
+          {hasNegative && (
+            <p className="mt-1.5 text-[9px] text-slate-400">
+              Green bars are profit above the line, red bars are a loss below it.
+            </p>
           )}
-        </div>
-      )}
-
-      {card === 'winRate' && (
-        <div className="space-y-2 text-xs text-ink-2">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Win rate
-              </div>
-              <div className="mt-1 font-mono text-sm font-bold tabular-nums text-ink">
-                {report.winRate.rate === null
-                  ? 'No decisions yet'
-                  : `${Math.round(report.winRate.rate * 100)}%`}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                {report.winRate.decisions === 0
-                  ? 'Accepted and declined quotes in this period.'
-                  : `${report.winRate.accepted} accepted / ${report.winRate.decisions} decisions`}
-              </div>
-            </div>
-            <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Average days to accept
-              </div>
-              <div className="mt-1 font-mono text-sm font-bold tabular-nums text-ink">
-                {report.daysToAccept.averageDays === null
-                  ? 'Not enough data yet'
-                  : `${report.daysToAccept.averageDays} days`}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                {report.daysToAccept.acceptedCount} accepted quote
-                {report.daysToAccept.acceptedCount === 1 ? '' : 's'} in this period.
-              </div>
-            </div>
-          </div>
-          {report.daysToAccept.missingDateCount > 0 && (
-            <div className="text-[11px] text-warning">
-              {report.daysToAccept.missingDateCount} accepted quote
-              {report.daysToAccept.missingDateCount === 1 ? '' : 's'} have no sent or issue date.
-              They are excluded from the average, not guessed.
-            </div>
-          )}
-          {report.winRate.missingDecisionDateCount > 0 && (
-            <div className="text-[11px] text-warning">
-              {report.winRate.missingDecisionDateCount} decided quote
-              {report.winRate.missingDecisionDateCount === 1 ? '' : 's'} have no decision date and
-              are excluded from this period.
-            </div>
-          )}
-        </div>
+        </>
       )}
     </section>
   );
@@ -477,58 +624,92 @@ function DetailPanel({
 export const BusinessDashboard: React.FC<Props> = ({
   quotes,
   projects,
-  leads,
-  teamMembers,
-  pulse,
-  onOpenJob
+  onOpenJob,
+  onOpenQuote
 }) => {
-  const { activeRole, authorityOverrides, supabaseUser, isLocalFallbackMode } = useAuth();
-  const hasSupabaseSession = Boolean(supabaseUser && !isLocalFallbackMode);
-  const companySettings = useCompanySettings();
-  const { crews } = useCrews();
-  const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
-  const [period, setPeriod] = useState<DashboardPeriod>('this_month');
-  const [openCard, setOpenCard] = useState<CardId | null>(null);
-  const [asAt] = useState(() => new Date().toISOString());
-  const [online, setOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine
+  const { activeRole, supabaseUser, isLocalFallbackMode } = useAuth();
+  const settings = useCompanySettings();
+  const hasAccess = canViewBusinessReports(activeRole);
+  const isDeviceMode = !(supabaseUser && !isLocalFallbackMode);
+
+  const [dashboard, setDashboard] = useState<HomeDashboard | null>(() =>
+    readCachedHomeDashboard()
+  );
+  const [loading, setLoading] = useState(() => !readCachedHomeDashboard());
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [usingCache, setUsingCache] = useState(false);
+  const [openCard, setOpenCard] = useState<CardKey | null>(null);
+  const requestIdRef = useRef(0);
+
+  const load = useCallback(
+    async (manual = false) => {
+      if (!hasAccess) return;
+      const requestId = ++requestIdRef.current;
+      if (manual) setRefreshing(true);
+      try {
+        const result = await fetchHomeDashboard({
+          mode: isDeviceMode ? 'device' : 'stored',
+          ...(isDeviceMode ? { projects, quotes, settings } : {})
+        });
+        if (requestId !== requestIdRef.current) return;
+        setDashboard(result.dashboard);
+        writeCachedHomeDashboard(result.dashboard);
+        setError('');
+        setUsingCache(false);
+      } catch (err) {
+        if (requestId !== requestIdRef.current) return;
+        setError(
+          err instanceof Error ? err.message : 'The home dashboard could not be loaded.'
+        );
+        setUsingCache(Boolean(readCachedHomeDashboard()));
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [hasAccess, isDeviceMode, projects, quotes, settings]
   );
 
   useEffect(() => {
-    let cancelled = false;
-    fetchTeamDirectory({ hasSupabaseSession, localTeamMembers: teamMembers }).then((list) => {
-      if (!cancelled) setDirectory(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hasSupabaseSession, teamMembers]);
+    if (hasAccess) void load();
+  }, [hasAccess, load]);
 
   useEffect(() => {
-    const onOnline = () => setOnline(true);
-    const onOffline = () => setOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
+    if (!hasAccess) return;
+    const onFocus = () => {
+      void load();
     };
-  }, []);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [hasAccess, load]);
 
-  const report = useMemo(
+  useEffect(() => {
+    if (!openCard) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenCard(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openCard]);
+
+  const detail = useMemo(
+    () => (openCard && dashboard ? buildDetail(openCard, dashboard) : null),
+    [openCard, dashboard]
+  );
+  const detailRowCount = useMemo(
     () =>
-      buildDashboardReport({
-        quotes,
-        projects,
-        leads,
-        pulse,
-        now: asAt,
-        period
-      }),
-    [quotes, projects, leads, pulse, asAt, period]
+      detail ? detail.sections.reduce((total, section) => total + section.rows.length, 0) : 0,
+    [detail]
   );
 
-  if (!canViewBusinessReports(activeRole)) {
+  if (!hasAccess) {
     return (
       <div className="mx-auto max-w-2xl p-4">
         <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-2">
@@ -538,236 +719,480 @@ export const BusinessDashboard: React.FC<Props> = ({
     );
   }
 
-  const showGp = canViewCosts(activeRole, authorityOverrides);
-  const whoIsOnWhat = buildWhoIsOnWhat(projects, directory, crews, asAt.slice(0, 10));
-  const asAtLabel = new Date(asAt).toLocaleTimeString('en-NZ', {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-  const toggle = (card: CardId) => setOpenCard((current) => (current === card ? null : card));
-  const winRateLabel =
-    report.winRate.rate === null ? 'No decisions' : `${Math.round(report.winRate.rate * 100)}%`;
-  const avgDaysLabel =
-    report.daysToAccept.averageDays === null
-      ? 'No data'
-      : `${report.daysToAccept.averageDays}d`;
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={() => void load(true)}
+      disabled={refreshing}
+      data-testid="home-refresh"
+      aria-label="Refresh home dashboard"
+      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+    >
+      <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+      Refresh
+    </button>
+  );
 
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
-      <div className="mx-auto w-full max-w-[1200px] px-3 pb-16 pt-4 sm:px-5 sm:pt-6 space-y-3">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink">Business</h1>
-            <p className="mt-0.5 text-xs text-muted">
-              Money view from real quotes and jobs. Ex GST unless labelled. GST{' '}
-              {companySettings.commercial.gstPercent}% from company settings.
+  if (loading && !dashboard) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
+        <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-5">
+          <div
+            className="rounded-xl border border-slate-200 bg-white p-5 text-center"
+            data-testid="home-loading"
+          >
+            <RefreshCw className="w-5 h-5 mx-auto text-slate-400 animate-spin" />
+            <p className="mt-2 text-sm font-semibold text-slate-700">
+              Building your morning numbers on the server…
             </p>
+            <p className="mt-1 text-xs text-slate-500">Live quotes, jobs, POs and GP.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="business-period">
-              Reporting period
-            </label>
-            <select
-              id="business-period"
-              value={period}
-              onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}
-              className="min-h-[40px] rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink cursor-pointer focus:outline-none focus:border-cobalt"
-            >
-              {PERIODS.map((value) => (
-                <option key={value} value={value}>
-                  {DASHBOARD_PERIOD_LABELS[value]}
-                </option>
-              ))}
-            </select>
-            <span className="font-mono text-[11px] tabular-nums text-muted">as at {asAtLabel}</span>
-          </div>
-        </header>
-
-        {!online && (
-          <div className="rounded-lg border border-warning/40 bg-warning-tint px-3 py-2 text-xs text-warning">
-            Offline: numbers from this device, as at {asAtLabel}.
-          </div>
-        )}
-
-        <div className={`grid gap-2 ${showGp ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          <HeadlineCard
-            label="Pipeline"
-            value={formatCompactNZD(report.pipeline.valueExGst)}
-            sub={
-              report.pipeline.openQuoteCount + report.pipeline.openLeadCount === 0
-                ? 'Nothing open yet'
-                : `${report.pipeline.openQuoteCount} quote${report.pipeline.openQuoteCount === 1 ? '' : 's'} · ${report.pipeline.openLeadCount} lead${report.pipeline.openLeadCount === 1 ? '' : 's'}`
-            }
-            onClick={() => toggle('pipeline')}
-            expanded={openCard === 'pipeline'}
-          />
-          <HeadlineCard
-            label="Won this mo."
-            value={formatCompactNZD(report.won.valueExGst)}
-            sub={
-              report.won.count === 0
-                ? 'No wins yet this period'
-                : `${report.won.count} accepted quote${report.won.count === 1 ? '' : 's'}`
-            }
-            onClick={() => toggle('won')}
-            expanded={openCard === 'won'}
-          />
-          {showGp && (
-            <HeadlineCard
-              label="GP booked"
-              value={formatCompactNZD(report.gpBooked.valueExGst)}
-              sub={
-                report.gpBooked.knownCostCount === 0
-                  ? 'No booked GP yet'
-                  : `${report.gpBooked.knownCostCount} costed${report.gpBooked.missingCostCount > 0 ? ` · ${report.gpBooked.missingCostCount} cost pending` : ''}`
-              }
-              onClick={() => toggle('gpBooked')}
-              expanded={openCard === 'gpBooked'}
-            />
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <MetricCard
-            icon={FileText}
-            label="Quotes out & waiting"
-            primary={`${report.quotesOut.count} out · ${formatCompactNZD(report.quotesOut.valueExGst)}`}
-            secondary={
-              report.quotesOut.count === 0
-                ? 'No quotes out'
-                : report.quotesOut.waitingCount === 0
-                  ? 'All answered or not due'
-                  : `${report.quotesOut.waitingCount} need follow-up`
-            }
-            onClick={() => toggle('quotesOut')}
-            expanded={openCard === 'quotesOut'}
-          />
-          <MetricCard
-            icon={Hammer}
-            label="Jobs in progress"
-            primary={`${report.jobsInProgress.count} jobs · ${formatCompactNZD(report.jobsInProgress.valueExGst)}`}
-            secondary={
-              report.jobsInProgress.count === 0
-                ? 'No jobs on site'
-                : 'Active and QA jobs'
-            }
-            onClick={() => toggle('jobsInProgress')}
-            expanded={openCard === 'jobsInProgress'}
-          />
-          {showGp && (
-            <MetricCard
-              icon={TrendingUp}
-              label="GP forecast"
-              primary={formatCompactNZD(report.gpForecast.valueExGst)}
-              secondary={
-                report.gpForecast.activeJobCount + report.gpForecast.openQuoteCount === 0
-                  ? 'No forecast yet'
-                  : `In hand ${formatCompactNZD(report.gpForecast.inHandExGst)} · pipeline ${
-                      report.gpForecast.winRateUsed === null
-                        ? 'unweighted'
-                        : `${Math.round(report.gpForecast.winRateUsed * 100)}% weighted`
-                    }`
-              }
-              onClick={() => toggle('gpForecast')}
-              expanded={openCard === 'gpForecast'}
-            />
-          )}
-          <MetricCard
-            icon={Bell}
-            label="Follow-ups due"
-            primary={`${report.followUps.total} due`}
-            secondary={
-              report.followUps.total === 0
-                ? 'Nothing due'
-                : `${report.followUps.quoteCount} quote${report.followUps.quoteCount === 1 ? '' : 's'} · ${report.followUps.jobCount} job${report.followUps.jobCount === 1 ? '' : 's'} · ${report.followUps.leadCount} lead${report.followUps.leadCount === 1 ? '' : 's'}`
-            }
-            onClick={() => toggle('followUps')}
-            expanded={openCard === 'followUps'}
-          />
-          <MetricCard
-            icon={Percent}
-            label="Win rate · Days"
-            primary={`${winRateLabel} · ${avgDaysLabel}`}
-            secondary={
-              report.winRate.decisions === 0
-                ? 'No decisions yet'
-                : `${report.winRate.accepted}/${report.winRate.decisions} decisions · ${
-                    report.daysToAccept.averageDays === null
-                      ? 'not enough dates'
-                      : `${report.daysToAccept.averageDays} days to accept`
-                  }`
-            }
-            onClick={() => toggle('winRate')}
-            expanded={openCard === 'winRate'}
-          />
-        </div>
-
-        <section className="rounded-lg border border-line bg-surface p-3 sm:p-4 space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-paper">
-                <Users className="h-4 w-4 text-cobalt" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-ink">Who is on what</h2>
-                <p className="text-[11px] text-muted">Open jobs by person or crew.</p>
-              </div>
-            </div>
-            {whoIsOnWhat.length > 0 && (
-              <span className="font-mono text-[11px] tabular-nums text-muted shrink-0">
-                {whoIsOnWhat.reduce((sum, row) => sum + row.jobCount, 0)} jobs
-              </span>
-            )}
-          </div>
-          {whoIsOnWhat.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-line bg-paper px-3 py-3 text-[11px] text-muted">
-              No jobs assigned yet. Open a job and use Assign to.
-            </div>
-          ) : (
-            <div className="divide-y divide-line">
-              {whoIsOnWhat.map((row) => (
-                <button
-                  key={`${row.kind}:${row.id}`}
-                  type="button"
-                  onClick={() => row.jobs[0] && onOpenJob?.(row.jobs[0].id)}
-                  className="w-full min-h-[48px] py-2 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-raised/60 rounded-md px-1 -mx-1"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-xs font-semibold text-ink truncate">{row.name}</span>
-                    <span className="block text-[11px] text-muted truncate">{row.detail}</span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-[11px] font-semibold text-ink tabular-nums">
-                      {row.jobCount} {row.jobCount === 1 ? 'job' : 'jobs'}
-                    </span>
-                    <span className="block text-[10px] text-muted">
-                      {row.nextDate ? `Next ${formatShortDate(row.nextDate)}` : 'No date'}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {openCard && (
-          <DetailPanel
-            card={openCard}
-            report={report}
-            showGp={showGp}
-            onClose={() => setOpenCard(null)}
-            onOpenJob={onOpenJob}
-          />
-        )}
-
-        <div className="flex items-center gap-1.5 text-[11px] text-muted">
-          <Clock className="h-3 w-3 shrink-0" />
-          <span>
-            {report.periodLabel}: {report.periodStart} to {report.periodEnd}. Quoted GP only; actual
-            cost is not mixed in.
-          </span>
         </div>
       </div>
+    );
+  }
+
+  if (!dashboard) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
+        <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-5">
+          <div
+            className="rounded-xl border border-rose-200 bg-white p-5 text-center"
+            data-testid="home-error"
+          >
+            <AlertTriangle className="w-5 h-5 mx-auto text-rose-500" />
+            <p className="mt-2 text-sm font-semibold text-slate-800">
+              The home dashboard could not be loaded.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              {error || 'Check your connection and try again.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const openQuoteOrJob = (quoteId: string, projectId?: string) => {
+    setOpenCard(null);
+    const quoteKnown = quotes.some((quote) => quote.id === quoteId);
+    if (onOpenQuote && (quoteKnown || !projectId)) {
+      onOpenQuote(quoteId);
+      return;
+    }
+    if (projectId) onOpenJob(projectId);
+  };
+
+  const openRow = (row: HomeRow) => {
+    if (row.kind === 'quote' && row.quoteId) {
+      openQuoteOrJob(row.quoteId, row.projectId);
+      return;
+    }
+    if (row.projectId) {
+      setOpenCard(null);
+      onOpenJob(row.projectId);
+      return;
+    }
+    if (row.quoteId && onOpenQuote) {
+      setOpenCard(null);
+      onOpenQuote(row.quoteId);
+    }
+  };
+
+  const openTarget = (target: { projectId?: string; quoteId?: string }) => {
+    if (target.quoteId) {
+      openQuoteOrJob(target.quoteId, target.projectId);
+      return;
+    }
+    setOpenCard(null);
+    if (target.projectId) onOpenJob(target.projectId);
+  };
+
+  const sentStage = dashboard.pipeline.stages.find((stage) => stage.key === 'sent');
+  const viewedStage = dashboard.pipeline.stages.find((stage) => stage.key === 'viewed');
+  const pipelineCount = dashboard.pipeline.count;
+
+  return (
+    <div
+      className="min-h-0 flex-1 overflow-y-auto bg-slate-50"
+      data-testid="home-dashboard"
+    >
+      <div className="mx-auto w-full max-w-3xl px-3 pb-16 pt-3 sm:px-5 sm:pt-5 space-y-2.5">
+        <header className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+              Home
+            </h1>
+            <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+              As at {formatAsAt(dashboard.asAt)} · {sourceLabel(dashboard.source)} · all money
+              ex GST{dashboard.gstPercent ? ` (GST ${dashboard.gstPercent}%)` : ''}
+            </p>
+          </div>
+          {refreshButton}
+        </header>
+
+        {error && usingCache && (
+          <div
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800"
+            data-testid="home-offline-banner"
+          >
+            Showing the last saved numbers from this device. Refresh when you have a connection.
+            {error ? ` (${error})` : ''}
+          </div>
+        )}
+
+        {dashboard.notes.length > 0 && (
+          <div
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800 space-y-1"
+            data-testid="home-notes"
+          >
+            {dashboard.notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
+        )}
+
+        {/* Money at the top */}
+        <section aria-label="Money this month" className="grid grid-cols-2 gap-2">
+          <MoneyTile
+            cardKey="pipeline"
+            label="Pipeline"
+            value={formatNZD(dashboard.pipeline.valueExGst)}
+            subLine={
+              pipelineCount > 0
+                ? `${plural(pipelineCount, 'quote')} out · ${sentStage?.count || 0} sent · ${
+                    viewedStage?.count || 0
+                  } viewed`
+                : undefined
+            }
+            meaning={dashboard.pipeline.meaning}
+            empty={dashboard.pipeline.empty}
+            count={pipelineCount}
+            onOpen={() => setOpenCard('pipeline')}
+          />
+          <MoneyTile
+            cardKey="won"
+            label="Won this month"
+            value={formatNZD(dashboard.won.valueExGst)}
+            subLine={`${plural(dashboard.won.count, 'win')} · ${dashboard.won.comparison}`}
+            meaning={dashboard.won.meaning}
+            empty={dashboard.won.empty}
+            count={dashboard.won.count}
+            onOpen={() => setOpenCard('won')}
+          />
+          <MoneyTile
+            cardKey="invoiced"
+            label="Invoiced this month"
+            value={formatNZD(dashboard.invoiced.valueExGst)}
+            subLine={`${plural(dashboard.invoiced.count, 'invoice')} · ${dashboard.invoiced.comparison}`}
+            meaning={dashboard.invoiced.meaning}
+            empty={dashboard.invoiced.empty}
+            count={dashboard.invoiced.count}
+            onOpen={() => setOpenCard('invoiced')}
+          />
+          <MoneyTile
+            cardKey="grossProfit"
+            label="Gross profit this month"
+            value={formatNZD(dashboard.grossProfit.valueExGst)}
+            percentLine={
+              dashboard.grossProfit.percent !== null &&
+              dashboard.grossProfit.percent !== undefined
+                ? `${dashboard.grossProfit.percent}% gross profit`
+                : dashboard.grossProfit.count > 0
+                  ? 'No sell value yet'
+                  : undefined
+            }
+            subLine={`${plural(dashboard.grossProfit.count, 'job')} · ${dashboard.grossProfit.comparison}`}
+            meaning={dashboard.grossProfit.meaning}
+            empty={dashboard.grossProfit.empty}
+            count={dashboard.grossProfit.count}
+            onOpen={() => setOpenCard('grossProfit')}
+          />
+        </section>
+
+        {/* Work in hand */}
+        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Work in hand
+          </h2>
+          <div className="divide-y divide-slate-100">
+            <ShortListCard
+              cardKey="onSiteThisWeek"
+              title="On site this week"
+              meaning={dashboard.onSiteThisWeek.meaning}
+              empty={dashboard.onSiteThisWeek.empty}
+              count={dashboard.onSiteThisWeek.count}
+              primary={String(dashboard.onSiteThisWeek.count)}
+              secondary={dashboard.onSiteThisWeek.count === 1 ? 'job' : 'jobs'}
+              previewRows={dashboard.onSiteThisWeek.rows}
+              onOpenAll={() => setOpenCard('onSiteThisWeek')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="startingSoon"
+              title="Starting in the next 14 days"
+              meaning={dashboard.startingSoon.meaning}
+              empty={dashboard.startingSoon.empty}
+              count={dashboard.startingSoon.count}
+              primary={String(dashboard.startingSoon.count)}
+              secondary={dashboard.startingSoon.count === 1 ? 'job' : 'jobs'}
+              previewRows={dashboard.startingSoon.rows}
+              onOpenAll={() => setOpenCard('startingSoon')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="overdue"
+              title="Overdue"
+              meaning={dashboard.overdue.meaning}
+              empty={dashboard.overdue.empty}
+              count={dashboard.overdue.count}
+              primary={String(dashboard.overdue.count)}
+              secondary={dashboard.overdue.count === 1 ? 'job' : 'jobs'}
+              previewRows={dashboard.overdue.rows}
+              onOpenAll={() => setOpenCard('overdue')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="belowMinimumGp"
+              title="Below minimum GP"
+              meaning={dashboard.belowMinimumGp.meaning}
+              empty={dashboard.belowMinimumGp.empty}
+              count={dashboard.belowMinimumGp.count}
+              primary={String(dashboard.belowMinimumGp.count)}
+              secondary={dashboard.belowMinimumGp.count === 1 ? 'job' : 'jobs'}
+              previewRows={dashboard.belowMinimumGp.rows}
+              onOpenAll={() => setOpenCard('belowMinimumGp')}
+              onOpenRow={openRow}
+            />
+          </div>
+        </section>
+
+        {/* Quotes and follow-ups */}
+        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Quotes &amp; follow-ups
+          </h2>
+          <div className="divide-y divide-slate-100">
+            <ShortListCard
+              cardKey="quotesWaiting"
+              title="Waiting on the client"
+              meaning={dashboard.quotesWaiting.meaning}
+              empty={dashboard.quotesWaiting.empty}
+              count={dashboard.quotesWaiting.count}
+              primary={formatNZD(dashboard.quotesWaiting.valueExGst)}
+              secondary={plural(dashboard.quotesWaiting.count, 'quote')}
+              previewRows={dashboard.quotesWaiting.rows}
+              onOpenAll={() => setOpenCard('quotesWaiting')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="followUps"
+              title="Follow-ups"
+              meaning={dashboard.followUps.meaning}
+              empty={dashboard.followUps.empty}
+              count={dashboard.followUps.count}
+              primary={String(dashboard.followUps.count)}
+              secondary={`${dashboard.followUps.today.count} today · ${dashboard.followUps.thisWeek.count} this week`}
+              previewRows={[
+                ...dashboard.followUps.today.rows,
+                ...dashboard.followUps.thisWeek.rows
+              ]}
+              onOpenAll={() => setOpenCard('followUps')}
+              onOpenRow={openRow}
+            />
+          </div>
+        </section>
+
+        {/* Purchasing */}
+        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Purchasing
+          </h2>
+          <div className="divide-y divide-slate-100">
+            <ShortListCard
+              cardKey="posAwaiting"
+              title="POs awaiting receipt"
+              meaning={dashboard.posAwaiting.meaning}
+              empty={dashboard.posAwaiting.empty}
+              count={dashboard.posAwaiting.count}
+              primary={formatNZD(dashboard.posAwaiting.valueExGst)}
+              secondary={plural(dashboard.posAwaiting.count, 'PO')}
+              previewRows={dashboard.posAwaiting.rows}
+              onOpenAll={() => setOpenCard('posAwaiting')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="posLate"
+              title="POs past required-by date"
+              meaning={dashboard.posLate.meaning}
+              empty={dashboard.posLate.empty}
+              count={dashboard.posLate.count}
+              primary={formatNZD(dashboard.posLate.valueExGst)}
+              secondary={plural(dashboard.posLate.count, 'PO')}
+              previewRows={dashboard.posLate.rows}
+              onOpenAll={() => setOpenCard('posLate')}
+              onOpenRow={openRow}
+            />
+          </div>
+        </section>
+
+        {/* Sales */}
+        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Sales
+          </h2>
+          <div className="divide-y divide-slate-100">
+            <ShortListCard
+              cardKey="salesAwaiting"
+              title="Sales orders awaiting the client"
+              meaning={dashboard.salesAwaiting.meaning}
+              empty={dashboard.salesAwaiting.empty}
+              count={dashboard.salesAwaiting.count}
+              primary={formatNZD(dashboard.salesAwaiting.valueExGst)}
+              secondary={plural(dashboard.salesAwaiting.count, 'order')}
+              previewRows={dashboard.salesAwaiting.rows}
+              onOpenAll={() => setOpenCard('salesAwaiting')}
+              onOpenRow={openRow}
+            />
+            <ShortListCard
+              cardKey="variationsApproved"
+              title="Approved variations this month"
+              meaning={dashboard.variationsApproved.meaning}
+              empty={dashboard.variationsApproved.empty}
+              count={dashboard.variationsApproved.count}
+              primary={formatNZD(dashboard.variationsApproved.valueExGst)}
+              secondary={plural(dashboard.variationsApproved.count, 'variation')}
+              previewRows={dashboard.variationsApproved.rows}
+              onOpenAll={() => setOpenCard('variationsApproved')}
+              onOpenRow={openRow}
+            />
+          </div>
+        </section>
+
+        {/* GP trend */}
+        <GpTrendCard dashboard={dashboard} onOpen={() => setOpenCard('gpTrend')} />
+
+        {refreshing && (
+          <p className="text-center text-[10px] text-slate-400" data-testid="home-updating">
+            Updating…
+          </p>
+        )}
+      </div>
+
+      {openCard && detail && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
+          onClick={() => setOpenCard(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={detail.title}
+            data-testid="home-detail-sheet"
+            className="w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold leading-tight text-slate-900">
+                  {detail.title}
+                </h2>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                  {detail.valueLine}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenCard(null)}
+                data-testid="home-detail-close"
+                aria-label="Close list"
+                className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-4 py-3 space-y-3">
+              <p className="text-xs leading-snug text-slate-600">{detail.meaning}</p>
+              {detail.note && (
+                <p className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] leading-snug text-slate-600">
+                  {detail.note}
+                </p>
+              )}
+              {detailRowCount === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-xs leading-snug text-slate-500">
+                  {detail.empty}
+                </p>
+              ) : (
+                detail.sections.map((section, index) => (
+                  <div key={section.label || `section-${index}`}>
+                    {section.label && (
+                      <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        {section.label}
+                      </h3>
+                    )}
+                    {section.rows.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">{section.empty}</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {section.rows.map((row) => (
+                          <button
+                            key={row.key}
+                            type="button"
+                            disabled={!row.target}
+                            onClick={() => row.target && openTarget(row.target)}
+                            data-testid={`home-detail-row-${row.key}`}
+                            className={`w-full text-left rounded-xl border p-2.5 flex items-start justify-between gap-2 ${
+                              row.tone === 'warning'
+                                ? 'border-amber-200 bg-amber-50/50'
+                                : 'border-slate-200 bg-white'
+                            } ${row.target ? 'hover:bg-slate-50 cursor-pointer' : 'cursor-default'}`}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-semibold leading-snug text-slate-900">
+                                {row.title}
+                              </span>
+                              {row.subtitle && (
+                                <span className="block text-[11px] leading-snug text-slate-500 break-words">
+                                  {row.subtitle}
+                                </span>
+                              )}
+                              <span className="mt-0.5 block text-[11px] leading-snug text-slate-600">
+                                {row.detail}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              {row.right && (
+                                <span className="block text-[11px] font-bold tabular-nums text-slate-900">
+                                  {row.right}
+                                </span>
+                              )}
+                              {row.rightSub && (
+                                <span className="block text-[10px] tabular-nums text-slate-500">
+                                  {row.rightSub}
+                                </span>
+                              )}
+                              {row.target && (
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-400 ml-auto mt-1" />
+                              )}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

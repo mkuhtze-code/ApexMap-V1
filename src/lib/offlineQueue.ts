@@ -50,6 +50,8 @@ export interface QueuedQuoteMetaPayload {
   drivePdfId?: string | null;
   actorId?: string | null;
   actorName?: string | null;
+  /** Staff-only quote facts added for the home dashboard. */
+  facts?: import('./quoteFacts').QuoteMetaFacts;
 }
 
 export interface OfflineProjectUpdateItem extends OfflineQueueMeta {

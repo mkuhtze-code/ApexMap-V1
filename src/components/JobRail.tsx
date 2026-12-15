@@ -131,7 +131,7 @@ export const JobRail: React.FC<Props> = ({
   }[] = [
     { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
     { tab: 'operation', label: 'Field dashboard', icon: Activity },
-    { tab: 'business', label: 'Business', icon: BarChart3 },
+    { tab: 'business', label: 'Home', icon: BarChart3 },
     { tab: 'leads', label: 'Leads', icon: Users },
     { tab: 'schedule', label: 'Schedule', icon: Calendar },
     {

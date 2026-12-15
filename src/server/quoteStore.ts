@@ -29,6 +29,7 @@ import type {
 } from '../types/crm';
 import type { ClientQuoteRow } from '../types/database';
 import { buildClientProject, buildClientQuote } from '../utils/clientQuotePayload';
+import { buildQuoteMetaFacts, quoteFactsToRow } from '../lib/quoteFacts';
 import { formatQuoteVersion, quoteContentFingerprint } from '../utils/quoteImmutability';
 import { acceptQuoteByClient } from '../utils/quoteVersioning';
 import { getServerSupabaseAdmin } from './serverSupabase';
@@ -409,6 +410,37 @@ async function readRecords(quoteIds: string[]): Promise<StoredClientQuoteRecord[
   return quoteIds.map((id) => store[id]).filter(Boolean);
 }
 
+async function updateQuoteMetaFromClientRecord(record: StoredClientQuoteRecord): Promise<void> {
+  const db = getServerSupabaseAdmin();
+  if (!db) return;
+  const loose = db as unknown as { from: (table: string) => any };
+  const quote = record.quote;
+  const base = {
+    status: quote.status,
+    version: quote.version || 1,
+    total: Number(quote.totalNZD) || 0
+  };
+  const factsRow = quoteFactsToRow(
+    buildQuoteMetaFacts(quote, {
+      clientReplyCount: record.replies?.length || 0,
+      decidedAt: record.acceptedAt || null
+    })
+  );
+  const matchRow = (query: any) => {
+    let next = query.eq('quote_number', quote.quoteNumber);
+    if (quote.projectId) next = next.eq('project_id', quote.projectId);
+    return next;
+  };
+  try {
+    const withFacts = await matchRow(loose.from('quotes_meta').update({ ...base, ...factsRow })).select('id');
+    if (!withFacts?.error) return;
+    // Migration 016 may not be run yet. Keep the client quote flow working.
+    await matchRow(loose.from('quotes_meta').update(base)).select('id');
+  } catch {
+    // Best effort only. The staff save fills these facts on the next quote change.
+  }
+}
+
 async function writeRecord(record: StoredClientQuoteRecord): Promise<void> {
   const db = getServerSupabaseAdmin();
   if (db) {
@@ -434,6 +466,7 @@ async function writeRecord(record: StoredClientQuoteRecord): Promise<void> {
         'The client quote could not be saved. Check the database setup.'
       );
     }
+    await updateQuoteMetaFromClientRecord(record);
     return;
   }
 

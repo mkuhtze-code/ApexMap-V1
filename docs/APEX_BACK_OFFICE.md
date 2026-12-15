@@ -573,4 +573,4 @@ Why first:
 - **Every piece has the same delivery checklist:** `npm run lint`, new focused tests plus existing tests, `npm run build`, phone screenshots at 360px and 390px under `docs/apex-back-office/piece-N/`, and a PR open for review. No live deploy is awaited because Vercel deploys are manual.
 - **Waiting for owner approval** before building Piece 1.
 
-<!-- PR_LINK -->
+**Review PR:** [#23](https://github.com/mkuhtze-code/ApexMap-V1/pull/23)

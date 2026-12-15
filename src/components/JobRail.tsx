@@ -146,7 +146,7 @@ export const JobRail: React.FC<Props> = ({
     { tab: 'flashing_orders', label: 'Flashing Orders', icon: Layers },
     { tab: 'automations', label: 'Email Automations', icon: Mail },
     { tab: 'admin_learning', label: 'Aerial Learning', icon: MapIcon, adminOnly: true },
-    { tab: 'admin', label: 'Users & Roles', icon: Users, adminOnly: true },
+    { tab: 'admin', label: 'Team', icon: Users, adminOnly: true },
     { tab: 'admin_mcp_keys', label: 'MCP API Keys', icon: KeyRound, adminOnly: true },
     { tab: 'settings', label: 'Settings', icon: Settings },
     { tab: 'account', label: 'Account & Role', icon: UserCircle }

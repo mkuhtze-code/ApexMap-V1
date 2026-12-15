@@ -69,7 +69,7 @@ import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
 import { AuthPage } from './components/AuthPage';
 import { SettingsPage, type SettingsSectionId } from './components/SettingsPage';
-import { AdminUsersPage } from './components/AdminUsersPage';
+import { TeamPage } from './components/TeamPage';
 import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
 import { AdminLearningPage } from './components/AdminLearningPage';
 import { LogTimeModal } from './components/LogTimeModal';
@@ -1507,7 +1507,7 @@ export default function App() {
     flashing_designer: 'Flashing Designer',
     automations: 'Email Automations',
     admin_learning: 'Aerial Learning',
-    admin: 'Users & Roles',
+    admin: 'Team',
     admin_mcp_keys: 'MCP API Keys',
     business: 'Business',
     settings: 'Settings',
@@ -1917,11 +1917,10 @@ export default function App() {
               )}
 
               {activeTab === 'admin' && (
-                <AdminUsersPage
+                <TeamPage
                   teamMembers={teamMembers}
                   onUpdateTeamMembers={setTeamMembers}
                   onReturnToJobs={() => setActiveTab('projects')}
-                  onOpenMcpKeys={() => setActiveTab('admin_mcp_keys')}
                 />
               )}
 

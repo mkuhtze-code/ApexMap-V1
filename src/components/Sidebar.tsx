@@ -663,7 +663,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => navigateTo('admin')}
-            title={isCollapsed ? 'Admin · Users & Roles' : undefined}
+            title={isCollapsed ? 'Admin · Team' : undefined}
             className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               !isClientPortalMode && activeTab === 'admin'
                 ? 'bg-slate-800 text-white font-semibold'
@@ -676,7 +676,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             />
             {!isCollapsed && (
-              <span className="truncate whitespace-nowrap">Users &amp; Roles</span>
+              <span className="truncate whitespace-nowrap">Team</span>
             )}
           </button>
         )}

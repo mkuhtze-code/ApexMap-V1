@@ -216,7 +216,7 @@ export const AdminMcpKeysPage: React.FC<AdminMcpKeysPageProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-slate-500 hover:text-slate-900 border-b-2 border-transparent cursor-pointer"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Users &amp; Roles</span>
+            <span>Team</span>
           </button>
           <button
             type="button"

@@ -1271,7 +1271,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               onClick={onOpenAdminUsers}
               className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
             >
-              Users &amp; Roles
+              Team
             </button>
           )}
           <button

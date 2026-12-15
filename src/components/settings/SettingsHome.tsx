@@ -214,9 +214,9 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
                 className="w-full min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <span>
-                  <span className="block text-xs font-semibold text-slate-900">Users &amp; Roles</span>
+                  <span className="block text-xs font-semibold text-slate-900">Team</span>
                   <span className="block text-[11px] text-slate-500">
-                    Staff list, roles and access levels.
+                    People, roles, contact details and what each role can see.
                   </span>
                 </span>
                 <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />

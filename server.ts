@@ -2129,6 +2129,9 @@ app.post('/api/admin/users', async (req, res) => {
     const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const role = typeof req.body?.role === 'string' ? req.body.role.trim() : '';
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    const lbpNumber =
+      typeof req.body?.lbpNumber === 'string' ? req.body.lbpNumber.trim() : '';
 
     if (!fullName || fullName.length > 120) {
       return res.status(400).json({ ok: false, error: 'Valid full name is required.' });
@@ -2138,6 +2141,9 @@ app.post('/api/admin/users', async (req, res) => {
     }
     if (!isValidAppRole(role)) {
       return res.status(400).json({ ok: false, error: 'Invalid role selected.' });
+    }
+    if (phone.length > 40 || lbpNumber.length > 40) {
+      return res.status(400).json({ ok: false, error: 'Contact details are too long.' });
     }
 
     const { data: existingProfile } = await adminClient
@@ -2171,7 +2177,9 @@ app.post('/api/admin/users', async (req, res) => {
         full_name: fullName,
         email,
         role_default: role,
-        is_active: true
+        is_active: true,
+        phone: phone || null,
+        lbp_number: lbpNumber || null
       })
       .select('*')
       .single();

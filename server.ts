@@ -48,6 +48,12 @@ import {
   syncClientQuotes
 } from './src/server/quoteStore';
 import { requireStaffActor } from './src/server/staffAuth';
+import {
+  NumberingError,
+  allocateDocumentNumber,
+  previewDocumentNumbers,
+  voidDocumentNumber
+} from './src/server/numberingStore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2398,6 +2404,100 @@ app.post('/api/mcp/tools/:toolName', async (req, res) => {
     store: mcpStore
   });
   return res.status(result.httpStatus).json(result.body);
+});
+
+// ============================================================================
+// SERVER-ISSUED DOCUMENT NUMBERS
+// ============================================================================
+
+function numberErrorStatus(error: NumberingError): number {
+  if (error.code === 'invalid') return 400;
+  if (error.code === 'not_found') return 404;
+  return 500;
+}
+
+app.post('/api/numbers/preview', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as { settings?: unknown; existing?: unknown })
+      : {};
+  try {
+    const previews = await previewDocumentNumbers(
+      body.settings as Parameters<typeof previewDocumentNumbers>[0],
+      body.existing as Parameters<typeof previewDocumentNumbers>[1]
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, previews });
+  } catch (error) {
+    if (error instanceof NumberingError) {
+      return res.status(numberErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Number preview error:', error);
+    return res.status(500).json({ ok: false, error: 'The next numbers could not be loaded.' });
+  }
+});
+
+app.post('/api/numbers/allocate', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as {
+          type?: unknown;
+          settings?: unknown;
+          existing?: unknown;
+          recordRef?: unknown;
+        })
+      : {};
+  try {
+    const allocation = await allocateDocumentNumber({
+      type: body.type,
+      settings: body.settings as Parameters<typeof allocateDocumentNumber>[0]['settings'],
+      existing: body.existing as Parameters<typeof allocateDocumentNumber>[0]['existing'],
+      recordRef: typeof body.recordRef === 'string' ? body.recordRef : undefined,
+      actor: auth.actor.name || auth.actor.id
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ ok: true, allocation });
+  } catch (error) {
+    if (error instanceof NumberingError) {
+      return res.status(numberErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Number allocate error:', error);
+    return res.status(500).json({ ok: false, error: 'A number could not be issued.' });
+  }
+});
+
+app.post('/api/numbers/:id/void', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) {
+    return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  const body =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? (req.body as { reason?: unknown })
+      : {};
+  try {
+    const allocation = await voidDocumentNumber(
+      req.params.id,
+      typeof body.reason === 'string' ? body.reason : '',
+      auth.actor.name || auth.actor.id
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, allocation });
+  } catch (error) {
+    if (error instanceof NumberingError) {
+      return res.status(numberErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Number void error:', error);
+    return res.status(500).json({ ok: false, error: 'The void note could not be saved.' });
+  }
 });
 
 // ============================================================================

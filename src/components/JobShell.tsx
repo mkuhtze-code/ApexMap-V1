@@ -89,7 +89,7 @@ interface Props {
   onOpenAccount: () => void;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote: (updated: Quote) => void;
-  onAddQuote: (newQuote: Quote) => void;
+  onAddQuote: (newQuote: Quote) => Promise<Quote> | Quote;
   onAddInspection: (inspection: SiteVisitInspection) => void;
   onSaveFlashingToLibrary: (
     profile: FlashingProfile

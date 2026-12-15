@@ -26,6 +26,10 @@ export interface ToolSettings {
     jobNext: number;
     poPrefix: string;
     poNext: number;
+    soPrefix: string;
+    soNext: number;
+    invoicePrefix: string;
+    invoiceNext: number;
   };
 }
 
@@ -49,7 +53,11 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
     jobPrefix: 'ARCH-',
     jobNext: 1000,
     poPrefix: 'PO-',
-    poNext: 1000
+    poNext: 1000,
+    soPrefix: 'SO-',
+    soNext: 1000,
+    invoicePrefix: 'INV-',
+    invoiceNext: 1000
   }
 };
 
@@ -145,6 +153,17 @@ export function normalizeToolSettings(input?: unknown): ToolSettings {
       poPrefix: cleanPrefix(numbering.poPrefix, DEFAULT_TOOL_SETTINGS.numbering.poPrefix),
       poNext: Math.round(
         clampNumber(numbering.poNext, DEFAULT_TOOL_SETTINGS.numbering.poNext, 1, 999999)
+      ),
+      soPrefix: cleanPrefix(numbering.soPrefix, DEFAULT_TOOL_SETTINGS.numbering.soPrefix),
+      soNext: Math.round(
+        clampNumber(numbering.soNext, DEFAULT_TOOL_SETTINGS.numbering.soNext, 1, 999999)
+      ),
+      invoicePrefix: cleanPrefix(
+        numbering.invoicePrefix,
+        DEFAULT_TOOL_SETTINGS.numbering.invoicePrefix
+      ),
+      invoiceNext: Math.round(
+        clampNumber(numbering.invoiceNext, DEFAULT_TOOL_SETTINGS.numbering.invoiceNext, 1, 999999)
       )
     }
   };
@@ -178,7 +197,7 @@ export function getCrmFollowUpDays(settings?: Partial<CompanySettings> | null): 
 }
 
 export interface NumberingPreviewRow {
-  key: 'quote' | 'job' | 'po';
+  key: 'quote' | 'job' | 'po' | 'so' | 'invoice';
   label: string;
   value: string;
 }
@@ -203,6 +222,16 @@ export function buildNumberingPreview(
       key: 'po',
       label: 'Next purchase order',
       value: `${tools.numbering.poPrefix}${tools.numbering.poNext}`
+    },
+    {
+      key: 'so',
+      label: 'Next sales order',
+      value: `${tools.numbering.soPrefix}${tools.numbering.soNext}`
+    },
+    {
+      key: 'invoice',
+      label: 'Next invoice',
+      value: `${tools.numbering.invoicePrefix}${tools.numbering.invoiceNext}`
     }
   ];
 }
@@ -227,11 +256,19 @@ export function validateToolSettings(tools: ToolSettings): string[] {
   }
   if (!tools.numbering.jobPrefix.trim()) errors.push('Job number prefix is required.');
   if (!tools.numbering.poPrefix.trim()) errors.push('Purchase order prefix is required.');
+  if (!tools.numbering.soPrefix.trim()) errors.push('Sales order prefix is required.');
+  if (!tools.numbering.invoicePrefix.trim()) errors.push('Invoice prefix is required.');
   if (!Number.isFinite(tools.numbering.jobNext) || tools.numbering.jobNext < 1) {
     errors.push('Next job number must be 1 or higher.');
   }
   if (!Number.isFinite(tools.numbering.poNext) || tools.numbering.poNext < 1) {
     errors.push('Next purchase order number must be 1 or higher.');
+  }
+  if (!Number.isFinite(tools.numbering.soNext) || tools.numbering.soNext < 1) {
+    errors.push('Next sales order number must be 1 or higher.');
+  }
+  if (!Number.isFinite(tools.numbering.invoiceNext) || tools.numbering.invoiceNext < 1) {
+    errors.push('Next invoice number must be 1 or higher.');
   }
   return errors;
 }

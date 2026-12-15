@@ -124,7 +124,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
 
     const newProject: Project = {
       id: projectId,
-      projectNumber: `ARCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+      projectNumber: '',
       title: resolvedTitle,
       clientName: trimmedClient,
       clientEmail: clientEmail.trim(),

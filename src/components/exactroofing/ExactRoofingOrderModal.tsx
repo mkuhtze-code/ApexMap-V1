@@ -774,9 +774,9 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     });
 
     setDispatchedNotice(
-      `Dispatched BOM Order #${materialOrder.orderNumber} (${materialOrder.items.length} line item${
+      `Saved BOM Order #${materialOrder.orderNumber} (${materialOrder.items.length} line item${
         materialOrder.items.length === 1 ? '' : 's'
-      }) to ${project ? project.title : 'Job Material Orders'}.`
+      }) to ${project ? project.title : 'Job Material Orders'}. Not sent.`
     );
   };
 
@@ -2176,11 +2176,11 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 )}
               </div>
 
-              {/* 4. Place Material Order (Hidden in Installing stage) */}
+              {/* 4. Save Material Order (Hidden in Installing stage) */}
               {!isInstalling && (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
                   <div className="text-xs font-extrabold uppercase tracking-wider text-white">
-                    4. Place Supplier Material Order
+                                         4. Save Supplier Material Order (not sent)
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2346,7 +2346,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   className="px-5 py-2.5 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  <span>{isBomAreaBlocked ? 'Blocked by Area Check' : 'Place Material Order'}</span>
+                  <span>{isBomAreaBlocked ? 'Blocked by Area Check' : 'Save Material Order'}</span>
                 </button>
               )
             )}

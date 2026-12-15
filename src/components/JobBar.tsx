@@ -16,11 +16,13 @@ import {
 import { Project } from '../types/crm';
 import { JobSignalSeverity } from '../ops/signals';
 import { formatNZD } from '../utils/formatters';
+import { JobFlowStep } from '../utils/jobFlow';
+import { JobFlowStrip } from './JobFlowStrip';
 import { UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
   project: Project;
-  stageLabel: string;
+  flowSteps: JobFlowStep[];
   severity: JobSignalSeverity;
   nextActionLabel: string;
   contractValueNZD: number;
@@ -52,7 +54,7 @@ interface MenuItem {
  */
 export const JobBar: React.FC<Props> = ({
   project,
-  stageLabel,
+  flowSteps,
   severity,
   nextActionLabel,
   contractValueNZD,
@@ -163,9 +165,6 @@ export const JobBar: React.FC<Props> = ({
           <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-muted md:inline">
             {project.projectNumber}
           </span>
-          <span className="hidden shrink-0 items-center rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-medium text-ink-2 sm:inline-flex">
-            {stageLabel}
-          </span>
         </div>
 
         <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 xl:inline">
@@ -186,6 +185,7 @@ export const JobBar: React.FC<Props> = ({
           type="button"
           onClick={onNextAction}
           title={nextActionLabel}
+          aria-label={`Next step: ${nextActionLabel}`}
           className={`inline-flex h-8 max-w-[148px] shrink-0 items-center gap-1 rounded bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:max-w-[240px] ${UI_FOCUS_RING}`}
         >
           <span className="truncate">{nextActionLabel}</span>
@@ -232,6 +232,9 @@ export const JobBar: React.FC<Props> = ({
             </div>
           )}
         </div>
+      </div>
+      <div className="border-t border-line px-3 py-2 sm:px-4">
+        <JobFlowStrip steps={flowSteps} tone="light" size="sm" />
       </div>
     </header>
   );

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { displayOrderStatus } from '../utils/jobFlow';
 import {
   Project,
   TeamMember,
@@ -281,7 +282,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       entityId: selectedProject.id,
       entityType: 'project',
       type: 'material_order',
-      title: `Roll-former Order Placed: ${order.orderNumber}`,
+      title: `Roll-former Order Ready to Send: ${order.orderNumber}`,
       details: `${order.items.map((i) => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}. Supplier: ${order.supplier}.`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
@@ -294,7 +295,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
     };
 
     onUpdateProject(updatedProject);
-    triggerNotice(`Order #${order.orderNumber} placed with ${order.supplier}`);
+    triggerNotice(`Order #${order.orderNumber} saved as ready to send for ${order.supplier}. Not sent.`);
   };
 
   // Quick Action Form States
@@ -704,7 +705,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       entityType: 'project',
       type: 'material_order',
       title: `Express Order: ${orderItemDesc}`,
-      details: `${orderItemQty} ${orderItemUnit} from ${orderSupplier} (${orderUrgency}). Dispatched by ${activeMember.name}.`,
+      details: `${orderItemQty} ${orderItemUnit} from ${orderSupplier} (${orderUrgency}). Saved as ready to send by ${activeMember.name}. Not sent.`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
     };
@@ -718,7 +719,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
     onUpdateProject(updatedProject);
     setOrderItemDesc('');
     setActiveCaptureModal(null);
-    triggerNotice(`Express Order #${orderNum} placed with ${orderSupplier}`);
+    triggerNotice(`Express Order #${orderNum} saved as ready to send for ${orderSupplier}. Not sent.`);
   };
 
   // 7. Save Quick Note
@@ -1865,7 +1866,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
             <div>
               <h3 className="text-sm font-bold text-slate-900">Onsite Supply &amp; Flashing Orders</h3>
               <p className="text-[11px] text-slate-500">
-                Direct integration with The Roofing Store and Archtech workshop
+                Saved order register. Sending to suppliers is not connected yet.
               </p>
             </div>
             <button
@@ -1879,7 +1880,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
           {orders.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-400">
-              No material orders placed for this site yet.
+              No material orders saved for this site yet.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -1891,7 +1892,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                        {o.status}
+                        {displayOrderStatus(o.status)}
                       </span>
                       <button
                         type="button"
@@ -2597,7 +2598,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   disabled={!orderItemDesc.trim()}
                   className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                 >
-                  Send Order
+                  Save ready to send
                 </button>
               </div>
             </div>

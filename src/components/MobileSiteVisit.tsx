@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { displayOrderStatus } from '../utils/jobFlow';
 import { 
   Project, 
   SiteVisitInspection, 
@@ -516,8 +517,8 @@ export const MobileSiteVisit: React.FC<Props> = ({
           entityId: selectedProject.id,
           entityType: 'project',
           type: 'material_order',
-          title: `Ordered from ${orderSupplier}: ${orderItemDesc}`,
-          details: `${orderItemQty} ${orderItemUnit} · ${orderUrgency}. Dispatched by ${activeMember.name}.`,
+          title: `Order saved for ${orderSupplier}: ${orderItemDesc}`,
+          details: `${orderItemQty} ${orderItemUnit} · ${orderUrgency}. Saved as ready to send by ${activeMember.name}. Not sent.`,
           author: activeMember.name,
           timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
         },
@@ -528,7 +529,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
     onUpdateProject(updatedProject);
     setOrderItemDesc('');
     setIsNewOrderOpen(false);
-    showToast(`Order sent to ${orderSupplier}`);
+    showToast(`Order saved as ready to send for ${orderSupplier}. Not sent.`);
   };
 
   return (
@@ -973,7 +974,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
           {(currentAccessLayer === 'standard' || currentAccessLayer === 'full' || currentAccessLayer === 'office') && (
             <JobDepthDrawer
               title="Materials & The Roofing Store Orders"
-              summary={`${selectedProject?.materialOrders?.length || 1} orders placed · Direct TRS dispatch`}
+              summary={`${selectedProject?.materialOrders?.length || 1} orders saved · Not yet sent`}
               isOpen={expandedSection === 'materials'}
               onToggle={() => setExpandedSection(expandedSection === 'materials' ? null : 'materials')}
               icon={<ShoppingCart className="w-4 h-4 text-slate-700" />}
@@ -995,7 +996,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                       <div className="flex items-center justify-between">
                         <span className="font-mono font-bold text-slate-900">{ord.orderNumber}</span>
                         <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                          {ord.status}
+                          {displayOrderStatus(ord.status)}
                         </span>
                       </div>
                       <div className="text-slate-600">
@@ -1472,7 +1473,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 onClick={handleSendMaterialOrder}
                 className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                Send Order to Supplier
+                Save ready to send
               </button>
             </div>
           </div>

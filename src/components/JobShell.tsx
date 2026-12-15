@@ -46,6 +46,7 @@ import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
 import { buildRoofBillOfMaterials } from '../utils/exactRoofingBomBridge';
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { buildJobSignal } from '../ops/signals';
+import { deriveJobFlow } from '../utils/jobFlow';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   addBusinessDaysIso,
@@ -251,6 +252,11 @@ export const JobShell: React.FC<Props> = ({
     [project, quotes, companySettings]
   );
 
+  const jobFlow = useMemo(
+    () => deriveJobFlow(project, quotes),
+    [project, quotes]
+  );
+
   const pendingApprovalsCount = useMemo(
     () =>
       projects.reduce(
@@ -375,7 +381,7 @@ export const JobShell: React.FC<Props> = ({
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[var(--bench-canvas)] overflow-hidden">
       <JobBar
         project={project}
-        stageLabel={jobSignal.stageLabel}
+        flowSteps={jobFlow.steps}
         severity={jobSignal.severity}
         nextActionLabel={jobSignal.nextAction.label}
         contractValueNZD={stats.contractTotalNZD}

@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Project, Quote, JobWorkflowStage } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
 import { ActiveToolId } from '../utils/jobStages';
+import { deriveJobFlow } from '../utils/jobFlow';
+import { JobFlowStrip } from './JobFlowStrip';
 import {
   AlertCircle,
   ArrowRight,
@@ -143,6 +145,12 @@ export const JobStatusBoard: React.FC<Props> = ({
       pulse: buildOperationPulse(list)
     };
   }, [projects, quotes, companySettings]);
+
+  const flowByJobId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof deriveJobFlow>>();
+    projects.forEach((project) => map.set(project.id, deriveJobFlow(project, quotes)));
+    return map;
+  }, [projects, quotes]);
 
   const handleChangeStage = (project: Project, nextStage: JobWorkflowStage) => {
     const currentStage = resolveJobWorkflowStage(project);
@@ -477,8 +485,6 @@ export const JobStatusBoard: React.FC<Props> = ({
                                 <span className={severityTextClass(signal.severity)}>
                                   {signal.severityLabel}
                                 </span>
-                                <span aria-hidden="true" className="text-slate-600">·</span>
-                                <span className="font-medium text-slate-300">{signal.stageLabel}</span>
                               </span>
                               <span className="mt-1 block truncate text-base font-semibold leading-tight text-white">
                                 {signal.address || signal.title}
@@ -499,6 +505,11 @@ export const JobStatusBoard: React.FC<Props> = ({
                               </span>
                             </div>
                           </div>
+
+                          <JobFlowStrip
+                            steps={(flowByJobId.get(project.id) || deriveJobFlow(project, quotes)).steps}
+                            tone="dark"
+                          />
 
                           <div className="flex items-stretch gap-2">
                             {onOpenJobFiles && (
@@ -540,7 +551,11 @@ export const JobStatusBoard: React.FC<Props> = ({
                         subtitle={signal.clientName}
                         severity={signal.severity}
                         severityLabel={signal.severityLabel}
-                        stageLabel={signal.stageLabel}
+                        stageLabel={
+                          (flowByJobId.get(project.id) || deriveJobFlow(project, quotes)).allDone
+                            ? 'Complete'
+                            : `${(flowByJobId.get(project.id) || deriveJobFlow(project, quotes)).currentLabel} step`
+                        }
                         metaItems={buildJobSignalMetaItems(signal)}
                         valueText={
                           signal.contractValueNZD > 0

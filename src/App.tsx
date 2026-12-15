@@ -75,6 +75,7 @@ import { AdminLearningPage } from './components/AdminLearningPage';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
 import { OneDriveSyncModal } from './components/OneDriveSyncModal';
+import { JobFilesSheet } from './components/JobFilesSheet';
 import { SiteApprovalQueueModal } from './components/SiteApprovalQueueModal';
 import { ApprovalQueueView } from './components/ApprovalQueueView';
 import { SmartCommandPalette } from './components/SmartCommandPalette';
@@ -189,7 +190,9 @@ export default function App() {
   });
 
   // App Layout & Navigation state (Level 0 Operation -> Level 1 Job Organism)
-  const [activeTab, setActiveTab] = useState<NavTab>('operation');
+  const [activeTab, setActiveTab] = useState<NavTab>(() =>
+    isMobile ? 'status_board' : 'operation'
+  );
   const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
@@ -200,6 +203,7 @@ export default function App() {
   const [sharedProject, setSharedProject] = useState<Project | null>(null);
   const [clientQuoteNotice, setClientQuoteNotice] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || '');
+  const [filesProjectId, setFilesProjectId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | undefined>(undefined);
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
@@ -240,6 +244,9 @@ export default function App() {
   ) : null;
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const filesProject = filesProjectId
+    ? projects.find((p) => p.id === filesProjectId) || null
+    : null;
   const activeProjectQuote = resolveProjectScopedQuote(quotes, activeProject, selectedQuoteId);
 
   const operationPulse = useMemo(
@@ -629,7 +636,7 @@ export default function App() {
       ) {
         e.preventDefault();
         setIsClientPortalMode(false);
-        setActiveTab('operation');
+        setActiveTab(isMobile ? 'status_board' : 'operation');
         return;
       }
 
@@ -1427,7 +1434,7 @@ export default function App() {
                   onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
                   onBackToOperation={() => {
                     setIsClientPortalMode(false);
-                    setActiveTab('operation');
+                    setActiveTab(isMobile ? 'status_board' : 'operation');
                   }}
                   onQuickNewJob={() => setIsNewJobModalOpen(true)}
                   onOpenSettings={() => {
@@ -1527,6 +1534,7 @@ export default function App() {
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onQuickJobAction={handleQuickJobAction}
+                  onOpenJobFiles={(projectId) => setFilesProjectId(projectId)}
                   onAddNewProject={() => setIsNewJobModalOpen(true)}
                   initialView="list"
                 />
@@ -1687,7 +1695,7 @@ export default function App() {
               )}
 
               {activeTab === 'signin' && (
-                <AuthPage onDone={() => setActiveTab('operation')} />
+                <AuthPage onDone={() => setActiveTab(isMobile ? 'status_board' : 'operation')} />
               )}
 
               {activeTab === 'account' && (
@@ -1775,6 +1783,15 @@ export default function App() {
         onClose={() => setIsNewJobModalOpen(false)}
         onAddProject={handleAddProject}
       />
+
+      {/* Job files sheet (Google Drive job folder) */}
+      {filesProject && (
+        <JobFilesSheet
+          project={filesProject}
+          onClose={() => setFilesProjectId(null)}
+          onUpdateProject={handleUpdateProject}
+        />
+      )}
 
       {/* OneDrive Cloud Sync Hub Modal */}
       <OneDriveSyncModal

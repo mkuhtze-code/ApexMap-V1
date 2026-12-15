@@ -61,6 +61,7 @@ import { JobStatusBoard } from './components/JobStatusBoard';
 import { LeadPipeline } from './components/LeadPipeline';
 import { QuoteBuilder } from './components/QuoteBuilder';
 import { SalesOrdersList } from './components/SalesOrdersList';
+import { JobCostReportView } from './components/JobCostReportView';
 import { ClientPortal } from './components/ClientPortal';
 import { ClientVariationPage } from './components/ClientVariationPage';
 import { fetchClientQuote, fetchClientQuoteStatuses } from './lib/clientQuoteApi';
@@ -518,6 +519,7 @@ export default function App() {
         tabParam === 'operation' ||
         tabParam === 'projects' ||
         tabParam === 'sales_orders' ||
+        tabParam === 'job_cost' ||
         tabParam === 'flashing_designer' ||
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
@@ -1593,6 +1595,8 @@ export default function App() {
     account: 'Account & Role',
     signin: 'Sign In',
     quotes: 'Quotes',
+    sales_orders: 'Sales Orders',
+    job_cost: 'Job Cost Report',
     exact_roofing: 'Measure'
   };
 
@@ -1908,6 +1912,14 @@ export default function App() {
               {activeTab === 'sales_orders' && (
                 <SalesOrdersList
                   projects={visibleProjects}
+                  onOpenJob={handleOpenProjectDetails}
+                />
+              )}
+
+              {activeTab === 'job_cost' && (
+                <JobCostReportView
+                  projects={visibleProjects}
+                  quotes={quotes}
                   onOpenJob={handleOpenProjectDetails}
                 />
               )}

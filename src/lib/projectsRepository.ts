@@ -17,6 +17,7 @@ import {
   evaluateStageTransition,
   STAGE_META
 } from './authority';
+import { quoteFactsToRow, type QuoteMetaFacts } from './quoteFacts';
 import { getGoogleDriveAccessToken } from './googleAuth';
 import {
   ensureHierarchyAndCreateProjectFolder,
@@ -827,8 +828,11 @@ export async function upsertQuoteMeta(opts: {
   drivePdfId?: string | null;
   actorId?: string | null;
   actorName?: string | null;
+  /** Staff-only facts from migration 016. Old rows keep nulls until saved again. */
+  facts?: QuoteMetaFacts;
 }): Promise<QuoteMetaRow | null> {
   const now = new Date().toISOString();
+  const factsRow = opts.facts ? quoteFactsToRow(opts.facts) : {};
 
   if (!isSupabaseConfigured || !supabase || !opts.actorId || !isUuid(opts.projectId)) {
     const existing = localQuotesMetaStore.get(opts.projectId) || [];
@@ -842,7 +846,8 @@ export async function upsertQuoteMeta(opts: {
       total: Number(opts.total) || 0,
       drive_pdf_id: opts.drivePdfId ?? (matchIdx >= 0 ? existing[matchIdx].drive_pdf_id : null),
       created_at: matchIdx >= 0 ? existing[matchIdx].created_at : now,
-      updated_at: now
+      updated_at: now,
+      ...(opts.facts ? (factsRow as Partial<QuoteMetaRow>) : {})
     };
     const next =
       matchIdx >= 0
@@ -859,36 +864,53 @@ export async function upsertQuoteMeta(opts: {
     .eq('quote_number', opts.quoteNumber)
     .maybeSingle();
 
+  const baseUpdate = {
+    status: opts.status,
+    version: opts.version,
+    total: Number(opts.total) || 0,
+    ...(opts.drivePdfId !== undefined ? { drive_pdf_id: opts.drivePdfId } : {})
+  };
+  const baseInsert = {
+    project_id: opts.projectId,
+    quote_number: opts.quoteNumber,
+    status: opts.status,
+    version: opts.version,
+    total: Number(opts.total) || 0,
+    drive_pdf_id: opts.drivePdfId ?? null
+  };
+
   if (existingRow) {
-    const { data: updated, error } = await supabase
+    const withFacts = await supabase
       .from('quotes_meta')
-      .update({
-        status: opts.status,
-        version: opts.version,
-        total: Number(opts.total) || 0,
-        ...(opts.drivePdfId !== undefined ? { drive_pdf_id: opts.drivePdfId } : {})
-      })
+      .update({ ...baseUpdate, ...factsRow })
       .eq('id', existingRow.id)
       .select('*')
       .single();
-
-    if (error) return null;
-    return updated as QuoteMetaRow;
+    if (!withFacts.error) return withFacts.data as QuoteMetaRow;
+    // Migration 016 may not be run yet. Keep the quote save working without facts.
+    if (!opts.facts) return null;
+    const withoutFacts = await supabase
+      .from('quotes_meta')
+      .update(baseUpdate)
+      .eq('id', existingRow.id)
+      .select('*')
+      .single();
+    if (withoutFacts.error) return null;
+    return withoutFacts.data as QuoteMetaRow;
   }
 
-  const { data: inserted, error } = await supabase
+  const withFacts = await supabase
     .from('quotes_meta')
-    .insert({
-      project_id: opts.projectId,
-      quote_number: opts.quoteNumber,
-      status: opts.status,
-      version: opts.version,
-      total: Number(opts.total) || 0,
-      drive_pdf_id: opts.drivePdfId ?? null
-    })
+    .insert({ ...baseInsert, ...factsRow })
     .select('*')
     .single();
-
-  if (error) return null;
-  return inserted as QuoteMetaRow;
+  if (!withFacts.error) return withFacts.data as QuoteMetaRow;
+  if (!opts.facts) return null;
+  const withoutFacts = await supabase
+    .from('quotes_meta')
+    .insert(baseInsert)
+    .select('*')
+    .single();
+  if (withoutFacts.error) return null;
+  return withoutFacts.data as QuoteMetaRow;
 }

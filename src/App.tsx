@@ -86,6 +86,7 @@ import { ExactRoofingHub } from './components/exactroofing/ExactRoofingHub';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useDeviceDetection } from './hooks/useDeviceDetection';
 import { applyBomToQuoteObject } from './utils/exactRoofingBomBridge';
+import { buildQuoteMetaFacts } from './lib/quoteFacts';
 import {
   buildBlankDraftQuoteForProject,
   resolveProjectScopedQuote
@@ -197,6 +198,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_QUOTES;
   });
   const quotesRef = useRef<Quote[]>(quotes);
+  const syncQuoteMetadataRef = useRef<(quote: Quote) => void>(() => undefined);
 
   useEffect(() => {
     quotesRef.current = quotes;
@@ -515,6 +517,8 @@ export default function App() {
         setStudioSubTool('aerial');
         setExactRoofingInitialIntake('aerial');
         setActiveTab('exact_roofing');
+      } else if (tabParam === 'business' || tabParam === 'home') {
+        setActiveTab('business');
       } else if (
         tabParam === 'operation' ||
         tabParam === 'projects' ||
@@ -576,50 +580,47 @@ export default function App() {
             .map((reply) => ({ update, reply }));
         });
 
-        setQuotes((prev) =>
-          prev.map((quote) => {
-            const update = updates.find((item) => item.id === quote.id);
-            if (!update) return quote;
-            const mergedReplies = mergeQuoteReplies(quote.clientReplies, update.replies);
-            const latestChange = mergedReplies
-              .slice()
-              .reverse()
-              .find(
-                (reply) =>
-                  reply.kind === 'change_request' || reply.kind === 'pricing_request'
-              );
-            const latestDecline = mergedReplies
-              .slice()
-              .reverse()
-              .find((reply) => reply.kind === 'decline');
-            const quoteWithReplies: Quote = {
-              ...quote,
-              ...(mergedReplies.length ? { clientReplies: mergedReplies } : {}),
-              ...(latestChange && !quote.clientAmendmentRequest
-                ? { clientAmendmentRequest: latestChange.message }
-                : {})
-            };
+        const updatedById = new Map<string, Quote>();
+        for (const quote of quotesRef.current) {
+          const update = updates.find((item) => item.id === quote.id);
+          if (!update) continue;
+          const mergedReplies = mergeQuoteReplies(quote.clientReplies, update.replies);
+          const latestChange = mergedReplies
+            .slice()
+            .reverse()
+            .find(
+              (reply) =>
+                reply.kind === 'change_request' || reply.kind === 'pricing_request'
+            );
+          const latestDecline = mergedReplies
+            .slice()
+            .reverse()
+            .find((reply) => reply.kind === 'decline');
+          const quoteWithReplies: Quote = {
+            ...quote,
+            ...(mergedReplies.length ? { clientReplies: mergedReplies } : {}),
+            ...(latestChange && !quote.clientAmendmentRequest
+              ? { clientAmendmentRequest: latestChange.message }
+              : {})
+          };
 
-            if (
-              quote.status === 'accepted' ||
-              quote.status === 'declined' ||
-              quote.status === 'superseded' ||
-              quote.status === 'cancelled'
-            ) {
-              return quoteWithReplies;
-            }
-
+          let nextQuote = quoteWithReplies;
+          if (
+            quote.status !== 'accepted' &&
+            quote.status !== 'declined' &&
+            quote.status !== 'superseded' &&
+            quote.status !== 'cancelled'
+          ) {
             if (update.status === 'superseded') {
-              return {
+              nextQuote = {
                 ...quoteWithReplies,
                 status: 'superseded',
                 isLocked: true,
                 supersededById: update.supersededByQuoteId || quote.supersededById,
                 supersededAt: update.supersededAt || update.updatedAt
               };
-            }
-            if (update.status === 'accepted') {
-              return {
+            } else if (update.status === 'accepted') {
+              nextQuote = {
                 ...quoteWithReplies,
                 status: 'accepted',
                 isLocked: true,
@@ -627,20 +628,32 @@ export default function App() {
                 signedAt: update.acceptedAt?.slice(0, 10) || quote.signedAt,
                 clientSignature: update.acceptedBy?.name || quote.clientSignature
               };
-            }
-            if (update.status === 'viewed_by_client' || update.status === 'viewed') {
-              return { ...quoteWithReplies, status: 'viewed_by_client' };
-            }
-            if (update.status === 'declined') {
-              return {
+            } else if (update.status === 'viewed_by_client' || update.status === 'viewed') {
+              nextQuote = { ...quoteWithReplies, status: 'viewed_by_client' };
+            } else if (update.status === 'declined') {
+              nextQuote = {
                 ...quoteWithReplies,
                 status: 'declined',
                 declinedReason: quote.declinedReason || latestDecline?.message
               };
             }
-            return quoteWithReplies;
-          })
-        );
+          }
+          updatedById.set(quote.id, nextQuote);
+        }
+
+        setQuotes((prev) => prev.map((quote) => updatedById.get(quote.id) || quote));
+        for (const nextQuote of updatedById.values()) {
+          const before = quotesRef.current.find((quote) => quote.id === nextQuote.id);
+          if (
+            before &&
+            (before.status !== nextQuote.status ||
+              (before.clientReplies?.length || 0) !== (nextQuote.clientReplies?.length || 0) ||
+              before.supersededById !== nextQuote.supersededById ||
+              before.acceptedBy?.timestamp !== nextQuote.acceptedBy?.timestamp)
+          ) {
+            syncQuoteMetadataRef.current(nextQuote);
+          }
+        }
 
         if (newReplies.length > 0) {
           const latest = newReplies[newReplies.length - 1];
@@ -1085,6 +1098,23 @@ export default function App() {
     setActiveTab('projects');
   };
 
+  const handleOpenQuoteFromDashboard = (quoteId: string) => {
+    const quote = quotes.find((item) => item.id === quoteId);
+    if (quote?.projectId) {
+      setSelectedProjectId(quote.projectId);
+      setRecentNav(recordRecentJob(quote.projectId));
+    }
+    setSelectedQuoteId(quoteId);
+    setPrefillQuoteLead(null);
+    setIsClientPortalMode(false);
+    if (quote?.projectId) {
+      handleSelectTool('quote_proposal', quote.projectId);
+    } else {
+      setActiveTool('quote_proposal');
+      setActiveTab('quotes');
+    }
+  };
+
   const handleSwitchPersona = (role: 'pm' | 'site_staff' | 'client_pre' | 'client_active') => {
     if (role === 'pm') {
       setIsClientPortalMode(false);
@@ -1159,7 +1189,8 @@ export default function App() {
       version: quote.version || 1,
       total: Number(quote.totalNZD) || 0,
       actorId,
-      actorName
+      actorName,
+      facts: buildQuoteMetaFacts(quote)
     };
     const remoteQuote =
       supabaseConfigured && Boolean(actorId) && isUuid(quote.projectId);
@@ -1181,6 +1212,7 @@ export default function App() {
       }
     });
   };
+  syncQuoteMetadataRef.current = syncQuoteMetadata;
 
   const handleUpdateQuote = (updated: Quote) => {
     setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
@@ -1590,7 +1622,7 @@ export default function App() {
     admin_learning: 'Aerial Learning',
     admin: 'Team',
     admin_mcp_keys: 'MCP API Keys',
-    business: 'Business',
+    business: 'Home',
     settings: 'Settings',
     account: 'Account & Role',
     signin: 'Sign In',
@@ -1811,10 +1843,8 @@ export default function App() {
                 <BusinessDashboard
                   quotes={quotes}
                   projects={visibleProjects}
-                  leads={leads}
-                  teamMembers={teamMembers}
-                  pulse={operationPulse}
                   onOpenJob={handleOpenProjectDetails}
+                  onOpenQuote={handleOpenQuoteFromDashboard}
                 />
               )}
 

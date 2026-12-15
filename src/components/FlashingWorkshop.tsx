@@ -47,6 +47,8 @@ import { uploadJobFile } from '../lib/googleDrive';
 import { logProjectEvent } from '../lib/projectsRepository';
 import { writeMaterialOrder } from '../utils/orderWriter';
 import { useAuth } from '../contexts/AuthContext';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 
 type WorkshopView = 'library' | 'orders';
 
@@ -188,6 +190,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
   onUpdateProject
 }) => {
   const { supabaseUser, profile: authProfile } = useAuth();
+  const companySettings = useCompanySettings();
+  const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const [library, setLibrary] = useState<FlashingProfile[]>(() => {
     const stored = readStoredArray<FlashingProfile>(LIBRARY_STORAGE_KEY);
     if (stored.length === 0) return DEFAULT_ARCHITECTURAL_PROFILES;
@@ -497,6 +501,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         clientName: targetProj?.clientName,
         siteAddress: targetProj?.siteAddress,
         generatedBy: authProfile?.full_name || activeMemberName,
+        brand,
         profiles: mergedLibrary,
         lines: visibleOrders.map((o) => {
           const prof = mergedLibrary.find((p) => p.id === o.profileId);

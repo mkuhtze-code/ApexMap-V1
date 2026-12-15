@@ -1,5 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { displayOrderStatus } from '../utils/jobFlow';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  getBusinessContactLine,
+  getBusinessRegistrationLine,
+  resolveBusinessDocumentBrand
+} from '../lib/businessDetails';
 import {
   Project,
   TeamMember,
@@ -119,6 +125,7 @@ function resolveAccessLayer(member?: TeamMember): AccessLayer {
 }
 
 export const OnsiteJobHub: React.FC<Props> = ({
+
   projects,
   onUpdateProject,
   initialProjectId,
@@ -132,6 +139,8 @@ export const OnsiteJobHub: React.FC<Props> = ({
   );
   const selectedProject =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const companySettings = useCompanySettings();
+  const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const expressOrderSource = useMemo(
     () => (selectedProject ? buildOrderSourceFromProject(selectedProject) : null),
     [selectedProject]
@@ -1810,14 +1819,17 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   <div>
                     <span className="font-bold text-slate-500 uppercase block text-[10px]">Installed System</span>
                     <span className="font-semibold text-slate-900">
-                      Archtech Standing Seam &amp; The Roofing Store Profiled Metal
+                      {brand.tradingName} Standing Seam &amp; The Roofing Store Profiled Metal
                     </span>
                   </div>
                 </div>
 
                 <p className="text-xs text-slate-700 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200">
-                  I, <strong>Marcus Kuhtze</strong> (Licensed Building Practitioner <strong>BP134821</strong>),
-                  certify that the installation of profiled metal roofing and associated architectural flashings at
+                  I, <strong>{brand.lbpName || 'Licensed Building Practitioner'}</strong>{' '}
+                  {brand.lbpNumber ? (
+                    <>(Licensed Building Practitioner <strong>{brand.lbpNumber}</strong>)</>
+                  ) : null}
+                  , certify that the installation of profiled metal roofing and associated architectural flashings at
                   the above site has been completed in full compliance with the approved consent drawings, the New
                   Zealand Building Code Clauses <strong>B2 (Durability)</strong> and <strong>E2 (External Moisture)</strong>,
                   and NZBC Acceptable Solution E2/AS1.
@@ -1825,8 +1837,15 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
                 <div className="pt-2 flex items-center justify-between border-t border-slate-200 text-xs">
                   <div>
-                    <div className="font-bold text-slate-900">Marcus Kuhtze</div>
-                    <div className="text-[10px] text-slate-500">LBP BP134821 · Managing Director</div>
+                    <div className="font-bold text-slate-900">{brand.lbpName || brand.tradingName}</div>
+                    <div className="text-[10px] text-slate-500">
+                      {brand.lbpNumber ? `LBP ${brand.lbpNumber} · ` : ''}{brand.tradingName}
+                    </div>
+                    {(getBusinessRegistrationLine(brand) || getBusinessContactLine(brand)) && (
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {[getBusinessRegistrationLine(brand), getBusinessContactLine(brand)].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
                   </div>
                   <div className="text-right">
                     <div className="font-mono text-emerald-700 font-bold">DIGITALLY SIGNED &amp; VERIFIED</div>

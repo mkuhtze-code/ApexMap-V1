@@ -19,6 +19,12 @@ import {
   Eye
 } from 'lucide-react';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  getBusinessContactLine,
+  getBusinessFooterIdentity,
+  getBusinessRegistrationLine,
+  resolveBusinessDocumentBrand
+} from '../lib/businessDetails';
 import { resolveProposalPreferences } from '../lib/proposalPreferences';
 import { resolveColorsteelSwatch } from './exactroofing/three/roofMaterials';
 import { resolveNzProfileSpec } from '../data/nzRoofingProfiles';
@@ -107,7 +113,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   profileImageUrl = DEFAULT_PROFILE_IMAGE
 }) => {
   const companySettings = useCompanySettings();
-  const { tradeName, lbpSupervisorName, lbpNumber, warrantyYears } = companySettings.companyProfile;
+  const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
+  const { lbpSupervisorName } = companySettings.companyProfile;
+  const tradeName = brand.tradingName;
+  const lbpNumber = brand.lbpNumber;
+  const warrantyYears = brand.warrantyYears;
   const commercial = getCommercialSettings();
 
   // Saved quote preferences win, then the company defaults.
@@ -239,7 +249,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
         cleanTitle = 'Roof Installation, Seaming & Site Management';
         systemSummary = 'LBP-supervised installation of the complete metal envelope, including tray layout, mechanical double-seaming, flashing fit-off and daily site control. The crew works to the approved safety plan and closes out the work with a full quality inspection.';
         inclusions.push(
-          'LBP-supervised install by the Archtech roofing crew',
+          `LBP-supervised install by the ${tradeName} roofing crew`,
           'Mechanical double-seaming and calibrated trade tooling',
           'Daily site protection, access control and weather-tight close-out',
           'Final quality inspection and snag close-out before handover'
@@ -376,7 +386,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
     <div className="mt-auto pt-4">
       <div className="border-t border-slate-200 pt-2.5 flex items-center justify-between gap-4 text-[7.5px] leading-tight text-slate-500">
         <span>
-          {tradeName} · Licensed Building Practitioner {lbpNumber} · archtech.co.nz
+          {[brand.tradingName, brand.address, getBusinessContactLine(brand), lbpNumber ? `Licensed Building Practitioner ${lbpNumber}` : ''].filter(Boolean).join(' · ')}
         </span>
         <span className="proposal-mono whitespace-nowrap">
           {quote.quoteNumber} · Page {page} of {totalPages}
@@ -388,7 +398,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   const CompactMasthead: React.FC<{ page: number }> = ({ page }) => (
     <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
       <div className="flex items-center gap-3">
-        <ArchtechLogo variant="light" className="h-6 w-auto" />
+        {brand.logoUrl ? (
+          <img src={brand.logoUrl} alt={brand.tradingName} className="h-6 w-auto max-w-[150px] object-contain" />
+        ) : (
+          <ArchtechLogo variant="light" className="h-6 w-auto" />
+        )}
         <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
         <span className="proposal-eyebrow">Proposal · {docCopy.eyebrow}</span>
       </div>
@@ -524,15 +538,22 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
           {/* Masthead */}
           <div className="flex items-start justify-between gap-6 border-b border-slate-200 pb-3">
             <div className="flex items-center gap-4">
-              <ArchtechLogo variant="light" className="h-9 w-auto max-w-[190px]" />
+              {brand.logoUrl ? (
+                <img src={brand.logoUrl} alt={brand.tradingName} className="h-9 w-auto max-w-[190px] object-contain" />
+              ) : (
+                <ArchtechLogo variant="light" className="h-9 w-auto max-w-[190px]" />
+              )}
               <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
               <div>
                 <span className="proposal-eyebrow" style={{ color: docCopy.accent }}>
                   {docCopy.eyebrow}
                 </span>
                 <p className="proposal-meta mt-0.5">
-                  {tradeName} · Licensed Building Practitioner {lbpNumber}
+                  {tradeName}{lbpNumber ? ` · Licensed Building Practitioner ${lbpNumber}` : ''}
                 </p>
+                {getBusinessRegistrationLine(brand) && (
+                  <p className="proposal-meta mt-0.5">{getBusinessRegistrationLine(brand)}</p>
+                )}
               </div>
             </div>
             <div className="text-right shrink-0">
@@ -1014,6 +1035,15 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
                 </div>
               ))}
             </div>
+            {brand.hasBankDetails && (
+              <div className="mt-3 border border-slate-200 bg-slate-50 px-3 py-2">
+                <p className="proposal-fact-label">Payment details</p>
+                {brand.bankAccountLines.map((line) => (
+                  <p key={line} className="proposal-meta mt-0.5">{line}</p>
+                ))}
+                <p className="proposal-meta mt-0.5">Payment terms: {brand.paymentTerms}</p>
+              </div>
+            )}
           </div>
 
           {/* Terms */}
@@ -1166,7 +1196,7 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
           <div className="mt-4 border-t border-slate-200 pt-2.5 flex items-start gap-2">
             <Building className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
             <p className="text-[7.5px] leading-snug text-slate-500">
-              {tradeName} · {lbpNumber} · Work carried out to NZBC E2/AS1 and the MRM Code of Practice.
+              {getBusinessFooterIdentity(brand)} · Work carried out to NZBC E2/AS1 and the MRM Code of Practice.
               This proposal is valid until {formatDate(quote.expiresAt)} and is subject to the terms above.
             </p>
           </div>

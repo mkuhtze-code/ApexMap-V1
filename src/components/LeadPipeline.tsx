@@ -24,6 +24,7 @@ import {
   Phone,
   Plus,
   Search,
+  Settings,
   Sparkles,
   Users,
   X
@@ -71,6 +72,7 @@ interface Props {
     tool?: ActiveToolId,
     intakeMode?: 'aerial' | 'plan_triage'
   ) => void;
+  onOpenSettings?: () => void;
 }
 
 const STAGES: { key: LeadStage; label: string }[] = [
@@ -91,7 +93,8 @@ export const LeadPipeline: React.FC<Props> = ({
   onUpdateLead,
   onAddLead,
   onCreateQuoteFromLead,
-  onFocusProject
+  onFocusProject,
+  onOpenSettings
 }) => {
   const { activeRole } = useAuth();
   const reduced = useReducedMotion();
@@ -397,6 +400,18 @@ export const LeadPipeline: React.FC<Props> = ({
                 <span>List</span>
               </button>
             </div>
+
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Open lead settings"
+                aria-label="Open lead settings"
+                className={`min-h-[38px] sm:min-h-[30px] inline-flex items-center justify-center px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:text-white cursor-pointer ${BENCH_FOCUS_RING}`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            )}
 
             {canCreate && (
               <button

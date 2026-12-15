@@ -10,6 +10,8 @@ import {
   resolveFlashingProductCode,
   summarizeWorkshopOrderRollup
 } from './exactRoofingFlashingBridge';
+import type { BusinessDocumentBrand } from '../lib/businessDetails';
+import { drawPdfBrandFooter, embedPdfBrandLogo } from './pdfBranding';
 
 export interface ShopPackOrderLineInput {
   profileId: string;
@@ -33,6 +35,8 @@ export interface GenerateFlashingShopPackPdfParams {
   clientName?: string;
   siteAddress?: string;
   generatedBy?: string;
+  /** Business details and logo printed in the pack header and footer. */
+  brand?: BusinessDocumentBrand | null;
   profiles: FlashingProfile[];
   lines: ShopPackOrderLineInput[];
 }
@@ -460,6 +464,7 @@ export async function generateFlashingShopPackPdf(
   const doc = await PDFDocument.create();
   const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const logo = await embedPdfBrandLogo(doc, params.brand);
 
   const A4: [number, number] = [595.28, 841.89];
   const marginX = 36;
@@ -483,13 +488,33 @@ export async function generateFlashingShopPackPdf(
     height: 58,
     color: rgb(0.05, 0.08, 0.15)
   });
-  page1.drawText('FLASHING SHOP FABRICATION PACK (NON-COMMERCIAL)', {
+  const packTitle = params.brand
+    ? `${params.brand.tradingName} | FLASHING SHOP FABRICATION PACK`
+    : 'FLASHING SHOP FABRICATION PACK (NON-COMMERCIAL)';
+  page1.drawText(truncateText(packTitle, logo ? 58 : 80), {
     x: marginX + 14,
     y: cursorY - 19,
-    size: 12.5,
+    size: logo ? 11 : 12.5,
     font: fontBold,
     color: rgb(1, 1, 1)
   });
+  if (logo) {
+    const logoH = 30;
+    const logoW = Math.min(100, logoH * logo.aspectRatio);
+    page1.drawRectangle({
+      x: marginX + contentW - logoW - 18,
+      y: cursorY - 48,
+      width: logoW + 8,
+      height: logoH + 8,
+      color: rgb(1, 1, 1)
+    });
+    page1.drawImage(logo.image, {
+      x: marginX + contentW - logoW - 14,
+      y: cursorY - 44,
+      width: logoW,
+      height: logoH
+    });
+  }
   page1.drawText(
     truncateText(
       `Job: ${params.projectNumber || 'CUSTOM'} - ${params.projectTitle || 'Architectural Flashing Pack'}  |  Client: ${params.clientName || 'N/A'}`,
@@ -664,14 +689,6 @@ export async function generateFlashingShopPackPdf(
     }
   }
 
-  page1.drawText('ApexMap Flashing Fabrication Pack  |  Quantities & Fold Geometry Only (No Pricing)', {
-    x: marginX,
-    y: 22,
-    size: 7.2,
-    font: fontRegular,
-    color: rgb(0.45, 0.5, 0.58)
-  });
-
   // ---------------- PAGES 2+: PER-PROFILE FOLDING SHEETS (2 PER PAGE) ----------------
   const uniqueEntries = new Map<
     string,
@@ -733,7 +750,6 @@ export async function generateFlashingShopPackPdf(
   const cards = Array.from(uniqueEntries.values());
   for (let i = 0; i < cards.length; i += 2) {
     const page = doc.addPage(A4);
-    const pageNum = Math.floor(i / 2) + 2;
 
     page.drawText(
       truncateText(
@@ -769,14 +785,30 @@ export async function generateFlashingShopPackPdf(
       });
     }
 
-    page.drawText(`Page ${pageNum}  |  Check paint side & stop-end marks before folding`, {
-      x: marginX,
-      y: 22,
-      size: 7.2,
-      font: fontRegular,
-      color: rgb(0.45, 0.5, 0.58)
-    });
   }
+
+  const pages = doc.getPages();
+  pages.forEach((page, idx) => {
+    page.drawLine({
+      start: { x: marginX, y: 46 },
+      end: { x: marginX + contentW, y: 46 },
+      thickness: 0.6,
+      color: rgb(0.8, 0.84, 0.9)
+    });
+    drawPdfBrandFooter({
+      page,
+      brand: params.brand,
+      fontRegular,
+      fontBold,
+      marginX,
+      contentWidth: contentW,
+      leftLabel:
+        idx === 0
+          ? 'ApexMap Flashing Fabrication Pack | Quantities & Fold Geometry Only (No Pricing)'
+          : 'Check paint side & stop-end marks before folding',
+      pageNumberLabel: `Page ${idx + 1} of ${pages.length}`
+    });
+  });
 
   return doc.save();
 }

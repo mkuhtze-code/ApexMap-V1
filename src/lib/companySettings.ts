@@ -59,9 +59,56 @@ export interface CompanyScheduleEventTypeOption {
   active: boolean;
 }
 
+export interface BusinessBankAccount {
+  accountName: string;
+  bankName: string;
+  branch: string;
+  accountNumber: string;
+  suffix: string;
+  paymentReference: string;
+}
+
+/** Business details printed on quotes, proposals, orders and PDFs. Blank fields stay hidden. */
+export interface BusinessDetails {
+  legalName: string;
+  nzbn: string;
+  gstNumber: string;
+  address: string;
+  phone: string;
+  email: string;
+  /** Custom logo data URL or link. Blank keeps the existing Archtech logo. */
+  logoUrl: string;
+  bankAccount: BusinessBankAccount;
+  paymentTerms: string;
+}
+
+export const DEFAULT_PAYMENT_TERMS =
+  'Payment due on the dates shown in the payment schedule.';
+
+export const DEFAULT_BUSINESS_DETAILS: BusinessDetails = {
+  legalName: '',
+  nzbn: '',
+  gstNumber: '',
+  address: '',
+  phone: '',
+  email: '',
+  logoUrl: '',
+  bankAccount: {
+    accountName: '',
+    bankName: '',
+    branch: '',
+    accountNumber: '',
+    suffix: '',
+    paymentReference: ''
+  },
+  paymentTerms: DEFAULT_PAYMENT_TERMS
+};
+
 export interface CompanySettings {
   version: number;
   updatedAt: string;
+  /** Additive JSON section. Missing values load with safe defaults. */
+  businessDetails: BusinessDetails;
   companyProfile: {
     tradeName: string;
     lbpSupervisorName: string;
@@ -157,6 +204,10 @@ export function getDefaults(): CompanySettings {
   return {
     version: 1,
     updatedAt: '2026-01-01T00:00:00.000Z',
+    businessDetails: {
+      ...DEFAULT_BUSINESS_DETAILS,
+      bankAccount: { ...DEFAULT_BUSINESS_DETAILS.bankAccount }
+    },
     companyProfile: {
       tradeName: 'Archtech Roofing',
       lbpSupervisorName: 'Marcus Kuhtze',
@@ -353,7 +404,43 @@ export type DeepPartial<T> = {
     : T[K];
 };
 
+function cleanSettingString(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value.trim() : fallback;
+}
+
+function normalizeBusinessDetails(
+  raw: unknown,
+  base: BusinessDetails = DEFAULT_BUSINESS_DETAILS
+): BusinessDetails {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<BusinessDetails>;
+  const bankSrc = (
+    src.bankAccount && typeof src.bankAccount === 'object' ? src.bankAccount : {}
+  ) as Partial<BusinessBankAccount>;
+  return {
+    legalName: cleanSettingString(src.legalName, base.legalName),
+    nzbn: cleanSettingString(src.nzbn, base.nzbn),
+    gstNumber: cleanSettingString(src.gstNumber, base.gstNumber),
+    address: cleanSettingString(src.address, base.address),
+    phone: cleanSettingString(src.phone, base.phone),
+    email: cleanSettingString(src.email, base.email),
+    logoUrl: cleanSettingString(src.logoUrl, base.logoUrl),
+    bankAccount: {
+      accountName: cleanSettingString(bankSrc.accountName, base.bankAccount.accountName),
+      bankName: cleanSettingString(bankSrc.bankName, base.bankAccount.bankName),
+      branch: cleanSettingString(bankSrc.branch, base.bankAccount.branch),
+      accountNumber: cleanSettingString(bankSrc.accountNumber, base.bankAccount.accountNumber),
+      suffix: cleanSettingString(bankSrc.suffix, base.bankAccount.suffix),
+      paymentReference: cleanSettingString(
+        bankSrc.paymentReference,
+        base.bankAccount.paymentReference
+      )
+    },
+    paymentTerms: cleanSettingString(src.paymentTerms, base.paymentTerms)
+  };
+}
+
 function mergeSections(base: CompanySettings, raw: Record<string, unknown>): CompanySettings {
+  const bd = raw.businessDetails;
   const cp = (raw.companyProfile || {}) as Partial<CompanySettings['companyProfile']>;
   const jp = (raw.jobsPipeline || {}) as Partial<CompanySettings['jobsPipeline']>;
   const sc = (raw.schedule || {}) as Partial<CompanySettings['schedule']>;
@@ -433,6 +520,7 @@ function mergeSections(base: CompanySettings, raw: Record<string, unknown>): Com
   return {
     version: typeof raw.version === 'number' ? raw.version : base.version,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : base.updatedAt,
+    businessDetails: normalizeBusinessDetails(bd, base.businessDetails),
     companyProfile: {
       ...base.companyProfile,
       ...cp,
@@ -552,6 +640,31 @@ export function validateCompanySettings(settings: CompanySettings): {
 
   if (!settings.companyProfile.tradeName.trim()) {
     errors.push('Company trade name is required.');
+  }
+
+  if (!settings.businessDetails) {
+    errors.push('Business details are missing.');
+  } else {
+    const bd = settings.businessDetails;
+    const email = bd.email.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push('Business email must be a valid email address.');
+    }
+    const nzbnDigits = bd.nzbn.replace(/[\s-]/g, '');
+    if (nzbnDigits && !/^\d{13}$/.test(nzbnDigits)) {
+      errors.push('NZBN must be 13 digits.');
+    }
+    const logo = bd.logoUrl.trim();
+    if (logo) {
+      const isImageData = /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(logo);
+      const isImageUrl = /^https?:\/\//i.test(logo) || logo.startsWith('/');
+      if (!isImageData && !isImageUrl) {
+        errors.push('Logo must be a PNG, JPG, SVG or WebP image, or an https link.');
+      }
+      if (isImageData && logo.length > 200000) {
+        errors.push('Logo is too large. Use an image under 150 KB.');
+      }
+    }
   }
   if (
     !Number.isFinite(settings.companyProfile.warrantyYears) ||
@@ -847,6 +960,10 @@ export async function saveCompanySettings(
 // ---------------------------------------------------------------------------
 // Consumer Helper Selectors
 // ---------------------------------------------------------------------------
+
+export function getBusinessDetails(settings: CompanySettings): BusinessDetails {
+  return normalizeBusinessDetails(settings.businessDetails);
+}
 
 export function getSupplierBranchNames(settings: CompanySettings): string[] {
   const names = supplierBranchNames(settings.supplierRegister);

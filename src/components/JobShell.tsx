@@ -497,6 +497,7 @@ export const JobShell: React.FC<Props> = ({
               onOpenFlashings={() => onSelectStage('flashings')}
               onPushToQuote={handleQuickPushBomToQuote}
               onOpenQuoteStage={() => onSelectStage('quote_proposal')}
+              onOpenSettings={onOpenSettings}
             />
           </motion.div>
         )}
@@ -558,6 +559,7 @@ export const JobShell: React.FC<Props> = ({
                 }
                 initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
                 initialProjectId={project.id}
+                onOpenSettings={onOpenSettings}
               />
             </div>
           </motion.div>

@@ -177,6 +177,7 @@ interface Props {
   initialQuoteId?: string;
   initialProjectId?: string;
   onBackToJob?: (projectId: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export const QuoteBuilder: React.FC<Props> = ({
@@ -193,7 +194,8 @@ export const QuoteBuilder: React.FC<Props> = ({
   onOpenClientPortalQuote,
   initialQuoteId,
   initialProjectId,
-  onBackToJob
+  onBackToJob,
+  onOpenSettings
 }) => {
   const companySettings = useCompanySettings();
   const scopedProject = useMemo(
@@ -2950,6 +2952,17 @@ export const QuoteBuilder: React.FC<Props> = ({
             <span className="ml-auto font-mono tabular-nums">
               {activeQuote.quoteNumber} · v{activeQuote.version || 1}.0
             </span>
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Open quote settings"
+                aria-label="Open quote settings"
+                className="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-surface text-muted hover:text-ink cursor-pointer"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="mt-3 flex flex-col lg:flex-row lg:items-start justify-between gap-4">

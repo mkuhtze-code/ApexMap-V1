@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search, Settings } from 'lucide-react';
 import { Project } from '../types/crm';
 import { ArchtechLogo } from './ArchtechLogo';
 import { UI_FOCUS_RING } from '../ui/tokens';
@@ -13,6 +13,7 @@ interface Props {
   onOpenJobs: () => void;
   onOpenSearch: () => void;
   onOpenAccount: () => void;
+  onOpenSettings?: () => void;
 }
 
 function initialsOf(name?: string): string {
@@ -39,7 +40,8 @@ export const AppTopBar: React.FC<Props> = ({
   onOpenJob,
   onOpenJobs,
   onOpenSearch,
-  onOpenAccount
+  onOpenAccount,
+  onOpenSettings
 }) => {
   const street = project?.siteAddress?.split(',')[0]?.trim();
 
@@ -83,6 +85,18 @@ export const AppTopBar: React.FC<Props> = ({
               ⌘K
             </kbd>
           </button>
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Settings"
+              aria-label="Open settings"
+              className={`flex h-9 w-9 items-center justify-center rounded border border-line bg-surface text-muted hover:border-line-strong hover:text-ink ${UI_FOCUS_RING}`}
+            >
+              <Settings aria-hidden="true" className="h-4 w-4" />
+            </button>
+          )}
 
           {showSignIn && onSignIn && (
             <button

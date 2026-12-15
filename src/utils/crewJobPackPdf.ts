@@ -10,6 +10,12 @@ import type {
   RoofBomSummary
 } from '../types/exactRoofing';
 import type { LongRunFlashingItem, RoofFacet, LongRunSheetItem } from '../types/longrun';
+import type { BusinessDocumentBrand } from '../lib/businessDetails';
+import {
+  drawPdfBrandFooter,
+  embedPdfBrandLogo,
+  type EmbeddedPdfLogo
+} from './pdfBranding';
 
 type PdfFont = Awaited<ReturnType<PDFDocument['embedFont']>>;
 type PdfColor = ReturnType<typeof rgb>;
@@ -44,6 +50,8 @@ export interface CrewJobPackPdfParams {
   longRunFacets?: RoofFacet[] | null;
   longRunFlashings?: LongRunFlashingItem[] | null;
   generatedBy?: string;
+  /** Business details and logo printed in the pack header and footer. */
+  brand?: BusinessDocumentBrand | null;
 }
 
 interface PlanPolygon {
@@ -153,6 +161,7 @@ export interface CrewJobPackData {
   colorName: string;
   generatedBy: string;
   generatedAt: string;
+  brand?: BusinessDocumentBrand | null;
   totalAreaM2: number;
   totalSheets: number;
   totalOrderedLm: number;
@@ -654,6 +663,7 @@ export function collectCrewJobPackData(params: CrewJobPackPdfParams): CrewJobPac
     colorName: project.colorName || orderPack?.assumptions?.color || '',
     generatedBy: params.generatedBy || 'Crew',
     generatedAt: new Date().toISOString().slice(0, 10),
+    brand: params.brand || null,
     totalAreaM2,
     totalSheets,
     totalOrderedLm,
@@ -678,15 +688,23 @@ class CrewPackWriter {
   fontRegular: PdfFont;
   fontBold: PdfFont;
   data: CrewJobPackData;
+  logo: EmbeddedPdfLogo | null;
   page!: PDFPage;
   cursorY = CONTENT_TOP;
   sectionTitle = '';
 
-  constructor(doc: PDFDocument, fontRegular: PdfFont, fontBold: PdfFont, data: CrewJobPackData) {
+  constructor(
+    doc: PDFDocument,
+    fontRegular: PdfFont,
+    fontBold: PdfFont,
+    data: CrewJobPackData,
+    logo: EmbeddedPdfLogo | null = null
+  ) {
     this.doc = doc;
     this.fontRegular = fontRegular;
     this.fontBold = fontBold;
     this.data = data;
+    this.logo = logo;
   }
 
   startPage(title: string) {
@@ -706,15 +724,36 @@ class CrewPackWriter {
       height: HEADER_H,
       color: INK
     });
-    page.drawText('CREW JOB PACK', {
-      x: MARGIN_X + 12,
+    const brand = this.data.brand;
+    let leftX = MARGIN_X + 12;
+    if (this.logo) {
+      const logoH = 24;
+      const logoW = Math.min(92, logoH * this.logo.aspectRatio);
+      page.drawRectangle({
+        x: leftX - 4,
+        y: top - 34,
+        width: logoW + 8,
+        height: logoH + 8,
+        color: WHITE
+      });
+      page.drawImage(this.logo.image, {
+        x: leftX,
+        y: top - 30,
+        width: logoW,
+        height: logoH
+      });
+      leftX += logoW + 14;
+    }
+    const packKicker = brand ? `${brand.tradingName.toUpperCase()}  |  CREW JOB PACK` : 'CREW JOB PACK';
+    page.drawText(fitToWidth(packKicker, this.fontBold, 7.5, 330), {
+      x: leftX,
       y: top - 15,
       size: 7.5,
       font: this.fontBold,
       color: LIGHT_BLUE
     });
-    page.drawText(fitToWidth(this.sectionTitle, this.fontBold, 13.5, 342), {
-      x: MARGIN_X + 12,
+    page.drawText(fitToWidth(this.sectionTitle, this.fontBold, 13.5, Math.max(130, 389 - leftX)), {
+      x: leftX,
       y: top - 36,
       size: 13.5,
       font: this.fontBold,
@@ -1320,32 +1359,20 @@ class CrewPackWriter {
     const pages = this.doc.getPages();
     pages.forEach((page, idx) => {
       page.drawLine({
-        start: { x: MARGIN_X, y: 36 },
-        end: { x: MARGIN_X + CONTENT_W, y: 36 },
+        start: { x: MARGIN_X, y: 48 },
+        end: { x: MARGIN_X + CONTENT_W, y: 48 },
         thickness: 0.6,
         color: RULE
       });
-      const left = fitToWidth(
-        `${this.data.projectNumber} - Crew job pack - ${this.data.generatedAt}`,
-        this.fontRegular,
-        7,
-        CONTENT_W - 80
-      );
-      page.drawText(left, {
-        x: MARGIN_X,
-        y: 24,
-        size: 7,
-        font: this.fontRegular,
-        color: MUTED
-      });
-      const pageLabel = `Page ${idx + 1} of ${pages.length}`;
-      const width = this.fontBold.widthOfTextAtSize(pageLabel, 7.5);
-      page.drawText(pageLabel, {
-        x: MARGIN_X + CONTENT_W - width,
-        y: 24,
-        size: 7.5,
-        font: this.fontBold,
-        color: INK
+      drawPdfBrandFooter({
+        page,
+        brand: this.data.brand,
+        fontRegular: this.fontRegular,
+        fontBold: this.fontBold,
+        marginX: MARGIN_X,
+        contentWidth: CONTENT_W,
+        leftLabel: `${this.data.projectNumber} - Crew job pack - ${this.data.generatedAt}`,
+        pageNumberLabel: `Page ${idx + 1} of ${pages.length}`
       });
     });
   }
@@ -1356,7 +1383,8 @@ export async function generateCrewJobPackPdf(params: CrewJobPackPdfParams): Prom
   const doc = await PDFDocument.create();
   const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const writer = new CrewPackWriter(doc, fontRegular, fontBold, data);
+  const logo = await embedPdfBrandLogo(doc, params.brand);
+  const writer = new CrewPackWriter(doc, fontRegular, fontBold, data, logo);
 
   writer.startPage('JOB SUMMARY');
   writer.jobSummary();

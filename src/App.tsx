@@ -68,7 +68,7 @@ import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
 import { FlashingDesigner } from './components/FlashingDesigner';
 import { AccountPage } from './components/AccountPage';
 import { AuthPage } from './components/AuthPage';
-import { SettingsPage } from './components/SettingsPage';
+import { SettingsPage, type SettingsSectionId } from './components/SettingsPage';
 import { AdminUsersPage } from './components/AdminUsersPage';
 import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
 import { AdminLearningPage } from './components/AdminLearningPage';
@@ -210,6 +210,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     isMobile ? 'status_board' : 'operation'
   );
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId | undefined>(undefined);
   const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
   const [activePortalProjectId, setActivePortalProjectId] = useState<string>(projects[0]?.id || '');
@@ -242,6 +243,12 @@ export default function App() {
     window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
   }, []);
+
+  const openSettings = (section?: SettingsSectionId) => {
+    setIsClientPortalMode(false);
+    setSettingsInitialSection(section);
+    setActiveTab('settings');
+  };
 
   const gmpQuotaBanner = gmpQuotaExceeded ? (
     <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
@@ -1553,6 +1560,7 @@ export default function App() {
               setIsClientPortalMode(false);
               setActiveTab('account');
             }}
+            onOpenSettings={() => openSettings()}
           />
         )}
 
@@ -1619,10 +1627,7 @@ export default function App() {
                     setActiveTab(isMobile ? 'status_board' : 'operation');
                   }}
                   onQuickNewJob={() => setIsNewJobModalOpen(true)}
-                  onOpenSettings={() => {
-                    setIsClientPortalMode(false);
-                    setActiveTab('settings');
-                  }}
+                  onOpenSettings={() => openSettings()}
                   onOpenAccount={() => {
                     setIsClientPortalMode(false);
                     setActiveTab('account');
@@ -1738,6 +1743,7 @@ export default function App() {
                       handleOpenProjectDetails(projectId);
                     }
                   }}
+                  onOpenSettings={() => openSettings('jobs')}
                 />
               )}
 
@@ -1817,6 +1823,7 @@ export default function App() {
                     setSelectedProjectId(projectId);
                     setActiveTab('projects');
                   }}
+                  onOpenSettings={() => openSettings('catalogue')}
                 />
               )}
 
@@ -1868,6 +1875,7 @@ export default function App() {
 
               {activeTab === 'settings' && (
                 <SettingsPage
+                  initialSection={settingsInitialSection}
                   onOpenCatalogue={() => setActiveTab('catalogue')}
                   onOpenAccount={() => setActiveTab('account')}
                   onOpenUsersAdmin={
@@ -1883,7 +1891,7 @@ export default function App() {
 
               {activeTab === 'account' && (
                 <AccountPage
-                  onOpenSettings={() => setActiveTab('settings')}
+                  onOpenSettings={() => openSettings()}
                   onOpenSignIn={() => setActiveTab('signin')}
                   onOpenAdminUsers={
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
@@ -1939,6 +1947,7 @@ export default function App() {
             onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
             onNavigateCompanyTab={(tab) => {
               setIsClientPortalMode(false);
+              if (tab === 'settings') setSettingsInitialSection(undefined);
               setActiveTab(tab);
             }}
             onOpenClientPortal={(projId) =>

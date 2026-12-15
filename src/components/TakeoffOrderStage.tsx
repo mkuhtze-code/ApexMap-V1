@@ -16,6 +16,7 @@ import {
   Printer,
   Receipt,
   Ruler,
+  Settings,
   ShoppingCart
 } from 'lucide-react';
 import {
@@ -43,6 +44,7 @@ import { extractModelMetrics } from '../utils/jobStages';
 import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 import { findSupplierBranch } from '../lib/suppliers';
 import {
   buildOrderSourceFromProject,
@@ -70,6 +72,7 @@ interface Props {
   onOpenFlashings: () => void;
   onPushToQuote: () => void;
   onOpenQuoteStage: () => void;
+  onOpenSettings?: () => void;
 }
 
 function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8;') {
@@ -91,10 +94,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   onOpenMeasureModel,
   onOpenFlashings,
   onPushToQuote,
-  onOpenQuoteStage
+  onOpenQuoteStage,
+  onOpenSettings
 }) => {
   const reduced = useReducedMotion();
   const companySettings = useCompanySettings();
+  const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const enabledDeliveryMethods = useMemo(
     () => getEnabledDeliveryMethods(companySettings),
     [companySettings]
@@ -404,7 +409,8 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         orderPack,
         longRunFacets,
         longRunFlashings,
-        generatedBy: activeMemberName
+        generatedBy: activeMemberName,
+        brand
       });
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
@@ -434,6 +440,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       clientName: project.clientName,
       siteAddress: project.siteAddress,
       generatedBy: activeMemberName,
+      brand,
       profiles: libraryProfiles,
       lines: orderPack.flashings.map((fl) => ({
         profileId: fl.profile_id,
@@ -471,6 +478,17 @@ export const TakeoffOrderStage: React.FC<Props> = ({
             <span className="text-xs font-mono text-slate-300 font-normal tabular-nums truncate">
               · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) · {project.colorName}
             </span>
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Open order settings"
+                aria-label="Open order settings"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[color:var(--bench-border)] bg-[var(--bench-surface)] text-slate-300 hover:text-white hover:border-sky-500/60 cursor-pointer shrink-0"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

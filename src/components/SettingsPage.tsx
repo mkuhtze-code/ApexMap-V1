@@ -14,6 +14,7 @@ import {
   Save,
   ShieldAlert,
   Sliders,
+  Store,
   Trash2,
   Truck,
   User as UserIcon
@@ -54,6 +55,8 @@ import {
   UserPreferences
 } from '../lib/userPreferences';
 import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
+import { SettingsHome } from './settings/SettingsHome';
+import { BusinessDetailsSection } from './settings/BusinessDetailsSection';
 import {
   linesToItems,
   milestonePercentTotal,
@@ -65,6 +68,7 @@ import {
 } from '../lib/proposalPreferences';
 
 export type SettingsSectionId =
+  | 'business'
   | 'personal'
   | 'company'
   | 'jobs'
@@ -135,6 +139,7 @@ const SECTION_DEFS: {
   adminOnly?: boolean;
   icon: React.FC<{ className?: string }>;
 }[] = [
+  { id: 'business', label: 'Business details', adminOnly: true, icon: Store },
   { id: 'personal', label: 'Personal', icon: UserIcon },
   { id: 'company', label: 'Company profile', adminOnly: true, icon: Building2 },
   { id: 'jobs', label: 'Jobs & pipeline', adminOnly: true, icon: FolderKanban },
@@ -145,8 +150,59 @@ const SECTION_DEFS: {
   { id: 'geometry', label: 'Geometry & site', adminOnly: true, icon: Compass }
 ];
 
+const SECTION_FACTS: Record<
+  SettingsSectionId,
+  { changes: string; fallback: string; editor: string }
+> = {
+  business: {
+    changes: 'Company identity, logo, bank details and quote/payment defaults on every document.',
+    fallback: 'Blank fields hide; legal name falls back to trading name; existing Archtech logo.',
+    editor: 'Admin'
+  },
+  personal: {
+    changes: 'Your name, phone, display density and starting pitch.',
+    fallback: 'Comfortable density · 22.5° pitch',
+    editor: 'Any staff user (own settings)'
+  },
+  company: {
+    changes: 'LBP supervision, workmanship warranty and default region/wind/exposure.',
+    fallback: 'Existing company profile defaults',
+    editor: 'Admin'
+  },
+  jobs: {
+    changes: 'Job types, board columns and default stage for new jobs.',
+    fallback: 'Existing job types and visible columns',
+    editor: 'Admin'
+  },
+  schedule: {
+    changes: 'Working days, hours, crew labels and schedule defaults.',
+    fallback: 'Existing schedule settings',
+    editor: 'Admin'
+  },
+  roll_forming: {
+    changes: 'Roll forming lead days, max run length and booking offset.',
+    fallback: 'Existing roll forming defaults',
+    editor: 'Admin'
+  },
+  delivery: {
+    changes: 'Delivery methods, default method and site access note.',
+    fallback: 'Existing delivery methods',
+    editor: 'Admin'
+  },
+  catalogue: {
+    changes: 'Catalogue defaults, suppliers, freight, margins and quote numbering.',
+    fallback: 'Existing catalogue and commercial defaults',
+    editor: 'Admin'
+  },
+  geometry: {
+    changes: 'Default pitch, profile family, E2 warning and site defaults.',
+    fallback: 'Existing geometry and site defaults',
+    editor: 'Admin'
+  }
+};
+
 export const SettingsPage: React.FC<SettingsPageProps> = ({
-  initialSection = 'personal',
+  initialSection,
   onOpenCatalogue,
   onOpenAccount,
   onOpenUsersAdmin,
@@ -164,10 +220,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   );
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
+    if (!initialSection) return isAdmin ? 'business' : 'personal';
     if (initialSection === 'personal') return 'personal';
     return isAdmin ? initialSection : 'personal';
   });
-  const [mobileView, setMobileView] = useState<'menu' | 'detail'>('menu');
+  const [mobileView, setMobileView] = useState<'menu' | 'detail'>(() =>
+    initialSection ? 'detail' : 'menu'
+  );
 
   // Personal state
   const [fullName, setFullName] = useState(profile?.full_name || 'Marcus Kuhtze');
@@ -246,6 +305,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const sectionSummary = (id: SettingsSectionId): string => {
     switch (id) {
+      case 'business': {
+        const bd = draftCompany.businessDetails;
+        const name = bd.legalName.trim() || draftCompany.companyProfile.tradeName || 'Archtech Roofing';
+        return `${name} · ${bd.email.trim() || 'No email'}`;
+      }
       case 'personal':
         return `${draftPersonal.uiDensity === 'compact' ? 'Compact' : 'Comfortable'} · ${draftPersonal.defaultPitchDeg}°`;
       case 'company':
@@ -368,6 +432,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     setDraftCompany((prev) => {
       switch (activeSection) {
+        case 'business':
+          return { ...prev, businessDetails: defaults.businessDetails };
         case 'company':
           return { ...prev, companyProfile: defaults.companyProfile };
         case 'jobs':
@@ -517,15 +583,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               onClick={() => setMobileView('menu')}
-              className="md:hidden min-h-[44px] px-2.5 -ml-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="min-h-[44px] px-2.5 -ml-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>Sections</span>
+              <span>All settings</span>
             </button>
           )}
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
-              Settings
+              {mobileView === 'menu' ? 'Settings' : currentSectionMeta.label}
             </h1>
             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
               <span>{ROLE_LABELS[activeRole]}</span>
@@ -571,14 +637,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </div>
 
-      {/* Main Split: Left Section Rail + Detail Panel */}
+      {mobileView === 'menu' ? (
+        <SettingsHome
+          sections={visibleSections.map((sec) => ({
+            ...sec,
+            summary: sectionSummary(sec.id)
+          }))}
+          isAdmin={isAdmin}
+          onSelect={handleSelectSection}
+          onOpenUsersAdmin={onOpenUsersAdmin}
+        />
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-[248px_1fr] gap-4 items-start">
         {/* Left Navigation (Always visible md+; Mobile visible when mobileView === 'menu') */}
         <nav
           aria-label="Settings sections"
-          className={`${
-            mobileView === 'menu' ? 'block' : 'hidden md:block'
-          } bg-white border border-slate-200 rounded-xl p-1.5 space-y-0.5`}
+          className="hidden md:block bg-white border border-slate-200 rounded-xl p-1.5 space-y-0.5"
         >
           {visibleSections.map((sec) => {
             const Icon = sec.icon;
@@ -656,12 +730,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">What it changes</div>
+              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+                {SECTION_FACTS[activeSection].changes}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Default</div>
+              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+                {SECTION_FACTS[activeSection].fallback}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Who can edit</div>
+              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+                {SECTION_FACTS[activeSection].editor}
+              </div>
+            </div>
+          </div>
+
           {companyDirty && !companyValidation.ok && (
             <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
               {companyValidation.errors.map((err) => (
                 <div key={err}>{err}</div>
               ))}
             </div>
+          )}
+
+          {/* 0. BUSINESS DETAILS */}
+          {activeSection === 'business' && isAdmin && (
+            <BusinessDetailsSection draft={draftCompany} onChange={setDraftCompany} />
           )}
 
           {/* 1. PERSONAL */}
@@ -808,21 +908,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 2. COMPANY PROFILE */}
           {activeSection === 'company' && isAdmin && (
             <div className="space-y-5">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                Trading name is edited once in Business details and used on every document.
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Trade Name *</label>
-                  <input
-                    type="text"
-                    value={draftCompany.companyProfile.tradeName}
-                    onChange={(e) =>
-                      setDraftCompany((c) => ({
-                        ...c,
-                        companyProfile: { ...c.companyProfile, tradeName: e.target.value }
-                      }))
-                    }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900"
-                  />
-                </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Workmanship Warranty (years)
@@ -1911,37 +2001,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div>
                   <div className="font-semibold text-slate-900">Commercial defaults</div>
                   <div className="text-slate-500">
-                    GST, quote validity, quote numbering, margin and deposit used by every quote and proposal.
+                    Quote numbering, margin, deposit and rounding used by every quote and proposal. GST rate, quote validity and default quote terms live in Business details.
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">GST Rate (%)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={50}
-                      step={0.5}
-                      value={draftCompany.commercial.gstPercent}
-                      onChange={(e) => updateCommercial({ gstPercent: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Quote Validity (days)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      step={1}
-                      value={draftCompany.commercial.quoteValidityDays}
-                      onChange={(e) => updateCommercial({ quoteValidityDays: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
-                    />
-                  </div>
-
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Deposit (%)</label>
                     <input
@@ -2200,16 +2264,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </button>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Terms of trade (printed on every proposal)
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={draftCompany.proposal.terms}
-                    onChange={(e) => updateProposal({ terms: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
-                  />
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                  Default quote terms are edited once in Business details and printed on every proposal.
                 </div>
               </div>
 
@@ -2554,6 +2610,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
         </section>
       </div>
+      )}
 
       {/* Mobile Sticky Save Bar (<= 15% height, only when dirty) */}
       {(isDirty || saveNotice) && (

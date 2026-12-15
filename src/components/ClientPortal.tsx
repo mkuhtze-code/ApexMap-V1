@@ -38,6 +38,13 @@ import {
 } from '../utils/quoteVersioning';
 import { acceptClientQuote, submitClientQuoteReply } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
+import { useCompanySettings } from '../hooks/useCompanySettings';
+import {
+  getBusinessAddressLine,
+  getBusinessContactLine,
+  getBusinessRegistrationLine,
+  resolveBusinessDocumentBrand
+} from '../lib/businessDetails';
 import { ClientPortalRoofView } from './portal/ClientPortalRoofView';
 import { WeatherTightSequence } from './portal/WeatherTightSequence';
 import { ScopeComplianceSection } from './portal/ScopeComplianceSection';
@@ -72,6 +79,8 @@ export const ClientPortal: React.FC<Props> = ({
   onUpdateQuote,
   onReturnToStaff
 }) => {
+  const companySettings = useCompanySettings();
+  const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const [selectedProjectId] = useState<string>(() => {
     if (activeProjectId) return activeProjectId;
     if (activeQuoteId) {
@@ -239,7 +248,7 @@ export const ClientPortal: React.FC<Props> = ({
     if (!activeQuote) return;
     const token = clientToken || activeQuote.clientToken;
     if (!token) {
-      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      showToast(`This quote has no secure link. Ask ${brand.tradingName} to issue the quote again.`, 'error');
       return;
     }
     const url = `${window.location.origin}/?quoteId=${activeQuote.id}&token=${token}`;
@@ -263,7 +272,7 @@ export const ClientPortal: React.FC<Props> = ({
 
     const token = clientToken || activeQuote.clientToken;
     if (!token) {
-      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      showToast(`This quote has no secure link. Ask ${brand.tradingName} to issue the quote again.`, 'error');
       return;
     }
 
@@ -306,7 +315,7 @@ export const ClientPortal: React.FC<Props> = ({
     if (!activeQuote) return null;
     const token = clientToken || activeQuote.clientToken;
     if (!token) {
-      showToast('This quote has no secure link. Ask Archtech to issue the quote again.', 'error');
+      showToast(`This quote has no secure link. Ask ${brand.tradingName} to issue the quote again.`, 'error');
       return null;
     }
     if (replySending) return null;
@@ -357,7 +366,7 @@ export const ClientPortal: React.FC<Props> = ({
     if (!shared) return;
     setIsRequestPricingModalOpen(false);
     setRequestNote('');
-    showToast('Current pricing request saved to Archtech estimating.', 'success');
+    showToast(`Current pricing request saved to ${brand.tradingName} estimating.`, 'success');
   };
 
   const handleRequestAmendment = async (e: React.FormEvent) => {
@@ -417,7 +426,7 @@ export const ClientPortal: React.FC<Props> = ({
     setMsgText('');
     setMsgPhotoUrl(undefined);
     setMsgPhotoName(undefined);
-    showToast('Message saved to your Archtech project lead.', 'success');
+    showToast(`Message saved to your ${brand.tradingName} project lead.`, 'success');
   };
 
   const handleDownloadHandoverPack = () => {
@@ -425,7 +434,7 @@ export const ClientPortal: React.FC<Props> = ({
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Archtech Handover Pack — ${project.siteAddress}</title>
+<title>${brand.tradingName} Handover Pack — ${project.siteAddress}</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; max-width: 780px; margin: 40px auto; padding: 0 20px; line-height: 1.5; }
   h1 { font-size: 22px; margin-bottom: 4px; }
@@ -436,7 +445,7 @@ export const ClientPortal: React.FC<Props> = ({
 </style>
 </head>
 <body>
-  <h1>Archtech Architectural Roofing — Owner Handover Pack</h1>
+  <h1>${brand.tradingName} — Owner Handover Pack</h1>
   <div class="muted">${project.siteAddress} · Prepared for ${project.clientName}</div>
 
   <h2>1. Roof Specification</h2>
@@ -448,16 +457,23 @@ export const ClientPortal: React.FC<Props> = ({
   </table>
 
   <h2>2. Licensed Building Practitioner &amp; Code Compliance</h2>
-  <p><strong>LBP Sign-off:</strong> Marcus Kuhtze · BP134821<br/>
+  <p><strong>LBP Sign-off:</strong> ${brand.lbpName || 'Licensed Building Practitioner'}${brand.lbpNumber ? ` · ${brand.lbpNumber}` : ''}<br/>
      <strong>Producer Statement (PS3):</strong> ${project.ps3Status.replace(/_/g, ' ')}<br/>
      <strong>Standards:</strong> Installed in accordance with NZBC E2/AS1 and the NZMRM Metal Roofing Code of Practice.</p>
 
   <h2>3. Warranties &amp; Care Guide</h2>
   <ul>
-    <li><strong>Workmanship:</strong> Archtech 10-Year Weather-Tight Workmanship Guarantee.</li>
+    <li><strong>Workmanship:</strong> ${brand.tradingName} ${brand.warrantyYears}-Year Weather-Tight Workmanship Guarantee.</li>
     <li><strong>Substrate &amp; Coating:</strong> ${compliance.coatingBrand} manufacturer warranty (${compliance.coatingGradeSummary}).</li>
     <li><strong>Maintenance:</strong> Wash unwashed coastal areas and eaves every 6–12 months with clean fresh water and soft bristle brush; clear gutters and valleys annually.</li>
   </ul>
+
+  <h2>4. Business Details</h2>
+  <p class="muted">
+    ${brand.legalName}${getBusinessRegistrationLine(brand) ? `<br/>${getBusinessRegistrationLine(brand)}` : ''}
+    ${getBusinessAddressLine(brand) ? `<br/>${getBusinessAddressLine(brand)}` : ''}
+    ${getBusinessContactLine(brand) ? `<br/>${getBusinessContactLine(brand)}` : ''}
+  </p>
 </body>
 </html>`;
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -537,13 +553,17 @@ export const ClientPortal: React.FC<Props> = ({
       <header className="sticky top-0 z-30 bg-surface/95 border-b border-line">
         <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
+            {brand.logoUrl ? (
+              <img src={brand.logoUrl} alt={brand.tradingName} className="h-6 w-auto max-w-[140px] object-contain shrink-0" />
+            ) : (
+              <ArchtechLogo variant="dark" className="h-6 w-auto object-left shrink-0" />
+            )}
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold text-ink tracking-tight truncate">
                 {project.siteAddress}
               </h1>
               <div className="text-[11px] text-muted truncate">
-                {project.clientName} · LBP Marcus Kuhtze BP134821 · NZBC E2/AS1 · 10-Yr Workmanship
+                {project.clientName}{brand.lbpNumber ? ` · LBP ${brand.lbpNumber}` : ''} · NZBC E2/AS1 · {brand.warrantyYears}-Yr Workmanship
               </div>
             </div>
           </div>
@@ -718,7 +738,7 @@ export const ClientPortal: React.FC<Props> = ({
               </div>
               <div className="text-[11px] text-muted mt-0.5">
                 {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
-                {compliance.selectedGaugeMm} · LBP BP134821
+                {compliance.selectedGaugeMm}{brand.lbpNumber ? ` · LBP ${brand.lbpNumber}` : ''}
               </div>
             </div>
             {openSections.scope ? (
@@ -1170,7 +1190,7 @@ export const ClientPortal: React.FC<Props> = ({
                       Owner Handover Pack ({addressHeadline})
                     </div>
                     <div className="text-[11px] text-muted mt-0.5">
-                      10-Yr Workmanship · Colorsteel® Care · LBP BP134821
+                      {brand.warrantyYears}-Yr Workmanship · Colorsteel® Care{brand.lbpNumber ? ` · LBP ${brand.lbpNumber}` : ''}
                     </div>
                   </div>
                   <button
@@ -1302,7 +1322,7 @@ export const ClientPortal: React.FC<Props> = ({
                   className="mt-0.5 rounded border-line-strong"
                 />
                 <span className="text-muted">
-                  I authorize Quote {activeQuote.quoteNumber} under Archtech Terms of Trade &amp; NZMRM standards.
+                  I authorize Quote {activeQuote.quoteNumber} under {brand.tradingName} Terms of Trade &amp; NZMRM standards.
                 </span>
               </label>
               <div className="flex justify-end gap-2 pt-3 border-t border-line">

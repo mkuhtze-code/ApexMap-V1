@@ -53,6 +53,7 @@ import {
   writeMaterialOrder
 } from '../../utils/orderWriter';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
+import { resolveBusinessDocumentBrand } from '../../lib/businessDetails';
 import {
   getDefaultDeliveryMethod,
   getDeliveryEtaLabel,
@@ -640,6 +641,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     clientName: project?.clientName || 'N/A',
     siteAddress: project?.siteAddress || 'Site Measure',
     generatedBy: profile?.full_name || activeMemberName,
+    brand: resolveBusinessDocumentBrand(companySettings),
     profiles: libraryProfiles,
     lines: flashingOrderLines
   });

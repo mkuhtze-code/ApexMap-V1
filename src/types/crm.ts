@@ -1185,6 +1185,37 @@ export interface SnaggingItem {
   notes?: string;
 }
 
+export type PurchaseOrderStatus =
+  | 'Draft'
+  | 'Ready to send'
+  | 'Sent'
+  | 'Part received'
+  | 'Received'
+  | 'Cancelled';
+
+export interface PurchaseOrderReceiptLine {
+  itemId: string;
+  itemDescription: string;
+  unit: string;
+  quantity: number;
+  invoiceUnitCostNZD?: number;
+}
+
+export interface PurchaseOrderReceipt {
+  id: string;
+  receivedAt: string;
+  receivedBy: string;
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  lines: PurchaseOrderReceiptLine[];
+  /** Cost ex GST for this receipt, from received quantity x invoice unit cost. */
+  subtotalExGst: number;
+  gst: number;
+  totalIncGst: number;
+  /** True when a received line has no entered invoice unit cost. */
+  costPending: boolean;
+}
+
 export interface OnsiteMaterialOrder {
   id: string;
   orderNumber: string;
@@ -1193,6 +1224,8 @@ export interface OnsiteMaterialOrder {
   orderedBy: string;
   supplier: string;
   orderDate: string;
+  requiredByDate?: string;
+  notes?: string;
   urgency: 'Standard Delivery' | 'Urgent Same-Day HIAB' | 'Foreman Branch Collection';
   items: {
     id: string;
@@ -1200,12 +1233,32 @@ export interface OnsiteMaterialOrder {
     category: string;
     quantity: number;
     unit: string;
+    /** Buy rate for one unit, GST exclusive. */
+    rateNZD?: number;
+    /** Quantity x rate, GST exclusive. */
+    lineTotalNZD?: number;
     urgencyReason?: string;
     /** Real supplier invoice cost for one unit, GST exclusive. */
     invoiceUnitCostNZD?: number;
   }[];
   deliverySiteAddress: string;
-  status: 'Draft' | 'Sent to The Roofing Store' | 'Dispatched / In Transit' | 'Received On Site';
+  /** Where the supplier delivers: the job site or the Archtech yard. */
+  deliveryDestination?: 'site' | 'yard';
+  deliveryAddress?: string;
+  /** GST rate applied to this PO, copied from the GST setting when saved. */
+  gstPercent?: number;
+  status: 'Draft' | 'Ready to send' | 'Sent' | 'Part received' | 'Received' | 'Cancelled' | 'Sent to The Roofing Store' | 'Dispatched / In Transit' | 'Received On Site';
+  /** Send evidence recorded by staff. */
+  sentAt?: string;
+  sentBy?: string;
+  sentChannel?: string;
+  sentTo?: string;
+  sentNote?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
+  /** Receipts recorded as goods arrive. Each receipt is counted once. */
+  receipts?: PurchaseOrderReceipt[];
   deliveryEta?: string;
   /** Supplier invoice number recorded when the order is received. */
   invoiceNumber?: string;

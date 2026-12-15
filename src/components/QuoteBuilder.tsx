@@ -2490,15 +2490,15 @@ export const QuoteBuilder: React.FC<Props> = ({
       .map((section) => section.id)
   );
 
-  const btn = 'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-md border border-line bg-raised text-ink text-[12px] font-semibold hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap';
-  const btnPrimary = 'inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-md border border-cobalt bg-cobalt text-white text-[12px] font-semibold hover:bg-cobalt-hover transition-colors cursor-pointer whitespace-nowrap';
+  const btn = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg sm:rounded-md border border-line bg-raised text-ink text-[12px] font-semibold hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap';
+  const btnPrimary = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg sm:rounded-md border border-cobalt bg-cobalt text-white text-[12px] font-semibold hover:bg-cobalt-hover transition-colors cursor-pointer whitespace-nowrap';
   const micro = 'text-[11px] font-semibold uppercase tracking-[0.06em] text-muted';
 
   if (viewMode === 'client_portal') {
     return createPortal(
       <div className="proposal-print-root fixed inset-0 z-40 bg-paper overflow-y-auto print:static print:overflow-visible print:bg-white">
         <div className="sticky top-0 z-10 bg-surface border-b border-line print:hidden">
-          <div className="mx-auto max-w-[1160px] px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
+          <div className="mx-auto max-w-[1160px] px-4 sm:px-6 min-h-14 sm:h-12 flex items-center justify-between gap-3">
             <span className={`${micro}`}>{activeQuote.quoteNumber} · Proposal preview</span>
             <button
               type="button"
@@ -2560,7 +2560,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 aria-label="Select quote"
                 value={activeQuote.id}
                 onChange={(e) => setSelectedQuoteId(e.target.value)}
-                className="bg-surface border border-line text-ink rounded-md px-2.5 h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
+                className="bg-surface border border-line text-ink rounded-md px-2.5 min-h-[44px] sm:min-h-0 sm:h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
               >
                 {(scopedProject ? projectQuotes : quotes).map((q) => {
                   const effStatus = getEffectiveQuoteStatus(q);
@@ -2576,7 +2576,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onBackToJob(matchingProject.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md text-[12px] font-semibold text-ink-2 bg-surface border border-line hover:bg-raised transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:h-8 rounded-md text-[12px] font-semibold text-ink-2 bg-surface border border-line hover:bg-raised transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to job</span>
@@ -2695,7 +2695,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleIssueAndSend}
-                  className={btnPrimary}
+                  className={rows.length === 0 ? btn : btnPrimary}
                   title="Issue quote, set to Sent, and copy secure client portal link"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -2721,15 +2721,15 @@ export const QuoteBuilder: React.FC<Props> = ({
                     onClick={() => setIsQuoteActionsOpen(false)}
                   >
                     <div className="py-1">
-                      <button type="button" onClick={handleSaveDraft} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={handleSaveDraft} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Check className="w-3.5 h-3.5 text-muted" />
                         <span>Save draft</span>
                       </button>
-                      <button type="button" onClick={() => setIsApexStudioModalOpen(true)} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={() => setIsApexStudioModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Compass className="w-3.5 h-3.5 text-cobalt" />
                         <span>Open ExactRoofing Studio</span>
                       </button>
-                      <button type="button" onClick={() => setIsSmartTakeoffModalOpen(true)} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={() => setIsSmartTakeoffModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Sparkles className="w-3.5 h-3.5 text-muted" />
                         <span>Smart Scope Takeoff</span>
                       </button>
@@ -2737,7 +2737,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onOpenClientPortalQuote(activeQuote.id, activeQuote.projectId)}
-                          className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
+                          className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-muted" />
                           <span>Open Client Portal</span>
@@ -2746,11 +2746,11 @@ export const QuoteBuilder: React.FC<Props> = ({
                     </div>
 
                     <div className="py-1">
-                      <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Plus className="w-3.5 h-3.5 text-cobalt" />
                         <span>New version (v{(activeQuote.version || 1) + 1})</span>
                       </button>
-                      <button type="button" onClick={() => setIsCompareModalOpen(true)} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={() => setIsCompareModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <GitCompare className="w-3.5 h-3.5 text-muted" />
                         <span>Compare versions</span>
                       </button>
@@ -2758,7 +2758,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                         type="button"
                         onClick={handleRecalculateCurrentMatrix}
                         disabled={!canApplyPriceMatrix(activeQuote)}
-                        className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer disabled:opacity-40"
+                        className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer disabled:opacity-40"
                       >
                         <Calculator className="w-3.5 h-3.5 text-cobalt" />
                         <span>Update against price matrix</span>
@@ -2770,22 +2770,22 @@ export const QuoteBuilder: React.FC<Props> = ({
                           setSwitchMaterial(activeQuote.material || 'The Roofing Store MagnaFlow®');
                           setIsSwitchSpecModalOpen(true);
                         }}
-                        className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
+                        className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
                       >
                         <Sliders className="w-3.5 h-3.5 text-muted" />
                         <span>Switch profile / material</span>
                       </button>
-                      <button type="button" onClick={handleCopyClientLink} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={handleCopyClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Copy className="w-3.5 h-3.5 text-muted" />
                         <span>Copy client proposal link</span>
                       </button>
                       {activeQuote.clientToken && activeQuote.status !== 'accepted' && (
                         <>
-                          <button type="button" onClick={handleReissueClientLink} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                          <button type="button" onClick={handleReissueClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                             <RotateCcw className="w-3.5 h-3.5 text-cobalt" />
                             <span>Reissue client link</span>
                           </button>
-                          <button type="button" onClick={handleRevokeClientLink} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-danger cursor-pointer">
+                          <button type="button" onClick={handleRevokeClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-danger cursor-pointer">
                             <Lock className="w-3.5 h-3.5" />
                             <span>Revoke client link</span>
                           </button>
@@ -2821,11 +2821,11 @@ export const QuoteBuilder: React.FC<Props> = ({
                     )}
 
                     <div className="py-1">
-                      <button type="button" onClick={() => setIsOneDriveModalOpen(true)} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={() => setIsOneDriveModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Cloud className="w-3.5 h-3.5 text-cobalt" />
                         <span>OneDrive cloud folders</span>
                       </button>
-                      <button type="button" onClick={handleExportExcel} className="w-full text-left px-3 py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
+                      <button type="button" onClick={handleExportExcel} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
                         <Download className="w-3.5 h-3.5 text-success" />
                         <span>Export to Excel (.CSV)</span>
                       </button>
@@ -2990,7 +2990,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setViewMode('spreadsheet')}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-8 text-[12px] font-semibold text-ink bg-raised border border-line rounded-md hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:h-8 text-[12px] font-semibold text-ink bg-raised border border-line rounded-md hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-muted" />
                     <span>Open editor</span>
@@ -3155,14 +3155,14 @@ export const QuoteBuilder: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={handleExportExcel}
-                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2 h-7 hover:bg-sunken cursor-pointer"
+                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2.5 min-h-[44px] sm:min-h-0 sm:h-7 hover:bg-sunken cursor-pointer"
                     >
                       Export CSV
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsOneDriveModalOpen(true)}
-                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2 h-7 hover:bg-sunken cursor-pointer"
+                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2.5 min-h-[44px] sm:min-h-0 sm:h-7 hover:bg-sunken cursor-pointer"
                     >
                       OneDrive
                     </button>
@@ -3202,7 +3202,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('summary')}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-[12px] font-semibold text-ink bg-raised border border-line hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-md text-[12px] font-semibold text-ink bg-raised border border-line hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to quote</span>

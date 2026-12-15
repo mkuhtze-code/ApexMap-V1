@@ -453,7 +453,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={onPushToQuote}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>Build Quote</span>
                   <ArrowRight className="w-3.5 h-3.5" />

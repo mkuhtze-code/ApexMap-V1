@@ -529,14 +529,14 @@ export const JobShell: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onSelectStage('measure_model')}
-                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
+                  className={`min-h-[44px] sm:min-h-[28px] px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
                 >
                   Measure
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectStage('takeoff_order')}
-                  className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
+                  className={`min-h-[44px] sm:min-h-[28px] px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
                 >
                   Order
                 </button>

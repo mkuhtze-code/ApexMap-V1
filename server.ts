@@ -47,6 +47,14 @@ import {
   submitClientQuoteReply,
   syncClientQuotes
 } from './src/server/quoteStore';
+import {
+  VariationStoreError,
+  approveClientVariation,
+  declineClientVariation,
+  getClientVariation,
+  publishClientVariation,
+  syncClientVariations
+} from './src/server/variationStore';
 import { requireStaffActor } from './src/server/staffAuth';
 import {
   NumberingError,
@@ -2677,6 +2685,133 @@ app.post('/api/client-quotes/:quoteId/replies', async (req, res) => {
     }
     console.error('Client quote reply error:', error);
     return res.status(500).json({ ok: false, error: 'Your reply could not be saved.' });
+  }
+});
+
+
+function variationErrorStatus(error: VariationStoreError): number {
+  if (error.code === 'not_found') return 404;
+  if (error.code === 'expired') return 410;
+  if (error.code === 'revoked') return 410;
+  if (error.code === 'conflict') return 409;
+  if (error.code === 'invalid') return 400;
+  return 500;
+}
+
+app.post('/api/client-variations', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) return res.status(401).json({ ok: false, error: auth.reason });
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? (req.body as { variation?: unknown; project?: unknown })
+    : {};
+  try {
+    const record = await publishClientVariation(
+      body.variation as Parameters<typeof publishClientVariation>[0],
+      body.project as Parameters<typeof publishClientVariation>[1]
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof VariationStoreError) {
+      return res.status(variationErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client variation publish error:', error);
+    return res.status(500).json({ ok: false, error: 'The variation link could not be saved.' });
+  }
+});
+
+app.get('/api/client-variations/sync', async (req, res) => {
+  const auth = await requireStaffActor(req);
+  if (!auth.ok) return res.status(401).json({ ok: false, error: auth.reason });
+  const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
+  const ids = rawIds.split(',').map((id) => id.trim()).filter(Boolean).slice(0, 100);
+  try {
+    const variations = await syncClientVariations(ids);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, variations });
+  } catch (error) {
+    if (error instanceof VariationStoreError) {
+      return res.status(variationErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client variation sync error:', error);
+    return res.status(500).json({ ok: false, error: 'Client variation activity could not be loaded.' });
+  }
+});
+
+app.get('/api/client-variations/:variationId', async (req, res) => {
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!allowClientQuoteAttempt(`var-load:${req.ip}:${req.params.variationId}`)) {
+    return res.status(429).json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
+  try {
+    const record = await getClientVariation(req.params.variationId, token);
+    if (!record) {
+      return res.status(404).json({ ok: false, error: 'This variation link is not valid. Ask for a new link.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof VariationStoreError) {
+      return res.status(variationErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client variation load error:', error);
+    return res.status(500).json({ ok: false, error: 'The variation could not be loaded.' });
+  }
+});
+
+app.post('/api/client-variations/:variationId/approve', async (req, res) => {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? (req.body as Record<string, unknown>)
+    : {};
+  if (!allowClientQuoteAttempt(`var-approve:${req.ip}:${req.params.variationId}`)) {
+    return res.status(429).json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
+  try {
+    const record = await approveClientVariation({
+      variationId: req.params.variationId,
+      token: typeof body.token === 'string' ? body.token : '',
+      clientName: typeof body.clientName === 'string' ? body.clientName : '',
+      clientEmail: typeof body.clientEmail === 'string' ? body.clientEmail : '',
+      termsAgreed: body.termsAgreed === true,
+      note: typeof body.note === 'string' ? body.note : undefined,
+      ipAddress: req.ip,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof VariationStoreError) {
+      return res.status(variationErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client variation approve error:', error);
+    return res.status(500).json({ ok: false, error: 'The variation could not be approved.' });
+  }
+});
+
+app.post('/api/client-variations/:variationId/decline', async (req, res) => {
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? (req.body as Record<string, unknown>)
+    : {};
+  if (!allowClientQuoteAttempt(`var-decline:${req.ip}:${req.params.variationId}`)) {
+    return res.status(429).json({ ok: false, error: 'Too many attempts. Wait a few minutes and try again.' });
+  }
+  try {
+    const record = await declineClientVariation({
+      variationId: req.params.variationId,
+      token: typeof body.token === 'string' ? body.token : '',
+      clientName: typeof body.clientName === 'string' ? body.clientName : undefined,
+      clientEmail: typeof body.clientEmail === 'string' ? body.clientEmail : undefined,
+      reason: typeof body.reason === 'string' ? body.reason : undefined,
+      ipAddress: req.ip
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, ...record });
+  } catch (error) {
+    if (error instanceof VariationStoreError) {
+      return res.status(variationErrorStatus(error)).json({ ok: false, error: error.message });
+    }
+    console.error('Client variation decline error:', error);
+    return res.status(500).json({ ok: false, error: 'The variation could not be declined.' });
   }
 });
 

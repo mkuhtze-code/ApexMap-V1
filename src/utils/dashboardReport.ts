@@ -2,6 +2,7 @@ import type { Lead, Project, Quote } from '../types/crm';
 import type { OperationPulse } from '../ops/signals';
 import { resolveJobWorkflowStage } from '../ops/signals';
 import { evaluateQuoteFollowUp, toIsoDay } from './quoteFollowUp';
+import { approvedVariationSummary } from './variations';
 
 export type DashboardPeriod = 'this_month' | 'last_30_days' | 'this_quarter' | 'this_year';
 
@@ -186,9 +187,8 @@ function isOpenQuote(quote: Quote): boolean {
 
 function approvedVariationValue(project?: Project): number {
   if (!project) return 0;
-  return (project.variations || [])
-    .filter((variation) => variation.status === 'approved')
-    .reduce((sum, variation) => sum + (Number(variation.amountNZD) || 0), 0);
+  // Uses the latest approved edition of each variation, never double-counts versions.
+  return approvedVariationSummary(project).totals.subtotalExGst;
 }
 
 function quoteSellExGst(quote: Quote, project?: Project): number {

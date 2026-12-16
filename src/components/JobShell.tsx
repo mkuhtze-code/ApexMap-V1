@@ -607,6 +607,7 @@ export const JobShell: React.FC<Props> = ({
                 initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
                 initialProjectId={project.id}
                 onOpenSettings={onOpenSettings}
+                onOpenLiveJobCard={() => onSelectStage('site_install')}
               />
             </div>
           </motion.div>
@@ -618,10 +619,10 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4 space-y-3"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4 space-y-2.5"
           >
             {/* Compact Today's Plan + Switcher Bar */}
-            <div className="max-w-7xl mx-auto bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2.5">
+            <div className="max-w-7xl mx-auto bg-surface border border-line rounded-lg p-3 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
                   <motion.button
@@ -630,8 +631,8 @@ export const JobShell: React.FC<Props> = ({
                     onClick={() => setInstallMode('progress')}
                     className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'progress'
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-[var(--bench-input)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
+                        ? 'bg-cobalt text-white'
+                        : 'bg-raised text-ink-2 hover:text-ink border border-line'
                     }`}
                   >
                     <ClipboardList className="w-3.5 h-3.5 shrink-0" />
@@ -643,8 +644,8 @@ export const JobShell: React.FC<Props> = ({
                     onClick={() => setInstallMode('field')}
                     className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       installMode === 'field'
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-[var(--bench-input)] text-slate-300 hover:text-white border border-[color:var(--bench-border)]'
+                        ? 'bg-cobalt text-white'
+                        : 'bg-raised text-ink-2 hover:text-ink border border-line'
                     }`}
                   >
                     <Smartphone className="w-3.5 h-3.5 shrink-0" />
@@ -653,7 +654,7 @@ export const JobShell: React.FC<Props> = ({
                 </div>
 
                 {planSavedToast && (
-                  <span className="text-xs text-emerald-400 flex items-center gap-1">
+                  <span className="text-xs text-success flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Updated Today&apos;s Plan for portal</span>
                   </span>
@@ -663,28 +664,28 @@ export const JobShell: React.FC<Props> = ({
               {/* Publish Today's Plan */}
               <form
                 onSubmit={handlePublishTodaysPlan}
-                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-[color:var(--bench-border)]"
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-line"
               >
                 <input
                   type="text"
                   value={todayPlanText}
                   onChange={(e) => setTodayPlanText(e.target.value)}
                   placeholder="Today's plan for crew & portal..."
-                  className="flex-1 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
+                  className="flex-1 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-md bg-raised border border-line text-xs text-ink placeholder:text-muted focus:outline-none focus:border-cobalt"
                 />
-                <label className="flex items-center gap-2 text-xs text-slate-200 px-2 min-h-[44px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-ink-2 px-2 min-h-[44px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sharePlanWithClient}
                     onChange={(e) => setSharePlanWithClient(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-600 bg-[var(--bench-input)]"
+                    className="w-4 h-4 rounded border-line-strong bg-surface accent-cobalt"
                   />
                   <span>Show on Client Portal</span>
                 </label>
                 <motion.button
                   type="submit"
                   {...getPressableProps(reduced)}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-md bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Post Update</span>
@@ -692,7 +693,13 @@ export const JobShell: React.FC<Props> = ({
               </form>
             </div>
 
-            <div className="max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5">
+            <div
+              className={
+                installMode === 'progress'
+                  ? 'max-w-7xl mx-auto text-ink'
+                  : 'max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5'
+              }
+            >
               {installMode === 'progress' ? (
                 <ProjectProgress
                   projects={projects}

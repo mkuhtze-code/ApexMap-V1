@@ -86,6 +86,7 @@ import { ExactRoofingHub } from './components/exactroofing/ExactRoofingHub';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useDeviceDetection } from './hooks/useDeviceDetection';
 import { applyBomToQuoteObject } from './utils/exactRoofingBomBridge';
+import { createProjectFromAcceptedQuote, openLiveJobCardOnAcceptance } from './utils/liveJobCard';
 import { buildQuoteMetaFacts } from './lib/quoteFacts';
 import {
   buildBlankDraftQuoteForProject,
@@ -199,10 +200,16 @@ export default function App() {
   });
   const quotesRef = useRef<Quote[]>(quotes);
   const syncQuoteMetadataRef = useRef<(quote: Quote) => void>(() => undefined);
+  const projectsRef = useRef<Project[]>(projects);
+  const handleUpdateProjectRef = useRef<(updated: Project) => void>(() => undefined);
 
   useEffect(() => {
     quotesRef.current = quotes;
   }, [quotes]);
+
+  useEffect(() => {
+    projectsRef.current = projects;
+  }, [projects]);
 
   const [emailRules, setEmailRules] = useState<EmailAutomationRule[]>(() => {
     const saved = localStorage.getItem('archtech_email_rules');
@@ -670,24 +677,38 @@ export default function App() {
         if (acceptedNow.length > 0) {
           const accepted = acceptedNow[0];
           const localQuote = quotesRef.current.find((quote) => quote.id === accepted.id);
+          const acceptedQuote = updatedById.get(accepted.id);
+          const project = localQuote?.projectId
+            ? projectsRef.current.find((item) => item.id === localQuote.projectId)
+            : undefined;
+          const openedProject = acceptedQuote
+            ? project
+              ? openLiveJobCardOnAcceptance(project, acceptedQuote, {
+                  openedAt: accepted.acceptedAt,
+                  source: 'client_link'
+                })
+              : createProjectFromAcceptedQuote(acceptedQuote, {
+                  openedAt: accepted.acceptedAt,
+                  source: 'client_link'
+                })
+            : undefined;
+          if (openedProject) {
+            handleUpdateProjectRef.current(openedProject);
+          }
           setClientQuoteNotice(
             `${localQuote?.quoteNumber || 'A quote'} was accepted by ${
               accepted.acceptedBy?.name || localQuote?.clientName || 'the client'
-            }.`
+            }.${openedProject ? ' Job card opened live.' : ''}`
           );
-          if (localQuote?.projectId) {
-            setProjects((prev) =>
-              prev.map((project) =>
-                project.id === localQuote.projectId
-                  ? {
-                      ...project,
-                      currentAcceptedQuoteId: localQuote.id,
-                      contractValueNZD: localQuote.totalNZD,
-                      clientAccountActivated: true
-                    }
-                  : project
-              )
-            );
+          if (openedProject) {
+            setSelectedProjectId(openedProject.id);
+            setSelectedQuoteId(localQuote?.id);
+            setPrefillQuoteLead(null);
+            setIsClientPortalMode(false);
+            setRecentNav(recordRecentJob(openedProject.id));
+            writeLastStageForJob(openedProject.id, 'site_install');
+            setActiveTool('site_install');
+            setActiveTab('projects');
           }
         }
       } catch {
@@ -696,7 +717,7 @@ export default function App() {
     };
 
     void syncClientActivity();
-    const timer = window.setInterval(syncClientActivity, 30000);
+    const timer = window.setInterval(syncClientActivity, 10000);
     const onFocus = () => {
       void syncClientActivity();
     };
@@ -957,7 +978,9 @@ export default function App() {
   const handleUpdateProject = (updated: Project) => {
     const previousProject = projects.find((p) => p.id === updated.id);
     setProjects((prev) =>
-      prev.map((p) => (p.id === updated.id ? updated : p))
+      prev.some((p) => p.id === updated.id)
+        ? prev.map((p) => (p.id === updated.id ? updated : p))
+        : [updated, ...prev]
     );
 
     const actorId = supabaseUser?.id || profile?.id;
@@ -1012,6 +1035,8 @@ export default function App() {
       }
     });
   };
+
+  handleUpdateProjectRef.current = handleUpdateProject;
 
   const handleAddProject = async (
     newProject: Project,
@@ -1972,6 +1997,10 @@ export default function App() {
                   onBackToJob={(projectId) => {
                     setSelectedProjectId(projectId);
                     setActiveTab('projects');
+                  }}
+                  onOpenLiveJobCard={(projectId) => {
+                    setSelectedProjectId(projectId);
+                    handleSelectTool('site_install', projectId);
                   }}
                   onOpenSettings={() => openSettings('catalogue')}
                 />

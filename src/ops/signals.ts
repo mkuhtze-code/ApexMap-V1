@@ -14,6 +14,7 @@ import {
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { getAssignableRoofLinesMultiLevel } from '../utils/exactRoofingEngine';
 import { getQuotesForProject } from '../utils/projectScoping';
+import { resolveJobContractValue } from '../utils/jobContract';
 import { evaluateTakeoffCompleteness } from '../utils/takeoffCompleteness';
 import { extractModelMetrics, getJobAddressHeadline, JobStageId } from '../utils/jobStages';
 import {
@@ -678,8 +679,7 @@ export function buildJobSignal(
 
   const scheduleLabel = deriveScheduleLabel(project);
 
-  const contractValueNZD =
-    acceptedQuote?.totalNZD || project.contractValueNZD || activeQuote?.totalNZD || 0;
+  const contractValueNZD = resolveJobContractValue(project, quotes).contractValueIncGst;
 
   const updatedAt =
     model?.lastUpdatedAt ||

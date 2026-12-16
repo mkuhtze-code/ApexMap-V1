@@ -32,6 +32,7 @@ import { buildClientProject, buildClientQuote } from '../utils/clientQuotePayloa
 import { buildQuoteMetaFacts, quoteFactsToRow } from '../lib/quoteFacts';
 import { formatQuoteVersion, quoteContentFingerprint } from '../utils/quoteImmutability';
 import { acceptQuoteByClient } from '../utils/quoteVersioning';
+import { persistAcceptedJobForProject } from './liveJobStore';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
 export interface StoredClientQuote {
@@ -467,6 +468,13 @@ async function writeRecord(record: StoredClientQuoteRecord): Promise<void> {
       );
     }
     await updateQuoteMetaFromClientRecord(record);
+    if (record.quote.status === 'accepted') {
+      await persistAcceptedJobForProject(
+        record.quote.projectId || record.project.id,
+        record.quote,
+        { openedAt: record.acceptedAt }
+      );
+    }
     return;
   }
 
@@ -747,7 +755,7 @@ export async function acceptClientQuote(params: {
       params.clientEmail.trim(),
       params.notes,
       record.project,
-      { ipAddress: params.ipAddress }
+      { ipAddress: params.ipAddress, source: 'client_link' }
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The quote could not be accepted.';

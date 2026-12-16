@@ -184,6 +184,8 @@ interface Props {
   initialProjectId?: string;
   onBackToJob?: (projectId: string) => void;
   onOpenSettings?: () => void;
+  /** Opens the live job card straight after a quote is marked accepted. */
+  onOpenLiveJobCard?: (projectId: string) => void;
 }
 
 export const QuoteBuilder: React.FC<Props> = ({
@@ -201,7 +203,8 @@ export const QuoteBuilder: React.FC<Props> = ({
   initialQuoteId,
   initialProjectId,
   onBackToJob,
-  onOpenSettings
+  onOpenSettings,
+  onOpenLiveJobCard
 }) => {
   const companySettings = useCompanySettings();
   const { activeRole, authorityOverrides } = useAuth();
@@ -1434,16 +1437,14 @@ export const QuoteBuilder: React.FC<Props> = ({
             );
           });
       }
-      if (project && onUpdateProject) {
-        onUpdateProject({
-          ...updatedProject,
-          clientAccountActivated: true,
-          contractValueNZD: activeQuote.totalNZD,
-          currentAcceptedQuoteId: activeQuote.id
-        });
+      if (onUpdateProject) {
+        onUpdateProject(updatedProject);
       }
       setIsAcceptModalOpen(false);
       showMatrixToast(`Quote ${activeQuote.quoteNumber} formally accepted & locked! Total: ${formatNZD(activeQuote.totalNZD)}.`, 'success');
+      if (updatedProject.id) {
+        onOpenLiveJobCard?.(updatedProject.id);
+      }
       return true;
     } catch (err) {
       showMatrixToast(

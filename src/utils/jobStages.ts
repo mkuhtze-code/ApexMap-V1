@@ -4,6 +4,7 @@ import {
   RoofComplianceEvaluation
 } from '../data/nzRoofingProfiles';
 import { getQuotesForProject } from './projectScoping';
+import { resolveJobContractValue } from './jobContract';
 
 export type JobStageId =
   | 'site_context'
@@ -387,7 +388,7 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
     materialOrderCount,
     activeQuote,
     projectQuotes,
-    contractTotalNZD: acceptedQuote?.totalNZD || project.contractValueNZD || activeQuote?.totalNZD || 0,
+    contractTotalNZD: resolveJobContractValue(project, projectQuotes).contractValueIncGst,
     compliance,
     conflicts,
     stageStatuses,

@@ -2,6 +2,7 @@ import { Quote, QuoteStatus, QuoteAuditEntry, MasterPricingCatalogue, RoofingPro
 import { regenerateQuoteVersionWithMatrix } from './pricingMatrix';
 import { calculateValidityDate, getCommercialSettings } from '../lib/commercial';
 import { addCalendarDaysIso, normalizeFollowUpDays } from './quoteFollowUp';
+import { createProjectFromAcceptedQuote, openLiveJobCardOnAcceptance } from './liveJobCard';
 
 /**
  * Calculates the validity date from issueDate, using the company's validity days
@@ -325,7 +326,7 @@ export function acceptQuoteByClient(
   clientEmail: string,
   notes?: string,
   project?: Project,
-  context?: { ipAddress?: string }
+  context?: { ipAddress?: string; source?: 'client_link' | 'staff' }
 ): { updatedQuote: Quote; updatedProject: Project } {
   if (isQuoteExpired(quote)) {
     const days = getCommercialSettings().quoteValidityDays;
@@ -361,38 +362,24 @@ export function acceptQuoteByClient(
     auditTrail: [auditEntry, ...(quote.auditTrail || [])]
   };
 
-  const updatedProject: Project = project ? {
-    ...project,
-    contractValueNZD: quote.totalNZD,
-    currentAcceptedQuoteId: quote.id,
-    clientAccountActivated: true
-  } : ({
-    id: quote.projectId || 'proj-auto',
-    projectNumber: 'ARCH-PROJ-AUTO',
-    title: quote.title,
-    clientName: clientName,
-    clientEmail: clientEmail,
-    architect: quote.architect || 'Archtech Architectural Studio',
-    headContractor: 'Macrennie Commercial',
-    siteAddress: quote.siteAddress || 'Site Address',
-    region: 'Auckland',
-    roofAreaM2: quote.roofAreaM2,
-    profile: quote.profile,
-    material: quote.material,
-    colorName: quote.colorName,
-    windZone: quote.windZone,
-    exposureZone: quote.exposureZone,
-    contractValueNZD: quote.totalNZD,
-    startDate: nowIso.split('T')[0],
-    targetCompletionDate: calculateQuoteValidUntil(nowIso.split('T')[0]),
-    progressPercent: 5,
-    status: 'pre_construction',
-    milestones: [],
-    photos: [],
-    variations: [],
-    clientAccountActivated: true,
-    currentAcceptedQuoteId: quote.id
-  } as unknown as Project);
+  const source = context?.source || 'staff';
+  // The accepted quote opens the live job card at once: stage, start checklist,
+  // accepted scope and an activity entry. No staff step is needed.
+  const updatedProject = project
+    ? openLiveJobCardOnAcceptance(
+        {
+          ...project,
+          contractValueNZD: quote.totalNZD,
+          currentAcceptedQuoteId: quote.id,
+          clientAccountActivated: true
+        },
+        updatedQuote,
+        { openedAt: nowIso, source }
+      )
+    : createProjectFromAcceptedQuote(updatedQuote, {
+        openedAt: nowIso,
+        source
+      });
 
   return { updatedQuote, updatedProject };
 }

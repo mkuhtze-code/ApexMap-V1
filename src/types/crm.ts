@@ -196,7 +196,7 @@ export type JobWorkflowStage =
 export interface JobChecklistItem {
   id: string;
   label: string;
-  category: 'Substrate & Framing' | 'Underlay & Thermal' | 'Roll-forming & Trays' | 'Clips & Seaming' | 'Flashings & Penetrations' | 'Safety & Edge Protection' | 'Custom Site Check' | 'Clean Down' | 'Trays & Seaming';
+  category: 'Pre-Start' | 'Substrate & Framing' | 'Underlay & Thermal' | 'Roll-forming & Trays' | 'Clips & Seaming' | 'Flashings & Penetrations' | 'Safety & Edge Protection' | 'Custom Site Check' | 'Clean Down' | 'Trays & Seaming';
   completed?: boolean;
   status: 'pass' | 'fail' | 'na' | 'pending';
   notes?: string;
@@ -406,6 +406,26 @@ export interface ProjectSalesOrder {
   updatedAt?: string;
 }
 
+export interface AcceptedQuoteLine {
+  section?: string;
+  description: string;
+  quantity?: number;
+  unit?: string;
+  totalNZD: number;
+}
+
+/** Client-safe snapshot of the accepted quote, kept with the live job card. */
+export interface AcceptedQuoteSnapshot {
+  quoteId: string;
+  quoteNumber: string;
+  version: number;
+  totalNZD: number;
+  subtotalNZD?: number;
+  acceptedAt?: string;
+  acceptedByName?: string;
+  lines: AcceptedQuoteLine[];
+}
+
 export interface Project {
   id: string;
   leadId?: string;
@@ -444,6 +464,8 @@ export interface Project {
   clientAccountActivated?: boolean;
   clientPortalToken?: string;
   currentAcceptedQuoteId?: string;
+  /** Accepted scope and total, copied when the quote opens the live job card. */
+  acceptedQuoteSnapshot?: AcceptedQuoteSnapshot;
 
   // Running Financials & Client Invoices
   invoices?: ProjectInvoice[];

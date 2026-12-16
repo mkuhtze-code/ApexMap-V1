@@ -1,6 +1,12 @@
 import type express from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { isValidAppRole } from '../lib/authority';
+import {
+  normalizeAuthorityOverrides,
+  resolveAuthority,
+  type TeamAuthority,
+  type TeamAuthorityOverrides
+} from '../lib/teamAuthority';
 import { STAFF_ROLES } from '../mcp/types';
 import type { AppRoleName, Database } from '../types/database';
 
@@ -9,11 +15,28 @@ export interface StaffActor {
   name: string;
   role: AppRoleName;
   mode: 'supabase' | 'local';
+  authority: TeamAuthority;
+  authorityOverrides: TeamAuthorityOverrides;
 }
 
 export type StaffAuthResult =
   | { ok: true; actor: StaffActor }
   | { ok: false; reason: string };
+
+/** True on a deployed app, where the local admin fallback must never run. */
+export function isProductionRuntime(): boolean {
+  const vercelEnv = (process.env.VERCEL_ENV || '').trim().toLowerCase();
+  const nodeEnv = (process.env.NODE_ENV || '').trim().toLowerCase();
+  return (
+    nodeEnv === 'production' ||
+    vercelEnv === 'production' ||
+    vercelEnv === 'preview' ||
+    Boolean(process.env.VERCEL) ||
+    Boolean(process.env.NETLIFY) ||
+    Boolean(process.env.RENDER) ||
+    (process.env.APP_ENV || '').trim().toLowerCase() === 'production'
+  );
+}
 
 export function isStaffAuthConfigured(): boolean {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -36,14 +59,24 @@ export function isStaffAuthConfigured(): boolean {
  *
  * When Supabase is configured, the caller must send a signed-in staff token.
  * When it is not configured, the app runs in local single-user mode, so the
- * route stays open. Local mode is a development fallback, not a production
- * security model.
+ * route stays open for local development. That fallback is refused in a
+ * production or hosted runtime.
  */
 export async function requireStaffActor(req: express.Request): Promise<StaffAuthResult> {
   if (!isStaffAuthConfigured()) {
+    if (isProductionRuntime()) {
+      return { ok: false, reason: 'Staff sign-in is not configured.' };
+    }
     return {
       ok: true,
-      actor: { id: 'local-staff', name: 'Local staff', role: 'admin', mode: 'local' }
+      actor: {
+        id: 'local-staff',
+        name: 'Local staff',
+        role: 'admin',
+        mode: 'local',
+        authority: resolveAuthority('admin', null),
+        authorityOverrides: {}
+      }
     };
   }
 
@@ -73,7 +106,7 @@ export async function requireStaffActor(req: express.Request): Promise<StaffAuth
 
     const { data: profile, error: profileError } = await client
       .from('profiles')
-      .select('id, full_name, email, role_default, is_active')
+      .select('id, full_name, email, role_default, is_active, authority_overrides')
       .eq('id', userRes.user.id)
       .maybeSingle();
 
@@ -88,13 +121,16 @@ export async function requireStaffActor(req: express.Request): Promise<StaffAuth
       return { ok: false, reason: 'This account does not have staff access.' };
     }
 
+    const authorityOverrides = normalizeAuthorityOverrides(profile.authority_overrides);
     return {
       ok: true,
       actor: {
         id: profile.id,
         name: profile.full_name || profile.email || 'Staff',
         role,
-        mode: 'supabase'
+        mode: 'supabase',
+        authority: resolveAuthority(role, authorityOverrides),
+        authorityOverrides
       }
     };
   } catch {

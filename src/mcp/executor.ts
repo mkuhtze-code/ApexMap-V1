@@ -1,3 +1,9 @@
+import { stripCostFields } from '../lib/projectCostRedaction';
+import {
+  actorUsesAuthority,
+  assertMcpAuthority,
+  assertMcpCanSeeProject
+} from './authority';
 import { getMcpTool } from './registry';
 import { isUuidV4, validateJsonSchema } from './schemaValidator';
 import { hashArguments, type McpStore } from './store';
@@ -163,6 +169,21 @@ export async function executeMcpTool(req: ExecuteMcpRequest): Promise<{
 
   // 5. Execute Domain Handler
   try {
+    // Per-person authority switches apply to staff JWTs only. Machine API
+    // keys keep their existing role/scopes model.
+    if (actorUsesAuthority(req.actor)) {
+      if (toolName === 'apex_create_job') {
+        assertMcpAuthority(req.actor, 'createJobs', 'Create and edit jobs');
+      }
+      if (toolName === 'apex_create_quote_version' || toolName === 'apex_set_quote_status') {
+        assertMcpAuthority(req.actor, 'viewCosts', 'See costs and GP');
+      }
+      if (targetJobIdHint && toolName !== 'apex_create_job') {
+        const scopedJob = await req.store.getJob(targetJobIdHint);
+        if (scopedJob) assertMcpCanSeeProject(req.actor, scopedJob.project);
+      }
+    }
+
     const result = await toolDef.handler(validated.value, {
       actor: req.actor,
       requestId,
@@ -170,11 +191,16 @@ export async function executeMcpTool(req: ExecuteMcpRequest): Promise<{
       store: req.store
     });
 
+    const responseData =
+      actorUsesAuthority(req.actor) && req.actor.authority?.viewCosts === false
+        ? stripCostFields(result.data)
+        : result.data;
+
     const response: McpToolResponse<unknown> = {
       ok: true,
       tool: toolName,
       requestId,
-      data: result.data,
+      data: responseData,
       warnings: result.warnings ?? [],
       conflicts: result.conflicts ?? []
     };

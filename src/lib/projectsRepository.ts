@@ -140,6 +140,17 @@ export function mapRowToProject(row: ProjectRow): Project {
   };
 }
 
+async function fetchSafeProjectRow(projectId: string): Promise<ProjectRow | null> {
+  if (!isSupabaseConfigured || !supabase || !isUuid(projectId)) return null;
+  const { data, error } = await supabase
+    .from('staff_jobs_safe')
+    .select('*')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as ProjectRow;
+}
+
 export async function fetchVisibleProjects(opts?: {
   hasSupabaseSession?: boolean;
 }): Promise<{ projects: Project[]; source: 'supabase' | 'local_fallback'; error?: string }> {
@@ -150,8 +161,9 @@ export async function fetchVisibleProjects(opts?: {
     };
   }
 
+  // The view enforces job scope and removes cost/GP fields unless allowed.
   const { data, error } = await supabase
-    .from('projects')
+    .from('staff_jobs_safe')
     .select('*')
     .order('created_at', { ascending: false });
 
@@ -278,7 +290,7 @@ export async function createProjectWithFoundation(opts: {
     };
   }
 
-  const { data: insertedRow, error: insertError } = await supabase
+  const { error: insertError } = await supabase
     .from('projects')
     .insert({
       id: normalizedProject.id,
@@ -294,9 +306,7 @@ export async function createProjectWithFoundation(opts: {
       assigned_profile_id: normalizedProject.assignedProfileId || null,
       assigned_crew_id: normalizedProject.assignedCrewId || null,
       created_by: opts.actorId
-    })
-    .select('*')
-    .single();
+    });
 
   if (insertError) {
     return {
@@ -308,7 +318,11 @@ export async function createProjectWithFoundation(opts: {
     };
   }
 
-  const savedProject = mapRowToProject(insertedRow as ProjectRow);
+  // Read the new row through the cost-safe view, never through a raw RETURNING payload.
+  const safeInsertedRow = await fetchSafeProjectRow(normalizedProject.id);
+  const savedProject = safeInsertedRow
+    ? mapRowToProject(safeInsertedRow)
+    : normalizedProject;
 
   // Add creator to project_members
   const rolesMap = await fetchRolesMap();
@@ -398,7 +412,7 @@ export async function updateProjectWithEvents(opts: {
     return { project: opts.updated, dbSaved: false };
   }
 
-  const { data: updatedRow, error } = await supabase
+  const { error } = await supabase
     .from('projects')
     .update({
       name: opts.updated.title,
@@ -412,9 +426,7 @@ export async function updateProjectWithEvents(opts: {
       assigned_profile_id: opts.updated.assignedProfileId || null,
       assigned_crew_id: opts.updated.assignedCrewId || null
     })
-    .eq('id', opts.updated.id)
-    .select('*')
-    .single();
+    .eq('id', opts.updated.id);
 
   if (error) {
     return { project: opts.updated, dbSaved: false, dbError: error.message };
@@ -432,8 +444,10 @@ export async function updateProjectWithEvents(opts: {
     });
   }
 
+  // Read back through the cost-safe view so a direct write never returns raw costs.
+  const safeUpdatedRow = await fetchSafeProjectRow(opts.updated.id);
   return {
-    project: mapRowToProject(updatedRow as ProjectRow),
+    project: safeUpdatedRow ? mapRowToProject(safeUpdatedRow) : opts.updated,
     dbSaved: true
   };
 }

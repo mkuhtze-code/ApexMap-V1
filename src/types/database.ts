@@ -544,9 +544,16 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      staff_jobs_safe: {
+        Row: ProjectRow;
+        Relationships: [];
+      };
     };
     Functions: {
+      authority_can: {
+        Args: { permission: string };
+        Returns: boolean;
+      };
       get_staff_invite_prefill: {
         Args: { p_email: string };
         Returns: { full_name: string; role_default: AppRoleName }[];

@@ -3,6 +3,11 @@ import { canViewBusinessReports } from '../lib/authority';
 import type { CompanySettings } from '../lib/companySettings';
 import { INITIAL_PROJECTS, INITIAL_QUOTES } from '../data/initialData';
 import { filterProjectsForAuthority } from '../lib/jobAssignments';
+import {
+  redactHomeDashboardCosts,
+  redactProjectsCosts,
+  redactQuotesCosts
+} from '../lib/projectCostRedaction';
 import type { Project, Quote } from '../types/crm';
 import { buildHomeDashboard, type HomeSource } from '../utils/homeDashboard';
 import { loadStoredHomeDashboardData } from './homeDashboardStore';
@@ -70,6 +75,13 @@ async function requireAdmin(req: Parameters<typeof requireStaffActor>[0]) {
       error: 'Only an admin can fill quote facts.'
     };
   }
+  if (!auth.actor.authority.manageSettings || !auth.actor.authority.viewCosts) {
+    return {
+      ok: false as const,
+      status: 403,
+      error: 'Manage company settings and See costs and GP must be on for this account.'
+    };
+  }
   return { ok: true as const };
 }
 
@@ -81,6 +93,7 @@ export function registerHomeDashboardRoutes(app: Express): void {
     let quotes: Quote[] = INITIAL_QUOTES;
     let settings: Partial<CompanySettings> | undefined;
     let notes: string[] = [];
+    let canSeeDashboardCosts = true;
     let quoteFacts:
       | { missing: number; fillable: number; unfillable: number }
       | undefined;
@@ -103,15 +116,17 @@ export function registerHomeDashboardRoutes(app: Express): void {
           }
           const visibleProjects = filterProjectsForAuthority(stored.projects, {
             role: auth.actor.role,
-            overrides: null,
+            overrides: auth.actor.authorityOverrides,
             actorId: auth.actor.id,
             crews: stored.crews
           });
           const visibleIds = new Set(visibleProjects.map((project) => project.id));
-          projects = visibleProjects;
-          quotes = stored.quotes.filter(
+          const visibleQuotes = stored.quotes.filter(
             (quote) => !quote.projectId || visibleIds.has(quote.projectId)
           );
+          canSeeDashboardCosts = auth.actor.authority.viewCosts;
+          projects = canSeeDashboardCosts ? visibleProjects : redactProjectsCosts(visibleProjects);
+          quotes = canSeeDashboardCosts ? visibleQuotes : redactQuotesCosts(visibleQuotes);
           settings = stored.settings;
           notes = stored.notes;
           source = 'stored';
@@ -144,7 +159,7 @@ export function registerHomeDashboardRoutes(app: Express): void {
         }
       }
 
-      const dashboard = buildHomeDashboard({
+      const builtDashboard = buildHomeDashboard({
         projects,
         quotes,
         settings,
@@ -153,6 +168,9 @@ export function registerHomeDashboardRoutes(app: Express): void {
         notes,
         ...(quoteFacts ? { quoteFacts } : {})
       });
+      const dashboard = canSeeDashboardCosts
+        ? builtDashboard
+        : redactHomeDashboardCosts(builtDashboard);
       res.setHeader('Cache-Control', 'no-store');
       return res.json({ ok: true, source, dashboard });
     } catch (error) {

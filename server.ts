@@ -22,6 +22,7 @@ import {
   typologyToVisualFamily
 } from './src/linzAerial/visualVerifyShared';
 import { isValidAppRole } from './src/lib/authority';
+import { normalizeAuthorityOverrides, resolveAuthority } from './src/lib/teamAuthority';
 import { registerHomeDashboardRoutes } from './src/server/homeDashboardRoutes';
 import type { Database } from './src/types/database';
 import {
@@ -2108,7 +2109,7 @@ async function requireVerifiedAdminSession(
 
   const { data: callerProfile, error: callerErr } = await adminClient
     .from('profiles')
-    .select('id, full_name, email, role_default, is_active')
+    .select('id, full_name, email, role_default, is_active, authority_overrides')
     .eq('id', authData.user.id)
     .maybeSingle();
 
@@ -2121,6 +2122,18 @@ async function requireVerifiedAdminSession(
     res.status(403).json({
       ok: false,
       error: 'Forbidden: active Admin role is required.'
+    });
+    return null;
+  }
+
+  const callerAuthority = resolveAuthority(
+    'admin',
+    normalizeAuthorityOverrides(callerProfile.authority_overrides)
+  );
+  if (!callerAuthority.manageSettings) {
+    res.status(403).json({
+      ok: false,
+      error: 'Forbidden: Manage company settings is off for this account.'
     });
     return null;
   }
@@ -2462,6 +2475,12 @@ app.post('/api/numbers/preview', async (req, res) => {
   if (!auth.ok) {
     return res.status(401).json({ ok: false, error: auth.reason });
   }
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to preview document numbers.'
+    });
+  }
   const body =
     req.body && typeof req.body === 'object' && !Array.isArray(req.body)
       ? (req.body as { settings?: unknown; existing?: unknown })
@@ -2486,6 +2505,12 @@ app.post('/api/numbers/allocate', async (req, res) => {
   const auth = await requireStaffActor(req);
   if (!auth.ok) {
     return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to issue document numbers.'
+    });
   }
   const body =
     req.body && typeof req.body === 'object' && !Array.isArray(req.body)
@@ -2519,6 +2544,12 @@ app.post('/api/numbers/:id/void', async (req, res) => {
   const auth = await requireStaffActor(req);
   if (!auth.ok) {
     return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to void document numbers.'
+    });
   }
   const body =
     req.body && typeof req.body === 'object' && !Array.isArray(req.body)
@@ -2572,6 +2603,12 @@ app.post('/api/client-quotes', async (req, res) => {
   const auth = await requireStaffActor(req);
   if (!auth.ok) {
     return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to publish a quote link.'
+    });
   }
 
   const body =
@@ -2734,6 +2771,12 @@ function variationErrorStatus(error: VariationStoreError): number {
 app.post('/api/client-variations', async (req, res) => {
   const auth = await requireStaffActor(req);
   if (!auth.ok) return res.status(401).json({ ok: false, error: auth.reason });
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to publish a variation link.'
+    });
+  }
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
     ? (req.body as { variation?: unknown; project?: unknown })
     : {};
@@ -2852,6 +2895,12 @@ app.post('/api/client-quotes/:quoteId/revoke', async (req, res) => {
   const auth = await requireStaffActor(req);
   if (!auth.ok) {
     return res.status(401).json({ ok: false, error: auth.reason });
+  }
+  if (!auth.actor.authority.createJobs) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Create and edit jobs must be on to revoke a quote link.'
+    });
   }
 
   const body =

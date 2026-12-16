@@ -9,9 +9,28 @@ import type { AppRoleName } from '../types/database';
 export const UNASSIGNED_LABEL = 'Unassigned';
 
 /**
+ * Job scope for staff: assigned to the person, assigned to an active crew the
+ * person belongs to, or created by the person.
+ */
+export function isProjectVisibleToStaff(
+  project: Project,
+  actorId: string | null,
+  crewIds: Iterable<string>
+): boolean {
+  if (!actorId) return false;
+  if (project.assignedProfileId === actorId) return true;
+  if (project.createdBy === actorId) return true;
+  if (!project.assignedCrewId) return false;
+  for (const crewId of crewIds) {
+    if (crewId === project.assignedCrewId) return true;
+  }
+  return false;
+}
+
+/**
  * Apply the saved See all jobs switch. When off, a person sees only jobs
- * assigned to them or to a crew they belong to. Client access is handled
- * before this filter.
+ * assigned to them, assigned to an active crew they belong to, or created by
+ * them. Client access is handled before this filter.
  */
 export function filterProjectsForAuthority(
   projects: Project[],
@@ -25,15 +44,11 @@ export function filterProjectsForAuthority(
   if (opts.role === 'client') return [];
   if (canViewAllJobs(opts.role, opts.overrides)) return projects;
   if (!opts.actorId) return [];
-  const crewIds = new Set(
-    opts.crews
-      .filter((crew) => crew.isActive && crew.memberIds.includes(opts.actorId as string))
-      .map((crew) => crew.id)
-  );
-  return projects.filter(
-    (project) =>
-      project.assignedProfileId === opts.actorId ||
-      Boolean(project.assignedCrewId && crewIds.has(project.assignedCrewId))
+  const crewIds = opts.crews
+    .filter((crew) => crew.isActive && crew.memberIds.includes(opts.actorId as string))
+    .map((crew) => crew.id);
+  return projects.filter((project) =>
+    isProjectVisibleToStaff(project, opts.actorId, crewIds)
   );
 }
 

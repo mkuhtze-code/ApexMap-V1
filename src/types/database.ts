@@ -36,8 +36,24 @@ export type ProfileRow = {
   phone: string | null;
   lbp_number: string | null;
   authority_overrides?: Record<string, unknown> | null;
+  last_signed_in_at?: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type StaffInviteRow = {
+  id: string;
+  email: string;
+  full_name: string;
+  role_default: AppRoleName;
+  phone: string | null;
+  lbp_number: string | null;
+  invited_by: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  accepted_profile_id: string | null;
+  revoked_at: string | null;
 };
 
 export type ProjectRow = {
@@ -237,6 +253,7 @@ export type Database = {
           phone?: string | null;
           lbp_number?: string | null;
           authority_overrides?: Record<string, unknown>;
+          last_signed_in_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -249,6 +266,34 @@ export type Database = {
           phone?: string | null;
           lbp_number?: string | null;
           authority_overrides?: Record<string, unknown>;
+          last_signed_in_at?: string | null;
+        };
+        Relationships: [];
+      };
+      staff_invites: {
+        Row: StaffInviteRow;
+        Insert: {
+          id?: string;
+          email: string;
+          full_name?: string;
+          role_default?: AppRoleName;
+          phone?: string | null;
+          lbp_number?: string | null;
+          invited_by?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          accepted_at?: string | null;
+          accepted_profile_id?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: {
+          full_name?: string;
+          role_default?: AppRoleName;
+          phone?: string | null;
+          lbp_number?: string | null;
+          accepted_at?: string | null;
+          accepted_profile_id?: string | null;
+          revoked_at?: string | null;
         };
         Relationships: [];
       };
@@ -502,7 +547,18 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      get_staff_invite_prefill: {
+        Args: { p_email: string };
+        Returns: { full_name: string; role_default: AppRoleName }[];
+      };
+      claim_staff_invite: {
+        Args: Record<string, never>;
+        Returns: { claimed: boolean; role_default: AppRoleName | null }[];
+      };
+      touch_staff_sign_in: {
+        Args: Record<string, never>;
+        Returns: string | null;
+      };
     };
     Enums: {
       [_ in never]: never;

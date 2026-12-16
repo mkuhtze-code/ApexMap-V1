@@ -6,6 +6,7 @@ import {
   TeamAuthorityOverrides
 } from './teamAuthority';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { createStaffInvite, StaffInviteRecord } from './staffInvites';
 
 export interface ManagedUserRecord {
   id: string;
@@ -16,6 +17,7 @@ export interface ManagedUserRecord {
   phone?: string;
   lbpNumber?: string;
   authorityOverrides?: TeamAuthorityOverrides;
+  lastSignedInAt?: string | null;
   avatarUrl?: string | null;
   source: 'supabase' | 'local_workspace';
   createdBy?: string | null;
@@ -206,6 +208,7 @@ function mapProfileRowToManagedUser(row: ProfileRow): ManagedUserRecord {
     phone: row.phone || undefined,
     lbpNumber: row.lbp_number || undefined,
     authorityOverrides: normalizeAuthorityOverrides(row.authority_overrides),
+    lastSignedInAt: row.last_signed_in_at || null,
     avatarUrl: row.avatar_url,
     source: 'supabase',
     createdAt: row.created_at,
@@ -275,6 +278,8 @@ export async function createManagedUser(opts: {
 }): Promise<{
   ok: boolean;
   user?: ManagedUserRecord;
+  invite?: StaffInviteRecord;
+  emailSent?: boolean;
   error?: string;
   requiresServiceKey?: boolean;
 }> {
@@ -298,6 +303,7 @@ export async function createManagedUser(opts: {
   if (isSupabaseConfigured && supabase && opts.hasSupabaseSession) {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
+    const actorId = sessionData.session?.user?.id || null;
     if (!token) {
       return { ok: false, error: 'Your Supabase session expired. Please sign in again.' };
     }
@@ -322,9 +328,38 @@ export async function createManagedUser(opts: {
         user?: ProfileRow;
         error?: string;
         requiresServiceKey?: boolean;
+        emailSent?: boolean;
       };
 
       if (!res.ok || !payload.ok || !payload.user) {
+        // No service key: keep the invite path open by saving the invite for
+        // the Admin to copy and send. The person claims it when they sign in.
+        if (payload.requiresServiceKey || res.status === 503) {
+          const inviteRes = await createStaffInvite({
+            fullName: cleanName,
+            email: cleanEmail,
+            role: opts.role,
+            phone: opts.phone,
+            lbpNumber: opts.lbpNumber,
+            actorId,
+            hasSupabaseSession: Boolean(opts.hasSupabaseSession)
+          });
+          if (!inviteRes.ok || !inviteRes.invite) {
+            return {
+              ok: false,
+              error: inviteRes.error || 'Unable to save the invite.'
+            };
+          }
+          appendUserAuditEntry({
+            action: 'user_created',
+            targetEmail: inviteRes.invite.email,
+            targetName: inviteRes.invite.fullName,
+            actorName: opts.actorName,
+            summary: `Invite ready for ${inviteRes.invite.fullName} as ${ROLE_LABELS[inviteRes.invite.role]}`
+          });
+          return { ok: true, invite: inviteRes.invite, emailSent: false };
+        }
+
         return {
           ok: false,
           error: payload.error || 'Unable to create user account on server.',
@@ -340,7 +375,7 @@ export async function createManagedUser(opts: {
         actorName: opts.actorName,
         summary: `Invited ${created.fullName} as ${ROLE_LABELS[created.role]}`
       });
-      return { ok: true, user: created };
+      return { ok: true, user: created, emailSent: payload.emailSent !== false };
     } catch {
       return { ok: false, error: 'Network error communicating with admin user service.' };
     }

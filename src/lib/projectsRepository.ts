@@ -202,7 +202,7 @@ export async function ensureUserProfileFromAuth(authUser: {
       full_name: fullName,
       email: authUser.email || '',
       avatar_url: avatarUrl,
-      role_default: 'estimator',
+      role_default: 'client',
       is_active: true
     })
     .select('*')

@@ -2174,6 +2174,21 @@ app.post('/api/admin/users', async (req, res) => {
       });
     }
 
+    const { data: existingInvite } = await adminClient
+      .from('staff_invites')
+      .select('id')
+      .ilike('email', email)
+      .is('accepted_at', null)
+      .is('revoked_at', null)
+      .maybeSingle();
+
+    if (existingInvite) {
+      return res.status(409).json({
+        ok: false,
+        error: `An invite is already pending for ${email}.`
+      });
+    }
+
     const inviteRes = await adminClient.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName }
     });
@@ -2206,7 +2221,24 @@ app.post('/api/admin/users', async (req, res) => {
       });
     }
 
-    return res.status(201).json({ ok: true, user: upsertedProfile });
+    const { error: inviteRowErr } = await adminClient.from('staff_invites').insert({
+      email,
+      full_name: fullName,
+      role_default: role,
+      phone: phone || null,
+      lbp_number: lbpNumber || null,
+      invited_by: authCtx.adminProfile.id
+    });
+    if (inviteRowErr) {
+      console.error('Staff invite tracking row failed:', inviteRowErr.message);
+    }
+
+    return res.status(201).json({
+      ok: true,
+      user: upsertedProfile,
+      emailSent: true,
+      inviteTracked: !inviteRowErr
+    });
   } catch (err) {
     console.error('Admin user creation failed:', err);
     return res.status(500).json({ ok: false, error: 'Internal error creating user.' });

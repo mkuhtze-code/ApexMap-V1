@@ -25,6 +25,7 @@ import {
   normalizeAuthorityOverrides,
   TeamAuthorityOverrides
 } from '../lib/teamAuthority';
+import { claimStaffInvite, touchStaffSignIn } from '../lib/staffInvites';
 
 interface AuthContextValue {
   // Google Drive Auth (Firebase GoogleAuthProvider)
@@ -101,7 +102,7 @@ function buildProfileFromAuthUser(user: SupabaseUser): ProfileRow {
       (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
       (typeof meta.picture === 'string' && meta.picture) ||
       null,
-    role_default: 'estimator',
+    role_default: 'client',
     is_active: true,
     phone: null,
     lbp_number: null,
@@ -192,15 +193,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let cancelled = false;
 
-    const syncSession = async (user: SupabaseUser | null) => {
+    const syncSession = async (user: SupabaseUser | null, event?: string) => {
       if (cancelled) return;
       setSupabaseUser(user);
       if (user) {
-        const resolved = await ensureUserProfileFromAuth({
+        let resolved = await ensureUserProfileFromAuth({
           id: user.id,
           email: user.email,
           user_metadata: user.user_metadata
         });
+
+        const recordSignIn = event === 'SIGNED_IN' || event === 'INITIAL_SESSION';
+        if (recordSignIn) {
+          // Claim an invite only after the person has a confirmed session.
+          const claim = await claimStaffInvite();
+          if (claim.claimed && supabase) {
+            const { data: refreshed } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', user.id)
+              .maybeSingle();
+            if (refreshed) resolved = refreshed as ProfileRow;
+          }
+          await touchStaffSignIn();
+        }
+
         if (!cancelled) {
           setProfile(resolved ?? buildProfileFromAuthUser(user));
           setIsAuthReady(true);
@@ -218,11 +235,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       // Do not clear recovery on SIGNED_OUT: Supabase emits it when a recovery
       // link has no valid token, and the user still needs the set-password screen.
-      syncSession(session?.user ?? null);
+      syncSession(session?.user ?? null, event);
     });
 
     supabase.auth.getSession().then(({ data }) => {
-      syncSession(data.session?.user ?? null);
+      syncSession(data.session?.user ?? null, 'INITIAL_SESSION');
     });
 
     return () => {

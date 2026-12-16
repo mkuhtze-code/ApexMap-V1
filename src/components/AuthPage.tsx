@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_LABELS } from '../lib/authority';
+import { prefillStaffInvite } from '../lib/staffInvites';
 import { ArchtechLogo } from './ArchtechLogo';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
@@ -215,6 +216,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
     }
   };
 
+  const handleEmailBlur = async () => {
+    if (mode !== 'sign_up') return;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return;
+    const invite = await prefillStaffInvite(cleanEmail);
+    if (!invite) return;
+    if (!fullName.trim() && invite.fullName) {
+      setFullName(invite.fullName);
+    }
+    setNotice(
+      `Invite found for ${invite.fullName || cleanEmail}. Create your account with this email, then sign in.`
+    );
+  };
+
   const handleResendConfirmation = async () => {
     if (busy) return;
     const cleanEmail = email.trim().toLowerCase();
@@ -366,6 +381,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => void handleEmailBlur()}
                   placeholder="you@company.co.nz"
                   autoComplete="email"
                   autoCapitalize="none"

@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
+  Clock,
+  Copy,
   History,
   Mail,
   Phone,
@@ -47,6 +49,13 @@ import {
   updateManagedUserRole,
   UserAuditEntry
 } from '../lib/adminUsers';
+import {
+  buildStaffInviteMessage,
+  fetchStaffInvites,
+  isStaffInviteOpen,
+  revokeStaffInvite,
+  StaffInviteRecord
+} from '../lib/staffInvites';
 
 interface TeamPageProps {
   teamMembers: TeamMember[];
@@ -71,6 +80,32 @@ function formatAuditTime(value: string): string {
   return date.toLocaleString('en-NZ', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to the selection copy path below.
+  }
+  try {
+    if (typeof document === 'undefined') return false;
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'true');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(area);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 export const TeamPage: React.FC<TeamPageProps> = ({
   teamMembers,
   projects,
@@ -90,6 +125,10 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   const actorId = supabaseUser?.id || profile?.id || null;
 
   const [users, setUsers] = useState<ManagedUserRecord[]>([]);
+  const [invites, setInvites] = useState<StaffInviteRecord[]>([]);
+  const [inviteToSend, setInviteToSend] = useState<StaffInviteRecord | null>(null);
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [auditEntries, setAuditEntries] = useState<UserAuditEntry[]>(() => readUserAuditLog());
   const [dataSource, setDataSource] = useState<'supabase' | 'local_workspace'>('local_workspace');
   const [loading, setLoading] = useState(true);
@@ -110,18 +149,27 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
+  const refreshInvites = useCallback(async () => {
+    const res = await fetchStaffInvites({ hasSupabaseSession });
+    setInvites(res.invites);
+  }, [hasSupabaseSession]);
+
   const loadDirectory = useCallback(async () => {
     if (!isAllowed) {
       setLoading(false);
       return;
     }
     setLoading(true);
-    const res = await fetchManagedUsers({
-      actorRole: activeRole,
-      hasSupabaseSession,
-      localTeamMembers: teamMembers
-    });
+    const [res, inviteRes] = await Promise.all([
+      fetchManagedUsers({
+        actorRole: activeRole,
+        hasSupabaseSession,
+        localTeamMembers: teamMembers
+      }),
+      fetchStaffInvites({ hasSupabaseSession })
+    ]);
     setUsers(res.users);
+    setInvites(inviteRes.invites);
     setDataSource(res.source);
     setAuditEntries(readUserAuditLog());
     setLoading(false);
@@ -153,6 +201,9 @@ export const TeamPage: React.FC<TeamPageProps> = ({
   }, [users, search]);
 
   const activeCount = users.filter((user) => user.isActive).length;
+  const nowIso = new Date().toISOString();
+  const openInviteCount = invites.filter((invite) => isStaffInviteOpen(invite, nowIso)).length;
+  const neverSignedInCount = users.filter((user) => !user.lastSignedInAt).length;
   const selectedAccess = selectedUser ? getRoleAccess(selectedUser.role) : null;
   const selectedDefaults = selectedUser ? getRoleAuthorityDefaults(selectedUser.role) : null;
   const selectedOverrides = selectedUser
@@ -217,12 +268,33 @@ export const TeamPage: React.FC<TeamPageProps> = ({
 
     setAddBusy(false);
 
-    if (!res.ok || !res.user) {
+    if (!res.ok || (!res.user && !res.invite)) {
       setAddError(res.error || 'Unable to add this person.');
       return;
     }
 
-    setUsers((prev) => [res.user!, ...prev]);
+    if (res.invite) {
+      setInvites((prev) => [res.invite!, ...prev.filter((item) => item.id !== res.invite!.id)]);
+      setInviteCopied(false);
+      setInviteToSend(res.invite);
+      setBanner({
+        type: 'ok',
+        text: `Invite ready for ${res.invite.email}. Copy the message and send it to them.`
+      });
+    } else if (res.user) {
+      setUsers((prev) => [res.user!, ...prev]);
+      void refreshInvites();
+      setBanner({
+        type: 'ok',
+        text:
+          !hasSupabaseSession
+            ? `${res.user.fullName} added on this device.`
+            : res.emailSent === false
+            ? `Invite ready for ${res.user.email}.`
+            : `Invite sent to ${res.user.email}.`
+      });
+    }
+
     setAuditEntries(readUserAuditLog());
     setIsAddOpen(false);
     setAddName('');
@@ -230,12 +302,42 @@ export const TeamPage: React.FC<TeamPageProps> = ({
     setAddRole('estimator');
     setAddPhone('');
     setAddLbp('');
-    setBanner({
-      type: 'ok',
-      text: hasSupabaseSession
-        ? `Invite sent to ${res.user.email}.`
-        : `${res.user.fullName} added on this device.`
+  };
+
+  const inviteMessageFor = (invite: StaffInviteRecord): string =>
+    buildStaffInviteMessage({
+      fullName: invite.fullName,
+      email: invite.email,
+      role: invite.role,
+      appUrl: typeof window !== 'undefined' ? window.location.origin : ''
     });
+
+  const handleCopyInvite = async (invite: StaffInviteRecord) => {
+    const copied = await copyTextToClipboard(inviteMessageFor(invite));
+    if (!copied) {
+      setInviteCopied(false);
+      setBanner({
+        type: 'err',
+        text: 'Could not copy automatically. Open the invite message and copy it by hand.'
+      });
+      return;
+    }
+    setInviteCopied(true);
+    setBanner({ type: 'ok', text: `Invite message copied for ${invite.email}.` });
+  };
+
+  const handleRevokeInvite = async (invite: StaffInviteRecord) => {
+    setInviteBusyId(invite.id);
+    setBanner(null);
+    const res = await revokeStaffInvite({ id: invite.id, hasSupabaseSession });
+    setInviteBusyId(null);
+    if (!res.ok) {
+      setBanner({ type: 'err', text: res.error || 'Unable to revoke the invite.' });
+      return;
+    }
+    setInvites((prev) => prev.filter((item) => item.id !== invite.id));
+    if (inviteToSend?.id === invite.id) setInviteToSend(null);
+    setBanner({ type: 'ok', text: `Invite for ${invite.email} revoked.` });
   };
 
   const handleRoleChange = async (user: ManagedUserRecord, nextRole: AppRoleName) => {
@@ -387,6 +489,31 @@ export const TeamPage: React.FC<TeamPageProps> = ({
         </button>
       </div>
 
+      <div className="grid grid-cols-3 gap-2">
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            Active people
+          </div>
+          <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">{activeCount}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            Pending invites
+          </div>
+          <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+            {openInviteCount}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            No sign-in yet
+          </div>
+          <div className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+            {neverSignedInCount}
+          </div>
+        </div>
+      </div>
+
       <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
@@ -413,6 +540,64 @@ export const TeamPage: React.FC<TeamPageProps> = ({
           </button>
         )}
       </div>
+
+      {invites.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Mail className="w-4 h-4 text-slate-500" />
+              Pending invites
+            </div>
+            <span className="text-[11px] text-slate-500 tabular-nums">
+              {openInviteCount} open
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {invites.map((invite) => {
+              const open = isStaffInviteOpen(invite, nowIso);
+              return (
+                <div key={invite.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-800 truncate">
+                      {invite.fullName}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {invite.email} · {getTeamRoleLabel(invite.role)}
+                    </div>
+                    <div className="text-[10px] text-slate-400 tabular-nums">
+                      {open ? `Expires ${formatAuditTime(invite.expiresAt)}` : 'Expired'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {open && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInviteCopied(false);
+                          setInviteToSend(invite);
+                        }}
+                        className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={inviteBusyId === invite.id}
+                      onClick={() => handleRevokeInvite(invite)}
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-rose-700 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                      aria-label={`Revoke invite for ${invite.email}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {banner && (
         <div
@@ -664,6 +849,20 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                     <Phone className="w-3 h-3" /> Phone
                   </div>
                   <div className="text-slate-800 mt-1">{selectedUser.phone || 'Not recorded'}</div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-2.5">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  <Clock className="w-3 h-3" /> Account
+                </div>
+                <div className="text-slate-800 mt-1">
+                  {selectedUser.isActive ? 'Active' : 'Not active'}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {selectedUser.lastSignedInAt
+                    ? `Last sign-in ${formatAuditTime(selectedUser.lastSignedInAt)}`
+                    : 'Never signed in'}
                 </div>
               </div>
 
@@ -957,7 +1156,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({
 
               <p className="text-[11px] text-slate-500">
                 {hasSupabaseSession
-                  ? 'They get an email invite from Supabase Auth. The role applies when they sign in.'
+                  ? 'If Apex email sending is set up, they get an invite email. If not, Apex shows a message you can copy and send. Their role applies when they sign in.'
                   : 'No company session on this device. The person is added on this device only.'}
               </p>
 
@@ -981,10 +1180,68 @@ export const TeamPage: React.FC<TeamPageProps> = ({
                   disabled={addBusy}
                   className="min-h-[44px] px-4 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  {addBusy ? 'Saving...' : hasSupabaseSession ? 'Send invite' : 'Add person'}
+                  {addBusy ? 'Saving...' : hasSupabaseSession ? 'Create invite' : 'Add person'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {inviteToSend && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => setInviteToSend(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md max-h-[90dvh] overflow-y-auto"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Mail className="w-4 h-4 text-sky-700 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900 truncate">Invite message</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInviteToSend(null)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                aria-label="Close invite message"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs">
+              <p className="text-[11px] text-slate-500">
+                Send this message to {inviteToSend.email}. Their role and access apply when they
+                create an account with this email, confirm it, and sign in.
+              </p>
+              <textarea
+                readOnly
+                rows={11}
+                value={inviteMessageFor(inviteToSend)}
+                onFocus={(event) => event.currentTarget.select()}
+                aria-label="Invite message to copy"
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 leading-relaxed focus:outline-none focus:border-slate-800"
+              />
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setInviteToSend(null)}
+                  className="min-h-[44px] px-3.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyInvite(inviteToSend)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {inviteCopied ? 'Copied' : 'Copy message'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

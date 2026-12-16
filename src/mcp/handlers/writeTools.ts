@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { evaluateRoofCompliance } from '../../data/nzRoofingProfiles';
 import { evaluateStageTransition } from '../../lib/authority';
+import { assertMcpAuthority } from '../authority';
 import type {
   CoilMaterial,
   ExposureZone,
@@ -285,6 +286,7 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
 
       let nextStage = current.jobStage || 'enquiry_measure';
       if (typeof args.jobStage === 'string' && args.jobStage !== nextStage) {
+        assertMcpAuthority(ctx.actor, 'changeStage', 'Change job stages');
         const evalRes = evaluateStageTransition({
           fromStage: nextStage,
           toStage: args.jobStage as JobWorkflowStage,
@@ -316,6 +318,39 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
               ...(args.visibilitySettings as Record<string, boolean>)
             }
           : current.visibilitySettings;
+
+      const coreChanged =
+        (typeof args.title === 'string' && args.title.trim() !== current.title) ||
+        (typeof args.clientName === 'string' && args.clientName.trim() !== current.clientName) ||
+        (typeof args.siteAddress === 'string' &&
+          args.siteAddress.trim() !== current.siteAddress) ||
+        (typeof args.status === 'string' && args.status !== current.status) ||
+        (typeof args.profile === 'string' && args.profile !== current.profile) ||
+        (typeof args.material === 'string' && args.material !== current.material) ||
+        (typeof args.colorName === 'string' && args.colorName.trim() !== current.colorName) ||
+        (typeof args.windZone === 'string' && args.windZone !== current.windZone) ||
+        (typeof args.exposureZone === 'string' && args.exposureZone !== current.exposureZone) ||
+        (typeof args.deliveryDate === 'string' &&
+          args.deliveryDate.trim() !== (current.deliveryDate || '')) ||
+        (typeof args.installStartDate === 'string' &&
+          args.installStartDate.trim() !== (current.installStartDate || '')) ||
+        (typeof args.estimatedCompletionDate === 'string' &&
+          args.estimatedCompletionDate.trim() !== (current.estimatedCompletionDate || '')) ||
+        (typeof args.targetCompletionDate === 'string' &&
+          args.targetCompletionDate.trim() !== (current.targetCompletionDate || '')) ||
+        (typeof args.notes === 'string' && args.notes.trim().length > 0) ||
+        (args.visibilitySettings && typeof args.visibilitySettings === 'object'
+          ? Object.entries(args.visibilitySettings as Record<string, unknown>).some(
+              ([key, value]) =>
+                typeof value === 'boolean' &&
+                (current.visibilitySettings as Record<string, unknown> | undefined)?.[key] !==
+                  value
+            )
+          : false);
+
+      if (coreChanged) {
+        assertMcpAuthority(ctx.actor, 'createJobs', 'Create and edit jobs');
+      }
 
       const updatedFeed =
         typeof args.notes === 'string' && args.notes.trim()

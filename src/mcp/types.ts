@@ -1,4 +1,5 @@
 import type { AppRoleName } from '../types/database';
+import type { TeamAuthority, TeamAuthorityOverrides } from '../lib/teamAuthority';
 import type { EaveHeightConstraintConflict } from '../types/exactRoofing';
 import type { McpScope } from './scopes';
 
@@ -65,6 +66,11 @@ export interface McpActor {
   keyPrefix?: string;
   keyName?: string;
   portalToken?: string;
+  /** Staff JWT only: resolved switches from role defaults + overrides. */
+  authority?: TeamAuthority;
+  authorityOverrides?: TeamAuthorityOverrides;
+  /** Staff JWT only: active crew ids for the See all jobs off scope. */
+  crewIds?: string[];
 }
 
 export interface McpSuccessResponse<T = unknown> {

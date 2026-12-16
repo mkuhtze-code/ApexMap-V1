@@ -177,4 +177,21 @@ assert.deepEqual(
   []
 );
 
+// 7. See all jobs off also keeps jobs created by the person.
+const createdByP1 = makeProject({ id: 'j5', projectNumber: 'ARCH-2026-005', createdBy: 'p1' });
+const unassignedOther = makeProject({
+  id: 'j6',
+  projectNumber: 'ARCH-2026-006',
+  createdBy: 'p3'
+});
+assert.deepEqual(
+  filterProjectsForAuthority([...projects, createdByP1, unassignedOther], {
+    role: 'site_lead',
+    overrides: {},
+    actorId: 'p1',
+    crews
+  }).map((job) => job.id),
+  ['j2', 'j5']
+);
+
 console.log('jobAssignments tests passed');

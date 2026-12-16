@@ -10,6 +10,10 @@ import { getEffectiveQuoteStatus } from '../../utils/quoteVersioning';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from '../../utils/sheetMetalGeometry';
 import { evaluateTakeoffCompleteness } from '../../utils/takeoffCompleteness';
 import { extractLevelsFromSnapshot, recomputeJobGeometryState } from '../recompute';
+import {
+  actorHasScopedJobs,
+  canMcpActorSeeProject
+} from '../authority';
 import { McpError, STAFF_ROLES, type McpToolDefinition } from '../types';
 
 function summarizeQuoteForStaff(q: Quote, updatedAt: string) {
@@ -68,7 +72,9 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
       additionalProperties: false
     },
     handler: async (args, ctx) => {
-      const records = await ctx.store.listJobs();
+      const records = (await ctx.store.listJobs()).filter(({ project }) =>
+        canMcpActorSeeProject(ctx.actor, project)
+      );
       const statusFilter = typeof args.status === 'string' ? args.status.trim().toLowerCase() : '';
       const stageFilter = typeof args.stage === 'string' ? args.stage.trim().toLowerCase() : '';
       const textFilter = typeof args.text === 'string' ? args.text.trim().toLowerCase() : '';
@@ -420,6 +426,14 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
             `Quote "${quoteId}" does not belong to job "${jobId}".`
           );
         }
+        if (actorHasScopedJobs(ctx.actor)) {
+          const linked = qRec.quote.projectId
+            ? await ctx.store.getJob(qRec.quote.projectId)
+            : null;
+          if (!linked || !canMcpActorSeeProject(ctx.actor, linked.project)) {
+            throw new McpError('unauthorized', 'You do not have access to this quote.');
+          }
+        }
         const versions = qRec.quote.projectId
           ? await ctx.store.listQuotesForJob(qRec.quote.projectId)
           : [qRec];
@@ -440,7 +454,10 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
         };
       }
 
-      await ctx.store.requireJob(jobId);
+      const jobRec = await ctx.store.requireJob(jobId);
+      if (!canMcpActorSeeProject(ctx.actor, jobRec.project)) {
+        throw new McpError('unauthorized', 'You do not have access to this job.');
+      }
       const versions = await ctx.store.listQuotesForJob(jobId);
       const active = await ctx.store.getActiveQuoteForJob(jobId);
 
@@ -619,8 +636,16 @@ export const PHASE1_READ_TOOLS: McpToolDefinition<any, any>[] = [
       const q = String(args.query).trim().toLowerCase();
       const limit = typeof args.limit === 'number' ? args.limit : 25;
 
-      const jobs = await ctx.store.listJobs();
-      const quotes = await ctx.store.listAllQuotes();
+      const jobs = (await ctx.store.listJobs()).filter(({ project }) =>
+        canMcpActorSeeProject(ctx.actor, project)
+      );
+      const visibleJobIds = new Set(jobs.map(({ project }) => project.id));
+      const allQuotes = await ctx.store.listAllQuotes();
+      const quotes = actorHasScopedJobs(ctx.actor)
+        ? allQuotes.filter(({ quote }) =>
+            Boolean(quote.projectId && visibleJobIds.has(quote.projectId))
+          )
+        : allQuotes;
 
       interface SearchHit {
         type: 'job' | 'address' | 'quote';

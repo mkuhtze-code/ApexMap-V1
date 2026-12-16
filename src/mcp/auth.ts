@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type express from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { isValidAppRole } from '../lib/authority';
+import { normalizeAuthorityOverrides, resolveAuthority } from '../lib/teamAuthority';
 import type { AppRoleName, Database } from '../types/database';
 import { MCP_ISSUED_KEY_PREFIX, type McpApiKeyStore } from './apiKeyStore';
 import { defaultScopesForRole } from './scopes';
@@ -95,7 +96,7 @@ export async function resolveMcpActorFromRequest(
         if (!userErr && userRes?.user) {
           const { data: profile } = await authClient
             .from('profiles')
-            .select('id, full_name, email, role_default, is_active')
+            .select('id, full_name, email, role_default, is_active, authority_overrides')
             .eq('id', userRes.user.id)
             .maybeSingle();
 
@@ -103,13 +104,49 @@ export async function resolveMcpActorFromRequest(
             const role: AppRoleName = isValidAppRole(profile.role_default)
               ? profile.role_default
               : 'client';
+            const authorityOverrides = normalizeAuthorityOverrides(profile.authority_overrides);
+            const authority = resolveAuthority(role, authorityOverrides);
+            let crewIds: string[] = [];
+            if (role !== 'client' && !authority.viewAllJobs) {
+              try {
+                const loose = authClient as unknown as {
+                  from: (table: string) => any;
+                };
+                const { data: memberRows } = await loose
+                  .from('crew_members')
+                  .select('crew_id')
+                  .eq('profile_id', profile.id);
+                const candidateIds = (
+                  Array.isArray(memberRows) ? memberRows : []
+                )
+                  .map((row: { crew_id?: unknown }) =>
+                    typeof row.crew_id === 'string' ? row.crew_id : ''
+                  )
+                  .filter(Boolean);
+                if (candidateIds.length > 0) {
+                  const { data: crewRows } = await loose
+                    .from('crews')
+                    .select('id')
+                    .in('id', candidateIds)
+                    .eq('is_active', true);
+                  crewIds = (Array.isArray(crewRows) ? crewRows : [])
+                    .map((row: { id?: unknown }) => (typeof row.id === 'string' ? row.id : ''))
+                    .filter(Boolean);
+                }
+              } catch {
+                crewIds = [];
+              }
+            }
             return {
               actorId: profile.id,
               actorName: profile.full_name || profile.email || 'Authenticated User',
               role,
               scopes: defaultScopesForRole(role),
               authenticated: true,
-              authSource: 'supabase_jwt'
+              authSource: 'supabase_jwt',
+              authority,
+              authorityOverrides,
+              crewIds
             };
           }
         }

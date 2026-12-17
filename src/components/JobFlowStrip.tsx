@@ -37,7 +37,7 @@ export const JobFlowStrip: React.FC<Props> = ({
             ? 'bg-sky-400'
             : 'bg-slate-700'
           : done
-          ? 'bg-emerald-500'
+          ? 'bg-success'
           : active
           ? 'bg-cobalt'
           : 'bg-line';
@@ -63,7 +63,7 @@ export const JobFlowStrip: React.FC<Props> = ({
             <span aria-hidden="true" className={`block h-1.5 rounded-full ${barClass}`} />
             <span
               className={`mt-1 flex items-center gap-1 leading-none ${
-                size === 'sm' ? 'text-[10px]' : 'text-[11px]'
+                size === 'sm' ? 'text-[11px]' : 'text-xs'
               } font-semibold ${labelClass}`}
             >
               {done && <Check aria-hidden="true" className="h-3 w-3 shrink-0" />}

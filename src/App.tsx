@@ -238,9 +238,7 @@ export default function App() {
   });
 
   // App Layout & Navigation state (Level 0 Operation -> Level 1 Job Organism)
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
-    isMobile ? 'status_board' : 'operation'
-  );
+  const [activeTab, setActiveTab] = useState<NavTab>('operation');
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId | undefined>(undefined);
   const [studioSubTool, setStudioSubTool] = useState<StudioSubTool>('studio');
   const [isClientPortalMode, setIsClientPortalMode] = useState<boolean>(false);
@@ -797,7 +795,7 @@ export default function App() {
       ) {
         e.preventDefault();
         setIsClientPortalMode(false);
-        setActiveTab(isMobile ? 'status_board' : 'operation');
+        setActiveTab('operation');
         return;
       }
 
@@ -1647,7 +1645,7 @@ export default function App() {
     admin_learning: 'Aerial Learning',
     admin: 'Team',
     admin_mcp_keys: 'MCP API Keys',
-    business: 'Home',
+    business: 'Business',
     settings: 'Settings',
     account: 'Account & Role',
     signin: 'Sign In',
@@ -1724,7 +1722,7 @@ export default function App() {
           {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
           <div
             className={`flex flex-1 flex-col min-w-0 min-h-0 ${
-              isMobile ? 'pb-[calc(62px+env(safe-area-inset-bottom))]' : ''
+              isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom))]' : ''
             }`}
           >
           {clientQuoteNotice && (
@@ -1767,7 +1765,7 @@ export default function App() {
                   onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
                   onBackToOperation={() => {
                     setIsClientPortalMode(false);
-                    setActiveTab(isMobile ? 'status_board' : 'operation');
+                    setActiveTab('operation');
                   }}
                   onQuickNewJob={() => {
                     if (authority.createJobs) setIsNewJobModalOpen(true);
@@ -2066,7 +2064,7 @@ export default function App() {
               )}
 
               {activeTab === 'signin' && (
-                <AuthPage onDone={() => setActiveTab(isMobile ? 'status_board' : 'operation')} />
+                <AuthPage onDone={() => setActiveTab('operation')} />
               )}
 
               {activeTab === 'account' && (

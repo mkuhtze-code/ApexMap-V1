@@ -19,7 +19,8 @@ import { JobSignalSeverity } from '../ops/signals';
 import { formatNZD } from '../utils/formatters';
 import { JobFlowStep } from '../utils/jobFlow';
 import { JobFlowStrip } from './JobFlowStrip';
-import { UI_FOCUS_RING } from '../ui/tokens';
+import { Button, IconButton } from '../ui/primitives';
+import { UI_ELEVATION, UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
   project: Project;
@@ -48,13 +49,16 @@ interface MenuItem {
   label: string;
   icon: React.FC<{ className?: string }>;
   onClick: () => void;
+  hint?: string;
   badge?: number;
   divider?: boolean;
 }
 
 /**
- * One light bar for the whole job. No second header, no tool tabs.
- * The rail switches tools. This bar holds identity, state and the next action.
+ * One light bar for the whole job. No second header, no flow strip row,
+ * no assign row. The rail switches tools. This bar holds identity, state
+ * and the next action. The four-step line sits inline on desktop and
+ * collapses to one step label on phone.
  */
 export const JobBar: React.FC<Props> = ({
   project,
@@ -103,6 +107,15 @@ export const JobBar: React.FC<Props> = ({
   const dot =
     severity === 'blocked' ? 'bg-danger' : severity === 'attention' ? 'bg-warning' : 'bg-success';
 
+  const currentIndex = flowSteps.findIndex((step) => step.state === 'current');
+  const allDone = flowSteps.length > 0 && flowSteps.every((step) => step.state === 'done');
+  const currentStep = currentIndex >= 0 ? flowSteps[currentIndex] : undefined;
+  const mobileStepLabel = allDone
+    ? 'All steps done'
+    : currentStep
+      ? `Step ${currentIndex + 1} of ${flowSteps.length} · ${currentStep.label}`
+      : '';
+
   const closeThen = (action: () => void) => () => {
     setMenuOpen(false);
     action();
@@ -124,7 +137,19 @@ export const JobBar: React.FC<Props> = ({
       label: 'Logistics and dates',
       icon: Truck,
       onClick: closeThen(onOpenLogistics)
-    },
+    }
+  ];
+
+  if (canAssign && onOpenAssign) {
+    items.push({
+      label: 'Assign job',
+      icon: UserPlus,
+      hint: assignedLabel || 'Unassigned',
+      onClick: closeThen(onOpenAssign)
+    });
+  }
+
+  items.push(
     {
       label: 'Log site hours',
       icon: Clock,
@@ -140,7 +165,7 @@ export const JobBar: React.FC<Props> = ({
       icon: FolderKanban,
       onClick: closeThen(onOpenAllJobs)
     }
-  ];
+  );
 
   if (onOpenSettings) {
     items.push({ label: 'Settings', icon: Settings, onClick: closeThen(onOpenSettings) });
@@ -155,63 +180,72 @@ export const JobBar: React.FC<Props> = ({
 
   return (
     <header className="shrink-0 border-b border-line bg-surface">
-      <div className="flex min-h-14 items-center gap-1.5 px-2 sm:h-12 sm:gap-2 sm:px-3">
-        <button
-          type="button"
-          onClick={onBack}
-          title="Back"
-          aria-label="Back"
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:h-8 sm:w-8 sm:rounded ${UI_FOCUS_RING}`}
-        >
+      <div className="flex h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-3 md:h-12">
+        <IconButton label="Back" size="sm" onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-        </button>
+        </IconButton>
 
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 md:max-w-[150px] md:flex-none lg:max-w-[230px]">
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-          <span className="truncate text-sm font-semibold text-ink">{street}</span>
-          <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-muted md:inline">
-            {project.projectNumber}
-          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm font-semibold leading-5 text-ink">{street}</span>
+              <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-muted lg:inline">
+                {project.projectNumber}
+              </span>
+            </div>
+            {mobileStepLabel ? (
+              <span className="block truncate text-xs leading-4 text-muted md:hidden">
+                {mobileStepLabel}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="hidden min-w-0 flex-1 md:block">
+          <JobFlowStrip steps={flowSteps} tone="light" size="sm" />
         </div>
 
         <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 xl:inline">
           {formatNZD(contractValueNZD)}
         </span>
 
-        <button
-          type="button"
-          onClick={onSearch}
-          title="Search jobs and tools (Cmd/Ctrl+K)"
-          aria-label="Search jobs and tools"
-          className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:flex ${UI_FOCUS_RING}`}
-        >
-          <Search aria-hidden="true" className="h-4 w-4" />
-        </button>
+        <div className="hidden lg:block">
+          <IconButton
+            label="Search jobs and tools (Cmd/Ctrl+K)"
+            size="sm"
+            onClick={onSearch}
+          >
+            <Search aria-hidden="true" className="h-4 w-4" />
+          </IconButton>
+        </div>
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
           onClick={onNextAction}
           title={nextActionLabel}
           aria-label={`Next step: ${nextActionLabel}`}
-          className={`inline-flex min-h-11 max-w-[148px] shrink-0 items-center gap-1 rounded-lg bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:min-h-0 sm:h-8 sm:max-w-[240px] sm:rounded ${UI_FOCUS_RING}`}
+          className="max-w-[136px] sm:max-w-[200px]"
         >
-          <span className="truncate">{nextActionLabel}</span>
+          <span className="min-w-0 truncate">{nextActionLabel}</span>
           <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
-        </button>
+        </Button>
 
         <div className="relative shrink-0" ref={menuRef}>
-          <button
-            type="button"
+          <IconButton
+            label="Job actions"
+            size="sm"
             onClick={() => setMenuOpen((open) => !open)}
-            aria-label="Job actions"
             aria-expanded={menuOpen}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:h-8 sm:w-8 sm:rounded ${UI_FOCUS_RING}`}
           >
             <MoreHorizontal aria-hidden="true" className="h-5 w-5 sm:h-4 sm:w-4" />
-          </button>
+          </IconButton>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-60 rounded-md border border-line bg-surface p-1 shadow-lg">
+            <div
+              className={`absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-line bg-surface p-1 ${UI_ELEVATION.overlay}`}
+            >
               <div className="px-2 py-1.5 font-mono text-[11px] text-muted">
                 {project.projectNumber} · {project.region}
               </div>
@@ -222,12 +256,17 @@ export const JobBar: React.FC<Props> = ({
                     key={item.label}
                     type="button"
                     onClick={item.onClick}
-                    className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:min-h-0 sm:h-9 sm:rounded sm:px-2 sm:text-xs ${UI_FOCUS_RING} ${
+                    className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:min-h-0 sm:h-9 sm:px-2 sm:text-xs ${UI_FOCUS_RING} ${
                       item.divider ? 'mt-1 border-t border-line pt-1' : ''
                     }`}
                   >
                     <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.hint ? (
+                      <span className="max-w-[104px] truncate text-[11px] font-normal text-muted">
+                        {item.hint}
+                      </span>
+                    ) : null}
                     {item.badge ? (
                       <span className="ml-auto font-mono text-[11px] tabular-nums text-warning">
                         {item.badge}
@@ -240,23 +279,6 @@ export const JobBar: React.FC<Props> = ({
           )}
         </div>
       </div>
-      <div className="border-t border-line px-3 py-2 sm:px-4">
-        <JobFlowStrip steps={flowSteps} tone="light" size="sm" />
-      </div>
-      {canAssign && onOpenAssign && (
-        <div className="border-t border-line px-2 py-1.5 sm:px-3">
-          <button
-            type="button"
-            onClick={onOpenAssign}
-            className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-xs text-ink-2 transition-colors hover:bg-raised sm:min-h-8 ${UI_FOCUS_RING}`}
-          >
-            <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
-            <span className="font-semibold text-ink">Assign to</span>
-            <span className="min-w-0 flex-1 truncate">{assignedLabel || 'Unassigned'}</span>
-            <span className="shrink-0 text-[11px] font-semibold text-cobalt">Change</span>
-          </button>
-        </div>
-      )}
     </header>
   );
 };

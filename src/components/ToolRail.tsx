@@ -107,7 +107,7 @@ export const ToolRail: React.FC<Props> = ({
     {
       kind: 'nav',
       id: 'business',
-      label: 'Home',
+      label: 'Business',
       icon: BarChart3,
       tab: 'business',
       active: activeTab === 'business' && !inJobShell

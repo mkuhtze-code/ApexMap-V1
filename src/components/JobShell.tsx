@@ -6,8 +6,7 @@ import {
   ClipboardList,
   Send,
   Smartphone,
-  Truck,
-  X
+  Truck
 } from 'lucide-react';
 import {
   Lead,
@@ -61,7 +60,7 @@ import {
   resolveDeliveryMethodById
 } from '../lib/companySettings';
 import { getPressableProps, toolSwitchVariants } from '../ui/motion';
-import { BENCH_BORDERS, BENCH_FOCUS_RING, BENCH_SURFACES, BENCH_TEXT } from '../ui/tokens';
+import { Button, Field, Input, Modal, ModalFooter, Select, Textarea } from '../ui/primitives';
 
 interface Props {
   project: Project;
@@ -406,7 +405,7 @@ export const JobShell: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-[var(--bench-canvas)] overflow-hidden">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-paper overflow-hidden">
       <JobBar
         project={project}
         flowSteps={jobFlow.steps}
@@ -733,157 +732,119 @@ export const JobShell: React.FC<Props> = ({
         )}
       </div>
 
-      {/* LOGISTICS & KEY CHECKPOINTS SHEET */}
-      {isLogisticsOpen && (
-        <div
-          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
-          onClick={() => setIsLogisticsOpen(false)}
-        >
-          <form
-            onSubmit={handleSaveLogistics}
-            onClick={(e) => e.stopPropagation()}
-            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
-          >
-            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
-              <div className="flex items-center gap-2">
-                <Truck className="w-4 h-4 text-sky-400" />
-                <div>
-                  <h3 className="text-sm font-semibold text-white">Logistics &amp; Key Dates</h3>
-                  <p className={`text-[11px] ${BENCH_TEXT.muted}`}>
-                    {project.projectNumber} · {project.title}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsLogisticsOpen(false)}
-                aria-label="Close modal"
-                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <Modal
+        open={isLogisticsOpen}
+        onClose={() => setIsLogisticsOpen(false)}
+        title="Logistics and key dates"
+        description={`${project.projectNumber} · ${project.title}`}
+        icon={<Truck aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <form onSubmit={handleSaveLogistics} className="space-y-4">
+          <Field label="Delivery method" htmlFor="logistics-delivery-method">
+            <Select
+              id="logistics-delivery-method"
+              value={draftDeliveryMethodId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const method = resolveDeliveryMethodById(companySettings, nextId);
+                setDraftDeliveryMethodId(nextId);
+                if (
+                  method?.requiresAccessNote &&
+                  !draftSiteAccessNote.trim() &&
+                  companySettings.delivery.defaultSiteAccessNote.trim()
+                ) {
+                  setDraftSiteAccessNote(companySettings.delivery.defaultSiteAccessNote.trim());
+                }
+              }}
+            >
+              <option value="">Unassigned</option>
+              {enabledDeliveryMethods.map((method) => (
+                <option key={method.id} value={method.id}>
+                  {method.label}
+                  {method.requiresCraneBooking ? ' (Crane)' : ''}
+                </option>
+              ))}
+            </Select>
+          </Field>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                  Delivery Method
-                </label>
-                <select
-                  value={draftDeliveryMethodId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    const method = resolveDeliveryMethodById(companySettings, nextId);
-                    setDraftDeliveryMethodId(nextId);
-                    if (
-                      method?.requiresAccessNote &&
-                      !draftSiteAccessNote.trim() &&
-                      companySettings.delivery.defaultSiteAccessNote.trim()
-                    ) {
-                      setDraftSiteAccessNote(companySettings.delivery.defaultSiteAccessNote.trim());
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field
+              label="Roll-form due"
+              htmlFor="logistics-rollform-due"
+              labelAction={
+                draftDeliveryDate ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftRollFormDueDate(
+                        addBusinessDaysIso(
+                          draftDeliveryDate,
+                          -Math.max(0, companySettings.rollForming.defaultLeadDays),
+                          companySettings.schedule.workingDays
+                        )
+                      )
                     }
-                  }}
-                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
-                >
-                  <option value="">Unassigned</option>
-                  {enabledDeliveryMethods.map((method) => (
-                    <option key={method.id} value={method.id}>
-                      {method.label}
-                      {method.requiresCraneBooking ? ' (Crane)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                    className="cursor-pointer text-xs font-semibold text-cobalt hover:underline"
+                  >
+                    Auto (-{companySettings.rollForming.defaultLeadDays}d)
+                  </button>
+                ) : undefined
+              }
+            >
+              <Input
+                id="logistics-rollform-due"
+                type="date"
+                value={draftRollFormDueDate}
+                onChange={(e) => setDraftRollFormDueDate(e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase`}>
-                      Roll-form Due
-                    </label>
-                    {draftDeliveryDate && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraftRollFormDueDate(
-                            addBusinessDaysIso(
-                              draftDeliveryDate,
-                              -Math.max(0, companySettings.rollForming.defaultLeadDays),
-                              companySettings.schedule.workingDays
-                            )
-                          )
-                        }
-                        className="text-[11px] text-sky-300 hover:text-white cursor-pointer"
-                      >
-                        Auto (-{companySettings.rollForming.defaultLeadDays}d)
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="date"
-                    value={draftRollFormDueDate}
-                    onChange={(e) => setDraftRollFormDueDate(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
+            <Field label="Delivery date" htmlFor="logistics-delivery-date">
+              <Input
+                id="logistics-delivery-date"
+                type="date"
+                value={draftDeliveryDate}
+                onChange={(e) => setDraftDeliveryDate(e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
 
-                <div>
-                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                    Delivery Date
-                  </label>
-                  <input
-                    type="date"
-                    value={draftDeliveryDate}
-                    onChange={(e) => setDraftDeliveryDate(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
+            <Field label="Install start" htmlFor="logistics-install-start">
+              <Input
+                id="logistics-install-start"
+                type="date"
+                value={draftInstallStartDate}
+                onChange={(e) => setDraftInstallStartDate(e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+          </div>
 
-                <div>
-                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                    Install Start
-                  </label>
-                  <input
-                    type="date"
-                    value={draftInstallStartDate}
-                    onChange={(e) => setDraftInstallStartDate(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
-              </div>
+          <Field label="Site access / crane note" htmlFor="logistics-site-access">
+            <Textarea
+              id="logistics-site-access"
+              rows={2}
+              placeholder="Gate width, crane hardstand, overhead lines, drop zone..."
+              value={draftSiteAccessNote}
+              onChange={(e) => setDraftSiteAccessNote(e.target.value)}
+            />
+          </Field>
 
-              <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
-                  Site Access / Crane Note
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Gate width, crane hardstand, overhead lines, drop zone..."
-                  value={draftSiteAccessNote}
-                  onChange={(e) => setDraftSiteAccessNote(e.target.value)}
-                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                />
-              </div>
-            </div>
-
-            <div className={`flex justify-end gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
-              <button
-                type="button"
-                onClick={() => setIsLogisticsOpen(false)}
-                className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
-              >
-                Save Logistics
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setIsLogisticsOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" className="w-full sm:w-auto">
+              Save logistics
+            </Button>
+          </ModalFooter>
+        </form>
+      </Modal>
     </div>
   );
 };

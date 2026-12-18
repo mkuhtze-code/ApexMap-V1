@@ -191,7 +191,7 @@ export const MeasureToolbar: React.FC<Props> = ({
               onClick={() => onSelectView(tab.id)}
               aria-pressed={active}
               className={`inline-flex h-10 items-center gap-1.5 rounded px-2 md:h-8 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
-                active ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-surface hover:text-white'
+                active ? 'bg-cobalt text-white' : 'text-ink-2 hover:bg-surface hover:text-ink'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -215,7 +215,7 @@ export const MeasureToolbar: React.FC<Props> = ({
             onClick={() => setMenuOpen((open) => !open)}
             aria-expanded={menuOpen}
             className={`inline-flex h-10 items-center gap-1 rounded px-2 md:h-8 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
-              moreActive || menuOpen ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-surface hover:text-white'
+              moreActive || menuOpen ? 'bg-cobalt text-white' : 'text-ink-2 hover:bg-surface hover:text-ink'
             }`}
           >
             <Wrench className="h-3.5 w-3.5 shrink-0" />

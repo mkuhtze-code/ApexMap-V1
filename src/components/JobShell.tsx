@@ -696,7 +696,7 @@ export const JobShell: React.FC<Props> = ({
               className={
                 installMode === 'progress'
                   ? 'max-w-7xl mx-auto text-ink'
-                  : 'max-w-7xl mx-auto bg-slate-50 text-slate-900 rounded-xl p-2.5 sm:p-5'
+                  : 'max-w-7xl mx-auto bg-paper text-ink rounded-lg p-2.5 sm:p-5'
               }
             >
               {installMode === 'progress' ? (

@@ -27,7 +27,6 @@ import {
   MapPin,
   Phone,
   Mail,
-  Building,
   Users,
   CheckSquare,
   Square,
@@ -41,7 +40,6 @@ import {
   Ruler,
   AlertTriangle,
   Settings2,
-  X,
   Image as ImageIcon,
   ExternalLink,
   ClipboardList,
@@ -49,20 +47,14 @@ import {
   ShieldCheck,
   CheckCircle2,
   Printer,
-  Download,
   Receipt,
   Clock,
   Wind,
   Droplets,
-  Share2,
-  Check,
   Compass,
   MessageSquare,
   Sparkles,
-  ArrowRight,
-  Sliders,
-  Filter,
-  Scissors
+  ArrowRight
 } from 'lucide-react';
 import { FlashingWorkshop } from './FlashingWorkshop';
 import { PlanMarkupTool } from './PlanMarkupTool';
@@ -76,6 +68,20 @@ import {
 } from '../utils/orderWriter';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
+import {
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  Input,
+  Modal,
+  ModalFooter,
+  Select,
+  StatusChip,
+  Textarea,
+  cn
+} from '../ui/primitives';
+import { UI_ELEVATION, UI_FOCUS_RING } from '../ui/tokens';
 import {
   allocateServerNumber,
   collectLocalExistingNumbers,
@@ -121,6 +127,37 @@ type HubSection =
   | 'photos';
 
 type QuickCaptureType = 'photo' | 'measure' | 'daily_tally' | 'snag' | 'time' | 'order' | 'qa';
+
+type SiteTab = 'overview' | 'qa_schedule' | 'commercials' | 'files';
+
+const TAB_FOR_SECTION: Record<HubSection, SiteTab> = {
+  home: 'overview',
+  qa: 'qa_schedule',
+  tasks: 'qa_schedule',
+  survey: 'qa_schedule',
+  photos: 'qa_schedule',
+  orders: 'commercials',
+  order_sheets: 'commercials',
+  order_flashings: 'commercials',
+  cut_lists: 'commercials',
+  flashings: 'commercials',
+  files: 'files',
+  roof_map: 'files'
+};
+
+const DEFAULT_SECTION_FOR_TAB: Record<SiteTab, HubSection> = {
+  overview: 'home',
+  qa_schedule: 'qa',
+  commercials: 'orders',
+  files: 'files'
+};
+
+const SITE_TABS: { id: SiteTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'qa_schedule', label: 'QA & Schedule' },
+  { id: 'commercials', label: 'Commercials' },
+  { id: 'files', label: 'Files' }
+];
 
 function resolveAccessLayer(member?: TeamMember): AccessLayer {
   if (member?.accessLayer) return member.accessLayer;
@@ -177,8 +214,9 @@ export const OnsiteJobHub: React.FC<Props> = ({
     };
   const accessLayer = resolveAccessLayer(activeMember);
 
-  // Prioritize Roof Map & Long-Run Suite by default
-  const [section, setSection] = useState<HubSection>('roof_map');
+  const [section, setSection] = useState<HubSection>('home');
+  const activeTab = TAB_FOR_SECTION[section];
+  const selectTab = (tab: SiteTab) => setSection(DEFAULT_SECTION_FOR_TAB[tab]);
   const [isSiteBriefExpanded, setIsSiteBriefExpanded] = useState<boolean>(false);
   const [activeCaptureModal, setActiveCaptureModal] = useState<QuickCaptureType | null>(null);
   const [orderReason, setOrderReason] = useState('');
@@ -220,8 +258,6 @@ export const OnsiteJobHub: React.FC<Props> = ({
     setTimeout(() => setSyncNotice(null), 4000);
   };
 
-  const isOrdersSection = section === 'order_sheets' || section === 'order_flashings' || section === 'cut_lists';
-  const isFieldSection = section === 'home' || section === 'survey' || section === 'files' || section === 'qa' || section === 'tasks' || section === 'orders' || section === 'photos';
 
   // -------------------------------------------------------------------
   // DEDICATED LONGRUN ROOFING SUITE STATE
@@ -926,287 +962,200 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
   if (!selectedProject) {
     return (
-      <div className="p-8 text-center text-slate-500 text-sm">
+      <div className="p-8 text-center text-muted text-sm">
         No active projects found.
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-7xl mx-auto space-y-3 px-1 sm:px-2 pt-0 pb-24 md:pb-10">
+    <div className="mx-auto min-h-[100dvh] w-full max-w-7xl space-y-4 px-3 pb-24 pt-3 sm:px-4 md:pb-10 md:pt-4">
       {/* Toast Notice */}
       {syncNotice && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 border border-slate-700 animate-in fade-in slide-in-from-top-2"
+          className={cn(
+            'fixed left-4 right-4 top-4 z-50 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-4 py-3 text-xs font-medium text-ink sm:left-auto sm:right-6 sm:w-96',
+            UI_ELEVATION.overlay
+          )}
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
           <span className="flex-1 truncate">{syncNotice}</span>
         </div>
       )}
 
-      {/* COMPACT APEXMAP ONSITE COMMAND HEADER (Fits above fold cleanly on mobile) */}
-      <div className="bg-slate-900 text-white rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-800 space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="p-1.5 rounded-lg bg-sky-500/20 text-sky-400 shrink-0">
-                <Compass className="w-4 h-4" />
+      {/* One light job card for the Field Sheet */}
+      <Card padded={false} className="overflow-hidden">
+        <div className="space-y-3 p-3 md:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-cobalt-tint text-cobalt">
+                <Compass className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
-                  <span>Field Sheet</span>
-                  <span className="text-slate-500" aria-hidden="true">·</span>
-                  <span className="text-sky-400 font-mono text-[11px] truncate">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h1 className="truncate text-base font-semibold leading-5 text-ink">Field Sheet</h1>
+                  <span className="text-muted" aria-hidden="true">·</span>
+                  <span className="truncate font-mono text-xs tabular-nums text-muted">
                     {selectedProject.projectNumber}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 truncate">
+                <p className="truncate text-xs leading-4 text-muted">
                   {selectedProject.title} · {selectedProject.siteAddress}
-                </div>
+                </p>
               </div>
             </div>
-
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setIsSiteBriefExpanded(!isSiteBriefExpanded)}
-              className="min-h-9 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700 cursor-pointer shrink-0 whitespace-nowrap"
+              aria-expanded={isSiteBriefExpanded}
             >
-              {isSiteBriefExpanded ? 'Hide Brief' : 'Site Brief'}
-            </button>
+              {isSiteBriefExpanded ? 'Hide site brief' : 'Site brief'}
+            </Button>
           </div>
 
-          {/* Compact Project + Crew Selectors */}
-          <div className="grid grid-cols-2 sm:flex items-center gap-2">
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              aria-label="Select Active Project"
-              className="w-full sm:w-52 bg-slate-800 hover:bg-slate-750 text-white text-xs font-semibold rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer truncate"
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.projectNumber} · {p.title}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={activeMemberId}
-              onChange={(e) => setActiveMemberId(e.target.value)}
-              aria-label="Select Active Inspector"
-              className="w-full sm:w-44 bg-slate-800 hover:bg-slate-750 text-white text-xs font-medium rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer truncate"
-            >
-              {teamMembers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.role.includes('LBP') ? 'LBP' : m.role.split(' ')[0]})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Collapsible Site Brief, GPS, Contact & Weather Compliance */}
-        {isSiteBriefExpanded && (
-          <div className="pt-2.5 border-t border-slate-800 space-y-3 text-xs animate-in fade-in">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedProject.siteAddress)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 text-sky-300 hover:text-sky-200 hover:underline font-medium min-w-0"
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Active job" htmlFor="site-active-job">
+              <Select
+                id="site-active-job"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                aria-label="Select Active Project"
               >
-                <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="truncate">{selectedProject.siteAddress}</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.projectNumber} · {p.title}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Active crew member" htmlFor="site-active-member">
+              <Select
+                id="site-active-member"
+                value={activeMemberId}
+                onChange={(e) => setActiveMemberId(e.target.value)}
+                aria-label="Select Active Inspector"
+              >
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.role.includes('LBP') ? 'LBP' : m.role.split(' ')[0]})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                {selectedProject.clientPhone && (
-                  <a
-                    href={`tel:${selectedProject.clientPhone}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-semibold"
-                  >
-                    <Phone className="w-3 h-3" /> Call
-                  </a>
-                )}
-                {selectedProject.clientPhone && (
-                  <a
-                    href={`sms:${selectedProject.clientPhone}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-semibold"
-                  >
-                    <MessageSquare className="w-3 h-3" /> SMS
-                  </a>
-                )}
+          {isSiteBriefExpanded && (
+            <div className="space-y-3 border-t border-line pt-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(selectedProject.siteAddress)}`}
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedProject.siteAddress)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-bold"
+                  className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-cobalt hover:underline"
                 >
-                  <Compass className="w-3 h-3" /> Navigate
+                  <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{selectedProject.siteAddress}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                 </a>
-                <button
-                  type="button"
-                  onClick={() => setActiveCaptureModal('photo')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-rose-300 rounded-lg text-[11px] font-semibold cursor-pointer"
-                >
-                  <Camera className="w-3 h-3" /> Photo
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedProject.clientPhone && (
+                    <a
+                      href={`tel:${selectedProject.clientPhone}`}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
+                    >
+                      <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Call
+                    </a>
+                  )}
+                  {selectedProject.clientPhone && (
+                    <a
+                      href={`sms:${selectedProject.clientPhone}`}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> SMS
+                    </a>
+                  )}
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(selectedProject.siteAddress)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-cobalt px-3 text-xs font-semibold text-white hover:bg-cobalt-hover md:min-h-9"
+                  >
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Navigate
+                  </a>
+                  <Button variant="secondary" size="sm" onClick={() => setActiveCaptureModal('photo')}>
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photo
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
+                  <Wind className="h-4 w-4 shrink-0 text-cobalt" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">18 km/h NW · Safe</div>
+                    <div className="text-xs text-success">Under 45 km/h WorkSafe limit</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
+                  <Droplets className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">14.5% MC · Dry Substrate</div>
+                    <div className="text-xs text-success">NZBC E2/AS1 Compliant (&lt;18%)</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-cobalt" aria-hidden="true" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">{activeMember.name}</div>
+                    <div className="text-xs text-muted">
+                      LBP BP134821 · {selectedProject.progressPercent || 0}% Complete
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                <Wind className="w-4 h-4 text-sky-400 shrink-0" />
-                <div>
-                  <div className="text-[11px] font-bold text-white">18 km/h NW · Safe</div>
-                  <div className="text-[10px] text-emerald-400">Under 45 km/h WorkSafe limit</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                <Droplets className="w-4 h-4 text-emerald-400 shrink-0" />
-                <div>
-                  <div className="text-[11px] font-bold text-white">14.5% MC · Dry Substrate</div>
-                  <div className="text-[10px] text-emerald-400">NZBC E2/AS1 Compliant (&lt;18%)</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
-                <div>
-                  <div className="text-[11px] font-bold text-white">{activeMember.name}</div>
-                  <div className="text-[10px] text-slate-400">LBP BP134821 · {selectedProject.progressPercent || 0}% Complete</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* UNIFIED DESKTOP & MOBILE WORKSPACE MODE BAR */}
-      <div className="hidden md:flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 p-1.5 shadow-2xs">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setSection('roof_map')}
-            className={`min-h-9 flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              section === 'roof_map'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Compass className="w-4 h-4 text-sky-400" />
-            <span>ApexMap™ Roof CAD &amp; Flashings</span>
-          </button>
-
-          <button
-            onClick={() => setSection('flashings')}
-            className={`min-h-9 flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              section === 'flashings'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Ruler className="w-4 h-4 text-indigo-500" />
-            <span>Flashing Workshop</span>
-          </button>
-
-          <button
-            onClick={() => setSection('order_sheets')}
-            className={`min-h-9 flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              isOrdersSection
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <ShoppingCart className="w-4 h-4 text-emerald-500" />
-            <span>Orders &amp; Cut Lists</span>
-          </button>
-
-          <button
-            onClick={() => setSection('home')}
-            className={`min-h-9 flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              isFieldSection
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-amber-500" />
-            <span>Field Tools &amp; QA</span>
-          </button>
+          )}
         </div>
+      </Card>
 
-        <div className="flex items-center gap-2 pr-2 text-[11px] font-mono tabular-nums text-slate-500">
-          <span className="text-emerald-700 font-bold">+{longRunStats.linealMetresSaved}m offcut steel saved</span>
-          <span aria-hidden="true">·</span>
-          <span>{longRunStats.totalSheetsOrdered} sheets</span>
-        </div>
-      </div>
-
-      {/* Sub-navigation bar when inside Orders & Cut Lists */}
-      {isOrdersSection && (
-        <div className="flex items-center gap-1 p-1 bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          {(
-            [
-              { id: 'order_sheets' as const, label: `Roofing Sheets (${longRunStats.totalSheetsOrdered})`, icon: ShoppingCart },
-              { id: 'order_flashings' as const, label: `Folded Flashings (${longRunFlashings.length})`, icon: Layers },
-              { id: 'cut_lists' as const, label: 'Ground Cut Lists', icon: CheckSquare }
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
+      {/* One underline tab row: Overview, QA & Schedule, Commercials, Files */}
+      <div className="border-b border-line">
+        <nav aria-label="Site sections" className="flex items-center gap-0 overflow-x-auto md:gap-1">
+          {SITE_TABS.map((tab) => {
+            const active = activeTab === tab.id;
             return (
               <button
-                key={item.id}
-                onClick={() => setSection(item.id)}
-                className={`flex-1 sm:flex-initial min-h-9 flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                  active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
+                key={tab.id}
+                type="button"
+                onClick={() => selectTab(tab.id)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'relative min-h-11 shrink-0 cursor-pointer px-1 text-sm font-semibold transition-colors md:min-h-10 md:px-3',
+                  UI_FOCUS_RING,
+                  active ? 'text-cobalt' : 'text-ink-2 hover:text-ink'
+                )}
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
+                {tab.label}
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-1 bottom-0 h-0.5 rounded-t bg-cobalt md:inset-x-2"
+                  />
+                ) : null}
               </button>
             );
           })}
-        </div>
-      )}
-
-      {/* Sub-navigation bar when inside Field Tools & QA */}
-      {isFieldSection && (
-        <div className="flex items-center gap-1 p-1 bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          {(
-            [
-              { id: 'home' as const, label: 'Site Stream', icon: Building },
-              { id: 'survey' as const, label: 'Laser Slope', icon: Ruler },
-              { id: 'files' as const, label: `Plans (${plans.length})`, icon: FileText },
-              { id: 'qa' as const, label: 'NZBC PS3 QA', icon: ShieldCheck },
-              { id: 'tasks' as const, label: `Snags (${openSnags.length})`, icon: AlertTriangle },
-              { id: 'orders' as const, label: `Orders (${orders.length})`, icon: ShoppingCart },
-              { id: 'photos' as const, label: `Photos (${photos.length})`, icon: Camera }
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setSection(item.id)}
-                className={`min-h-9 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                  active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+        </nav>
+      </div>
 
       {/* ---------------------------------------------------------------- */}
       {/* 1. APEXMAP™ STUDIO: EXACT ROOFING + OFFCUTS + FLASHING WORKSHOP  */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'roof_map' && (
+      {activeTab === 'files' && (
         <RoofMapOffcutVisualizer
           project={selectedProject}
           projects={projects}
@@ -1239,7 +1188,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 2. ORDER ROOFING SHEETS                                          */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'order_sheets' && (
+      {activeTab === 'commercials' && (
         <LongRunSheetOrder
           project={selectedProject}
           facets={longRunFacets}
@@ -1257,7 +1206,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 3. ORDER FLASHINGS                                               */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'order_flashings' && (
+      {activeTab === 'commercials' && (
         <LongRunFlashingOrder
           project={selectedProject}
           flashings={longRunFlashings}
@@ -1275,7 +1224,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 4. GROUND CUT LISTS                                              */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'cut_lists' && (
+      {activeTab === 'commercials' && (
         <LongRunCutLists
           project={selectedProject}
           facets={longRunFacets}
@@ -1291,35 +1240,93 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 1. TODAY & ACTIVITY STREAM                                      */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'home' && (
+      {activeTab === 'overview' && (
         <div className="space-y-4">
-          {/* Quick Inline Field Note */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
-            <input
-              type="text"
-              value={quickNoteText}
-              onChange={(e) => setQuickNoteText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSaveQuickNote()}
-              placeholder="Drop an instant site note or weather update into the job stream..."
-              className="flex-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-slate-900"
+          {/* Today's Plan: light card with schedule and quick capture */}
+          <Card>
+            <CardHeader
+              title="Today's Plan"
+              meta={
+                schedule.length > 0
+                  ? `${schedule.length} scheduled item${schedule.length === 1 ? '' : 's'}`
+                  : 'No scheduled items for this job yet'
+              }
+              action={<StatusChip tone="info">Field Sheet</StatusChip>}
             />
-            <button
-              onClick={handleSaveQuickNote}
-              disabled={!quickNoteText.trim()}
-              className="w-full sm:w-auto px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
-            >
-              Post Note
-            </button>
-          </div>
+            {schedule.length > 0 ? (
+              <ul className="space-y-2">
+                {schedule.map((event) => (
+                  <li
+                    key={event.id}
+                    className="flex items-start justify-between gap-3 rounded-md border border-line bg-raised px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-ink">{event.title}</div>
+                      <div className="text-xs text-muted">
+                        {formatDate(event.date)}
+                        {event.crewAssigned.length > 0 ? ` · ${event.crewAssigned.join(', ')}` : ''}
+                      </div>
+                    </div>
+                    <StatusChip tone="neutral">{event.type}</StatusChip>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">
+                No scheduled events yet. Use a quick action below to record site work.
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setActiveCaptureModal('photo')}>
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photo
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('measure')}>
+                <Ruler className="h-3.5 w-3.5" aria-hidden="true" /> Measure
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('daily_tally')}>
+                <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" /> Daily tally
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('snag')}>
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Snag
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('time')}>
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Log time
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('order')}>
+                <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" /> Express order
+              </Button>
+            </div>
+          </Card>
+
+          {/* Quick Inline Field Note */}
+          <Card>
+            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+              <Input
+                type="text"
+                value={quickNoteText}
+                onChange={(e) => setQuickNoteText(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSaveQuickNote()}
+                placeholder="Drop an instant site note or weather update into the job stream..."
+                aria-label="Quick site note"
+              />
+              <Button
+                onClick={handleSaveQuickNote}
+                disabled={!quickNoteText.trim()}
+                className="shrink-0"
+              >
+                Post note
+              </Button>
+            </div>
+          </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Left 2 Cols: Activity Feed with Filters */}
             <div className="lg:col-span-2 space-y-3">
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 mb-3">
+              <div className="rounded-lg border border-line bg-surface p-3 md:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 mb-3">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">Live Job Activity Stream</h2>
-                    <p className="text-[11px] text-slate-500">Real-time notes, photos, measures &amp; work tallies</p>
+                    <h2 className="text-sm font-bold text-ink">Live Job Activity Stream</h2>
+                    <p className="text-xs text-muted">Real-time notes, photos, measures &amp; work tallies</p>
                   </div>
 
                   {/* Filter Chips */}
@@ -1336,10 +1343,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       <button
                         key={f.id}
                         onClick={() => setFeedFilter(f.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
                           feedFilter === f.id
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-sunken text-ink-2 hover:bg-sunken'
                         }`}
                       >
                         {f.label}
@@ -1349,7 +1356,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 </div>
 
                 {filteredFeed.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-400">
+                  <div className="py-12 text-center text-xs text-muted">
                     No activity entries matching this filter. Use the 1-Tap Quick Actions above to record progress.
                   </div>
                 ) : (
@@ -1357,35 +1364,35 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     {filteredFeed.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 bg-slate-50/50 space-y-1.5 transition-colors"
+                        className="p-3.5 rounded-lg border border-line hover:border-line bg-raised space-y-1.5 transition-colors"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                              className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
                                 item.type === 'site_visit'
-                                  ? 'bg-sky-100 text-sky-800'
+                                  ? 'bg-cobalt-tint text-cobalt'
                                   : item.type === 'time_logged'
-                                  ? 'bg-purple-100 text-purple-800'
+                                  ? 'bg-cobalt-tint text-cobalt'
                                   : item.type === 'material_order'
-                                  ? 'bg-emerald-100 text-emerald-800'
+                                  ? 'bg-success-tint text-success'
                                   : item.type === 'milestone'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-200 text-slate-800'
+                                  ? 'bg-warning-tint text-warning'
+                                  : 'bg-sunken text-ink'
                               }`}
                             >
                               {item.type.replace('_', ' ')}
                             </span>
-                            <span className="text-xs font-bold text-slate-900">{item.title}</span>
+                            <span className="text-xs font-bold text-ink">{item.title}</span>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                          <span className="text-xs font-mono text-muted shrink-0">
                             {formatTimeAgo(item.timestamp)}
                           </span>
                         </div>
 
-                        <p className="text-xs text-slate-700 leading-relaxed">{item.details}</p>
+                        <p className="text-xs text-ink-2 leading-relaxed">{item.details}</p>
 
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+                        <div className="flex items-center justify-between text-xs text-muted pt-1 border-t border-line">
                           <span>Recorded by {item.author}</span>
                           <span>{item.timestamp}</span>
                         </div>
@@ -1399,47 +1406,47 @@ export const OnsiteJobHub: React.FC<Props> = ({
             {/* Right Col: Open Blockers & Today's Crew Schedule */}
             <div className="space-y-4">
               {/* Open Blockers Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+              <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-500" />
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                    <AlertTriangle className="w-4 h-4 text-danger" />
+                    <h3 className="text-xs font-bold text-ink uppercase tracking-wide">
                       Active Snags &amp; Blockers ({openSnags.length})
                     </h3>
                   </div>
                   <button
                     onClick={() => setSection('tasks')}
-                    className="text-[11px] font-bold text-sky-700 hover:text-sky-900"
+                    className="text-xs font-bold text-cobalt hover:text-cobalt"
                   >
                     View All
                   </button>
                 </div>
 
                 {openSnags.length === 0 ? (
-                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-xl text-center">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-1" />
-                    <div className="text-xs font-bold text-emerald-900">Zero Open Blockers</div>
-                    <div className="text-[10px] text-emerald-700">Roof is clear for continuous installation</div>
+                  <div className="rounded-lg border border-line bg-surface p-4 text-center">
+                    <CheckCircle2 className="mx-auto mb-1 h-6 w-6 text-success" aria-hidden="true" />
+                    <div className="text-xs font-semibold text-ink">Zero open blockers</div>
+                    <div className="text-xs text-muted">Roof is clear for continuous installation.</div>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {openSnags.slice(0, 3).map((snag) => (
                       <div
                         key={snag.id}
-                        className="p-2.5 rounded-xl border border-rose-100 bg-rose-50/40 space-y-1 text-xs"
+                        className="p-2.5 rounded-lg border border-line bg-surface space-y-1 text-xs"
                       >
                         <div className="flex items-start justify-between gap-1">
-                          <span className="font-bold text-slate-900 leading-snug">{snag.title}</span>
-                          <span className="text-[9px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded shrink-0">
+                          <span className="font-bold text-ink leading-snug">{snag.title}</span>
+                          <span className="text-xs font-bold text-danger bg-danger-tint px-1.5 py-0.5 rounded shrink-0">
                             {snag.severity.split(' ')[0]}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-xs text-muted">
                           {snag.location} · Assigned to {snag.assignedTo}
                         </div>
                         <button
                           onClick={() => handleToggleSnagStatus(snag.id)}
-                          className="mt-1.5 w-full py-1 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 rounded-lg text-[10px] font-bold transition-colors cursor-pointer"
+                          className="mt-1.5 min-h-11 w-full cursor-pointer rounded-md border border-line bg-surface py-1 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                         >
                           ✓ Mark Resolved
                         </button>
@@ -1450,9 +1457,9 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </div>
 
               {/* Site Contacts */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-slate-500" />
+              <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
+                <h3 className="text-xs font-bold text-ink uppercase tracking-wide flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-muted" />
                   Key Site Contacts
                 </h3>
                 <div className="space-y-2 text-xs">
@@ -1486,26 +1493,26 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 2. LASER MEASURES & GEOMETRY                                     */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'survey' && (
+      {activeTab === 'qa_schedule' && (
         <div className="space-y-4">
           {/* Pitch & True Slope Calculator */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="rounded-lg border border-line bg-surface p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div className="flex items-center gap-2">
-                <Ruler className="w-5 h-5 text-sky-600" />
+                <Ruler className="w-5 h-5 text-cobalt" />
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Laser Run &amp; True Raking Slope Calculator</h3>
-                  <p className="text-[11px] text-slate-500">Converts horizontal plan runs to accurate cut slope lengths</p>
+                  <h3 className="text-sm font-bold text-ink">Laser Run &amp; True Raking Slope Calculator</h3>
+                  <p className="text-xs text-muted">Converts horizontal plan runs to accurate cut slope lengths</p>
                 </div>
               </div>
-              <span className="font-mono text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+              <span className="rounded bg-sunken px-2.5 py-1 font-mono text-xs font-semibold text-ink-2">
                 Multiplier: {(1 / Math.cos((calcPitchDeg * Math.PI) / 180)).toFixed(4)}x
               </span>
             </div>
 
             {/* Quick Glove-Friendly Pitch Buttons */}
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+              <div className="text-xs font-bold text-muted uppercase tracking-wider mb-2">
                 Roof Pitch Preset
               </div>
               <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
@@ -1513,10 +1520,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   <button
                     key={pitch}
                     onClick={() => setCalcPitchDeg(pitch)}
-                    className={`py-2.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer ${
+                    className={`min-h-11 cursor-pointer rounded-md py-2.5 font-mono text-xs font-semibold transition-colors md:min-h-9 ${
                       calcPitchDeg === pitch
-                        ? 'bg-slate-900 text-white shadow-md'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        ? 'bg-cobalt text-white'
+                        : 'bg-sunken hover:bg-sunken text-ink-2'
                     }`}
                   >
                     {pitch}°
@@ -1528,31 +1535,33 @@ export const OnsiteJobHub: React.FC<Props> = ({
             {/* Plan Run Input & Calculated Result */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase">Horizontal Run (mm)</label>
+                <label className="text-xs font-bold text-muted uppercase">Horizontal Run (mm)</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
                     step="50"
                     value={calcRunMm}
                     onChange={(e) => setCalcRunMm(Number(e.target.value))}
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 font-mono text-sm font-bold text-slate-900"
+                    className="min-h-11 flex-1 rounded-md border border-line bg-raised px-3.5 py-2.5 font-mono text-sm font-semibold text-ink md:min-h-10"
                   />
                   <button
                     onClick={() => setCalcRunMm((r) => r + 500)}
-                    className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-mono font-bold"
+                    className="min-h-11 cursor-pointer rounded-md bg-sunken px-3 py-2.5 font-mono text-xs font-semibold text-ink-2 hover:bg-sunken md:min-h-9"
                   >
                     +500
                   </button>
                 </div>
               </div>
 
-              <div className="bg-sky-50 border border-sky-100 rounded-xl p-4 flex items-center justify-between">
+              <div className="flex items-center justify-between rounded-lg border border-line bg-surface p-4">
                 <div>
-                  <div className="text-[10px] font-bold text-sky-800 uppercase">Calculated True Slope</div>
-                  <div className="font-mono text-xl font-bold text-sky-950 mt-0.5">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Calculated true slope
+                  </div>
+                  <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
                     {calculateSlopeDistanceMm(calcRunMm, calcPitchDeg).slopeMm} mm
                   </div>
-                  <div className="text-[10px] text-sky-700">
+                  <div className="text-xs text-muted">
                     +{calculateSlopeDistanceMm(calcRunMm, calcPitchDeg).slopeMm - calcRunMm} mm raking pitch extension
                   </div>
                 </div>
@@ -1563,7 +1572,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     setMeasureCategory('Barge');
                     setActiveCaptureModal('measure');
                   }}
-                  className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                  className="min-h-11 shrink-0 cursor-pointer rounded-md bg-cobalt px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
                 >
                   Log to Register
                 </button>
@@ -1572,11 +1581,11 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
 
           {/* Site Measurement Register */}
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-lg border border-line bg-surface overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Verified Site Measurements</h3>
-                <p className="text-[11px] text-slate-500">
+                <h3 className="text-sm font-bold text-ink">Verified Site Measurements</h3>
+                <p className="text-xs text-muted">
                   {(surveyRecord.lineItems || []).length} lines · Total lineal:{' '}
                   {(
                     (surveyRecord.lineItems || []).reduce(
@@ -1591,7 +1600,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setActiveCaptureModal('measure')}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Measurement
@@ -1600,11 +1609,11 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
 
             {(surveyRecord.lineItems || []).length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-400">
+              <div className="p-10 text-center text-xs text-muted">
                 No site measurements recorded yet. Use the slope calculator above or click "Add Measurement".
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line">
                 {(surveyRecord.lineItems || []).map((item) => {
                   const len = item.measuredLengthMm || item.lengthMm || 0;
                   const planLen = item.planLengthMm || len;
@@ -1612,23 +1621,23 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   const preset = ARCHITECTURAL_FLASHING_PRESETS.find((p) => p.id === item.linkedFlashingPresetId);
 
                   return (
-                    <div key={item.id} className="p-4 hover:bg-slate-50/60 flex items-start justify-between gap-3">
+                    <div key={item.id} className="p-4 hover:bg-raised flex items-start justify-between gap-3">
                       <div className="space-y-1 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-white">
+                          <span className="px-2 py-0.5 rounded text-xs font-bold bg-cobalt text-white">
                             {item.category}
                           </span>
-                          <span className="text-xs font-bold text-slate-900">{item.reference}</span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                          <span className="text-xs font-bold text-ink">{item.reference}</span>
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-sunken text-ink-2">
                             {item.pitchDegrees ?? 0}° pitch
                           </span>
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 uppercase">
+                          <span className="text-xs font-medium px-2 py-0.5 rounded bg-success-tint text-success uppercase">
                             {item.method || 'laser'}
                           </span>
                         </div>
-                        {item.notes && <p className="text-[11px] text-slate-500 italic">{item.notes}</p>}
+                        {item.notes && <p className="text-xs text-muted italic">{item.notes}</p>}
                         {preset && (
-                          <div className="text-[10px] text-sky-700 font-medium flex items-center gap-1">
+                          <div className="text-xs text-cobalt font-medium flex items-center gap-1">
                             <Layers className="w-3 h-3" />
                             <span>Linked Profile: {preset.name} ({preset.girthTier || '301-450mm'})</span>
                           </div>
@@ -1636,11 +1645,11 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       </div>
 
                       <div className="text-right font-mono shrink-0">
-                        <div className="text-sm font-bold text-slate-900">{len.toLocaleString()} mm</div>
+                        <div className="text-sm font-bold text-ink">{len.toLocaleString()} mm</div>
                         {item.planLengthMm !== undefined && delta !== 0 && (
                           <div
-                            className={`text-[10px] font-semibold ${
-                              delta > 0 ? 'text-amber-600' : 'text-emerald-600'
+                            className={`text-xs font-semibold ${
+                              delta > 0 ? 'text-warning' : 'text-success'
                             }`}
                           >
                             Plan: {planLen}mm ({delta > 0 ? `+${delta}` : delta}mm)
@@ -1655,34 +1664,32 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
 
             {/* Seamless 1-Click Connected Actions */}
-            <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold">Seamless Workshop &amp; Order Connection</div>
-                <div className="text-[11px] text-slate-400">Push verified measurements to custom folding or stock order</div>
+            <Card>
+              <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <div className="text-sm font-semibold text-ink">Workshop and order connection</div>
+                  <div className="text-xs text-muted">
+                    Push verified measurements to custom folding or a stock order.
+                  </div>
+                </div>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  <Button onClick={() => setSection('flashings')} className="sm:w-auto">
+                    Open in Flashing Workshop
+                  </Button>
+                  <Button variant="secondary" onClick={() => setActiveCaptureModal('order')}>
+                    Order coils or stock
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  onClick={() => setSection('flashings')}
-                  className="flex-1 sm:flex-initial px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Open in Flashing Workshop
-                </button>
-                <button
-                  onClick={() => setActiveCaptureModal('order')}
-                  className="flex-1 sm:flex-initial px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Order Coils / Stock
-                </button>
-              </div>
-            </div>
+            </Card>
         </div>
       )}
 
       {/* ---------------------------------------------------------------- */}
       {/* 3. FLASHING WORKSHOP (Embedded Full Folding Tool)                */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'flashings' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-1.5 sm:p-4 shadow-xs">
+      {activeTab === 'commercials' && (
+        <div className="rounded-lg border border-line bg-surface p-3 md:p-4">
           <FlashingWorkshop
             view={flashingView}
             onChangeView={setFlashingView}
@@ -1699,7 +1706,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 4. ARCHITECTURAL PLANS & MARKUP                                  */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'files' && (
+      {activeTab === 'files' && (
         <div className="space-y-4">
           {selectedPlanForMarkup ? (
             <PlanMarkupTool
@@ -1714,16 +1721,16 @@ export const OnsiteJobHub: React.FC<Props> = ({
               }}
             />
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Architectural &amp; Engineering Plans</h3>
-                <p className="text-[11px] text-slate-500">
+                <h3 className="text-sm font-bold text-ink">Architectural &amp; Engineering Plans</h3>
+                <p className="text-xs text-muted">
                   Select a drawing to measure dimensions, pin defects, and review roof geometry
                 </p>
               </div>
 
               {plans.length === 0 ? (
-                <div className="p-10 text-center text-xs text-slate-400">
+                <div className="p-10 text-center text-xs text-muted">
                   No plans attached to this project.
                 </div>
               ) : (
@@ -1731,15 +1738,15 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   {plans.map((plan) => (
                     <div
                       key={plan.id}
-                      className="p-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/50 space-y-3"
+                      className="p-4 rounded-lg border border-line hover:border-line-strong bg-raised space-y-3"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-sunken text-ink-2 flex items-center justify-center shrink-0">
                           <FileText className="w-5 h-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-slate-900 truncate">{plan.title}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">
+                          <div className="text-xs font-bold text-ink truncate">{plan.title}</div>
+                          <div className="text-xs text-muted mt-0.5">
                             Sheet {plan.sheetNumber} · Rev {plan.revision}
                             {plan.scale ? ` · ${plan.scale}` : ''}
                           </div>
@@ -1749,7 +1756,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       <div className="flex items-center gap-2 pt-1">
                         <button
                           onClick={() => setSelectedPlanForMarkup(plan)}
-                          className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-cobalt px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Interactive Markup</span>
@@ -1758,7 +1765,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                           href={plan.fileUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold"
+                          className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-2 hover:bg-raised md:min-h-9"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
@@ -1775,18 +1782,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 5. NZBC QA & COUNCIL PS3 PRODUCER STATEMENT                     */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'qa' && (
+      {activeTab === 'qa_schedule' && (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <h3 className="text-base font-bold text-slate-900">
+                  <ShieldCheck className="w-5 h-5 text-success" />
+                  <h3 className="text-base font-bold text-ink">
                     NZBC E2/AS1 QA &amp; Council Producer Statement PS3
                   </h3>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-muted mt-0.5">
                   Official building inspection protocol and digital LBP sign-off for Auckland &amp; NZ Councils
                 </p>
               </div>
@@ -1794,7 +1801,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowPs3Preview(!showPs3Preview)}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{showPs3Preview ? 'Hide PS3 Document' : 'View / Print PS3'}</span>
@@ -1804,46 +1811,46 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
             {/* Substrate & NZBC Compliance Verification Grid */}
             <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              <h4 className="text-xs font-bold text-ink uppercase tracking-wider">
                 NZBC E2/AS1 Table 7 Inspection Protocol
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-emerald-950">Substrate Moisture Compliance (&lt;18%)</div>
-                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                    <div className="font-bold text-success">Substrate Moisture Compliance (&lt;18%)</div>
+                    <p className="text-xs text-success mt-0.5">
                       Verified 14.5% MC via calibrated pin meter. No swelling or delamination present.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-emerald-950">Underlay &amp; Vapour Barrier Laps (&ge;150mm)</div>
-                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                    <div className="font-bold text-success">Underlay &amp; Vapour Barrier Laps (&ge;150mm)</div>
+                    <p className="text-xs text-success mt-0.5">
                       Breathable synthetic underlay continuous, taped at all horizontal/vertical laps.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-emerald-950">Fasteners &amp; Sliding Thermal Cleats</div>
-                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                    <div className="font-bold text-success">Fasteners &amp; Sliding Thermal Cleats</div>
+                    <p className="text-xs text-success mt-0.5">
                       Stainless sliding cleats installed every 350mm with fixed anchoring at ridge apex.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-emerald-950">Flashings &amp; Upstand Clearances (&ge;85mm)</div>
-                    <p className="text-[11px] text-emerald-800 mt-0.5">
+                    <div className="font-bold text-success">Flashings &amp; Upstand Clearances (&ge;85mm)</div>
+                    <p className="text-xs text-success mt-0.5">
                       Kick-out apron flashings and 5° parapet inward slope conform strictly to E2/AS1.
                     </p>
                   </div>
@@ -1853,19 +1860,19 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
             {/* Official PS3 Producer Statement Preview & Printable Form */}
             {showPs3Preview && (
-              <div className="p-6 bg-slate-50 border border-slate-300 rounded-2xl space-y-5 text-slate-800">
-                <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+              <div className="p-6 bg-raised border border-line-strong rounded-lg space-y-5 text-ink">
+                <div className="flex items-start justify-between border-b border-line pb-4">
                   <div>
-                    <div className="text-base font-extrabold text-slate-900 uppercase tracking-wide">
+                    <div className="text-base font-bold text-ink uppercase tracking-wide">
                       Producer Statement - PS3 (Construction)
                     </div>
-                    <div className="text-xs text-slate-600">
+                    <div className="text-xs text-ink-2">
                       Profiled Metal Roofing &amp; Architectural Wall Cladding Systems
                     </div>
                   </div>
                   <button
                     onClick={() => window.print()}
-                    className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+                    className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3 py-1.5 text-xs font-semibold text-white md:min-h-9"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Print PDF</span>
@@ -1874,26 +1881,26 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
                 <div className="grid grid-cols-2 gap-4 text-xs">
                   <div>
-                    <span className="font-bold text-slate-500 uppercase block text-[10px]">Project Address</span>
-                    <span className="font-semibold text-slate-900">{selectedProject.siteAddress}</span>
+                    <span className="font-bold text-muted uppercase block text-xs">Project Address</span>
+                    <span className="font-semibold text-ink">{selectedProject.siteAddress}</span>
                   </div>
                   <div>
-                    <span className="font-bold text-slate-500 uppercase block text-[10px]">Building Consent No.</span>
-                    <span className="font-semibold text-slate-900">BC-2026-9481</span>
+                    <span className="font-bold text-muted uppercase block text-xs">Building Consent No.</span>
+                    <span className="font-semibold text-ink">BC-2026-9481</span>
                   </div>
                   <div>
-                    <span className="font-bold text-slate-500 uppercase block text-[10px]">Client / Owner</span>
-                    <span className="font-semibold text-slate-900">{selectedProject.clientName}</span>
+                    <span className="font-bold text-muted uppercase block text-xs">Client / Owner</span>
+                    <span className="font-semibold text-ink">{selectedProject.clientName}</span>
                   </div>
                   <div>
-                    <span className="font-bold text-slate-500 uppercase block text-[10px]">Installed System</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-bold text-muted uppercase block text-xs">Installed System</span>
+                    <span className="font-semibold text-ink">
                       {brand.tradingName} Standing Seam &amp; The Roofing Store Profiled Metal
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-700 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200">
+                <p className="text-xs text-ink-2 leading-relaxed bg-surface p-3.5 rounded-lg border border-line">
                   I, <strong>{brand.lbpName || 'Licensed Building Practitioner'}</strong>{' '}
                   {brand.lbpNumber ? (
                     <>(Licensed Building Practitioner <strong>{brand.lbpNumber}</strong>)</>
@@ -1904,21 +1911,21 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   and NZBC Acceptable Solution E2/AS1.
                 </p>
 
-                <div className="pt-2 flex items-center justify-between border-t border-slate-200 text-xs">
+                <div className="pt-2 flex items-center justify-between border-t border-line text-xs">
                   <div>
-                    <div className="font-bold text-slate-900">{brand.lbpName || brand.tradingName}</div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="font-bold text-ink">{brand.lbpName || brand.tradingName}</div>
+                    <div className="text-xs text-muted">
                       {brand.lbpNumber ? `LBP ${brand.lbpNumber} · ` : ''}{brand.tradingName}
                     </div>
                     {(getBusinessRegistrationLine(brand) || getBusinessContactLine(brand)) && (
-                      <div className="text-[10px] text-slate-500 mt-0.5">
+                      <div className="text-xs text-muted mt-0.5">
                         {[getBusinessRegistrationLine(brand), getBusinessContactLine(brand)].filter(Boolean).join(' · ')}
                       </div>
                     )}
                   </div>
                   <div className="text-right">
-                    <div className="font-mono text-emerald-700 font-bold">DIGITALLY SIGNED &amp; VERIFIED</div>
-                    <div className="text-[10px] text-slate-500">{new Date().toLocaleDateString('en-NZ')}</div>
+                    <div className="font-mono text-success font-bold">DIGITALLY SIGNED &amp; VERIFIED</div>
+                    <div className="text-xs text-muted">{new Date().toLocaleDateString('en-NZ')}</div>
                   </div>
                 </div>
               </div>
@@ -1930,18 +1937,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 6. SNAGS & PUNCHLIST                                            */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'tasks' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs space-y-0">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      {activeTab === 'qa_schedule' && (
+        <div className="rounded-lg border border-line bg-surface overflow-hidden space-y-0">
+          <div className="p-4 sm:p-5 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Punchlist &amp; Snagging Log</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="text-sm font-bold text-ink">Punchlist &amp; Snagging Log</h3>
+              <p className="text-xs text-muted">
                 Track and resolve site items before council sign-off and final handover
               </p>
             </div>
             <button
               onClick={() => setActiveCaptureModal('snag')}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Log Blocker</span>
@@ -1949,40 +1956,40 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
 
           {snags.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-400">
+            <div className="p-12 text-center text-xs text-muted">
               Zero snags recorded. Roof installation is clean!
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {snags.map((snag) => (
-                <div key={snag.id} className="p-4 hover:bg-slate-50/60 flex items-start justify-between gap-4">
+                <div key={snag.id} className="p-4 hover:bg-raised flex items-start justify-between gap-4">
                   <div className="space-y-1 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold ${
                           snag.status === 'Resolved & Verified'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'bg-success-tint text-success'
+                            : 'bg-danger-tint text-danger'
                         }`}
                       >
                         {snag.status}
                       </span>
-                      <span className="text-xs font-bold text-slate-900">{snag.title}</span>
-                      <span className="text-[10px] text-slate-500">· {snag.location}</span>
+                      <span className="text-xs font-bold text-ink">{snag.title}</span>
+                      <span className="text-xs text-muted">· {snag.location}</span>
                     </div>
-                    {snag.notes && <p className="text-xs text-slate-600">{snag.notes}</p>}
-                    <div className="text-[10px] text-slate-400">
-                      Assigned to <strong className="text-slate-600">{snag.assignedTo}</strong>
+                    {snag.notes && <p className="text-xs text-ink-2">{snag.notes}</p>}
+                    <div className="text-xs text-muted">
+                      Assigned to <strong className="text-ink-2">{snag.assignedTo}</strong>
                       {snag.resolvedAt ? ` · Resolved on ${snag.resolvedAt}` : ''}
                     </div>
                   </div>
 
                   <button
                     onClick={() => handleToggleSnagStatus(snag.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                    className={`min-h-11 shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors md:min-h-9 ${
                       snag.status === 'Resolved & Verified'
-                        ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        ? 'bg-sunken text-ink-2 hover:bg-sunken'
+                        : 'bg-cobalt text-white hover:bg-cobalt-hover'
                     }`}
                   >
                     {snag.status === 'Resolved & Verified' ? 'Reopen' : '✓ Mark Resolved'}
@@ -1997,7 +2004,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 7. ORDERS & MATERIAL LOG                                         */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'orders' && (
+      {activeTab === 'commercials' && (
         <div className="space-y-4">
           <PurchaseOrdersPanel
             project={selectedProject}
@@ -2005,17 +2012,17 @@ export const OnsiteJobHub: React.FC<Props> = ({
             activeMemberName={activeMember.name}
             onUpdateProject={onUpdateProject}
           />
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-lg border border-line bg-surface overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Onsite Supply &amp; Flashing Orders</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="text-sm font-bold text-ink">Onsite Supply &amp; Flashing Orders</h3>
+              <p className="text-xs text-muted">
                 Saved order register. Sending to suppliers is not connected yet.
               </p>
             </div>
             <button
               onClick={() => setActiveCaptureModal('order')}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Express Order</span>
@@ -2023,25 +2030,25 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
 
           {orders.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-400">
+            <div className="p-12 text-center text-xs text-muted">
               No material orders saved for this site yet.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {orders.map((o) => (
-                <div key={o.id} className="p-4 hover:bg-slate-50/60 space-y-2">
+                <div key={o.id} className="p-4 hover:bg-raised space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-bold bg-slate-100 px-2.5 py-0.5 rounded text-slate-800">
+                    <span className="font-mono text-xs font-bold bg-sunken px-2.5 py-0.5 rounded text-ink">
                       {o.orderNumber}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                      <span className="text-xs font-bold text-success bg-success-tint border border-line px-2.5 py-0.5 rounded">
                         {displayOrderStatus(o.status)}
                       </span>
                       <button
                         type="button"
                         onClick={() => setInvoiceOrder(o)}
-                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised md:min-h-9"
                       >
                         <Receipt className="w-3 h-3" />
                         <span>{o.status === 'Received On Site' ? 'Invoice cost' : 'Receive'}</span>
@@ -2049,34 +2056,34 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                  <div className="text-xs font-bold text-ink flex flex-wrap items-center gap-1.5">
                     <span>{o.supplier}</span>
                     {o.sourceKind === 'manual' ? (
-                      <span className="text-[9px] font-bold uppercase text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                      <span className="text-xs font-bold uppercase text-cobalt bg-cobalt-tint border border-cobalt/20 px-1.5 py-0.5 rounded">
                         Manual / express
                       </span>
                     ) : o.sourceRevision ? (
-                      <span className="text-[9px] font-mono font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
+                      <span className="text-xs font-mono font-semibold text-muted bg-raised border border-line px-1.5 py-0.5 rounded">
                         {o.sourceRevision}
                       </span>
                     ) : null}
                   </div>
 
                   {o.manualReason && (
-                    <div className="text-[10px] text-sky-700">Reason: {o.manualReason}</div>
+                    <div className="text-xs text-cobalt">Reason: {o.manualReason}</div>
                   )}
 
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-xs text-muted">
                     {o.items.map((i) => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}
                   </div>
 
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+                  <div className="flex items-center justify-between text-xs text-muted pt-1">
                     <span>Ordered by {o.orderedBy}</span>
                     <span>ETA: {o.deliveryEta || 'Standard delivery'}</span>
                   </div>
 
                   {orderInvoiceCostNZD(o) > 0 ? (
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-2 bg-success-tint border border-line rounded-md px-2.5 py-1.5">
                       <span className="truncate">
                         Invoice {o.invoiceNumber || '(no number)'}
                         {o.invoiceDate ? ` · ${formatDate(o.invoiceDate)}` : ''}
@@ -2086,7 +2093,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       </span>
                     </div>
                   ) : o.status === 'Received On Site' ? (
-                    <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    <div className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-warning">
                       Received, invoice cost pending
                     </div>
                   ) : null}
@@ -2101,18 +2108,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ---------------------------------------------------------------- */}
       {/* 8. PHOTO GALLERY & CLIENT PORTAL SYNC                           */}
       {/* ---------------------------------------------------------------- */}
-      {section === 'photos' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+      {activeTab === 'qa_schedule' && (
+        <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Site Progress Photos</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="text-sm font-bold text-ink">Site Progress Photos</h3>
+              <p className="text-xs text-muted">
                 Visual history categorized by phase. Toggle photos to appear in the live Client Portal.
               </p>
             </div>
             <button
               onClick={() => setActiveCaptureModal('photo')}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Capture Photo</span>
@@ -2120,7 +2127,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
           </div>
 
           {photos.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-400">
+            <div className="p-12 text-center text-xs text-muted">
               No photos captured yet. Tap "Capture Photo" to record substrate or installation work.
             </div>
           ) : (
@@ -2128,26 +2135,26 @@ export const OnsiteJobHub: React.FC<Props> = ({
               {photos.map((ph) => (
                 <div
                   key={ph.id}
-                  className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 group hover:shadow-md transition-shadow"
+                  className="overflow-hidden rounded-lg border border-line bg-raised"
                 >
-                  <div className="aspect-video relative overflow-hidden bg-slate-900">
+                  <div className="relative aspect-video overflow-hidden bg-sunken">
                     <img
                       src={ph.url}
                       alt={ph.caption}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute top-2.5 left-2.5">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-900/80 text-white backdrop-blur-xs">
+                      <span className="rounded bg-ink/70 px-2 py-0.5 text-xs font-semibold text-white">
                         {ph.phase || 'Install'}
                       </span>
                     </div>
 
                     <button
                       onClick={() => handleTogglePhotoVisibility(ph.id)}
-                      className={`absolute top-2.5 right-2.5 text-[10px] font-bold px-2.5 py-1 rounded-md backdrop-blur-xs transition-colors cursor-pointer ${
+                      className={`absolute top-2.5 right-2.5 text-xs font-bold px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                         ph.isPublicToClient
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-900/80 text-slate-300 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'bg-ink/70 text-white hover:bg-ink/80'
                       }`}
                       title="Toggle visibility in Client Portal"
                     >
@@ -2156,8 +2163,8 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   </div>
 
                   <div className="p-3 space-y-1">
-                    <div className="text-xs font-bold text-slate-900 truncate">{ph.caption}</div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <div className="text-xs font-bold text-ink truncate">{ph.caption}</div>
+                    <div className="flex items-center justify-between text-xs text-muted">
                       <span>{ph.author}</span>
                       <span>{ph.timestamp}</span>
                     </div>
@@ -2174,633 +2181,530 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* ================================================================ */}
 
       {/* 1. PHOTO CAPTURE MODAL */}
-      {activeCaptureModal === 'photo' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Camera className="w-5 h-5 text-sky-600" />
-                <h3 className="text-sm font-bold text-slate-900">Capture Site Photo</h3>
-              </div>
-              <button
-                onClick={() => setActiveCaptureModal(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                  Installation Phase
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['Substrate', 'Underlay', 'Trays', 'Flashings', 'QA', 'Variation'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPhotoPhase(p)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                        photoPhase === p ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Photo Caption / Note</label>
-                <input
-                  type="text"
-                  value={photoCaption}
-                  onChange={(e) => setPhotoCaption(e.target.value)}
-                  placeholder="e.g. North barge flashing folded & hemmed with 85mm upstand"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Photo URL (Optional)</label>
-                <input
-                  type="text"
-                  value={photoUrl}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                  placeholder="Leave blank to use trade sample photo"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 p-3 bg-sky-50 border border-sky-100 rounded-xl cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={photoPublishToPortal}
-                  onChange={(e) => setPhotoPublishToPortal(e.target.checked)}
-                  className="w-4 h-4 text-sky-600 rounded"
-                />
-                <span className="text-xs font-semibold text-sky-950">
-                  Publish to Live Client Portal (Client can see this update)
-                </span>
-              </label>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+      <Modal
+        open={activeCaptureModal === 'photo'}
+        onClose={() => setActiveCaptureModal(null)}
+        title="Capture site photo"
+        icon={<Camera aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-4">
+          <Field label="Installation phase">
+            <div className="grid grid-cols-3 gap-2">
+              {(['Substrate', 'Underlay', 'Trays', 'Flashings', 'QA', 'Variation'] as const).map((p) => (
                 <button
-                  onClick={() => setActiveCaptureModal(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
+                  key={p}
+                  type="button"
+                  onClick={() => setPhotoPhase(p)}
+                  className={cn(
+                    'min-h-11 rounded-md border px-2 text-xs font-semibold transition-colors md:min-h-9',
+                    UI_FOCUS_RING,
+                    photoPhase === p
+                      ? 'border-cobalt bg-cobalt text-white'
+                      : 'border-line bg-surface text-ink-2 hover:bg-raised'
+                  )}
                 >
-                  Cancel
+                  {p}
                 </button>
-                <button
-                  onClick={handleSavePhoto}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Save Photo
-                </button>
-              </div>
+              ))}
             </div>
-          </div>
+          </Field>
+
+          <Field label="Photo caption or note" htmlFor="site-photo-caption">
+            <Input
+              id="site-photo-caption"
+              type="text"
+              value={photoCaption}
+              onChange={(e) => setPhotoCaption(e.target.value)}
+              placeholder="e.g. North barge flashing folded and hemmed with 85mm upstand"
+            />
+          </Field>
+
+          <Field label="Photo URL (optional)" htmlFor="site-photo-url">
+            <Input
+              id="site-photo-url"
+              type="text"
+              value={photoUrl}
+              onChange={(e) => setPhotoUrl(e.target.value)}
+              placeholder="Leave blank to use trade sample photo"
+            />
+          </Field>
+
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-raised p-3">
+            <input
+              type="checkbox"
+              checked={photoPublishToPortal}
+              onChange={(e) => setPhotoPublishToPortal(e.target.checked)}
+              className="h-4 w-4 rounded accent-cobalt"
+            />
+            <span className="text-xs font-semibold text-ink">
+              Publish to live Client Portal (client can see this update)
+            </span>
+          </label>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setActiveCaptureModal(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSavePhoto} className="w-full sm:w-auto">
+              Save photo
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       {/* 2. LASER MEASURE MODAL */}
-      {activeCaptureModal === 'measure' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Ruler className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-slate-900">Record Laser Site Measure</h3>
-              </div>
-              <button
-                onClick={() => setActiveCaptureModal(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+      <Modal
+        open={activeCaptureModal === 'measure'}
+        onClose={() => setActiveCaptureModal(null)}
+        title="Record laser site measure"
+        icon={<Ruler aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-4">
+          <Field label="Location or run reference" htmlFor="site-measure-ref">
+            <Input
+              id="site-measure-ref"
+              type="text"
+              value={measureRef}
+              onChange={(e) => setMeasureRef(e.target.value)}
+              placeholder="e.g. West Gable Barge (Grid 2 to 5)"
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Category" htmlFor="site-measure-category">
+              <Select
+                id="site-measure-category"
+                value={measureCategory}
+                onChange={(e) => setMeasureCategory(e.target.value as any)}
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+                {['Ridge', 'Barge', 'Eaves', 'Valley', 'Apron', 'Parapet', 'Cladding', 'Custom'].map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </Select>
+            </Field>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                  Location / Run Reference
-                </label>
-                <input
-                  type="text"
-                  value={measureRef}
-                  onChange={(e) => setMeasureRef(e.target.value)}
-                  placeholder="e.g. West Gable Barge (Grid 2 to 5)"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
+            <Field label="Pitch (°)" htmlFor="site-measure-pitch">
+              <Input
+                id="site-measure-pitch"
+                type="number"
+                value={calcPitchDeg}
+                onChange={(e) => setCalcPitchDeg(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Horizontal run (mm)" htmlFor="site-measure-run">
+              <Input
+                id="site-measure-run"
+                type="number"
+                step="50"
+                value={calcRunMm}
+                onChange={(e) => setCalcRunMm(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+
+            <div className="flex flex-col justify-center rounded-md border border-line bg-raised p-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Calculated true slope
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Category</label>
-                  <select
-                    value={measureCategory}
-                    onChange={(e) => setMeasureCategory(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  >
-                    {['Ridge', 'Barge', 'Eaves', 'Valley', 'Apron', 'Parapet', 'Cladding', 'Custom'].map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Pitch (°)</label>
-                  <input
-                    type="number"
-                    value={calcPitchDeg}
-                    onChange={(e) => setCalcPitchDeg(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs text-slate-900 font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Horizontal Run (mm)</label>
-                  <input
-                    type="number"
-                    step="50"
-                    value={calcRunMm}
-                    onChange={(e) => setCalcRunMm(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs text-slate-900 font-bold"
-                  />
-                </div>
-
-                <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-2.5 flex flex-col justify-center">
-                  <div className="text-[9px] font-bold text-emerald-800 uppercase">Calculated True Slope</div>
-                  <div className="font-mono text-sm font-bold text-emerald-950">
-                    {calculateSlopeDistanceMm(calcRunMm, calcPitchDeg).slopeMm} mm
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                  Link Flashing Preset
-                </label>
-                <select
-                  value={measurePresetId}
-                  onChange={(e) => setMeasurePresetId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                >
-                  {ARCHITECTURAL_FLASHING_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.girthTier})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Notes / Splice Allowance</label>
-                <input
-                  type="text"
-                  value={measureNotes}
-                  onChange={(e) => setMeasureNotes(e.target.value)}
-                  placeholder="e.g. Add 150mm overlap at corner"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  onClick={() => setActiveCaptureModal(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveMeasure}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Save Measure
-                </button>
+              <div className="font-mono text-sm font-semibold tabular-nums text-ink">
+                {calculateSlopeDistanceMm(calcRunMm, calcPitchDeg).slopeMm} mm
               </div>
             </div>
           </div>
+
+          <Field label="Link flashing preset" htmlFor="site-measure-preset">
+            <Select
+              id="site-measure-preset"
+              value={measurePresetId}
+              onChange={(e) => setMeasurePresetId(e.target.value)}
+            >
+              {ARCHITECTURAL_FLASHING_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.girthTier})
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label="Notes or splice allowance" htmlFor="site-measure-notes">
+            <Input
+              id="site-measure-notes"
+              type="text"
+              value={measureNotes}
+              onChange={(e) => setMeasureNotes(e.target.value)}
+              placeholder="e.g. Add 150mm overlap at corner"
+            />
+          </Field>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setActiveCaptureModal(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveMeasure} className="w-full sm:w-auto">
+              Save measure
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       {/* 3. DAILY WORK TALLY MODAL */}
-      {activeCaptureModal === 'daily_tally' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <CheckSquare className="w-5 h-5 text-amber-500" />
-                <h3 className="text-sm font-bold text-slate-900">Log Daily Progress Tally</h3>
-              </div>
-              <button
-                onClick={() => setActiveCaptureModal(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Trays / Sheets Laid</label>
-                  <input
-                    type="number"
-                    value={tallyTraysCount}
-                    onChange={(e) => setTallyTraysCount(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Lineal Metres (lm)</label>
-                  <input
-                    type="number"
-                    value={tallyLm}
-                    onChange={(e) => setTallyLm(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs font-bold text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Seaming Progress (%)</label>
-                  <input
-                    type="number"
-                    value={tallySeamingPercent}
-                    onChange={(e) => setTallySeamingPercent(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Crew On Site</label>
-                  <input
-                    type="number"
-                    value={tallyCrewCount}
-                    onChange={(e) => setTallyCrewCount(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Notes / Delay Items</label>
-                <textarea
-                  rows={2}
-                  value={tallyNotes}
-                  onChange={(e) => setTallyNotes(e.target.value)}
-                  placeholder="e.g. Laid east pitch, double seamed to ridge. Substrate clean."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  onClick={() => setActiveCaptureModal(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveDailyTally}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Record Tally
-                </button>
-              </div>
-            </div>
+      <Modal
+        open={activeCaptureModal === 'daily_tally'}
+        onClose={() => setActiveCaptureModal(null)}
+        title="Log daily progress tally"
+        icon={<CheckSquare aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Trays or sheets laid" htmlFor="site-tally-trays">
+              <Input
+                id="site-tally-trays"
+                type="number"
+                value={tallyTraysCount}
+                onChange={(e) => setTallyTraysCount(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <Field label="Lineal metres (lm)" htmlFor="site-tally-lm">
+              <Input
+                id="site-tally-lm"
+                type="number"
+                value={tallyLm}
+                onChange={(e) => setTallyLm(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Seaming progress (%)" htmlFor="site-tally-seaming">
+              <Input
+                id="site-tally-seaming"
+                type="number"
+                value={tallySeamingPercent}
+                onChange={(e) => setTallySeamingPercent(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <Field label="Crew on site" htmlFor="site-tally-crew">
+              <Input
+                id="site-tally-crew"
+                type="number"
+                value={tallyCrewCount}
+                onChange={(e) => setTallyCrewCount(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+          </div>
+
+          <Field label="Notes or delay items" htmlFor="site-tally-notes">
+            <Textarea
+              id="site-tally-notes"
+              rows={2}
+              value={tallyNotes}
+              onChange={(e) => setTallyNotes(e.target.value)}
+              placeholder="e.g. Laid east pitch, double seamed to ridge. Substrate clean."
+            />
+          </Field>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setActiveCaptureModal(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveDailyTally} className="w-full sm:w-auto">
+              Record tally
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       {/* 4. SNAG / BLOCKER MODAL */}
-      {activeCaptureModal === 'snag' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-rose-600" />
-                <h3 className="text-sm font-bold text-slate-900">Log Site Blocker / Snag</h3>
-              </div>
-              <button
-                onClick={() => setActiveCaptureModal(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+      <Modal
+        open={activeCaptureModal === 'snag'}
+        onClose={() => setActiveCaptureModal(null)}
+        title="Log site blocker or snag"
+        icon={<AlertTriangle aria-hidden="true" className="h-4 w-4 text-danger" />}
+      >
+        <div className="space-y-4">
+          <Field label="Issue title" htmlFor="site-snag-title">
+            <Input
+              id="site-snag-title"
+              type="text"
+              value={snagTitle}
+              onChange={(e) => setSnagTitle(e.target.value)}
+              placeholder="e.g. Valley substrate needs 3mm chamfer edge before tray lay"
+              autoFocus
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Location on roof" htmlFor="site-snag-location">
+              <Input
+                id="site-snag-location"
+                type="text"
+                value={snagLocation}
+                onChange={(e) => setSnagLocation(e.target.value)}
+              />
+            </Field>
+            <Field label="Assignee" htmlFor="site-snag-assignee">
+              <Select
+                id="site-snag-assignee"
+                value={snagAssignee}
+                onChange={(e) => setSnagAssignee(e.target.value)}
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Issue Title</label>
-                <input
-                  type="text"
-                  value={snagTitle}
-                  onChange={(e) => setSnagTitle(e.target.value)}
-                  placeholder="e.g. Valley substrate needs 3mm chamfer edge before tray lay"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                  autoFocus
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Location on Roof</label>
-                  <input
-                    type="text"
-                    value={snagLocation}
-                    onChange={(e) => setSnagLocation(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Assignee</label>
-                  <select
-                    value={snagAssignee}
-                    onChange={(e) => setSnagAssignee(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  >
-                    {teamMembers.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Severity</label>
-                <select
-                  value={snagSeverity}
-                  onChange={(e) => setSnagSeverity(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                >
-                  <option value="Critical (Weathertightness / Blocker)">Critical (Weathertightness / Blocker)</option>
-                  <option value="Moderate (Aesthetic / Flashing)">Moderate (Aesthetic / Flashing)</option>
-                  <option value="Minor (Cosmetic / Touch-up)">Minor (Cosmetic / Touch-up)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  onClick={() => setActiveCaptureModal(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveSnag}
-                  disabled={!snagTitle.trim()}
-                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Add to Fix List
-                </button>
-              </div>
-            </div>
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
+
+          <Field label="Severity" htmlFor="site-snag-severity">
+            <Select
+              id="site-snag-severity"
+              value={snagSeverity}
+              onChange={(e) => setSnagSeverity(e.target.value as any)}
+            >
+              <option value="Critical (Weathertightness / Blocker)">Critical (Weathertightness / Blocker)</option>
+              <option value="Moderate (Aesthetic / Flashing)">Moderate (Aesthetic / Flashing)</option>
+              <option value="Minor (Cosmetic / Touch-up)">Minor (Cosmetic / Touch-up)</option>
+            </Select>
+          </Field>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setActiveCaptureModal(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveSnag}
+              disabled={!snagTitle.trim()}
+              className="w-full sm:w-auto"
+            >
+              Add to fix list
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       {/* 5. LOG TIME MODAL */}
-      {activeCaptureModal === 'time' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-purple-600" />
-                <h3 className="text-sm font-bold text-slate-900">Log Site Labour Hours</h3>
-              </div>
-              <button
-                onClick={() => setActiveCaptureModal(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+      <Modal
+        open={activeCaptureModal === 'time'}
+        onClose={() => setActiveCaptureModal(null)}
+        title="Log site labour hours"
+        icon={<Clock aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Hours worked" htmlFor="site-time-hours">
+              <Input
+                id="site-time-hours"
+                type="number"
+                step="0.5"
+                value={timeHours}
+                onChange={(e) => setTimeHours(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <Field label="Tradesman" htmlFor="site-time-worker">
+              <Select
+                id="site-time-worker"
+                value={timeWorker}
+                onChange={(e) => setTimeWorker(e.target.value)}
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Hours Worked</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={timeHours}
-                    onChange={(e) => setTimeHours(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Tradesman</label>
-                  <select
-                    value={timeWorker}
-                    onChange={(e) => setTimeWorker(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  >
-                    {teamMembers.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Work Phase</label>
-                <select
-                  value={timePhase}
-                  onChange={(e) => setTimePhase(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                >
-                  <option value="Substrate Preparation">Substrate Preparation</option>
-                  <option value="Underlay & Thermal Spacer">Underlay &amp; Thermal Spacer</option>
-                  <option value="Tray Installation">Tray Installation</option>
-                  <option value="Mechanical Seaming">Mechanical Seaming</option>
-                  <option value="Flashing Folding & Install">Flashing Folding &amp; Install</option>
-                  <option value="E2/AS1 QA & Sign-off">E2/AS1 QA &amp; Sign-off</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Work Notes</label>
-                <input
-                  type="text"
-                  value={timeNotes}
-                  onChange={(e) => setTimeNotes(e.target.value)}
-                  placeholder="e.g. Completed South face tray install"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  onClick={() => setActiveCaptureModal(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveTime}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Save Labour
-                </button>
-              </div>
-            </div>
+                {teamMembers.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
+
+          <Field label="Work phase" htmlFor="site-time-phase">
+            <Select
+              id="site-time-phase"
+              value={timePhase}
+              onChange={(e) => setTimePhase(e.target.value)}
+            >
+              <option value="Substrate Preparation">Substrate Preparation</option>
+              <option value="Underlay & Thermal Spacer">Underlay &amp; Thermal Spacer</option>
+              <option value="Tray Installation">Tray Installation</option>
+              <option value="Mechanical Seaming">Mechanical Seaming</option>
+              <option value="Flashing Folding & Install">Flashing Folding &amp; Install</option>
+              <option value="E2/AS1 QA & Sign-off">E2/AS1 QA &amp; Sign-off</option>
+            </Select>
+          </Field>
+
+          <Field label="Work notes" htmlFor="site-time-notes">
+            <Input
+              id="site-time-notes"
+              type="text"
+              value={timeNotes}
+              onChange={(e) => setTimeNotes(e.target.value)}
+              placeholder="e.g. Completed South face tray install"
+            />
+          </Field>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setActiveCaptureModal(null)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveTime} className="w-full sm:w-auto">
+              Save labour
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       {/* 6. EXPRESS MATERIAL ORDER MODAL (THE ROOFING STORE) */}
-      {activeCaptureModal === 'order' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-sky-600" />
-                <h3 className="text-sm font-bold text-slate-900">Express Order - The Roofing Store</h3>
-              </div>
-              <button
-                onClick={() => {
-                  setOrderReason('');
-                  setOrderModalGuard([]);
-                  setActiveCaptureModal(null);
-                }}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+      <Modal
+        open={activeCaptureModal === 'order'}
+        onClose={() => {
+          setOrderReason('');
+          setOrderModalGuard([]);
+          setActiveCaptureModal(null);
+        }}
+        title="Express order · The Roofing Store"
+        icon={<ShoppingCart aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-4">
+          <Field label="Branch" htmlFor="site-order-branch">
+            <Select
+              id="site-order-branch"
+              value={orderSupplier}
+              onChange={(e) => setOrderSupplier(e.target.value as any)}
+            >
+              <option value="The Roofing Store (Albany)">The Roofing Store (Albany)</option>
+              <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
+              <option value="The Roofing Store (Highbrook)">The Roofing Store (Highbrook)</option>
+              <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
+            </Select>
+          </Field>
+
+          <Field label="Urgency" htmlFor="site-order-urgency">
+            <Select
+              id="site-order-urgency"
+              value={orderUrgency}
+              onChange={(e) => setOrderUrgency(e.target.value as any)}
+            >
+              <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
+              <option value="Foreman Branch Collection">Foreman Branch Collection</option>
+              <option value="Standard Delivery">Standard Delivery</option>
+            </Select>
+          </Field>
+
+          <Field label="Material needed" htmlFor="site-order-item">
+            <Input
+              id="site-order-item"
+              type="text"
+              placeholder="e.g. Stainless sliding clips (box of 250) or 0.55mm coil"
+              value={orderItemDesc}
+              onChange={(e) => setOrderItemDesc(e.target.value)}
+              autoFocus
+            />
+          </Field>
+
+          <Field label="Reason for manual or express order" htmlFor="site-order-reason">
+            <Input
+              id="site-order-reason"
+              type="text"
+              placeholder="e.g. Site run short — urgent fixings for tomorrow"
+              value={orderReason}
+              onChange={(e) => setOrderReason(e.target.value)}
+            />
+          </Field>
+
+          {orderModalGuard.length > 0 && (
+            <div className="space-y-1 rounded-md border border-danger/20 bg-danger-tint p-3 text-xs text-danger">
+              <div className="font-semibold">Order blocked — take-off counts are not ready</div>
+              <ul className="list-disc space-y-0.5 pl-4">
+                {orderModalGuard.map((msg, idx) => (
+                  <li key={idx}>{msg}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {expressOrderSource && (expressOrderSource.blockersCount > 0 || !expressOrderSource.canLockMeasure) ? (
+            <div className="rounded-md border border-line bg-raised p-3 text-xs text-warning">
+              {Math.max(expressOrderSource.blockersCount, 1)} take-off blocker(s) open. This express order will stay blocked until they are resolved.
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Quantity" htmlFor="site-order-qty">
+              <Input
+                id="site-order-qty"
+                type="number"
+                value={orderItemQty}
+                onChange={(e) => setOrderItemQty(Number(e.target.value))}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <Field label="Unit" htmlFor="site-order-unit">
+              <Select
+                id="site-order-unit"
+                value={orderItemUnit}
+                onChange={(e) => setOrderItemUnit(e.target.value)}
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Branch</label>
-                <select
-                  value={orderSupplier}
-                  onChange={(e) => setOrderSupplier(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                >
-                  <option value="The Roofing Store (Albany)">The Roofing Store (Albany)</option>
-                  <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
-                  <option value="The Roofing Store (Highbrook)">The Roofing Store (Highbrook)</option>
-                  <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Urgency</label>
-                <select
-                  value={orderUrgency}
-                  onChange={(e) => setOrderUrgency(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                >
-                  <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
-                  <option value="Foreman Branch Collection">Foreman Branch Collection</option>
-                  <option value="Standard Delivery">Standard Delivery</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Material Needed</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Stainless sliding clips (box of 250) or 0.55mm coil"
-                  value={orderItemDesc}
-                  onChange={(e) => setOrderItemDesc(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                  autoFocus
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Reason for manual / express order</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Site run short — urgent fixings for tomorrow"
-                  value={orderReason}
-                  onChange={(e) => setOrderReason(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900"
-                />
-              </div>
-
-              {orderModalGuard.length > 0 && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-[11px] text-rose-800 space-y-1">
-                  <div className="font-bold">Order blocked — take-off counts are not ready</div>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    {orderModalGuard.map((msg, idx) => (
-                      <li key={idx}>{msg}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {expressOrderSource && (expressOrderSource.blockersCount > 0 || !expressOrderSource.canLockMeasure) ? (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-800">
-                  {Math.max(expressOrderSource.blockersCount, 1)} take-off blocker(s) open. This express order will stay blocked until they are resolved.
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    value={orderItemQty}
-                    onChange={(e) => setOrderItemQty(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-mono text-xs font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Unit</label>
-                  <select
-                    value={orderItemUnit}
-                    onChange={(e) => setOrderItemUnit(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900"
-                  >
-                    <option value="pcs">Pieces</option>
-                    <option value="boxes">Boxes</option>
-                    <option value="rolls">Rolls</option>
-                    <option value="lm">Lineal Metres</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  onClick={() => {
-                    setOrderReason('');
-                    setOrderModalGuard([]);
-                    setActiveCaptureModal(null);
-                  }}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveExpressOrder}
-                  disabled={!orderItemDesc.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                >
-                  Save ready to send
-                </button>
-              </div>
-            </div>
+                <option value="pcs">Pieces</option>
+                <option value="boxes">Boxes</option>
+                <option value="rolls">Rolls</option>
+                <option value="lm">Lineal Metres</option>
+              </Select>
+            </Field>
           </div>
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setOrderReason('');
+                setOrderModalGuard([]);
+                setActiveCaptureModal(null);
+              }}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveExpressOrder}
+              disabled={!orderItemDesc.trim()}
+              className="w-full sm:w-auto"
+            >
+              Save ready to send
+            </Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
 
       <SupplierOrderInvoiceModal
         order={invoiceOrder}
@@ -2809,59 +2713,6 @@ export const OnsiteJobHub: React.FC<Props> = ({
         onSave={handleSaveOrderInvoice}
       />
 
-      {/* STICKY MOBILE BOTTOM THUMB DOCK FOR APEXMAP ONSITE */}
-      <nav
-        aria-label="ApexMap Onsite Navigation"
-        className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-slate-950/95 backdrop-blur-md border-t border-slate-800 px-2 pt-1.5 pb-[calc(0.35rem+env(safe-area-inset-bottom))] grid grid-cols-4 gap-1"
-      >
-        <button
-          onClick={() => setSection('roof_map')}
-          className={`min-h-11 flex flex-col items-center justify-center rounded-xl text-[10px] font-bold transition-colors cursor-pointer ${
-            section === 'roof_map'
-              ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Compass className="w-4 h-4 mb-0.5" />
-          <span>Roof CAD</span>
-        </button>
-
-        <button
-          onClick={() => setSection('flashings')}
-          className={`min-h-11 flex flex-col items-center justify-center rounded-xl text-[10px] font-bold transition-colors cursor-pointer ${
-            section === 'flashings'
-              ? 'bg-sky-600/20 text-sky-400 border border-sky-500/30'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Ruler className="w-4 h-4 mb-0.5" />
-          <span>Flashings</span>
-        </button>
-
-        <button
-          onClick={() => setSection('order_sheets')}
-          className={`min-h-11 flex flex-col items-center justify-center rounded-xl text-[10px] font-bold transition-colors cursor-pointer ${
-            isOrdersSection
-              ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <ShoppingCart className="w-4 h-4 mb-0.5" />
-          <span>Orders</span>
-        </button>
-
-        <button
-          onClick={() => setSection('home')}
-          className={`min-h-11 flex flex-col items-center justify-center rounded-xl text-[10px] font-bold transition-colors cursor-pointer ${
-            isFieldSection
-              ? 'bg-amber-600/20 text-amber-400 border border-amber-500/30'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4 mb-0.5" />
-          <span>Field Hub</span>
-        </button>
-      </nav>
     </div>
   );
 };
@@ -2878,19 +2729,19 @@ function ContactRow({
   email?: string;
 }) {
   return (
-    <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 space-y-0.5">
-      <div className="text-[10px] font-bold text-slate-400 uppercase">{label}</div>
-      <div className="text-xs font-semibold text-slate-900">{name || '—'}</div>
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500 pt-0.5">
+    <div className="space-y-1 rounded-md border border-line bg-raised p-3">
+      <div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
+      <div className="text-sm font-semibold text-ink">{name || '—'}</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-xs text-ink-2">
         {phone && (
-          <a href={`tel:${phone}`} className="flex items-center gap-1 hover:text-sky-700">
-            <Phone className="w-3 h-3 text-slate-400" />
+          <a href={`tel:${phone}`} className="flex items-center gap-1 hover:text-cobalt">
+            <Phone className="h-3 w-3 text-muted" aria-hidden="true" />
             <span>{phone}</span>
           </a>
         )}
         {email && (
-          <a href={`mailto:${email}`} className="flex items-center gap-1 hover:text-sky-700 truncate">
-            <Mail className="w-3 h-3 text-slate-400" />
+          <a href={`mailto:${email}`} className="flex items-center gap-1 truncate hover:text-cobalt">
+            <Mail className="h-3 w-3 text-muted" aria-hidden="true" />
             <span className="truncate">{email}</span>
           </a>
         )}

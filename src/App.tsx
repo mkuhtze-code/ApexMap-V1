@@ -281,14 +281,15 @@ export default function App() {
   };
 
   const gmpQuotaBanner = gmpQuotaExceeded ? (
-    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+    <div className="sticky top-0 z-50 border-b border-line bg-surface px-4 py-2.5 text-center text-xs text-ink-2 md:text-sm">
       <span>
-        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <span className="font-semibold text-warning">Google Maps Platform quota reached.</span> If
+        you are the app owner, visit{' '}
         <a
           href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
           target="_blank"
           rel="noopener noreferrer"
-          className="underline font-semibold text-amber-950 hover:text-amber-800"
+          className="font-semibold text-cobalt underline hover:text-cobalt-hover"
         >
           maps developer site
         </a>{' '}
@@ -1433,7 +1434,7 @@ export default function App() {
 
   if (isFieldRoute) {
     return (
-      <div className="min-h-screen min-h-[100dvh] bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
+      <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         <OfflineIndicator />
         <OnsiteJobHub projects={visibleProjects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
       </div>

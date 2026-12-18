@@ -55,6 +55,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { ArchtechLogo } from './ArchtechLogo';
+import { Button } from '../ui/primitives';
 
 interface Props {
   projects: Project[];
@@ -538,14 +539,14 @@ export const MobileSiteVisit: React.FC<Props> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto pb-24 text-slate-800 font-sans selection:bg-slate-200 space-y-3">
+    <div className="max-w-4xl mx-auto pb-24 text-ink font-sans selection:bg-cobalt-tint space-y-3">
       {/* Archtech Brand Header */}
-      <div className="bg-slate-900 text-white rounded-xl p-3 sm:p-3.5 shadow-sm flex items-center justify-between gap-3 border border-slate-800">
+      <div className="bg-surface text-ink rounded-lg p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-line">
         <div className="flex items-center gap-2.5 min-w-0">
-          <ArchtechLogo variant="dark" className="h-8 sm:h-9 w-auto max-w-[200px] object-left" />
+          <ArchtechLogo variant="light" className="h-8 sm:h-9 w-auto max-w-[200px] object-left" />
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-400/30 uppercase tracking-wider">
+          <span className="text-xs font-mono px-2 py-0.5 rounded bg-cobalt-tint text-cobalt font-bold border border-cobalt/30 uppercase tracking-wider">
             Site QA Hub
           </span>
         </div>
@@ -554,28 +555,28 @@ export const MobileSiteVisit: React.FC<Props> = ({
       {/* ------------------------------------------------------------- */}
       {/* 1. QUIET HEADER: CONTEXT & ACCESS LAYER (NO FORMAL JARGON)    */}
       {/* ------------------------------------------------------------- */}
-      <header className="mb-4 bg-white/80 backdrop-blur-md border border-slate-200/80 rounded-2xl p-4 shadow-xs transition-all">
+      <header className="mb-4 bg-surface  border border-line rounded-lg p-4  transition-all">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           
           {/* Active Job & Context */}
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+              <span className="font-mono text-xs font-bold text-muted bg-sunken px-2 py-0.5 rounded">
                 {selectedProject?.projectNumber}
               </span>
-              <span className="text-xs text-slate-400">·</span>
-              <span className="text-xs font-semibold text-slate-700 truncate max-w-xs">
+              <span className="text-xs text-muted">·</span>
+              <span className="text-xs font-semibold text-ink-2 truncate max-w-xs">
                 {selectedProject?.clientName}
               </span>
-              <span className="text-xs text-slate-400">·</span>
-              <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                <MapPin className="w-3 h-3 text-slate-400" />
+              <span className="text-xs text-muted">·</span>
+              <div className="flex items-center gap-1 text-xs text-muted">
+                <MapPin className="w-3 h-3 text-muted" />
                 <span className="truncate max-w-[180px]">{selectedProject?.siteAddress?.split(',')[0]}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-ink">
                 {selectedProject?.title}
               </h1>
             </div>
@@ -587,7 +588,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              className="bg-raised hover:bg-sunken border border-line rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-2 focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -597,14 +598,14 @@ export const MobileSiteVisit: React.FC<Props> = ({
             </select>
 
             {/* Active User Switcher (Quiet Authority) */}
-            <div className="relative flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-              <div className="w-4 h-4 rounded-full bg-slate-800 text-white font-bold text-[9px] flex items-center justify-center">
+            <div className="relative flex items-center gap-1.5 bg-raised border border-line rounded-md px-2.5 py-1.5">
+              <div className="w-4 h-4 rounded-full bg-ink text-white font-bold text-xs flex items-center justify-center">
                 {activeMember.name.slice(0, 1)}
               </div>
               <select
                 value={activeMemberId}
                 onChange={(e) => handleSelectMember(e.target.value)}
-                className="bg-transparent text-xs font-medium text-slate-800 focus:outline-none cursor-pointer pr-1"
+                className="bg-transparent text-xs font-medium text-ink focus:outline-none cursor-pointer pr-1"
                 title="Switch active user or change access layer"
               >
                 {teamMembers.map((m) => (
@@ -618,41 +619,41 @@ export const MobileSiteVisit: React.FC<Props> = ({
         </div>
 
         {/* Quiet Context Ribbon: Weather, Crew, Readiness */}
-        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-y-2 gap-x-4 text-xs text-slate-500">
+        <div className="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-y-2 gap-x-4 text-xs text-muted">
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 font-medium text-slate-700">
-              <Wind className="w-3.5 h-3.5 text-slate-400" />
+            <span className="flex items-center gap-1.5 font-medium text-ink-2">
+              <Wind className="w-3.5 h-3.5 text-muted" />
               19°C · 14 km/h WNW · dry
             </span>
             <span>·</span>
             <span className="flex items-center gap-1">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
+              <Users className="w-3.5 h-3.5 text-muted" />
               4 on site today
             </span>
             <span>·</span>
-            <span className="text-emerald-700 font-medium">
+            <span className="text-success font-medium">
               Substrate &lt;18% MC verified
             </span>
           </div>
 
           {/* Surface Mode Toggle: "Today on Site" vs "Job Depth" */}
-          <div className="flex items-center bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/60">
+          <div className="flex items-center bg-sunken p-0.5 rounded-md border border-line">
             <button
               onClick={() => setViewMode('today')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`min-h-[44px] rounded-md px-3 py-1 text-xs font-semibold transition-all cursor-pointer md:min-h-[32px] ${
                 viewMode === 'today'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               Today on Site
             </button>
             <button
               onClick={() => setViewMode('job')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              className={`min-h-[44px] rounded-md px-3 py-1 text-xs font-semibold transition-all cursor-pointer md:min-h-[32px] ${
                 viewMode === 'job'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               Job Details & Systems
@@ -668,8 +669,8 @@ export const MobileSiteVisit: React.FC<Props> = ({
         <div className="space-y-4">
           
           {/* Quick Capture Canvas (Top of page, glove-friendly, low friction) */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 transition-all">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+          <div className="bg-surface rounded-lg border border-line  p-4 transition-all">
+            <div className="text-xs font-bold text-muted uppercase tracking-wider mb-2">
               Quick Capture
             </div>
 
@@ -677,41 +678,41 @@ export const MobileSiteVisit: React.FC<Props> = ({
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <button
                 onClick={() => setActiveCaptureType('note')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
+                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
               >
-                <FileText className="w-4 h-4 text-slate-600 group-hover:text-slate-900" />
+                <FileText className="w-4 h-4 text-ink-2 group-hover:text-ink" />
                 <span>Quick Note</span>
               </button>
 
               <button
                 onClick={() => setActiveCaptureType('photo')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
+                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
               >
-                <Camera className="w-4 h-4 text-slate-600 group-hover:text-slate-900" />
+                <Camera className="w-4 h-4 text-ink-2 group-hover:text-ink" />
                 <span>Photo</span>
               </button>
 
               <button
                 onClick={() => setActiveCaptureType('measure')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
+                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
               >
-                <Ruler className="w-4 h-4 text-slate-600 group-hover:text-slate-900" />
+                <Ruler className="w-4 h-4 text-ink-2 group-hover:text-ink" />
                 <span>Measure</span>
               </button>
 
               <button
                 onClick={() => setActiveCaptureType('issue')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-rose-50/60 hover:bg-rose-50 border border-rose-200/70 text-rose-900 text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
+                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-surface hover:bg-danger-tint border border-danger/30 text-danger text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
               >
-                <AlertTriangle className="w-4 h-4 text-rose-600 group-hover:text-rose-800" />
+                <AlertTriangle className="w-4 h-4 text-danger group-hover:text-danger" />
                 <span>Issue / Blocker</span>
               </button>
 
               <button
                 onClick={() => setActiveCaptureType('daily_log')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98] col-span-2 sm:col-span-1"
+                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98] col-span-2 sm:col-span-1"
               >
-                <Hammer className="w-4 h-4 text-slate-600 group-hover:text-slate-900" />
+                <Hammer className="w-4 h-4 text-ink-2 group-hover:text-ink" />
                 <span>Work Done</span>
               </button>
             </div>
@@ -723,45 +724,45 @@ export const MobileSiteVisit: React.FC<Props> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             
             {/* What's Happening Today */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-2">
+            <div className="bg-surface rounded-lg border border-line  p-4 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                <span className="text-xs font-bold text-muted uppercase tracking-wider">
                   Today's Focus
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-muted">
                   {new Date().toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}
                 </span>
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-                  <div className="w-2 h-2 rounded-full bg-slate-900 mt-1.5 shrink-0" />
+                <div className="p-2.5 rounded-lg bg-raised border border-line flex items-start gap-2.5">
+                  <div className="w-2 h-2 rounded-full bg-cobalt mt-1.5 shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Rollform & lay south wing trays</span>
-                    <span className="text-slate-500 text-[11px]">MagnaFlow 0.55 Anthracite · 14.5m trays with sliding clips</span>
+                    <span className="font-semibold text-ink block">Rollform & lay south wing trays</span>
+                    <span className="text-muted text-xs">MagnaFlow 0.55 Anthracite · 14.5m trays with sliding clips</span>
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-                  <div className="w-2 h-2 rounded-full bg-slate-900 mt-1.5 shrink-0" />
+                <div className="p-2.5 rounded-lg bg-raised border border-line flex items-start gap-2.5">
+                  <div className="w-2 h-2 rounded-full bg-cobalt mt-1.5 shrink-0" />
                   <div>
-                    <span className="font-semibold text-slate-900 block">Double-lock mechanical seaming</span>
-                    <span className="text-slate-500 text-[11px]">Archtech seamer machine on site with Wiremu</span>
+                    <span className="font-semibold text-ink block">Double-lock mechanical seaming</span>
+                    <span className="text-muted text-xs">Archtech seamer machine on site with Wiremu</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Blockers & Fix Items (Reality over paperwork) */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-2">
+            <div className="bg-surface rounded-lg border border-line  p-4 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${openIssues.length > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                <span className="text-xs font-bold text-muted uppercase tracking-wider flex items-center gap-1.5">
+                  <span className={`w-2 h-2 rounded-full ${openIssues.length > 0 ? 'bg-warning' : 'bg-success'}`} />
                   Open Blockers ({openIssues.length})
                 </span>
                 <button
                   onClick={() => setActiveCaptureType('issue')}
-                  className="text-[11px] font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                  className="text-xs font-semibold text-ink-2 hover:text-ink cursor-pointer"
                 >
                   + Add item
                 </button>
@@ -772,11 +773,11 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   {openIssues.map((issue) => (
                     <div
                       key={issue.id}
-                      className="p-2.5 rounded-xl bg-amber-50/50 border border-amber-200/60 flex items-center justify-between gap-2"
+                      className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between gap-2"
                     >
                       <div className="space-y-0.5">
-                        <span className="font-semibold text-slate-900 block line-clamp-1">{issue.title}</span>
-                        <div className="text-[10px] text-slate-500 flex items-center gap-2">
+                        <span className="font-semibold text-ink block line-clamp-1">{issue.title}</span>
+                        <div className="text-xs text-muted flex items-center gap-2">
                           <span>{issue.location}</span>
                           <span>·</span>
                           <span>Assigned: {issue.assignedTo}</span>
@@ -785,7 +786,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
 
                       <button
                         onClick={() => handleToggleIssueStatus(issue.id)}
-                        className="px-2 py-1 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 rounded text-[11px] font-medium shrink-0 transition-colors cursor-pointer"
+                        className="min-h-[44px] shrink-0 cursor-pointer rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-success-tint hover:text-success md:min-h-[32px]"
                         title="Mark resolved"
                       >
                         Done
@@ -794,7 +795,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   ))}
                 </div>
               ) : (
-                <div className="p-4 text-center text-xs text-slate-400 bg-slate-50/60 rounded-xl">
+                <div className="p-4 text-center text-xs text-muted bg-raised rounded-lg">
                   No open blockers today. Work is clear.
                 </div>
               )}
@@ -804,9 +805,9 @@ export const MobileSiteVisit: React.FC<Props> = ({
           {/* ----------------------------------------------------------- */}
           {/* STREAM OF REALITY (CHRONOLOGICAL NOTES, LOGS, PHOTOS)       */}
           {/* ----------------------------------------------------------- */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-3">
+          <div className="bg-surface rounded-lg border border-line  p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <span className="text-xs font-bold text-muted uppercase tracking-wider">
                 Recent On-Site Activity & Captures
               </span>
 
@@ -816,10 +817,10 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   <button
                     key={f}
                     onClick={() => setStreamFilter(f)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer shrink-0 ${
+                    className={`min-h-[44px] shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors md:min-h-[32px] ${
                       streamFilter === f
-                        ? 'bg-slate-900 text-white font-semibold'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'border border-cobalt/30 bg-cobalt-tint font-semibold text-cobalt'
+                        : 'bg-raised text-ink-2 hover:bg-sunken'
                     }`}
                   >
                     {f}
@@ -829,34 +830,34 @@ export const MobileSiteVisit: React.FC<Props> = ({
             </div>
 
             {/* Stream feed */}
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {filteredFeed.length > 0 ? (
                 filteredFeed.slice(0, 15).map((item) => (
                   <div key={item.id} className="py-3 first:pt-1 last:pb-1 flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-full bg-sunken text-ink-2 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       {item.author.slice(0, 1)}
                     </div>
 
                     <div className="flex-1 space-y-1">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900">{item.title}</span>
-                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                        <span className="text-xs font-bold text-ink">{item.title}</span>
+                        <span className="text-xs text-muted font-mono shrink-0">
                           {item.timestamp?.slice(5, 16)}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+                      <p className="text-xs text-ink-2 whitespace-pre-line leading-relaxed">
                         {item.details}
                       </p>
 
-                      <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                      <div className="text-xs text-muted flex items-center gap-1.5">
                         <span>by {item.author}</span>
                       </div>
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-8 text-center text-xs text-muted">
                   No entries matching this filter.
                 </div>
               )}
@@ -878,46 +879,46 @@ export const MobileSiteVisit: React.FC<Props> = ({
             summary={`${selectedProject?.roofPitchDegrees || 15}° pitch · 76 trays · longest cut 14.5m`}
             isOpen={expandedSection === 'measures'}
             onToggle={() => setExpandedSection(expandedSection === 'measures' ? null : 'measures')}
-            icon={<Ruler className="w-4 h-4 text-slate-700" />}
+            icon={<Ruler className="w-4 h-4 text-ink-2" />}
           >
             <div className="space-y-4 pt-2">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Ridge Length</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                <div className="p-3 bg-raised rounded-lg border border-line">
+                  <span className="text-xs font-bold text-muted uppercase block">Ridge Length</span>
+                  <div className="text-base font-bold text-ink mt-0.5">
                     {selectedProject?.siteMeasures?.[0]?.ridgeLengthLm || 38.5} m
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Eaves Length</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                <div className="p-3 bg-raised rounded-lg border border-line">
+                  <span className="text-xs font-bold text-muted uppercase block">Eaves Length</span>
+                  <div className="text-base font-bold text-ink mt-0.5">
                     {selectedProject?.siteMeasures?.[0]?.eavesLengthLm || 42.0} m
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Roof Pitch</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                <div className="p-3 bg-raised rounded-lg border border-line">
+                  <span className="text-xs font-bold text-muted uppercase block">Roof Pitch</span>
+                  <div className="text-base font-bold text-ink mt-0.5">
                     {selectedProject?.roofPitchDegrees || 15}°
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Pan Trays Count</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                <div className="p-3 bg-raised rounded-lg border border-line">
+                  <span className="text-xs font-bold text-muted uppercase block">Pan Trays Count</span>
+                  <div className="text-base font-bold text-ink mt-0.5">
                     {selectedProject?.siteMeasures?.[0]?.panTrayCount || 76} trays
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div className="flex items-center justify-between text-xs text-ink-2 bg-raised p-3 rounded-lg border border-line">
                 <div>
                   <strong>Longest tray:</strong> {selectedProject?.siteMeasures?.[0]?.longestTrayLm || 14.5}m (Thermal sliding clips required)
                 </div>
                 <button
                   onClick={() => setActiveCaptureType('measure')}
-                  className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 rounded-lg border border-slate-300 font-semibold cursor-pointer"
+                  className="min-h-[44px] cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1 font-semibold text-ink hover:bg-sunken md:min-h-[32px]"
                 >
                   Log New Measure
                 </button>
@@ -931,14 +932,14 @@ export const MobileSiteVisit: React.FC<Props> = ({
             summary={`${openIssues.length} open items · ${selectedProject?.snaggingItems?.length || 2} total`}
             isOpen={expandedSection === 'issues'}
             onToggle={() => setExpandedSection(expandedSection === 'issues' ? null : 'issues')}
-            icon={<AlertTriangle className="w-4 h-4 text-slate-700" />}
+            icon={<AlertTriangle className="w-4 h-4 text-ink-2" />}
           >
             <div className="space-y-3 pt-2">
               <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500">Items needing attention before sign-off</span>
+                <span className="text-muted">Items needing attention before sign-off</span>
                 <button
                   onClick={() => setActiveCaptureType('issue')}
-                  className="text-xs font-semibold text-slate-800 hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-ink hover:underline cursor-pointer"
                 >
                   + Add to fix list
                 </button>
@@ -948,23 +949,23 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 {(selectedProject?.snaggingItems || []).map((snag) => (
                   <div
                     key={snag.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs"
+                    className="p-3 rounded-lg bg-raised border border-line flex items-center justify-between gap-3 text-xs"
                   >
                     <div>
-                      <span className={`font-semibold ${snag.status === 'Resolved & Verified' ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                      <span className={`font-semibold ${snag.status === 'Resolved & Verified' ? 'line-through text-muted' : 'text-ink'}`}>
                         {snag.title}
                       </span>
-                      <div className="text-[10px] text-slate-500 mt-0.5">
+                      <div className="text-xs text-muted mt-0.5">
                         {snag.location} · Assigned to {snag.assignedTo} · {snag.severity}
                       </div>
                     </div>
 
                     <button
                       onClick={() => handleToggleIssueStatus(snag.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition-colors ${
+                      className={`min-h-[44px] cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors md:min-h-[32px] ${
                         snag.status === 'Resolved & Verified'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-white border border-slate-300 hover:bg-emerald-50 text-slate-700'
+                          ? 'bg-success-tint text-success'
+                          : 'border border-line-strong bg-surface text-ink-2 hover:bg-success-tint'
                       }`}
                     >
                       {snag.status === 'Resolved & Verified' ? '✓ Resolved' : 'Mark Fixed'}
@@ -982,32 +983,29 @@ export const MobileSiteVisit: React.FC<Props> = ({
               summary={`${selectedProject?.materialOrders?.length || 1} orders saved · Not yet sent`}
               isOpen={expandedSection === 'materials'}
               onToggle={() => setExpandedSection(expandedSection === 'materials' ? null : 'materials')}
-              icon={<ShoppingCart className="w-4 h-4 text-slate-700" />}
+              icon={<ShoppingCart className="w-4 h-4 text-ink-2" />}
             >
               <div className="space-y-3 pt-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Urgent site replenishment from The Roofing Store</span>
-                  <button
-                    onClick={() => setIsNewOrderOpen(true)}
-                    className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold cursor-pointer"
-                  >
+                  <span className="text-muted">Urgent site replenishment from The Roofing Store</span>
+                  <Button variant="primary" size="sm" onClick={() => setIsNewOrderOpen(true)}>
                     + New Material Order
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="space-y-2">
                   {(selectedProject?.materialOrders || []).map((ord) => (
-                    <div key={ord.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                    <div key={ord.id} className="p-3 bg-raised rounded-lg border border-line text-xs space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-slate-900">{ord.orderNumber}</span>
-                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                        <span className="font-mono font-bold text-ink">{ord.orderNumber}</span>
+                        <span className="px-2 py-0.5 rounded bg-success-tint text-success text-xs font-bold">
                           {displayOrderStatus(ord.status)}
                         </span>
                       </div>
-                      <div className="text-slate-600">
+                      <div className="text-ink-2">
                         {ord.items.map(i => `${i.quantity} ${i.unit} ${i.itemDescription}`).join(', ')}
                       </div>
-                      <div className="text-[10px] text-slate-400 flex items-center justify-between pt-1">
+                      <div className="text-xs text-muted flex items-center justify-between pt-1">
                         <span>{ord.supplier} ({ord.urgency})</span>
                         <span>ETA: {ord.deliveryEta}</span>
                       </div>
@@ -1024,28 +1022,28 @@ export const MobileSiteVisit: React.FC<Props> = ({
             summary={`${selectedProject?.architecturalPlans?.length || selectedProject?.plans?.length || 3} sheets loaded`}
             isOpen={expandedSection === 'drawings'}
             onToggle={() => setExpandedSection(expandedSection === 'drawings' ? null : 'drawings')}
-            icon={<FileText className="w-4 h-4 text-slate-700" />}
+            icon={<FileText className="w-4 h-4 text-ink-2" />}
           >
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
               {(selectedProject?.architecturalPlans || selectedProject?.plans || []).map((plan) => (
                 <div
                   key={plan.id}
                   onClick={() => setSelectedPlan(plan)}
-                  className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden cursor-pointer hover:border-slate-800 transition-all group"
+                  className="group cursor-pointer overflow-hidden rounded-lg border border-line bg-raised transition-all hover:border-line-strong"
                 >
-                  <div className="h-28 bg-slate-200 relative overflow-hidden">
+                  <div className="h-28 bg-sunken relative overflow-hidden">
                     <img
                       src={plan.fileUrl}
                       alt={plan.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
-                    <span className="absolute top-1.5 left-1.5 bg-slate-900/80 text-white font-mono text-[9px] px-1.5 py-0.5 rounded">
+                    <span className="absolute top-1.5 left-1.5 bg-surface/90 text-ink font-mono text-xs px-1.5 py-0.5 rounded">
                       {plan.sheetNumber}
                     </span>
                   </div>
                   <div className="p-2">
-                    <div className="text-[11px] font-bold text-slate-900 truncate">{plan.title}</div>
-                    <div className="text-[10px] text-slate-500">{plan.revision}</div>
+                    <div className="text-xs font-bold text-ink truncate">{plan.title}</div>
+                    <div className="text-xs text-muted">{plan.revision}</div>
                   </div>
                 </div>
               ))}
@@ -1059,21 +1057,21 @@ export const MobileSiteVisit: React.FC<Props> = ({
               summary={`${selectedProject?.siteMeetings?.length || 0} recorded with architect & builder`}
               isOpen={expandedSection === 'meetings'}
               onToggle={() => setExpandedSection(expandedSection === 'meetings' ? null : 'meetings')}
-              icon={<Users className="w-4 h-4 text-slate-700" />}
+              icon={<Users className="w-4 h-4 text-ink-2" />}
             >
               <div className="space-y-3 pt-2 text-xs">
                 {(selectedProject?.siteMeetings && selectedProject.siteMeetings.length > 0) ? (
                   selectedProject.siteMeetings.map((m) => (
-                    <div key={m.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+                    <div key={m.id} className="p-3 bg-raised rounded-lg border border-line space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{m.meetingType}</span>
-                        <span className="text-[10px] text-slate-500">{m.date}</span>
+                        <span className="font-bold text-ink">{m.meetingType}</span>
+                        <span className="text-xs text-muted">{m.date}</span>
                       </div>
-                      <p className="text-slate-700 whitespace-pre-line">{m.notes}</p>
+                      <p className="text-ink-2 whitespace-pre-line">{m.notes}</p>
                     </div>
                   ))
                 ) : (
-                  <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl">
+                  <div className="p-4 text-center text-xs text-muted bg-raised rounded-lg">
                     No formal site meetings recorded yet.
                   </div>
                 )}
@@ -1087,17 +1085,17 @@ export const MobileSiteVisit: React.FC<Props> = ({
             summary={`${selectedProject?.progressPercent || 45}% complete · Ready for handover sign-off`}
             isOpen={expandedSection === 'progress'}
             onToggle={() => setExpandedSection(expandedSection === 'progress' ? null : 'progress')}
-            icon={<CheckCircle2 className="w-4 h-4 text-slate-700" />}
+            icon={<CheckCircle2 className="w-4 h-4 text-ink-2" />}
           >
             <div className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold text-slate-800">
+                <div className="flex justify-between text-xs font-semibold text-ink">
                   <span>Overall Execution</span>
                   <span>{selectedProject?.progressPercent || 45}%</span>
                 </div>
-                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div className="w-full h-2 bg-sunken rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-slate-900 rounded-full transition-all duration-300"
+                    className="h-full bg-cobalt rounded-full transition-all duration-300"
                     style={{ width: `${selectedProject?.progressPercent || 45}%` }}
                   />
                 </div>
@@ -1108,16 +1106,16 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 {(selectedProject?.milestones || []).map((m) => (
                   <div
                     key={m.id}
-                    className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3"
+                    className="p-3 bg-raised rounded-lg border border-line flex items-center justify-between gap-3"
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${m.completed ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        <span className="font-semibold text-slate-900">{m.title}</span>
+                        <span className={`w-2 h-2 rounded-full ${m.completed ? 'bg-success' : 'bg-line-strong'}`} />
+                        <span className="font-semibold text-ink">{m.title}</span>
                       </div>
-                      {m.description && <p className="text-[11px] text-slate-500 pl-4">{m.description}</p>}
+                      {m.description && <p className="text-xs text-muted pl-4">{m.description}</p>}
                       {m.completed && m.inspectorName && (
-                        <span className="text-[10px] text-emerald-700 pl-4 block">
+                        <span className="text-xs text-success pl-4 block">
                           Signed by {m.inspectorName} on {m.completedAt}
                         </span>
                       )}
@@ -1127,16 +1125,16 @@ export const MobileSiteVisit: React.FC<Props> = ({
                     {activeMember.authority.canApproveMilestones || activeMember.authority.canSignPS3 ? (
                       <button
                         onClick={() => handleToggleMilestone(m.id)}
-                        className={`px-3 py-1 rounded text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+                        className={`min-h-[44px] shrink-0 cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors md:min-h-[32px] ${
                           m.completed
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-900 hover:bg-slate-800 text-white'
+                            ? 'bg-success-tint text-success'
+                            : 'bg-cobalt text-white hover:bg-cobalt-hover'
                         }`}
                       >
                         {m.completed ? 'Signed ✓' : 'Sign Off'}
                       </button>
                     ) : (
-                      <span className="text-[11px] text-slate-400 font-medium">
+                      <span className="text-xs text-muted font-medium">
                         {m.completed ? 'Completed' : 'Pending signoff'}
                       </span>
                     )}
@@ -1152,21 +1150,21 @@ export const MobileSiteVisit: React.FC<Props> = ({
       {/* 4. LOW-FRICTION QUICK CAPTURE MODAL / SHEET                   */}
       {/* ------------------------------------------------------------- */}
       {activeCaptureType && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border border-slate-200 animate-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed inset-0 bg-ink/40  z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-surface rounded-t-xl sm:rounded-xl max-w-lg w-full p-4 sm:p-5 space-y-4 shadow-overlay border border-line animate-in slide-in-from-bottom-4 duration-200">
             
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
-                {activeCaptureType === 'note' && <FileText className="w-4 h-4 text-slate-700" />}
-                {activeCaptureType === 'photo' && <Camera className="w-4 h-4 text-slate-700" />}
-                {activeCaptureType === 'measure' && <Ruler className="w-4 h-4 text-slate-700" />}
-                {activeCaptureType === 'issue' && <AlertTriangle className="w-4 h-4 text-rose-600" />}
-                {activeCaptureType === 'daily_log' && <Hammer className="w-4 h-4 text-slate-700" />}
-                <h3 className="text-sm font-bold text-slate-900 capitalize">
+                {activeCaptureType === 'note' && <FileText className="w-4 h-4 text-ink-2" />}
+                {activeCaptureType === 'photo' && <Camera className="w-4 h-4 text-ink-2" />}
+                {activeCaptureType === 'measure' && <Ruler className="w-4 h-4 text-ink-2" />}
+                {activeCaptureType === 'issue' && <AlertTriangle className="w-4 h-4 text-danger" />}
+                {activeCaptureType === 'daily_log' && <Hammer className="w-4 h-4 text-ink-2" />}
+                <h3 className="text-sm font-bold text-ink capitalize">
                   {activeCaptureType === 'daily_log' ? 'Work Done Today' : `Capture ${activeCaptureType}`}
                 </h3>
               </div>
-              <button onClick={() => setActiveCaptureType(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button onClick={() => setActiveCaptureType(null)} aria-label="Close capture sheet" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1180,14 +1178,11 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   value={quickNoteText}
                   onChange={(e) => setQuickNoteText(e.target.value)}
                   placeholder="What's happening on site right now? (e.g. East parapet flashed, builder confirmed gutter fall...)"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:bg-white focus:ring-1 focus:ring-slate-900"
+                  className="w-full bg-raised border border-line rounded-md p-3 text-xs text-ink focus:outline-none focus:bg-surface focus:ring-1 focus:ring-brand"
                 />
-                <button
-                  onClick={handleSaveQuickNote}
-                  className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-                >
+                <Button variant="primary" fullWidth onClick={handleSaveQuickNote}>
                   Save Note
-                </button>
+                </Button>
               </div>
             )}
 
@@ -1195,31 +1190,28 @@ export const MobileSiteVisit: React.FC<Props> = ({
             {activeCaptureType === 'photo' && (
               <div className="space-y-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Caption / Detail</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Caption / Detail</label>
                   <input
                     type="text"
                     value={photoCaption}
                     onChange={(e) => setPhotoCaption(e.target.value)}
                     placeholder="e.g. Valley gutter expansion lap check"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-900"
+                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Photo URL or Camera Snap</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Photo URL or Camera Snap</label>
                   <input
                     type="text"
                     value={photoUrlInput}
                     onChange={(e) => setPhotoUrlInput(e.target.value)}
                     placeholder="https://... (or leave blank for demo photo)"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-900"
+                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
                   />
                 </div>
-                <button
-                  onClick={handleSaveQuickPhoto}
-                  className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-                >
+                <Button variant="primary" fullWidth onClick={handleSaveQuickPhoto}>
                   Save Photo
-                </button>
+                </Button>
               </div>
             )}
 
@@ -1227,56 +1219,53 @@ export const MobileSiteVisit: React.FC<Props> = ({
             {activeCaptureType === 'measure' && (
               <div className="space-y-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Measure Name</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Measure Name</label>
                   <input
                     type="text"
                     value={measureLabel}
                     onChange={(e) => setMeasureLabel(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-900"
+                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Length (lm)</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Length (lm)</label>
                     <input
                       type="number"
                       step="0.1"
                       value={measureValueLm}
                       onChange={(e) => setMeasureValueLm(parseFloat(e.target.value) || 0)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Pitch (°)</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Pitch (°)</label>
                     <input
                       type="number"
                       step="0.5"
                       value={measurePitchDeg}
                       onChange={(e) => setMeasurePitchDeg(parseFloat(e.target.value) || 0)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Notes / Detail</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Notes / Detail</label>
                   <input
                     type="text"
                     value={measureNotes}
                     onChange={(e) => setMeasureNotes(e.target.value)}
                     placeholder="e.g. Parapet safety hem required"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-900"
+                    className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
                   />
                 </div>
 
-                <button
-                  onClick={handleSaveQuickMeasure}
-                  className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-                >
+                <Button variant="primary" fullWidth onClick={handleSaveQuickMeasure}>
                   Save Measure
-                </button>
+                </Button>
               </div>
             )}
 
@@ -1284,33 +1273,33 @@ export const MobileSiteVisit: React.FC<Props> = ({
             {activeCaptureType === 'issue' && (
               <div className="space-y-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">What needs fixing?</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">What needs fixing?</label>
                   <input
                     type="text"
                     value={issueTitle}
                     onChange={(e) => setIssueTitle(e.target.value)}
                     placeholder="e.g. Builder needs to caulk valley backer board before we lay tray"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-900"
+                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Roof Location</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Roof Location</label>
                     <input
                       type="text"
                       value={issueLocation}
                       onChange={(e) => setIssueLocation(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Assignee</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Assignee</label>
                     <select
                       value={issueAssignee}
                       onChange={(e) => setIssueAssignee(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                     >
                       {teamMembers.map(m => (
                         <option key={m.id} value={m.name}>{m.name.split(' ')[0]}</option>
@@ -1319,12 +1308,9 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <button
-                  onClick={handleSaveQuickIssue}
-                  className="w-full py-2.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 transition-colors cursor-pointer"
-                >
+                <Button variant="primary" fullWidth onClick={handleSaveQuickIssue}>
                   Add to Fix List
-                </button>
+                </Button>
               </div>
             )}
 
@@ -1333,65 +1319,62 @@ export const MobileSiteVisit: React.FC<Props> = ({
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Trays Laid</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Trays Laid</label>
                     <input
                       type="number"
                       value={logTraysCount}
                       onChange={(e) => setLogTraysCount(parseInt(e.target.value) || 0)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Linear Metres (lm)</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Linear Metres (lm)</label>
                     <input
                       type="number"
                       value={logLinearMetres}
                       onChange={(e) => setLogLinearMetres(parseInt(e.target.value) || 0)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Seaming Progress (%)</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Seaming Progress (%)</label>
                     <input
                       type="number"
                       value={logSeamingPercent}
                       onChange={(e) => setLogSeamingPercent(parseInt(e.target.value) || 0)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Crew On Site</label>
+                    <label className="text-xs font-bold text-muted uppercase block mb-1">Crew On Site</label>
                     <input
                       type="number"
                       value={logTradesmenCount}
                       onChange={(e) => setLogTradesmenCount(parseInt(e.target.value) || 1)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Notes</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Notes</label>
                   <textarea
                     rows={2}
                     value={logNotes}
                     onChange={(e) => setLogNotes(e.target.value)}
                     placeholder="Weather, delays, good progress notes..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                    className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                   />
                 </div>
 
-                <button
-                  onClick={handleSaveQuickDailyLog}
-                  className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-                >
+                <Button variant="primary" fullWidth onClick={handleSaveQuickDailyLog}>
                   Record Work Done
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -1402,25 +1385,25 @@ export const MobileSiteVisit: React.FC<Props> = ({
       {/* 5. NEW MATERIAL ORDER MODAL (THE ROOFING STORE)               */}
       {/* ------------------------------------------------------------- */}
       {isNewOrderOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 bg-ink/40  z-50 flex items-center justify-center p-4">
+          <div className="bg-surface rounded-xl max-w-md w-full p-4 sm:p-5 space-y-4 shadow-overlay border border-line">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-slate-700" />
-                <h3 className="text-sm font-bold text-slate-900">Order from The Roofing Store</h3>
+                <ShoppingCart className="w-4 h-4 text-ink-2" />
+                <h3 className="text-sm font-bold text-ink">Order from The Roofing Store</h3>
               </div>
-              <button onClick={() => setIsNewOrderOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button onClick={() => setIsNewOrderOpen(false)} aria-label="Close order sheet" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Branch</label>
+                <label className="text-xs font-bold text-muted uppercase block mb-1">Branch</label>
                 <select
                   value={orderSupplier}
                   onChange={(e) => setOrderSupplier(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-900"
+                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
                 >
                   <option value="The Roofing Store (Albany)">The Roofing Store (Albany)</option>
                   <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
@@ -1430,11 +1413,11 @@ export const MobileSiteVisit: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Urgency</label>
+                <label className="text-xs font-bold text-muted uppercase block mb-1">Urgency</label>
                 <select
                   value={orderUrgency}
                   onChange={(e) => setOrderUrgency(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-900"
+                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
                 >
                   <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
                   <option value="Foreman Branch Collection">Foreman Branch Collection</option>
@@ -1443,43 +1426,40 @@ export const MobileSiteVisit: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Material Needed</label>
+                <label className="text-xs font-bold text-muted uppercase block mb-1">Material Needed</label>
                 <input
                   type="text"
                   placeholder="e.g. Super Seam 38 stainless sliding clips (box of 250)"
                   value={orderItemDesc}
                   onChange={(e) => setOrderItemDesc(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-900"
+                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Quantity</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Quantity</label>
                   <input
                     type="number"
                     value={orderItemQty}
                     onChange={(e) => setOrderItemQty(parseFloat(e.target.value) || 1)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold"
+                    className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Unit</label>
+                  <label className="text-xs font-bold text-muted uppercase block mb-1">Unit</label>
                   <input
                     type="text"
                     value={orderItemUnit}
                     onChange={(e) => setOrderItemUnit(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs"
+                    className="w-full bg-raised border border-line rounded-md p-2 text-xs"
                   />
                 </div>
               </div>
 
-              <button
-                onClick={handleSendMaterialOrder}
-                className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
-              >
+              <Button variant="primary" fullWidth onClick={handleSendMaterialOrder}>
                 Save ready to send
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1489,15 +1469,15 @@ export const MobileSiteVisit: React.FC<Props> = ({
       {/* 6. PLAN ZOOM MODAL                                            */}
       {/* ------------------------------------------------------------- */}
       {selectedPlan && (
-        <div className="fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="p-3 bg-slate-900 text-white flex justify-between items-center text-xs">
+        <div className="fixed inset-0 bg-ink/70 z-50 flex items-center justify-center p-4">
+          <div className="bg-surface rounded-xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-overlay">
+            <div className="flex items-center justify-between border-b border-line bg-surface p-3 text-xs text-ink">
               <span className="font-bold">{selectedPlan.sheetNumber} · {selectedPlan.title}</span>
-              <button onClick={() => setSelectedPlan(null)} className="text-slate-400 hover:text-white cursor-pointer">
+              <button onClick={() => setSelectedPlan(null)} aria-label="Close plan" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 bg-slate-950 flex items-center justify-center p-2 overflow-auto">
+            <div className="flex-1 bg-sunken flex items-center justify-center p-2 overflow-auto">
               <img src={selectedPlan.fileUrl} alt={selectedPlan.title} className="max-h-[75vh] object-contain rounded" />
             </div>
           </div>
@@ -1508,8 +1488,8 @@ export const MobileSiteVisit: React.FC<Props> = ({
       {/* 7. TOAST NOTIFICATION                                         */}
       {/* ------------------------------------------------------------- */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-medium z-50 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <div className="fixed bottom-6 right-6 bg-surface text-ink px-4 py-2.5 rounded-lg shadow-overlay text-xs font-medium z-50 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="w-1.5 h-1.5 rounded-full bg-success" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -1538,28 +1518,28 @@ const JobDepthDrawer: React.FC<JobDepthDrawerProps> = ({
   icon,
   children
 }) => (
-  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden transition-all">
+  <div className="bg-surface rounded-lg border border-line  overflow-hidden transition-all">
     <button
       onClick={onToggle}
-      className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
+      className="w-full p-4 flex items-center justify-between text-left hover:bg-raised/70 transition-colors cursor-pointer"
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+        <div className="w-8 h-8 rounded-md bg-sunken flex items-center justify-center shrink-0">
           {icon}
         </div>
         <div className="truncate">
-          <span className="text-xs font-bold text-slate-900 block">{title}</span>
-          <span className="text-[11px] text-slate-500 truncate block">{summary}</span>
+          <span className="text-xs font-bold text-ink block">{title}</span>
+          <span className="text-xs text-muted truncate block">{summary}</span>
         </div>
       </div>
 
-      <div className="text-slate-400 pl-2">
+      <div className="text-muted pl-2">
         {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </div>
     </button>
 
     {isOpen && (
-      <div className="px-4 pb-4 pt-1 border-t border-slate-100">
+      <div className="px-4 pb-4 pt-1 border-t border-line">
         {children}
       </div>
     )}

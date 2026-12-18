@@ -3,11 +3,8 @@ import { Calendar, Smartphone } from 'lucide-react';
 import { Project, Quote, SiteVisitInspection, TeamMember } from '../types/crm';
 import { ScheduleCalendar } from './ScheduleCalendar';
 import { OnsiteJobHub } from './OnsiteJobHub';
-import {
-  BENCH_BORDERS,
-  BENCH_SURFACES,
-  BENCH_TEXT
-} from '../ui/tokens';
+import { cn } from '../ui/primitives';
+import { UI_FOCUS_RING } from '../ui/tokens';
 
 export type ScheduleSiteSubView = 'schedule' | 'onsite';
 
@@ -41,29 +38,35 @@ export const ScheduleSiteHub: React.FC<Props> = ({
   }, [initialView]);
 
   const modeSwitcher = (
-    <div className={`inline-flex items-center p-0.5 rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline}`}>
+    <div className="inline-flex items-center gap-0.5 rounded-md border border-line bg-sunken p-0.5">
       <button
         type="button"
         onClick={() => setSubView('schedule')}
-        className={`inline-flex items-center gap-1.5 px-2.5 min-h-[38px] sm:min-h-[30px] rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+        aria-pressed={subView === 'schedule'}
+        className={cn(
+          'inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs font-semibold transition-colors md:min-h-[32px]',
           subView === 'schedule'
-            ? 'bg-sky-600/25 text-white border border-sky-500/45'
-            : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
-        }`}
+            ? 'border-cobalt/30 bg-cobalt-tint text-cobalt'
+            : 'border-transparent text-ink-2 hover:bg-raised hover:text-ink',
+          UI_FOCUS_RING
+        )}
       >
-        <Calendar className="w-3.5 h-3.5" />
+        <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
         <span>Schedule</span>
       </button>
       <button
         type="button"
         onClick={() => setSubView('onsite')}
-        className={`inline-flex items-center gap-1.5 px-2.5 min-h-[38px] sm:min-h-[30px] rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+        aria-pressed={subView === 'onsite'}
+        className={cn(
+          'inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs font-semibold transition-colors md:min-h-[32px]',
           subView === 'onsite'
-            ? 'bg-sky-600/25 text-white border border-sky-500/45'
-            : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
-        }`}
+            ? 'border-cobalt/30 bg-cobalt-tint text-cobalt'
+            : 'border-transparent text-ink-2 hover:bg-raised hover:text-ink',
+          UI_FOCUS_RING
+        )}
       >
-        <Smartphone className="w-3.5 h-3.5" />
+        <Smartphone aria-hidden="true" className="h-3.5 w-3.5" />
         <span>Field Sheet</span>
       </button>
     </div>
@@ -83,15 +86,15 @@ export const ScheduleSiteHub: React.FC<Props> = ({
   }
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${BENCH_SURFACES.canvas} overflow-hidden`}>
-      <div className={`flex items-center justify-between gap-2 ${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} px-3 sm:px-4 py-2 shrink-0`}>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
         {modeSwitcher}
-        <span className={`text-xs ${BENCH_TEXT.secondary} truncate`}>
+        <span className="truncate text-xs text-muted">
           On-site checklist, photos &amp; site updates
         </span>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
         <OnsiteJobHub
           projects={projects}
           onUpdateProject={onUpdateProject}

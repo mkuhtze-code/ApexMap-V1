@@ -4,12 +4,7 @@ import { Project } from '../../types/crm';
 import { RoofPlane } from '../../types/exactRoofing';
 import { JobSignal, LeadSignal } from '../../ops/signals';
 import { formatNZD } from '../../utils/formatters';
-import {
-  BENCH_BORDERS,
-  BENCH_FOCUS_RING,
-  BENCH_SURFACES,
-  BENCH_TEXT
-} from '../../ui/tokens';
+import { UI_FOCUS_RING } from '../../ui/tokens';
 import { SignalSeverityMark } from './SignalNodeRow';
 
 export function getColorsteelSwatch(colorName?: string): { hex: string; label: string } {
@@ -72,7 +67,7 @@ export const RoofSpecimenSvg: React.FC<{
   project?: Project;
   swatchHex: string;
   variant?: 'dark' | 'paper';
-}> = ({ signal, project, swatchHex, variant = 'dark' }) => {
+}> = ({ signal, project, swatchHex, variant = 'paper' }) => {
   const isPaper = variant === 'paper';
   const planes = (project?.roofPlanModel?.planes || []) as RoofPlane[];
   const hasRealPolygons = planes.some(
@@ -325,43 +320,43 @@ export const JobEntity: React.FC<JobEntityProps> = ({
       onMouseEnter={() => onPreview?.(signal)}
       onFocus={() => onPreview?.(signal)}
       onMouseLeave={() => onPreview?.(null)}
-      className={`group rounded-xl border transition-[border-color,background-color,opacity] duration-150 cursor-pointer flex flex-col overflow-hidden min-h-[44px] ${
+      className={`group flex min-h-[44px] cursor-pointer flex-col overflow-hidden rounded-lg border bg-surface transition-[border-color,background-color,opacity] duration-150 ${UI_FOCUS_RING} ${
         isFocused
-          ? 'border-sky-400/70 bg-slate-900/95'
+          ? 'border-cobalt bg-cobalt-tint/40'
           : signal.severity === 'blocked'
-          ? 'border-rose-500/45 bg-[#12131f] hover:border-rose-400/75'
-          : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} hover:border-slate-500`
-      } ${spotlightDimmed ? 'opacity-30 hover:opacity-95' : 'opacity-100'} ${BENCH_FOCUS_RING}`}
+          ? 'border-danger/30 hover:border-danger/60'
+          : 'border-line hover:border-line-strong'
+      } ${spotlightDimmed ? 'opacity-40 hover:opacity-100' : 'opacity-100'}`}
     >
-      <div className="relative h-[66px] px-2.5 pt-2 pb-1 bg-[#070b14] border-b border-white/[0.06] flex items-center justify-between overflow-hidden">
-        <div className="absolute top-1.5 left-2.5 z-10 flex items-center gap-1.5 text-[10px]">
+      <div className="paper-grid relative flex h-[96px] items-center justify-between overflow-hidden border-b border-line px-3 pb-1 pt-2">
+        <div className="absolute left-3 top-2 z-10 flex items-center gap-1.5 text-xs">
           <span
             aria-hidden="true"
-            className="w-1.5 h-3 rounded-[2px] border border-white/25 shrink-0"
+            className="h-3 w-1.5 shrink-0 rounded-sm border border-line-strong"
             style={{ backgroundColor: swatch.hex }}
           />
           <SignalSeverityMark severity={signal.severity} label={signal.severityLabel} />
-          <span className="text-slate-600">·</span>
-          <span className="text-slate-300">{signal.stageLabel}</span>
+          <span className="text-line-strong">·</span>
+          <span className="text-ink-2">{signal.stageLabel}</span>
         </div>
 
-        <div className="w-full h-full pt-2.5 pr-10">
+        <div className="h-full w-full pr-10 pt-4">
           <RoofSpecimenSvg signal={signal} project={project} swatchHex={swatch.hex} />
         </div>
 
-        <span className={`absolute top-2 right-2.5 text-[11px] font-semibold text-slate-300 ${BENCH_TEXT.numeric}`}>
+        <span className="absolute right-3 top-2 font-mono text-xs font-semibold tabular-nums text-ink-2">
           {progress}%
         </span>
       </div>
 
-      <div className={`${compact ? 'p-2.5 space-y-1.5' : 'p-3 space-y-1.5'}`}>
-        <div className="flex items-start justify-between gap-2 min-w-0">
-          <div className="text-xs font-semibold text-white truncate">{streetLine}</div>
-          <div className={`text-xs font-semibold text-slate-200 ${BENCH_TEXT.numeric} shrink-0`}>
+      <div className={`${compact ? 'space-y-1.5 p-3' : 'space-y-1.5 p-3 md:p-4'}`}>
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="truncate text-sm font-semibold text-ink">{streetLine}</div>
+          <div className="shrink-0 font-mono text-sm font-semibold tabular-nums text-ink">
             {formatCompactMoney(signal.contractValueNZD)}
           </div>
         </div>
-        <div className={`text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} truncate`}>
+        <div className="truncate font-mono text-xs tabular-nums text-muted">
           {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
           {scheduleOverlay && signal.rollFormDueAt
             ? ` · Roll-form ${signal.rollFormDueAt.slice(5)}`
@@ -369,24 +364,22 @@ export const JobEntity: React.FC<JobEntityProps> = ({
         </div>
         {conflictOrLogisticsNote && (
           <div
-            className={`text-[10px] truncate ${BENCH_TEXT.numeric} ${
+            className={`truncate font-mono text-xs tabular-nums ${
               rawConflicts > 0 || signal.completenessBlockerCount > 0 || signal.timeSeverity === 'overdue'
-                ? 'text-rose-300 font-medium'
+                ? 'font-medium text-danger'
                 : signal.timeSeverity === 'due_soon' || signal.logisticsFlags.requiresCrane
-                ? 'text-amber-300'
-                : 'text-slate-300'
+                ? 'text-warning'
+                : 'text-ink-2'
             }`}
           >
             {conflictOrLogisticsNote}
           </div>
         )}
         {linkedLead && (
-          <div className="text-[10px] text-slate-400 truncate">
-            Lead: {linkedLead.stageLabel}
-          </div>
+          <div className="truncate text-xs text-muted">Lead: {linkedLead.stageLabel}</div>
         )}
-        <div className={`flex items-center justify-between gap-2 pt-1.5 border-t ${BENCH_BORDERS.subtle}`}>
-          <span className={`text-[11px] ${BENCH_TEXT.muted} truncate`}>{signal.clientName}</span>
+        <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+          <span className="truncate text-xs text-muted">{signal.clientName}</span>
           {onQuickAction ? (
             <button
               type="button"
@@ -394,15 +387,15 @@ export const JobEntity: React.FC<JobEntityProps> = ({
                 e.stopPropagation();
                 onQuickAction(signal);
               }}
-              className={`px-2 py-1 -my-0.5 rounded-md bg-slate-800/80 hover:bg-sky-700/35 border border-slate-700/70 hover:border-sky-400/50 text-[11px] font-semibold text-sky-300 hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
+              className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-cobalt/40 bg-surface px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-cobalt-tint md:min-h-[32px] ${UI_FOCUS_RING}`}
             >
               <span>{signal.nextAction.label}</span>
-              <ArrowRight className="w-3 h-3 shrink-0" />
+              <ArrowRight className="h-3 w-3 shrink-0" />
             </button>
           ) : (
-            <span className="text-[11px] font-semibold text-sky-300 group-hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-cobalt">
               <span>{signal.nextAction.label}</span>
-              <ArrowRight className="w-3 h-3 shrink-0" />
+              <ArrowRight className="h-3 w-3 shrink-0" />
             </span>
           )}
         </div>
@@ -450,41 +443,37 @@ export const LeadEntity: React.FC<LeadEntityProps> = ({
         )
       }
       onMouseLeave={() => onPreview?.(null)}
-      className={`group rounded-xl border ${
+      className={`group flex min-h-[44px] cursor-pointer flex-col justify-between gap-2 rounded-lg border bg-surface p-3 transition-[border-color,background-color,opacity] duration-150 ${UI_FOCUS_RING} ${
         leadSignal.severity === 'blocked'
-          ? 'border-rose-500/45 bg-[#131424]/90'
-          : 'border-indigo-400/20 bg-[#0b1426]/85 hover:border-indigo-300/55'
-      } p-2.5 flex flex-col justify-between gap-1.5 transition-[border-color,background-color,opacity] duration-150 cursor-pointer min-h-[44px] ${
-        spotlightDimmed ? 'opacity-25 hover:opacity-90' : 'opacity-100'
-      } ${BENCH_FOCUS_RING}`}
+          ? 'border-danger/30 hover:border-danger/60'
+          : 'border-line hover:border-line-strong'
+      } ${spotlightDimmed ? 'opacity-40 hover:opacity-100' : 'opacity-100'}`}
     >
-      <div className="flex items-start justify-between gap-2 min-w-0">
+      <div className="flex min-w-0 items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-semibold text-white truncate">{street}</div>
-          <div className={`text-[11px] ${BENCH_TEXT.muted} truncate`}>
-            {leadSignal.clientName}
-          </div>
+          <div className="truncate text-sm font-semibold text-ink">{street}</div>
+          <div className="truncate text-xs text-muted">{leadSignal.clientName}</div>
         </div>
         {estimatedValueNZD && estimatedValueNZD > 0 ? (
-          <span className={`text-xs font-semibold text-indigo-200 ${BENCH_TEXT.numeric} shrink-0`}>
+          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-ink">
             {formatCompactMoney(estimatedValueNZD)}
           </span>
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[10px]">
+      <div className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs">
         <span
-          className={`${BENCH_TEXT.numeric} ${
-            leadSignal.isOverdue ? 'text-rose-300 font-semibold' : BENCH_TEXT.secondary
-          } truncate`}
+          className={`truncate font-mono tabular-nums ${
+            leadSignal.isOverdue ? 'font-semibold text-danger' : 'text-ink-2'
+          }`}
         >
           {leadSignal.stageLabel}
           {areaM2 ? ` · ${areaM2}m²` : ''}
           {leadSignal.isOverdue ? ` · ${leadSignal.daysOverdue}d late` : ` · ${leadSignal.followUpLabel}`}
         </span>
-        <span className="font-semibold text-indigo-300 group-hover:text-white inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+        <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold text-cobalt">
           <span>{leadSignal.nextAction.label}</span>
-          <ArrowRight className="w-2.5 h-2.5 shrink-0" />
+          <ArrowRight className="h-3 w-3 shrink-0" />
         </span>
       </div>
     </div>

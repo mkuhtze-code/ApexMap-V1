@@ -92,7 +92,9 @@ assert.doesNotMatch(profileCanvas, /fill="#070b12"/, 'Flashing 2D canvas must no
 const order = read('src/components/TakeoffOrderStage.tsx');
 assert.match(order, /No roof model saved yet\./, 'Order must keep the plain empty-state title');
 assert.match(order, /Open Measure/, 'Order empty state must offer Open Measure');
-assert.match(order, /bg-cobalt/, 'Order actions must use cobalt');
+assert.match(order, /from '\.\.\/ui\/primitives'/, 'Order actions must use the shared primitives');
+const orderPrimitives = read('src/ui/primitives.tsx');
+assert.match(orderPrimitives, /primary: '[^']*bg-cobalt/, 'Shared primary buttons must use cobalt');
 
 // Wall 3D is a dark viewport with light controls and a read-only Check walls mode.
 const viewer = read('src/components/exactroofing/ExactRoofing3DViewer.tsx');

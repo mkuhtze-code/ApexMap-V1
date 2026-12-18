@@ -57,7 +57,8 @@ const field = read('src/components/ops/OpsField.tsx');
 assert.match(field, /aria-label="Next moves"/, 'Field must keep Next moves');
 assert.match(field, /<RoofPlanThumb/, 'Field job cards must keep the roof-plan hero');
 assert.match(field, /<StatusChip/, 'Field job cards must keep one status chip');
-assert.match(field, /signal\.nextAction\.label/, 'Field job cards must keep one next action');
+assert.match(field, /describeJobMove\(signal\)/, 'Field job cards must keep one paired next action');
+assert.match(field, /move\.actionLabel/, 'Field job cards must show the matching next action label');
 
 const jobs = read('src/components/JobStatusBoard.tsx');
 assert.match(jobs, /data-testid="quote-follow-up-list"/, 'Jobs must keep the quote follow-up list');

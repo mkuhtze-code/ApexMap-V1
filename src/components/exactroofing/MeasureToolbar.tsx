@@ -190,8 +190,8 @@ export const MeasureToolbar: React.FC<Props> = ({
               type="button"
               onClick={() => onSelectView(tab.id)}
               aria-pressed={active}
-              className={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
-                active ? 'bg-cobalt text-white' : 'text-ink-2 hover:bg-surface hover:text-ink'
+              className={`inline-flex h-10 items-center gap-1.5 rounded px-2 md:h-8 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
+                active ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-surface hover:text-white'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -199,7 +199,7 @@ export const MeasureToolbar: React.FC<Props> = ({
               {tab.id === 'measure_check' && blockersCount > 0 ? (
                 <span
                   className={`ml-0.5 rounded px-1 font-mono text-[11px] tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-danger-tint text-danger'
+                    active ? 'bg-raised text-ink' : 'bg-danger-tint text-danger'
                   }`}
                 >
                   {blockersCount}
@@ -214,8 +214,8 @@ export const MeasureToolbar: React.FC<Props> = ({
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
             aria-expanded={menuOpen}
-            className={`inline-flex h-7 items-center gap-1 rounded px-2 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
-              moreActive || menuOpen ? 'bg-cobalt text-white' : 'text-ink-2 hover:bg-surface hover:text-ink'
+            className={`inline-flex h-10 items-center gap-1 rounded px-2 md:h-8 text-xs font-semibold transition-colors ${UI_FOCUS_RING} ${
+              moreActive || menuOpen ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-surface hover:text-white'
             }`}
           >
             <Wrench className="h-3.5 w-3.5 shrink-0" />
@@ -224,7 +224,7 @@ export const MeasureToolbar: React.FC<Props> = ({
           </button>
 
           {menuOpen ? (
-            <div className="absolute left-0 top-full z-50 mt-1 max-h-[70vh] w-72 overflow-y-auto rounded-md border border-line bg-surface p-1 shadow-lg">
+            <div className="absolute left-0 top-full z-50 mt-1 max-h-[70vh] w-72 overflow-y-auto rounded-md border border-line bg-surface p-1 shadow-none">
               <div className="px-2 py-1.5 font-mono text-[11px] uppercase tracking-wide text-muted">
                 Go to
               </div>
@@ -290,7 +290,7 @@ export const MeasureToolbar: React.FC<Props> = ({
           type="button"
           onClick={onPlanTriage}
           title="Trace roof from a PDF plan (scale, outline, planes)"
-          className={`inline-flex h-8 items-center gap-1.5 rounded bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover ${UI_FOCUS_RING}`}
+          className={`inline-flex h-10 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised md:h-8 ${UI_FOCUS_RING}`}
         >
           <FileText className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Trace roof</span>
@@ -302,7 +302,7 @@ export const MeasureToolbar: React.FC<Props> = ({
           disabled={!canUndo}
           title="Undo (Ctrl/Cmd+Z)"
           aria-label="Undo"
-          className={`flex h-8 w-8 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${UI_FOCUS_RING}`}
+          className={`flex h-10 w-10 items-center justify-center rounded-md text-ink-2 md:h-8 md:w-8 transition-colors hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${UI_FOCUS_RING}`}
         >
           <Undo2 className="h-4 w-4" />
         </button>
@@ -312,7 +312,7 @@ export const MeasureToolbar: React.FC<Props> = ({
           onClick={onToggleFullscreen}
           title={isFullscreen ? 'Exit full screen' : 'Full screen'}
           aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-          className={`flex h-8 w-8 items-center justify-center rounded text-ink-2 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING}`}
+          className={`flex h-10 w-10 items-center justify-center rounded-md text-ink-2 md:h-8 md:w-8 transition-colors hover:bg-raised hover:text-ink ${UI_FOCUS_RING}`}
         >
           {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
@@ -320,7 +320,7 @@ export const MeasureToolbar: React.FC<Props> = ({
         <button
           type="button"
           onClick={onSave}
-          className={`inline-flex h-8 items-center gap-1.5 rounded bg-cobalt px-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover ${UI_FOCUS_RING}`}
+          className={`inline-flex h-10 items-center gap-1.5 rounded-md bg-cobalt px-2.5 md:h-8 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover ${UI_FOCUS_RING}`}
         >
           <Save className="h-3.5 w-3.5" />
           <span>Save</span>
@@ -335,7 +335,7 @@ export const MeasureToolbar: React.FC<Props> = ({
             aria-haspopup="dialog"
             aria-expanded={isClearConfirmOpen}
             aria-disabled={Boolean(clearBlockedReason)}
-            className={`flex h-8 w-8 items-center justify-center rounded text-ink-2 transition-colors ${clearBlockedReason ? 'cursor-not-allowed opacity-40' : 'hover:bg-danger-tint hover:text-danger'} ${UI_FOCUS_RING}`}
+            className={`flex h-10 w-10 items-center justify-center rounded-md text-ink-2 md:h-8 md:w-8 transition-colors ${clearBlockedReason ? 'cursor-not-allowed opacity-40' : 'hover:bg-danger-tint hover:text-danger'} ${UI_FOCUS_RING}`}
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -344,7 +344,7 @@ export const MeasureToolbar: React.FC<Props> = ({
             <div
               role="dialog"
               aria-label="Clear roof model"
-              className="absolute right-0 top-full z-50 mt-1 w-72 rounded-md border border-line bg-surface p-3 shadow-lg"
+              className="absolute right-0 top-full z-50 mt-1 w-72 rounded-md border border-line bg-surface p-3 shadow-none"
             >
               <div className="text-xs font-semibold text-ink">
                 {clearBlockedReason ? 'Clear is not available' : 'Clear roof model for this job?'}

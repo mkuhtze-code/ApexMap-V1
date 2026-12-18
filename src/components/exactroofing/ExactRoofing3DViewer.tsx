@@ -52,7 +52,8 @@ import {
 } from './three/roofMeshBuilder';
 import {
   computeWallFacetMetrics,
-  getWallCladdingMeta
+  getWallCladdingMeta,
+  isWallFacetUndetailed
 } from '../../utils/wallCladdingEngine';
 import {
   WALL_PROFILE_EVENT,
@@ -284,7 +285,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   };
   const [sunAzimuthDeg, setSunAzimuthDeg] = useState<number>(38);
   const [isAutoRotating, setIsAutoRotating] = useState<boolean>(false);
-  const [isDockOpen, setIsDockOpen] = useState<boolean>(() => !isMobile && !portalMode);
+  const [isDockOpen, setIsDockOpen] = useState<boolean>(false);
+  const [wallCheckMode, setWallCheckMode] = useState<boolean>(false);
   const [compassDeg, setCompassDeg] = useState<number>(-42);
   const [hoveredPlaneId, setHoveredPlaneId] = useState<string | null>(null);
   const [hoveredWallFacetId, setHoveredWallFacetId] = useState<string | null>(null);
@@ -332,6 +334,17 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     () => wallPlan?.facets.find((f) => f.id === selectedWallFacetId) || null,
     [wallPlan, selectedWallFacetId]
   );
+
+  const wallSummary = useMemo(() => {
+    const facets = wallPlan?.facets || [];
+    let netAreaM2 = 0;
+    let undetailedCount = 0;
+    for (const facet of facets) {
+      netAreaM2 += computeWallFacetMetrics(facet).netCladdingAreaM2;
+      if (isWallFacetUndetailed(facet)) undetailedCount += 1;
+    }
+    return { count: facets.length, netAreaM2, undetailedCount };
+  }, [wallPlan]);
 
   // Mutable Three.js refs kept isolated from React render cycle
   const sceneCtxRef = useRef<{
@@ -1370,40 +1383,40 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     : null;
 
   return (
-    <div className="relative w-full h-full flex-1 min-w-0 min-h-[300px] rounded-xl overflow-hidden bg-[#cad9e8] border border-slate-800 shadow-2xl select-none">
+    <div className="relative w-full h-full flex-1 min-w-0 min-h-[300px] rounded-xl overflow-hidden bg-graphite border border-line shadow-none select-none">
       {/* Dedicated Empty WebGL Canvas Container */}
       <div ref={mountRef} className="w-full h-full touch-none" />
 
       {/* Non-WebGL Graceful Fallback */}
       {webglError && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09101e] p-6 text-center z-20">
-          <Box className="w-10 h-10 text-sky-400 mb-3" />
-          <div className="text-sm font-extrabold text-white mb-1">3D Viewport Unavailable</div>
-          <p className="text-xs text-slate-400 max-w-sm">{webglError}</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface p-6 text-center z-20">
+          <Box className="w-10 h-10 text-cobalt mb-3" />
+          <div className="text-sm font-bold text-ink mb-1">3D Viewport Unavailable</div>
+          <p className="text-xs text-muted max-w-sm">{webglError}</p>
         </div>
       )}
 
       {/* Minimal Top-Left Viewport Identity & Active Face Readout */}
       <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[calc(100%-4.5rem)]">
-        <div className="inline-flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-[#0b101d]/92 border border-slate-700/80 shadow-lg w-fit max-w-full min-w-0">
+        <div className="inline-flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-surface border border-line shadow-none w-fit max-w-full min-w-0">
           <div className="inline-flex items-start gap-2 min-w-0">
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30 mt-[3px] sm:mt-[2px]"
+              className="w-2.5 h-2.5 rounded-full shrink-0 border border-line mt-[3px] sm:mt-[2px]"
               style={{ backgroundColor: titleDotHex }}
             />
-            <span className="text-[11px] sm:text-xs font-extrabold text-white tracking-tight whitespace-normal break-words leading-snug min-w-0">
+            <span className="text-[11px] sm:text-xs font-bold text-ink tracking-tight whitespace-normal break-words leading-snug min-w-0">
               {titleLine}
             </span>
           </div>
           {systemLine && (
-            <span className="text-[10px] sm:text-[11px] font-mono text-slate-200 whitespace-normal break-words leading-snug pl-[18px]">
+            <span className="text-xs sm:text-[11px] font-mono text-ink whitespace-normal break-words leading-snug pl-[18px]">
               {systemLine}
             </span>
           )}
         </div>
 
         {!portalMode && badgePlane && (
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border border-sky-500/40 text-[11px] font-bold text-slate-100 shadow-md w-fit">
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border border-line-strong text-[11px] font-bold text-ink shadow-none w-fit">
             <span
               className="w-2.5 h-2.5 rounded-xs shrink-0"
               style={{ backgroundColor: badgePlane.color || '#3b82f6' }}
@@ -1418,18 +1431,19 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         {!portalMode && badgeWallFacet && (() => {
           const wallMeta = getWallCladdingMeta(badgeWallFacet.claddingType);
           const metrics = computeWallFacetMetrics(badgeWallFacet);
+          const wallProfile = resolveWallProfileForFacet(badgeWallFacet);
           const regionLabel =
             badgeWallFacet.regions && badgeWallFacet.regions.length > 0
               ? `${badgeWallFacet.regions.length} zones`
               : wallMeta.shortLabel;
           return (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border border-amber-500/45 text-[11px] font-bold text-slate-100 shadow-md w-fit tabular-nums">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border border-warning/30 text-[11px] font-bold text-ink shadow-none w-fit tabular-nums">
               <span
-                className="w-2.5 h-2.5 rounded-xs shrink-0 border border-white/25"
+                className="w-2.5 h-2.5 rounded-xs shrink-0 border border-line"
                 style={{ backgroundColor: wallMeta.hex }}
               />
               <span className="truncate">
-                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)}m · {regionLabel} · {metrics.netCladdingAreaM2.toFixed(1)} m² net
+                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)}m · {metrics.netCladdingAreaM2.toFixed(1)} m² net · {wallProfile?.name || wallMeta.label} · {wallMeta.label}
               </span>
             </div>
           );
@@ -1437,19 +1451,19 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
         {!portalMode && (badgeFlashingLine || badgeFlashingAssign || badgeFlashingConflict) && (
           <div
-            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0b101d]/92 border text-[11px] font-bold shadow-md w-fit max-w-md ${
+            className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border text-[11px] font-bold shadow-none w-fit max-w-md ${
               badgeFlashingConflict
-                ? 'border-amber-500/65 text-amber-100'
-                : 'border-emerald-500/45 text-slate-100'
+                ? 'border-warning/30 text-warning'
+                : 'border-success/30 text-ink'
             }`}
           >
             <span
               className={`w-2.5 h-2.5 rounded-xs shrink-0 ${
                 badgeFlashingConflict
-                  ? 'bg-amber-400'
+                  ? 'bg-warning'
                   : badgeFlashingAssign
-                  ? 'bg-emerald-400'
-                  : 'bg-sky-400'
+                  ? 'bg-success'
+                  : 'bg-cobalt'
               }`}
             />
             <span className="truncate tabular-nums">
@@ -1467,8 +1481,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         )}
 
         {!portalMode && flashingConflicts.length > 0 && (
-          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-950/92 border border-amber-500/60 text-[11px] font-bold text-amber-100 shadow-md max-w-md">
-            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-warning-tint border border-warning/30 text-[11px] font-bold text-warning shadow-none max-w-md">
+            <span className="w-2 h-2 rounded-full bg-warning shrink-0" />
             <span className="truncate">
               {flashingConflicts.length} flashing override conflict{flashingConflicts.length === 1 ? '' : 's'}
             </span>
@@ -1476,8 +1490,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         )}
 
         {!portalMode && eaveHeightConflicts.length > 0 && (
-          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-rose-950/92 border border-rose-500/60 text-[11px] font-bold text-rose-100 shadow-md max-w-md">
-            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+          <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-danger-tint border border-danger/30 text-[11px] font-bold text-danger shadow-none max-w-md">
+            <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
             <span className="truncate">
               Height pin conflict ({eaveHeightConflicts.length}): {eaveHeightConflicts[0].message}
             </span>
@@ -1487,7 +1501,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       {/* Top-Right Compass Rose */}
       <div
-        className="absolute top-3 right-3 z-10 pointer-events-none w-12 h-12 rounded-full bg-[#0b101d]/92 border border-slate-700/80 shadow-lg flex items-center justify-center"
+        className="absolute top-3 right-3 z-10 pointer-events-none w-12 h-12 rounded-full bg-surface border border-line shadow-none flex items-center justify-center"
         title="True North Orientation"
       >
         <svg viewBox="-24 -24 48 48" className="w-10 h-10">
@@ -1512,7 +1526,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       {/* Collapsible Bottom Studio Control Dock (Zero Side Card Clutter) */}
       <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-col items-center pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl w-full sm:w-auto bg-[#0b101d]/95 border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="pointer-events-auto max-w-4xl w-full sm:w-auto bg-surface border border-line rounded-xl shadow-none overflow-hidden">
           {/* Compact Primary Strip */}
           <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 flex-wrap">
             {/* Camera Presets */}
@@ -1531,7 +1545,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   key={cam.id}
                   type="button"
                   onClick={() => sceneCtxRef.current?.applyCameraPreset(cam.id)}
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-bold text-slate-200 hover:text-white cursor-pointer transition-colors"
+                  className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-[11px] font-bold text-ink hover:text-ink cursor-pointer transition-colors"
                 >
                   {cam.label}
                 </button>
@@ -1539,7 +1553,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => sceneCtxRef.current?.applyCameraPreset('iso')}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg bg-surface hover:bg-raised border border-line text-ink-2 hover:text-ink cursor-pointer"
                 title="Reset View"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1548,8 +1562,77 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
             {/* Day/Overcast/Dusk/Night, Shading, Spin & Studio Drawer Toggle */}
             <div className="flex items-center gap-1 flex-wrap">
+              {!portalMode && wallPlan && wallPlan.facets.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWallCheckMode((v) => {
+                      const next = !v;
+                      if (next) {
+                        setShowWalls(true);
+                        setActiveWallFilter('all');
+                        setIsDockOpen(false);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-pressed={wallCheckMode}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                    wallCheckMode
+                      ? 'bg-cobalt border-cobalt text-white'
+                      : 'bg-surface border-line text-white-2 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Check walls</span>
+                </button>
+              )}
+
+              {wallCheckMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowWalls((v) => !v)}
+                    aria-pressed={showWalls}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                      showWalls
+                        ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                        : 'bg-surface border-line text-muted'
+                    }`}
+                  >
+                    Walls {showWalls ? 'on' : 'off'}
+                  </button>
+                  <div
+                    className="flex items-center p-0.5 rounded-lg bg-paper border border-line"
+                    role="group"
+                    aria-label="Wall check filter"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All walls' },
+                        { id: 'undetailed', label: 'Needs detail' }
+                      ] as const
+                    ).map((fOpt) => (
+                      <button
+                        key={fOpt.id}
+                        type="button"
+                        onClick={() => setActiveWallFilter(fOpt.id)}
+                        aria-pressed={activeWallFilter === fOpt.id}
+                        className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                          activeWallFilter === fOpt.id
+                            ? 'bg-cobalt text-white'
+                            : 'text-muted hover:text-white'
+                        }`}
+                      >
+                        {fOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
               <div
-                className="flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800"
+                className="flex items-center p-0.5 rounded-lg bg-paper border border-line"
                 role="group"
                 aria-label="Scene Lighting Mode"
               >
@@ -1567,16 +1650,16 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     onClick={() => setLightingMode(id)}
                     aria-pressed={lightingMode === id}
                     title={id === 'overcast' ? 'Soft Overcast Daylight' : `${label} Lighting`}
-                    className={`px-2 py-1 rounded-md text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                       lightingMode === id
                         ? id === 'day'
-                          ? 'bg-amber-400 text-slate-950'
+                          ? 'bg-cobalt text-white'
                           : id === 'overcast'
-                          ? 'bg-slate-200 text-slate-900'
+                          ? 'bg-raised text-white'
                           : id === 'dusk'
-                          ? 'bg-orange-500 text-white'
-                          : 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'bg-cobalt text-white'
+                        : 'text-muted hover:text-white'
                     }`}
                   >
                     <Icon className="w-3 h-3" />
@@ -1587,7 +1670,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
               {!portalMode && (
                 <>
-                  <div className="flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+                  <div className="flex items-center p-0.5 rounded-lg bg-paper border border-line">
                     {(
                       [
                         { id: 'studio_finish', label: 'Shaded' },
@@ -1599,10 +1682,10 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                         key={mode.id}
                         type="button"
                         onClick={() => setShadingMode(mode.id)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                        className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                           shadingMode === mode.id
-                            ? 'bg-sky-600 text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-cobalt text-white'
+                            : 'text-muted hover:text-white'
                         }`}
                       >
                         {mode.label}
@@ -1617,8 +1700,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 onClick={() => setIsAutoRotating((v) => !v)}
                 className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                   isAutoRotating
-                    ? 'bg-purple-600 border-purple-500 text-white'
-                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                    ? 'bg-cobalt border-line text-white'
+                    : 'bg-surface border-line text-white-2 hover:text-white'
                 }`}
               >
                 <Rotate3d className="w-3.5 h-3.5" />
@@ -1629,7 +1712,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsDockOpen((v) => !v)}
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-[11px] font-bold text-cobalt flex items-center gap-1 cursor-pointer"
                   title="Toggle Material & Layer Studio Controls"
                 >
                   <Layers className="w-3.5 h-3.5" />
@@ -1641,15 +1724,29 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   )}
                 </button>
               )}
+                </>
+              )}
             </div>
           </div>
 
+          {!portalMode && wallCheckMode && (
+            <div className="px-3 py-1.5 border-t border-line bg-paper flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-ink-2">
+              <span>
+                {wallSummary.count} walls · {wallSummary.netAreaM2.toFixed(1)} m² net ·{' '}
+                {wallSummary.undetailedCount} need detail
+              </span>
+              <span className="font-sans text-muted">
+                Click a wall to read it. Edit walls in Wall Plan or Elevation.
+              </span>
+            </div>
+          )}
+
           {/* Expandable Architectural Materials & Lighting Controls */}
-          {!portalMode && isDockOpen && (
-            <div className="px-3 py-2 border-t border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
+          {!portalMode && !wallCheckMode && isDockOpen && (
+            <div className="px-3 py-2 border-t border-line bg-paper flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
               {/* Profile Selector */}
               <div className="flex items-center gap-1">
-                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold mr-0.5">
+                <span className="text-[11px] font-mono uppercase text-muted font-bold mr-0.5">
                   Profile
                 </span>
                 {(
@@ -1665,8 +1762,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     onClick={() => setProfileKey(prof.id)}
                     className={`px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors ${
                       profileKey === prof.id
-                        ? 'bg-blue-600/25 border-blue-500/60 text-blue-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                        ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                        : 'bg-surface border-line text-muted hover:text-ink'
                     }`}
                   >
                     {prof.label}
@@ -1676,7 +1773,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
               {/* Colorsteel Coil Swatches */}
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-mono uppercase text-slate-500 font-bold">
+                <span className="text-[11px] font-mono uppercase text-muted font-bold">
                   Finish
                 </span>
                 <div className="flex items-center gap-1">
@@ -1692,8 +1789,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       aria-label={`Colorsteel ${sw.name}`}
                       className={`w-5 h-5 rounded-md border transition-transform cursor-pointer ${
                         swatchId === sw.id && shadingMode === 'studio_finish'
-                          ? 'border-sky-400 scale-110 ring-1 ring-sky-400'
-                          : 'border-slate-600 hover:scale-105'
+                          ? 'border-cobalt scale-110 ring-1 ring-brand'
+                          : 'border-line hover:scale-105'
                       }`}
                       style={{ backgroundColor: sw.hex }}
                     />
@@ -1703,7 +1800,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
               {/* Environment Stage & Surface Weathering */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                <div className="flex items-center p-0.5 rounded-lg bg-surface border border-line">
                   {(
                     [
                       { id: 'studio', label: 'Studio' },
@@ -1716,8 +1813,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       onClick={() => setEnvMode(env.id)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         envMode === env.id
-                          ? 'bg-sky-600 text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-muted hover:text-white'
                       }`}
                     >
                       {env.label}
@@ -1725,7 +1822,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   ))}
                 </div>
 
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800">
+                <div className="flex items-center p-0.5 rounded-lg bg-surface border border-line">
                   {(
                     [
                       { id: 'new', label: 'New' },
@@ -1738,8 +1835,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       onClick={() => setWeatheringMode(w.id)}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                         weatheringMode === w.id
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-muted hover:text-white'
                       }`}
                     >
                       {w.label}
@@ -1755,8 +1852,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   onClick={() => setShowFlashings((v) => !v)}
                   className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
                     showFlashings
-                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                      ? 'bg-success-tint border-success/30 text-success'
+                      : 'bg-surface border-line text-muted'
                   }`}
                 >
                   Flashings
@@ -1766,8 +1863,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   onClick={() => setShowWalls((v) => !v)}
                   className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
                     showWalls
-                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                      ? 'bg-success-tint border-success/30 text-success'
+                      : 'bg-surface border-line text-muted'
                   }`}
                 >
                   Walls
@@ -1777,14 +1874,14 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   onClick={() => setShowSheetSeams((v) => !v)}
                   className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
                     showSheetSeams
-                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-500'
+                      ? 'bg-success-tint border-success/30 text-success'
+                      : 'bg-surface border-line text-muted'
                   }`}
                 >
                   Seams
                 </button>
                 {wallPlan && wallPlan.facets.length > 0 && showWalls && (
-                  <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 gap-0.5">
+                  <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-surface border border-line gap-0.5">
                     {(
                       [
                         { id: 'all', label: 'All Walls' },
@@ -1801,8 +1898,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                         onClick={() => setActiveWallFilter(fOpt.id)}
                         className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
                           activeWallFilter === fOpt.id
-                            ? 'bg-amber-500 text-slate-950'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-cobalt text-white'
+                            : 'text-muted hover:text-white'
                         }`}
                       >
                         {fOpt.label}
@@ -1811,11 +1908,11 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   </div>
                 )}
 
-                <label className="flex items-center gap-1.5 text-slate-400 font-bold">
+                <label className="flex items-center gap-1.5 text-muted font-bold">
                   {lightingMode === 'night' ? (
-                    <Moon className="w-3.5 h-3.5 text-sky-300" />
+                    <Moon className="w-3.5 h-3.5 text-cobalt" />
                   ) : (
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                    <Sun className="w-3.5 h-3.5 text-warning" />
                   )}
                   <input
                     type="range"
@@ -1823,7 +1920,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     max={360}
                     value={sunAzimuthDeg}
                     onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
-                    className="w-16 accent-amber-400 cursor-pointer"
+                    className="w-16 accent-warning cursor-pointer"
                     aria-label="Sun or Moon Azimuth Angle"
                   />
                 </label>

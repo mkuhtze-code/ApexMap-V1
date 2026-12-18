@@ -239,7 +239,7 @@ interface Props {
 }
 
 export const ExactRoofingCanvas: React.FC<Props> = ({
-  theme = 'dark',
+  theme = 'paper',
   outline,
   skeleton,
   planes,
@@ -1963,7 +1963,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: readOnlyGeometry ? 'Inspect Face' : 'Select & Pitch',
       shortLabel: 'Select',
       icon: Pencil,
-      activeClass: 'bg-blue-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('set_pitch');
         setDraftPoints([]);
@@ -1980,7 +1980,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             label: readOnlyGeometry ? 'View Flashings' : 'Draw / Assign Flashings',
             shortLabel: 'Flashings',
             icon: PenTool,
-            activeClass: 'bg-emerald-600 text-white shadow-md',
+            activeClass: 'bg-cobalt text-white shadow-none',
             onClick: () => {
               setActiveTool('assign_flashing');
               setDraftPoints([]);
@@ -1997,7 +1997,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: hasExistingFootprint ? 'Add / Attach Roof' : 'Draw Roof',
       shortLabel: hasExistingFootprint ? 'Add Roof' : 'Draw',
       icon: Plus,
-      activeClass: 'bg-emerald-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('draw_roof');
         setScalePoints([]);
@@ -2014,7 +2014,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: planUnderlay ? '2-Pt Plan Scale' : '2-Pt Scale / Rescale',
       shortLabel: '2-Pt Scale',
       icon: Ruler,
-      activeClass: 'bg-amber-500 text-slate-950 shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         if (!planUnderlay && outline.points.length < 3) {
           setIsPlanModalOpen(true);
@@ -2035,7 +2035,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Architectural Plan Sheet',
       shortLabel: 'Plan Sheet',
       icon: FileImage,
-      activeClass: 'bg-sky-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       isAction: true,
       onClick: () => setIsPlanModalOpen(true)
     },
@@ -2044,7 +2044,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Draw Roof Line',
       shortLabel: 'Lines',
       icon: ArrowRight,
-      activeClass: 'bg-purple-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('add_line');
         setDraftPoints([]);
@@ -2061,7 +2061,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Roof Features & Dormers',
       shortLabel: 'Features',
       icon: Layers,
-      activeClass: 'bg-cyan-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('add_feature');
         setDraftPoints([]);
@@ -2075,7 +2075,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Auto Lines',
       shortLabel: 'Auto',
       icon: Wand2,
-      activeClass: 'bg-sky-600 text-white',
+      activeClass: 'bg-cobalt text-white',
       isAction: true,
       onClick: onRunSkeletonKey
     },
@@ -2086,7 +2086,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             label: 'Build Faces from Edges',
             shortLabel: 'Build Faces',
             icon: Square,
-            activeClass: 'bg-emerald-600 text-white',
+            activeClass: 'bg-cobalt text-white',
             isAction: true,
             onClick: onBuildFacesFromClassification
           }
@@ -2097,7 +2097,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Adjust Points',
       shortLabel: 'Edit',
       icon: Move,
-      activeClass: 'bg-amber-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('adjust_shape');
         setDraftPoints([]);
@@ -2112,7 +2112,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       label: 'Delete Item',
       shortLabel: 'Delete',
       icon: Trash2,
-      activeClass: 'bg-rose-600 text-white shadow-md',
+      activeClass: 'bg-cobalt text-white shadow-none',
       onClick: () => {
         setActiveTool('delete_line');
         setDraftPoints([]);
@@ -2160,8 +2160,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       className={`relative flex h-full min-h-[300px] w-full min-w-0 flex-1 select-none flex-col overflow-hidden ${
         isPaper
           ? 'measure-paper-canvas border-0 bg-paper text-ink shadow-none'
-          : `bg-[#070b14] text-white shadow-2xl ${
-              isMobile ? 'rounded-xl border-0' : 'rounded-xl border border-slate-800/80'
+          : `bg-paper text-ink shadow-none ${
+              isMobile ? 'rounded-xl border-0' : 'rounded-xl border border-line'
             }`
       }`}
     >
@@ -2178,7 +2178,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               activeTool === 'adjust_shape') && (
               <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 w-[calc(100%-16px)] max-w-sm pointer-events-none">
                 {activeTool === 'add_line' && (
-                  <div className="pointer-events-auto relative bg-[#090d16]/95 backdrop-blur-md border border-purple-500/40 p-1 rounded-xl shadow-2xl flex flex-wrap justify-center items-center gap-1 animate-in fade-in slide-in-from-bottom-2">
+                  <div className="pointer-events-auto relative bg-raised  border border-line p-1 rounded-xl shadow-none flex flex-wrap justify-center items-center gap-1 animate-in fade-in slide-in-from-bottom-2">
                     {(['ridge', 'hip', 'valley'] as const).map((lineType) => {
                       const meta = getSkeletonLineTypeMeta(lineType);
                       return (
@@ -2191,8 +2191,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           }}
                           className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                             newLineType === lineType
-                              ? 'bg-purple-600 text-white shadow-xs'
-                              : 'text-slate-300 hover:bg-slate-800'
+                              ? 'bg-cobalt text-white shadow-none'
+                              : 'text-white-2 hover:bg-raised'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.colorHex }} />
@@ -2206,8 +2206,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         onClick={() => setMoreLineTypesOpen((v) => !v)}
                         className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
                           !['ridge', 'hip', 'valley'].includes(newLineType) || moreLineTypesOpen
-                            ? 'bg-sky-600 text-white'
-                            : 'text-slate-300 hover:bg-slate-800'
+                            ? 'bg-cobalt text-white'
+                            : 'text-white-2 hover:bg-raised'
                         }`}
                       >
                         <span>
@@ -2218,7 +2218,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         <ChevronDown className="w-3 h-3" />
                       </button>
                       {moreLineTypesOpen && (
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-48 bg-[#0b101d]/98 border border-slate-700 rounded-xl p-1.5 shadow-2xl grid grid-cols-1 gap-0.5 z-40">
+                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-48 bg-surface border border-line rounded-xl p-1.5 shadow-none grid grid-cols-1 gap-0.5 z-40">
                           {ROOF_LINE_TYPE_CATALOG.map((item) => (
                             <button
                               key={item.lineType}
@@ -2229,8 +2229,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                               }}
                               className={`w-full px-2 py-1.5 rounded-lg text-left text-[11px] font-bold flex items-center justify-between cursor-pointer ${
                                 newLineType === item.lineType
-                                  ? 'bg-sky-600 text-white'
-                                  : 'text-slate-200 hover:bg-slate-800'
+                                  ? 'bg-cobalt text-white'
+                                  : 'text-white hover:bg-raised'
                               }`}
                             >
                               <span className="flex items-center gap-1.5">
@@ -2246,7 +2246,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         </div>
                       )}
                     </div>
-                    <div className="w-px h-5 bg-slate-700 mx-0.5" />
+                    <div className="w-px h-5 bg-sunken mx-0.5" />
                     <button
                       type="button"
                       onClick={() => {
@@ -2256,8 +2256,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       }}
                       className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
                         !bisectMode && chainLineMode
-                          ? 'bg-emerald-600/80 text-white'
-                          : 'text-slate-300 hover:bg-slate-800'
+                          ? 'bg-success-tint text-ink'
+                          : 'text-ink-2 hover:bg-raised'
                       }`}
                     >
                       <Link2 className="w-3 h-3" />
@@ -2272,7 +2272,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         setTypedLengthBuffer('');
                       }}
                       className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
-                        bisectMode ? 'bg-amber-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                        bisectMode ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-raised'
                       }`}
                     >
                       <GitBranch className="w-3 h-3" />
@@ -2282,9 +2282,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 )}
 
                 {activeTool === 'add_line' && (
-                  <div className="pointer-events-auto flex flex-wrap justify-center items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#080d18]/95 backdrop-blur-md border border-purple-500/45 shadow-xl text-[11px]">
-                    <Crosshair className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                    <span className="text-purple-100 font-semibold">
+                  <div className="pointer-events-auto flex flex-wrap justify-center items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-raised  border border-line shadow-none text-[11px]">
+                    <Crosshair className="w-3.5 h-3.5 text-ink-2 shrink-0" />
+                    <span className="text-ink-2 font-semibold">
                       {bisectMode
                         ? bisectPts.length === 0
                           ? 'Bisect (1/3): Tap side pt 1'
@@ -2301,7 +2301,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           ev.preventDefault();
                           commitTypedSegmentLength(typedLengthBuffer);
                         }}
-                        className="flex items-center gap-1 bg-slate-950 border border-purple-500/40 rounded-lg px-1.5 py-0.5"
+                        className="flex items-center gap-1 bg-paper border border-line rounded-lg px-1.5 py-0.5"
                       >
                         <input
                           type="text"
@@ -2310,12 +2310,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onChange={(ev) => setTypedLengthBuffer(ev.target.value)}
                           placeholder="m / mm"
                           aria-label="Line length in metres or millimetres"
-                          className="w-16 bg-transparent text-white font-mono font-bold text-[11px] placeholder:text-slate-500 focus:outline-hidden tabular-nums"
+                          className="w-16 bg-transparent text-ink font-mono font-bold text-[11px] placeholder:text-muted focus:outline-hidden tabular-nums"
                         />
                         <button
                           type="submit"
                           disabled={parseDistanceInputToMetres(typedLengthBuffer, 'auto') === null}
-                          className="px-1.5 py-0.5 rounded bg-purple-600 text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
+                          className="px-1.5 py-0.5 rounded bg-cobalt text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
                         >
                           Set
                         </button>
@@ -2329,7 +2329,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           setBisectPts([]);
                           setTypedLengthBuffer('');
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-semibold cursor-pointer"
+                        className="px-2 py-0.5 rounded bg-raised text-ink font-semibold cursor-pointer"
                       >
                         Break
                       </button>
@@ -2337,7 +2337,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTool('set_pitch')}
-                        className="px-2 py-0.5 rounded bg-slate-900 text-slate-400 font-semibold cursor-pointer"
+                        className="px-2 py-0.5 rounded bg-surface text-muted font-semibold cursor-pointer"
                       >
                         Done
                       </button>
@@ -2346,9 +2346,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 )}
 
                 {activeTool === 'scale_plan' && (
-                  <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#080d18]/95 backdrop-blur-md border border-amber-500/50 shadow-xl text-[11px] max-w-full">
-                    <Ruler className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="text-amber-200 font-bold truncate">
+                  <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-xl bg-raised  border border-warning/30 shadow-none text-[11px] max-w-full">
+                    <Ruler className="w-3.5 h-3.5 text-warning shrink-0" />
+                    <span className="text-warning font-bold truncate">
                       {scalePoints.length === 0
                         ? '2-Pt Scale (1/2): Tap 1st known point'
                         : '2-Pt Scale (2/2): Tap 2nd known point'}
@@ -2357,7 +2357,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setScalePoints([])}
-                        className="px-2 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold shrink-0 cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-raised text-ink font-bold shrink-0 cursor-pointer"
                       >
                         Repick
                       </button>
@@ -2369,7 +2369,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         setLockedDraftBounds(null);
                         setActiveTool(outline.points.length === 0 ? 'draw_roof' : 'set_pitch');
                       }}
-                      className="px-2 py-1 rounded-lg bg-slate-900 text-slate-400 font-semibold shrink-0 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-surface text-muted font-semibold shrink-0 cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -2377,8 +2377,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 )}
 
                 {activeTool === 'draw_roof' && (
-                  <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#080d18]/95 backdrop-blur-md border border-emerald-500/45 shadow-xl text-[11px] max-w-full">
-                    <div className="w-full flex flex-wrap items-center justify-center gap-1 pb-1 border-b border-slate-800">
+                  <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-raised  border border-success/30 shadow-none text-[11px] max-w-full">
+                    <div className="w-full flex flex-wrap items-center justify-center gap-1 pb-1 border-b border-line">
                       <button
                         type="button"
                         onClick={() => {
@@ -2388,8 +2388,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }}
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                           drawSubMode === 'free'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-800 text-slate-300'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-raised text-white-2'
                         }`}
                       >
                         New outline
@@ -2401,8 +2401,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           title="Create on a separate roof level instead of the current level"
                           className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
                             separateRoofMode
-                              ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-400'
+                              ? 'bg-warning-tint border-warning text-warning'
+                              : 'bg-surface border-line text-muted'
                           }`}
                         >
                           {separateRoofMode ? 'Separate roof ON' : 'Separate roof'}
@@ -2419,8 +2419,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }}
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                           drawSubMode === 'attach_edge'
-                            ? 'bg-amber-600 text-white'
-                            : 'bg-slate-800 text-slate-300'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-raised text-white-2'
                         }`}
                       >
                         From wall / eave
@@ -2437,20 +2437,20 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }}
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                           drawSubMode === 'courtyard_void'
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-800 text-rose-300'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-raised text-danger'
                         }`}
                       >
                         Courtyard void
                       </button>
                     </div>
                     {drawError && (
-                      <div className="w-full text-center text-[11px] font-extrabold text-rose-300 bg-rose-950/70 border border-rose-500/40 rounded-lg px-2 py-0.5">
+                      <div className="w-full text-center text-[11px] font-bold text-danger bg-danger-tint border border-danger/30 rounded-lg px-2 py-0.5">
                         {drawError}
                       </div>
                     )}
-                    <Crosshair className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="text-emerald-200 font-bold truncate">
+                    <Crosshair className="w-3.5 h-3.5 text-success shrink-0" />
+                    <span className="text-success font-bold truncate">
                       {drawSubMode === 'courtyard_void'
                         ? draftPoints.length === 0
                           ? 'Hole in this roof. Not a new roof. Tap corner 1 inside.'
@@ -2475,7 +2475,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setAttachedEdge(null)}
-                        className="px-2 py-0.5 rounded-lg bg-amber-600/25 border border-amber-500/45 text-amber-200 font-bold shrink-0 cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-warning-tint border border-warning/30 text-warning font-bold shrink-0 cursor-pointer"
                       >
                         Repick Wall
                       </button>
@@ -2486,8 +2486,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       title="Grid Ortho Snap: locks drawing to 45°/90° global axes"
                       className={`px-2 py-0.5 rounded-lg font-bold cursor-pointer shrink-0 border ${
                         orthoSnap
-                          ? 'bg-sky-600/30 border-sky-500/50 text-sky-200'
-                          : 'bg-slate-800 border-slate-700 text-slate-400'
+                          ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                          : 'bg-raised border-line text-muted'
                       }`}
                     >
                       Grid Ortho {orthoSnap ? 'ON' : 'OFF'}
@@ -2498,7 +2498,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           ev.preventDefault();
                           commitTypedSegmentLength(typedLengthBuffer);
                         }}
-                        className="flex items-center gap-1 bg-slate-950 border border-emerald-500/40 rounded-lg px-1.5 py-0.5"
+                        className="flex items-center gap-1 bg-paper border border-success/30 rounded-lg px-1.5 py-0.5"
                       >
                         <input
                           type="text"
@@ -2507,12 +2507,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onChange={(ev) => setTypedLengthBuffer(ev.target.value)}
                           placeholder="m / mm"
                           aria-label="Typed segment length"
-                          className="w-16 bg-transparent text-white font-mono font-bold text-[11px] placeholder:text-slate-500 focus:outline-hidden tabular-nums"
+                          className="w-16 bg-transparent text-ink font-mono font-bold text-[11px] placeholder:text-muted focus:outline-hidden tabular-nums"
                         />
                         <button
                           type="submit"
                           disabled={parseDistanceInputToMetres(typedLengthBuffer, 'auto') === null}
-                          className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
+                          className="px-1.5 py-0.5 rounded bg-cobalt text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
                         >
                           Set
                         </button>
@@ -2530,7 +2530,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           }
                           if (next.length === 0) setLockedDraftBounds(null);
                         }}
-                        className="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-200 font-semibold shrink-0 cursor-pointer flex items-center gap-1"
+                        className="px-2 py-0.5 rounded-lg bg-raised text-ink font-semibold shrink-0 cursor-pointer flex items-center gap-1"
                       >
                         <Undo2 className="w-3 h-3" />
                         <span>Undo</span>
@@ -2540,7 +2540,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => finishCustomOutline(squareClosedPoints)}
-                        className="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                        className="px-2.5 py-0.5 rounded-lg bg-cobalt text-white font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                       >
                         <Square className="w-3 h-3" />
                         <span>Close 90°</span>
@@ -2550,7 +2550,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => finishCustomOutline()}
-                        className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                        className="px-2.5 py-0.5 rounded-lg bg-cobalt text-white font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                       >
                         <Check className="w-3 h-3" />
                         <span>Close</span>
@@ -2567,7 +2567,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           lastAimPosRef.current = null;
                           setDraftScaleReady(hasEstablishedScale);
                         }}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 text-slate-400 font-semibold shrink-0 cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-surface text-muted font-semibold shrink-0 cursor-pointer"
                       >
                         Reset
                       </button>
@@ -2576,10 +2576,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 )}
 
                 {activeTool === 'adjust_shape' && (
-                  <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#080d18]/95 backdrop-blur-md border border-amber-500/45 shadow-xl text-[11px] max-w-full">
+                  <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-raised  border border-warning/30 shadow-none text-[11px] max-w-full">
                     {selectedVertexIdx !== null && selectedCornerAngleDeg !== null ? (
                       <>
-                        <span className="font-mono font-bold text-amber-200 tabular-nums">
+                        <span className="font-mono font-bold text-warning tabular-nums">
                           C{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
                         </span>
                         <button
@@ -2590,7 +2590,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             })
                           }
                           title="Local 90° Corner: squares selected corner relative to adjacent wall without shifting neighbors"
-                          className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-cobalt text-white font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Square className="w-3 h-3" />
                           <span>Local 90° Corner</span>
@@ -2604,14 +2604,14 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                               });
                               setSelectedVertexIdx(null);
                             }}
-                            className="px-2 py-1 rounded-lg bg-rose-600/30 border border-rose-500/50 text-rose-200 font-bold cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-danger-tint border border-danger/30 text-danger font-bold cursor-pointer"
                           >
                             Delete
                           </button>
                         )}
                       </>
                     ) : (
-                      <span className="text-amber-200 font-semibold">
+                      <span className="text-warning font-semibold">
                         Drag corner or tap corner for Local 90° Corner
                       </span>
                     )}
@@ -2619,7 +2619,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 )}
 
                 {activeTool === 'add_feature' && (
-                  <div className="pointer-events-auto bg-[#090d16]/95 backdrop-blur-md border border-cyan-500/40 p-1 rounded-xl shadow-2xl flex flex-wrap justify-center items-center gap-1 max-w-full animate-in fade-in slide-in-from-bottom-2">
+                  <div className="pointer-events-auto bg-raised  border border-line-strong p-1 rounded-xl shadow-none flex flex-wrap justify-center items-center gap-1 max-w-full animate-in fade-in slide-in-from-bottom-2">
                     {[
                       { type: 'skylight' as const, label: 'Skylight' },
                       { type: 'chimney' as const, label: 'Chimney' },
@@ -2632,8 +2632,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         onClick={() => setFeatureType(item.type)}
                         className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                           featureType === item.type
-                            ? 'bg-cyan-600 text-white shadow-xs'
-                            : 'text-slate-300 hover:bg-slate-800'
+                            ? 'bg-cobalt text-white shadow-none'
+                            : 'text-white-2 hover:bg-raised'
                         }`}
                       >
                         {item.label}
@@ -2647,8 +2647,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       ) : (
         /* Desktop Vertical Floating CAD Dock */
         <div
-          className={`absolute left-4 top-4 z-20 flex w-11 flex-col gap-1 rounded-lg border p-1 shadow-lg backdrop-blur-md ${
-            isPaper ? 'border-line bg-surface/95' : 'border-slate-700/80 bg-[#080d18]/94 shadow-2xl'
+          className={`absolute left-4 top-4 z-20 flex w-11 flex-col gap-1 rounded-lg border p-1 shadow-none  ${
+            isPaper ? 'border-line bg-surface/95' : 'border-line bg-raised shadow-none'
           }`}
         >
           {toolButtons.map((btn) => {
@@ -2667,26 +2667,26 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     : btn.id === 'auto_lines'
                     ? isPaper
                       ? 'text-cobalt hover:bg-cobalt-tint'
-                      : 'text-sky-400 hover:bg-sky-950/60'
+                      : 'text-cobalt hover:bg-cobalt-tint'
                     : btn.id === 'build_faces'
                     ? isPaper
-                      ? 'text-emerald-700 hover:bg-emerald-50'
-                      : 'text-emerald-400 hover:bg-emerald-950/60'
+                      ? 'text-success hover:bg-success-tint'
+                      : 'text-success hover:bg-success-tint'
                     : isPaper
                       ? 'text-ink-2 hover:bg-raised hover:text-ink'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/90'
+                      : 'text-muted hover:text-ink hover:bg-raised'
                 }`}
                 title={shortcut ? `${btn.label} (${shortcut})` : btn.label}
               >
                 <Icon className="w-4 h-4" />
                 <span
-                  className={`absolute left-full z-30 ml-2.5 flex items-center gap-2 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-bold opacity-0 shadow-lg transition-opacity pointer-events-none group-hover:opacity-100 ${
-                    isPaper ? 'border-line bg-surface text-ink' : 'border-slate-700 bg-[#080d18] text-white'
+                  className={`absolute left-full z-30 ml-2.5 flex items-center gap-2 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-bold opacity-0 shadow-none transition-opacity pointer-events-none group-hover:opacity-100 ${
+                    isPaper ? 'border-line bg-surface text-ink' : 'border-line bg-raised text-ink'
                   }`}
                 >
                   <span>{btn.label}</span>
                   {shortcut && (
-                    <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-300">
+                    <kbd className="px-1.5 py-0.5 rounded bg-raised border border-line text-[11px] font-mono text-ink-2">
                       {shortcut}
                     </kbd>
                   )}
@@ -2699,7 +2699,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 <div key={btn.id} className="relative">
                   {buttonEl}
                   {activeTool === 'add_line' && (
-                    <div className="absolute left-full ml-2 top-0 bg-[#090d16]/95 backdrop-blur-md border border-purple-500/40 p-1 rounded-xl shadow-2xl flex items-center gap-1 z-30 animate-in fade-in slide-in-from-left-2 whitespace-nowrap">
+                    <div className="absolute left-full ml-2 top-0 bg-raised  border border-line p-1 rounded-xl shadow-none flex items-center gap-1 z-30 animate-in fade-in slide-in-from-left-2 whitespace-nowrap">
                       {(['ridge', 'hip', 'valley'] as const).map((lineType) => {
                         const meta = getSkeletonLineTypeMeta(lineType);
                         return (
@@ -2712,8 +2712,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             }}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                               newLineType === lineType
-                                ? 'bg-purple-600 text-white shadow-xs'
-                                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                                ? 'bg-cobalt text-white shadow-none'
+                                : 'text-white-2 hover:bg-raised hover:text-white'
                             }`}
                           >
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.colorHex }} />
@@ -2727,8 +2727,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onClick={() => setMoreLineTypesOpen((v) => !v)}
                           className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
                             !['ridge', 'hip', 'valley'].includes(newLineType) || moreLineTypesOpen
-                              ? 'bg-sky-600 text-white'
-                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                              ? 'bg-cobalt text-white'
+                              : 'text-white-2 hover:bg-raised hover:text-white'
                           }`}
                         >
                           <span>
@@ -2739,7 +2739,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <ChevronDown className="w-3 h-3" />
                         </button>
                         {moreLineTypesOpen && (
-                          <div className="absolute top-full left-0 mt-1.5 w-48 bg-[#0b101d]/98 border border-slate-700 rounded-xl p-1.5 shadow-2xl grid grid-cols-1 gap-0.5 z-40">
+                          <div className="absolute top-full left-0 mt-1.5 w-48 bg-surface border border-line rounded-xl p-1.5 shadow-none grid grid-cols-1 gap-0.5 z-40">
                             {ROOF_LINE_TYPE_CATALOG.map((item) => (
                               <button
                                 key={item.lineType}
@@ -2750,8 +2750,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                 }}
                                 className={`w-full px-2 py-1.5 rounded-lg text-left text-[11px] font-bold flex items-center justify-between cursor-pointer ${
                                   newLineType === item.lineType
-                                    ? 'bg-sky-600 text-white'
-                                    : 'text-slate-200 hover:bg-slate-800'
+                                    ? 'bg-cobalt text-white'
+                                    : 'text-white hover:bg-raised'
                                 }`}
                               >
                                 <span className="flex items-center gap-1.5">
@@ -2767,7 +2767,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           </div>
                         )}
                       </div>
-                      <div className="w-px h-5 bg-slate-700 mx-0.5" />
+                      <div className="w-px h-5 bg-sunken mx-0.5" />
                       <button
                         type="button"
                         onClick={() => {
@@ -2777,8 +2777,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }}
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
                           !bisectMode && chainLineMode
-                            ? 'bg-emerald-600 text-white'
-                            : 'text-slate-300 hover:bg-slate-800'
+                            ? 'bg-cobalt text-white'
+                            : 'text-white-2 hover:bg-raised'
                         }`}
                         title="Polyline Chain Mode"
                       >
@@ -2794,8 +2794,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }}
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
                           bisectMode
-                            ? 'bg-amber-600 text-white'
-                            : 'text-slate-300 hover:bg-slate-800'
+                            ? 'bg-cobalt text-white'
+                            : 'text-white-2 hover:bg-raised'
                         }`}
                         title="3-Point Interior Angle Bisector"
                       >
@@ -2812,7 +2812,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 <div key={btn.id} className="relative">
                   {buttonEl}
                   {activeTool === 'add_feature' && (
-                    <div className="absolute left-full ml-2 top-0 bg-[#090d16]/95 backdrop-blur-md border border-cyan-500/40 p-1 rounded-xl shadow-2xl flex items-center gap-1 z-30 animate-in fade-in slide-in-from-left-2 whitespace-nowrap">
+                    <div className="absolute left-full ml-2 top-0 bg-raised  border border-line-strong p-1 rounded-xl shadow-none flex items-center gap-1 z-30 animate-in fade-in slide-in-from-left-2 whitespace-nowrap">
                       {[
                         { type: 'skylight' as const, label: 'Skylight' },
                         { type: 'chimney' as const, label: 'Chimney' },
@@ -2825,8 +2825,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onClick={() => setFeatureType(item.type)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                             featureType === item.type
-                              ? 'bg-cyan-600 text-white shadow-xs'
-                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                              ? 'bg-cobalt text-white shadow-none'
+                              : 'text-white-2 hover:bg-raised hover:text-white'
                           }`}
                         >
                           {item.label}
@@ -2842,19 +2842,19 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
           {!readOnlyGeometry && (
             <>
-              <div className={`my-0.5 h-px w-full ${isPaper ? 'bg-line' : 'bg-slate-800'}`} />
+              <div className={`my-0.5 h-px w-full ${isPaper ? 'bg-line' : 'bg-raised'}`} />
 
               <button
                 onClick={handleStartBlank}
                 className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${
-                  isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted hover:bg-raised hover:text-ink'
                 }`}
                 title="Start Blank Canvas"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span
-                  className={`absolute left-full z-30 ml-2.5 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-bold opacity-0 shadow-lg transition-opacity pointer-events-none group-hover:opacity-100 ${
-                    isPaper ? 'border-line bg-surface text-ink' : 'border-slate-700 bg-slate-900 text-white'
+                  className={`absolute left-full z-30 ml-2.5 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-bold opacity-0 shadow-none transition-opacity pointer-events-none group-hover:opacity-100 ${
+                    isPaper ? 'border-line bg-surface text-ink' : 'border-line bg-surface text-ink'
                   }`}
                 >
                   Start Blank
@@ -2884,12 +2884,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   setIsPlanModalOpen(true);
                 }
               }}
-              className={`pointer-events-auto min-h-[34px] px-2.5 rounded-xl backdrop-blur-md border text-[11px] font-extrabold flex items-center gap-1.5 shadow-xl shrink-0 transition-colors ${
+              className={`pointer-events-auto min-h-[34px] px-2.5 rounded-xl  border text-[11px] font-bold flex items-center gap-1.5 shadow-none shrink-0 transition-colors ${
                 readOnlyGeometry ? 'cursor-default opacity-85' : 'cursor-pointer'
               } ${
                 planUnderlay.isCalibrated
-                  ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/90'
-                  : 'bg-amber-500 text-slate-950 border-amber-300 hover:bg-amber-400'
+                  ? 'bg-success-tint border-success/30 text-success hover:bg-success-tint'
+                  : 'bg-cobalt text-white border-warning hover:bg-cobalt-hover'
               }`}
               title={
                 readOnlyGeometry
@@ -2910,14 +2910,14 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
           {/* Compact Multi-Level Switcher Pill (only shown when > 1 elevation tier exists) */}
           {levels && levels.length > 1 && (
-            <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-[#090d16]/90 backdrop-blur-md border border-slate-800 shadow-xl overflow-x-auto">
+            <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-raised  border border-line shadow-none overflow-x-auto">
               <button
                 type="button"
                 onClick={() => onSelectLevel?.('all')}
-                className={`min-h-[30px] px-2 rounded-lg text-[11px] font-black transition-all cursor-pointer shrink-0 ${
+                className={`min-h-[30px] px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                   activeLevelId === 'all'
-                    ? 'bg-sky-600 text-white'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                    ? 'bg-cobalt text-white'
+                    : 'text-muted hover:text-white hover:bg-raised'
                 }`}
               >
                 All
@@ -2931,12 +2931,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     onClick={() => onSelectLevel?.(lvl.id)}
                     className={`min-h-[30px] px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 tabular-nums flex items-center gap-1 ${
                       isAct
-                        ? 'bg-amber-500 text-slate-950 font-black'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                        ? 'bg-cobalt text-white font-bold'
+                        : 'text-white-2 hover:text-white hover:bg-raised'
                     }`}
                   >
                     <span>{lvl.code}</span>
-                    <span className={isAct ? 'text-slate-900' : 'text-amber-400'}>
+                    <span className={isAct ? 'text-ink' : 'text-warning'}>
                       {lvl.eaveHeightM.toFixed(1)}m
                     </span>
                   </button>
@@ -2946,7 +2946,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onAddLevel}
-                  className="min-h-[30px] px-2 rounded-lg text-[11px] font-black text-amber-300 hover:bg-amber-500/20 border border-amber-500/30 cursor-pointer shrink-0"
+                  className="min-h-[30px] px-2 rounded-lg text-[11px] font-bold text-warning hover:bg-cobalt-hover-tint border border-warning/30 cursor-pointer shrink-0"
                   title="Add Roof Elevation Tier"
                 >
                   +
@@ -2959,7 +2959,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 ml-auto">
         {/* Unified CAD Tools (Mobile) + Dims Toggle & Zoom / Reset Controls */}
-        <div className={`pointer-events-auto relative flex shrink-0 items-center gap-0.5 rounded-lg border p-0.5 ${isPaper ? 'border-line bg-surface shadow-sm' : 'border-[color:var(--bench-border)] bg-[var(--bench-chrome)] shadow-xl'}`}>
+        <div className={`pointer-events-auto relative flex shrink-0 items-center gap-0.5 rounded-lg border p-0.5 ${isPaper ? 'border-line bg-surface shadow-none' : 'border-line bg-surface shadow-none'}`}>
           {isMobile && !readOnlyGeometry && (
             <>
               <button
@@ -2972,8 +2972,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 }}
                 className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                   activeTool === 'set_pitch'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-200 hover:text-white hover:bg-slate-800'
+                    ? 'bg-cobalt text-white shadow-none'
+                    : 'text-white hover:text-white hover:bg-raised'
                 }`}
                 aria-label="Select & Inspect"
                 title="Select & Inspect"
@@ -2987,8 +2987,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                   isMobileToolsOpen ||
                   ['draw_roof', 'scale_plan', 'add_line', 'add_feature', 'adjust_shape', 'delete_line'].includes(activeTool)
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-slate-200 hover:text-white hover:bg-slate-800'
+                    ? 'bg-cobalt text-white shadow-none'
+                    : 'text-white hover:text-white hover:bg-raised'
                 }`}
                 aria-label="CAD Drawing Tools"
                 title="CAD Drawing Tools"
@@ -3007,8 +3007,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   }}
                   className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                     activeTool === 'assign_flashing'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-200 hover:text-white hover:bg-slate-800'
+                      ? 'bg-cobalt text-white shadow-none'
+                      : 'text-white hover:text-white hover:bg-raised'
                   }`}
                   aria-label="Assign Flashing"
                   title="Assign Flashing"
@@ -3017,10 +3017,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 </button>
               )}
 
-              <div className="w-px h-6 bg-slate-700/80 mx-0.5 shrink-0" />
+              <div className="w-px h-6 bg-sunken mx-0.5 shrink-0" />
 
               {isMobileToolsOpen && (
-                <div className="absolute top-full right-0 mt-1.5 w-64 bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] rounded-2xl p-2 shadow-2xl space-y-1.5 z-30">
+                <div className="absolute top-full right-0 mt-1.5 w-64 bg-surface border border-line rounded-xl p-2 shadow-none space-y-1.5 z-30">
                   <div className="grid grid-cols-3 gap-1.5">
                     {allToolButtons
                       .filter((b) => b.id !== 'set_pitch' && b.id !== 'assign_flashing')
@@ -3039,8 +3039,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                               isActive
                                 ? `${btn.activeClass} border-transparent`
                                 : btn.id === 'auto_lines'
-                                ? 'bg-sky-950/60 border-sky-500/45 text-sky-200'
-                                : 'bg-[var(--bench-surface)] border-[color:var(--bench-border)] text-slate-100 hover:bg-slate-800'
+                                ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                                : 'bg-surface border-line text-ink hover:bg-raised'
                             }`}
                           >
                             <Icon className="w-4 h-4" />
@@ -3055,9 +3055,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       handleStartBlank();
                       setIsMobileToolsOpen(false);
                     }}
-                    className="w-full min-h-[44px] rounded-xl bg-[var(--bench-surface)] hover:bg-slate-800 border border-[color:var(--bench-border)] text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full min-h-[44px] rounded-xl bg-surface hover:bg-raised border border-line text-ink text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
+                    <RotateCcw className="w-3.5 h-3.5 text-ink-2" />
                     <span>Clear &amp; Draw Blank Roof</span>
                   </button>
                 </div>
@@ -3075,10 +3075,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 multiSelectMode || totalMultiSelectedCount >= 2
                   ? isPaper
                     ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
-                    : 'bg-cyan-600/35 text-cyan-100 border border-cyan-400/60'
+                    : 'bg-cobalt-tint text-cobalt border border-line-strong'
                   : isPaper
                   ? 'text-ink-2 hover:bg-raised hover:text-ink'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  : 'text-ink-2 hover:text-ink hover:bg-raised'
               }`}
               title="Multi-Select faces, edges & lines (or Shift+Click)"
             >
@@ -3097,10 +3097,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               showAllDims
                 ? isPaper
                   ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
-                  : 'bg-sky-600/30 text-sky-200 border border-sky-400/50'
+                  : 'bg-cobalt-tint text-cobalt border border-line-strong'
                 : isPaper
                 ? 'text-ink-2 hover:bg-raised hover:text-ink'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                : 'text-ink-2 hover:text-ink hover:bg-raised'
             }`}
             title={showAllDims ? 'Hide All Lengths (Minimal Codes)' : 'Show Edge & Line Lengths'}
             aria-label="Toggle Dimension Labels"
@@ -3111,7 +3111,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           {!isMobile && (
             <button
               onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-ink-2 hover:text-ink hover:bg-raised'}`}
               title="Zoom Out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -3124,7 +3124,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
               }}
-              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-mono font-bold tabular-nums cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-slate-200 hover:text-white hover:bg-slate-800'}`}
+              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-mono font-bold tabular-nums cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-ink hover:text-ink hover:bg-raised'}`}
               title="Reset Fit (0)"
             >
               {Math.round(zoom * 100)}%
@@ -3133,7 +3133,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           {!isMobile && (
             <button
               onClick={() => setZoom((z) => Math.min(6.0, +(z + 0.25).toFixed(2)))}
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg cursor-pointer ${isPaper ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-ink-2 hover:text-ink hover:bg-raised'}`}
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -3148,7 +3148,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               className={`${
                 isMobile ? 'min-h-[44px] min-w-[44px]' : 'min-h-[34px] min-w-[34px]'
               } flex items-center justify-center rounded-lg cursor-pointer ${
-                isPaper ? 'text-cobalt hover:bg-cobalt-tint' : 'text-sky-300 hover:text-white hover:bg-slate-800'
+                isPaper ? 'text-cobalt hover:bg-cobalt-tint' : 'text-cobalt hover:text-ink hover:bg-raised'
               }`}
               title="Reset Fit (0)"
               aria-label="Reset Zoom and Pan"
@@ -3162,9 +3162,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
       {/* 3. CONTEXTUAL DESKTOP BOTTOM HELPER POPUP */}
       {!isMobile && activeTool === 'scale_plan' && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-[#080d18]/95 backdrop-blur-md border border-amber-500/50 shadow-2xl text-xs animate-in fade-in slide-in-from-bottom-2">
-          <Ruler className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-amber-200 font-bold">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 rounded-xl bg-raised  border border-warning/30 shadow-none text-xs animate-in fade-in slide-in-from-bottom-2">
+          <Ruler className="w-4 h-4 text-warning shrink-0" />
+          <span className="text-warning font-bold">
             {scalePoints.length === 0
               ? '2-Point Plan Scale (1/2): Click first end of a known dimension on the plan'
               : '2-Point Plan Scale (2/2): Click second end of the known dimension'}
@@ -3173,7 +3173,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setScalePoints([])}
-              className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-xl bg-raised hover:bg-sunken text-ink text-xs font-bold cursor-pointer"
             >
               Repick P1
             </button>
@@ -3185,7 +3185,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               setLockedDraftBounds(null);
               setActiveTool(outline.points.length === 0 ? 'draw_roof' : 'set_pitch');
             }}
-            className="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 text-xs font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-xl bg-surface hover:bg-raised text-muted text-xs font-semibold cursor-pointer"
           >
             Cancel
           </button>
@@ -3193,8 +3193,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       )}
 
       {!isMobile && activeTool === 'draw_roof' && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-2xl bg-[#080d18]/95 backdrop-blur-md border border-emerald-500/45 shadow-2xl text-xs animate-in fade-in slide-in-from-bottom-2">
-          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-800">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-raised  border border-success/30 shadow-none text-xs animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-surface border border-line">
             <button
               type="button"
               onClick={() => {
@@ -3204,8 +3204,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                 drawSubMode === 'free'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-cobalt text-white'
+                  : 'text-white-2 hover:text-white'
               }`}
             >
               New outline
@@ -3217,8 +3217,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 title="Create on a separate roof level instead of the current level"
                 className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer border ${
                   separateRoofMode
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'
+                    ? 'bg-warning-tint border-warning text-warning'
+                    : 'bg-paper border-line text-muted hover:text-ink'
                 }`}
               >
                 {separateRoofMode ? 'Separate roof ON' : 'Separate roof'}
@@ -3235,8 +3235,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 drawSubMode === 'attach_edge'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-cobalt text-white'
+                  : 'text-white-2 hover:text-white'
               }`}
             >
               From wall / eave
@@ -3253,20 +3253,20 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 drawSubMode === 'courtyard_void'
-                  ? 'bg-rose-600 text-white'
-                  : 'text-rose-300 hover:text-white'
+                  ? 'bg-cobalt text-white'
+                  : 'text-danger hover:text-white'
               }`}
             >
               Courtyard void
             </button>
           </div>
           {drawError && (
-            <span className="px-2.5 py-1 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-200 font-extrabold text-[11px]">
+            <span className="px-2.5 py-1 rounded-lg bg-danger-tint border border-danger/30 text-danger font-bold text-[11px]">
               {drawError}
             </span>
           )}
-          <Crosshair className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="text-emerald-200 font-bold">
+          <Crosshair className="w-4 h-4 text-success shrink-0" />
+          <span className="text-success font-bold">
             {drawSubMode === 'courtyard_void'
               ? draftPoints.length === 0
                 ? 'Hole in this roof. Not a new roof. Click inside the roof outline.'
@@ -3291,7 +3291,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setAttachedEdge(null)}
-              className="px-2.5 py-1 rounded-xl bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/45 text-amber-200 text-xs font-bold cursor-pointer"
+              className="px-2.5 py-1 rounded-xl bg-warning-tint hover:bg-cobalt-hover-tint border border-warning/30 text-warning text-xs font-bold cursor-pointer"
             >
               Repick Wall
             </button>
@@ -3302,9 +3302,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 ev.preventDefault();
                 commitTypedSegmentLength(typedLengthBuffer);
               }}
-              className="flex items-center gap-1 bg-slate-950 border border-emerald-500/40 rounded-xl px-2 py-0.5"
+              className="flex items-center gap-1 bg-paper border border-success/30 rounded-xl px-2 py-0.5"
             >
-              <Ruler className="w-3.5 h-3.5 text-emerald-400" />
+              <Ruler className="w-3.5 h-3.5 text-success" />
               <input
                 type="text"
                 inputMode="decimal"
@@ -3312,12 +3312,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 onChange={(ev) => setTypedLengthBuffer(ev.target.value)}
                 placeholder="Len m/mm"
                 aria-label="Typed segment length"
-                className="w-20 bg-transparent text-white font-mono font-bold text-xs placeholder:text-slate-500 focus:outline-hidden tabular-nums"
+                className="w-20 bg-transparent text-ink font-mono font-bold text-xs placeholder:text-muted focus:outline-hidden tabular-nums"
               />
               <button
                 type="submit"
                 disabled={parseDistanceInputToMetres(typedLengthBuffer, 'auto') === null}
-                className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
+                className="px-2 py-0.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
               >
                 Set
               </button>
@@ -3329,8 +3329,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             title="Grid Ortho Snap: locks drawing segments to 45°/90° global axes (zoom-independent)"
             className={`px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer ${
               orthoSnap
-                ? 'bg-sky-600/30 border-sky-500/50 text-sky-200'
-                : 'bg-slate-800 border-slate-700 text-slate-400'
+                ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                : 'bg-raised border-line text-muted'
             }`}
           >
             Grid Ortho {orthoSnap ? 'ON' : 'OFF'}
@@ -3347,7 +3347,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 }
                 if (next.length === 0) setLockedDraftBounds(null);
               }}
-              className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-xl bg-raised hover:bg-sunken text-ink text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               <Undo2 className="w-3.5 h-3.5" />
               <span>Undo</span>
@@ -3357,7 +3357,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => finishCustomOutline(squareClosedPoints)}
-              className="px-3 py-1 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1"
+              className="px-3 py-1 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-xs shadow-none transition-all cursor-pointer flex items-center gap-1"
               title="Complete right-angle rectangle back to start (R)"
             >
               <Square className="w-3.5 h-3.5" />
@@ -3368,7 +3368,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => finishCustomOutline()}
-              className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1"
+              className="px-3 py-1 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-xs shadow-none transition-all cursor-pointer flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Close Shape</span>
@@ -3385,7 +3385,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 lastAimPosRef.current = null;
                 setDraftScaleReady(hasEstablishedScale);
               }}
-              className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-xl bg-raised hover:bg-sunken text-ink-2 text-xs font-semibold cursor-pointer"
             >
               Reset
             </button>
@@ -3394,9 +3394,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       )}
 
       {!isMobile && activeTool === 'add_line' && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-[#080d18]/95 backdrop-blur-md border border-purple-500/45 shadow-2xl text-xs animate-in fade-in slide-in-from-bottom-2">
-          <Crosshair className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-          <span className="text-purple-200 font-medium">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-raised  border border-line shadow-none text-xs animate-in fade-in slide-in-from-bottom-2">
+          <Crosshair className="w-3.5 h-3.5 text-ink-2 shrink-0" />
+          <span className="text-ink-2 font-medium">
             {bisectMode
               ? bisectPts.length === 0
                 ? '3-Pt Bisector (1/3): Click first wing/edge point'
@@ -3413,9 +3413,9 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 ev.preventDefault();
                 commitTypedSegmentLength(typedLengthBuffer);
               }}
-              className="flex items-center gap-1 bg-slate-950 border border-purple-500/40 rounded-xl px-2 py-0.5"
+              className="flex items-center gap-1 bg-paper border border-line rounded-xl px-2 py-0.5"
             >
-              <Ruler className="w-3.5 h-3.5 text-purple-400" />
+              <Ruler className="w-3.5 h-3.5 text-ink-2" />
               <input
                 type="text"
                 inputMode="decimal"
@@ -3423,12 +3423,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 onChange={(ev) => setTypedLengthBuffer(ev.target.value)}
                 placeholder="Len m/mm"
                 aria-label="Typed line length"
-                className="w-20 bg-transparent text-white font-mono font-bold text-xs placeholder:text-slate-500 focus:outline-hidden tabular-nums"
+                className="w-20 bg-transparent text-ink font-mono font-bold text-xs placeholder:text-muted focus:outline-hidden tabular-nums"
               />
               <button
                 type="submit"
                 disabled={parseDistanceInputToMetres(typedLengthBuffer, 'auto') === null}
-                className="px-2 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
+                className="px-2 py-0.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
               >
                 Set
               </button>
@@ -3442,7 +3442,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 setBisectPts([]);
                 setTypedLengthBuffer('');
               }}
-              className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+              className="px-2 py-0.5 rounded bg-raised text-ink-2 hover:text-ink text-[11px] font-semibold cursor-pointer"
             >
               {lineStartPt ? 'Break Chain' : 'Reset'}
             </button>
@@ -3451,10 +3451,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
       )}
 
       {!isMobile && !readOnlyGeometry && activeTool === 'adjust_shape' && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#080d18]/95 backdrop-blur-md border border-amber-500/45 shadow-2xl text-xs animate-in fade-in slide-in-from-bottom-2">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 px-3.5 py-2 rounded-xl bg-raised  border border-warning/30 shadow-none text-xs animate-in fade-in slide-in-from-bottom-2">
           {selectedVertexIdx !== null && selectedCornerAngleDeg !== null ? (
             <>
-              <span className="font-mono font-bold text-amber-200 tabular-nums">
+              <span className="font-mono font-bold text-warning tabular-nums">
                 Corner #{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
               </span>
               <button
@@ -3464,7 +3464,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     autoGenerateSkeleton: false
                   })
                 }
-                className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                 title="Local 90° Corner: forces selected corner to 90° relative to adjacent wall without moving neighbors"
               >
                 <Square className="w-3.5 h-3.5" />
@@ -3479,14 +3479,14 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     });
                     setSelectedVertexIdx(null);
                   }}
-                  className="px-2.5 py-1 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/45 text-rose-200 font-bold text-xs cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-danger-tint hover:bg-danger-tint border border-danger/30 text-danger font-bold text-xs cursor-pointer"
                 >
                   Delete Corner
                 </button>
               )}
             </>
           ) : (
-            <span className="text-amber-200 font-semibold">
+            <span className="text-warning font-semibold">
               Drag corner points · Click a corner for Local 90° Corner · Click an edge to insert corner
             </span>
           )}
@@ -4897,7 +4897,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   strokeWidth={isWall ? '4.5' : isGableVerge ? '3.8' : isDefined ? '4' : '3.2'}
                   strokeDasharray={edgeMeta.dashArray}
                   strokeLinecap="round"
-                  className="transition-all group-hover:stroke-sky-400"
+                  className="transition-all group-hover:stroke-cobalt"
                 />
 
                 {showAllDims ? (
@@ -5212,7 +5212,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       isStepRiser ? '7 3' : kind === 'parapet' || kind === 'wing' ? '5 2.5' : undefined
                     }
                     strokeLinecap="round"
-                    className="transition-all group-hover/wall:stroke-amber-300"
+                    className="transition-all group-hover/wall:stroke-warning"
                   />
 
                   {/* Architectural center grain / riser line */}
@@ -5896,30 +5896,30 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
         {/* Live Graphic Scale Bar, Zoom & Coordinate Watermark (Desktop Only so Mobile Canvas stays Open) */}
         {!isMobile && (
-          <div className="absolute bottom-3 left-3 bg-[#080d18]/92 backdrop-blur-md border border-slate-800 px-3 py-1.5 rounded-xl text-xs text-slate-300 flex items-center gap-3 pointer-events-none shadow-lg">
+          <div className="absolute bottom-3 left-3 bg-raised  border border-line px-3 py-1.5 rounded-xl text-xs text-ink-2 flex items-center gap-3 pointer-events-none shadow-none">
             {/* Graphic Metric Scale Bar */}
-            <div className="flex flex-col gap-0.5 pr-3 border-r border-slate-800">
-              <div className="flex items-center justify-between text-[8.5px] font-mono text-slate-400 tabular-nums leading-none">
+            <div className="flex flex-col gap-0.5 pr-3 border-r border-line">
+              <div className="flex items-center justify-between text-xs font-mono text-muted tabular-nums leading-none">
                 <span>0</span>
                 <span>{scaleBar.halfLabel}</span>
-                <span className="text-sky-300 font-bold">{scaleBar.fullLabel}</span>
+                <span className="text-cobalt font-bold">{scaleBar.fullLabel}</span>
               </div>
               <div
-                className="h-1.5 border-x border-b border-slate-400 flex overflow-hidden"
+                className="h-1.5 border-x border-b border-line-strong flex overflow-hidden"
                 style={{ width: `${Math.round(scaleBar.pixelWidth)}px` }}
               >
-                <div className="w-1/2 h-full bg-sky-400/80" />
-                <div className="w-1/2 h-full bg-slate-700/80" />
+                <div className="w-1/2 h-full bg-cobalt-tint" />
+                <div className="w-1/2 h-full bg-sunken" />
               </div>
             </div>
             <div className="flex items-center gap-1.5 tabular-nums">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="w-2 h-2 rounded-full bg-success" />
               <span>
-                Faces <strong className="text-white">{planes.length}</strong>/{getAllOutlineEdges(outline).length}
+                Faces <strong className="text-ink">{planes.length}</strong>/{getAllOutlineEdges(outline).length}
               </span>
             </div>
             {mousePos && (
-              <span className="text-[11px] font-mono text-slate-300 border-l border-slate-800 pl-2.5 tabular-nums">
+              <span className="text-[11px] font-mono text-ink-2 border-l border-line pl-2.5 tabular-nums">
                 X {mousePos.x.toFixed(2)}m · Y {mousePos.y.toFixed(2)}m
               </span>
             )}
@@ -5927,15 +5927,15 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
         )}
 
         {buildProgress && (
-          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#080d18]/96 border border-sky-500/50 text-xs text-sky-200 shadow-2xl">
-            <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-raised border border-line-strong text-xs text-cobalt shadow-none">
+            <span className="w-2 h-2 rounded-full bg-cobalt animate-pulse" />
             <span className="font-bold">{buildProgress.label}</span>
-            <span className="font-mono text-[11px] text-sky-300 tabular-nums">{buildProgress.pct}%</span>
+            <span className="font-mono text-[11px] text-cobalt tabular-nums">{buildProgress.pct}%</span>
             {onCancelBuild && (
               <button
                 type="button"
                 onClick={onCancelBuild}
-                className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600/40 text-slate-200 text-[11px] font-bold cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-raised hover:bg-danger-tint text-ink text-[11px] font-bold cursor-pointer"
               >
                 Cancel
               </button>
@@ -5944,8 +5944,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
         )}
 
         {!readOnlyGeometry && presetPickState && (
-          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#080d18]/96 border border-indigo-500/60 text-xs text-indigo-100 shadow-2xl">
-            <span className="font-extrabold">
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-raised border border-line-strong text-xs text-cobalt shadow-none">
+            <span className="font-bold">
               {presetPickState.mode === 'gable_barges'
                 ? `Tap 2 edges: these are the barges (${presetPickState.pickedEdgeIds.length}/2)`
                 : 'Tap 1 edge as the low Mono eave'}
@@ -5954,7 +5954,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onCancelPresetPick}
-                className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-bold cursor-pointer"
               >
                 Cancel
               </button>
@@ -5963,12 +5963,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
         )}
 
         {!readOnlyGeometry && !presetPickState && !buildProgress && isFacesDirty && onBuildFacesFromClassification && (
-          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-25 flex items-center gap-2 px-3 py-1 rounded-xl bg-[#080d18]/94 border border-emerald-500/45 text-[11px] text-emerald-200 shadow-xl">
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-25 flex items-center gap-2 px-3 py-1 rounded-xl bg-raised border border-success/30 text-[11px] text-success shadow-none">
             <span className="font-bold">Edges updated — Build Faces to refresh 3D &amp; cuts</span>
             <button
               type="button"
               onClick={onBuildFacesFromClassification}
-              className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] cursor-pointer"
+              className="px-2 py-0.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer"
             >
               Build Faces
             </button>
@@ -5979,8 +5979,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
         {(eaveHeightConflicts.length > 0 ||
           flashingConflicts.length > 0 ||
           pitchConflicts.length > 0) && (
-          <div className="absolute top-14 left-3 z-25 max-w-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#090e1a]/95 border border-rose-500/55 text-[11px] text-rose-100 shadow-lg pointer-events-auto">
-            <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0 bench-conflict-pulse" />
+          <div className="absolute top-14 left-3 z-25 max-w-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-surface border border-danger/30 text-[11px] text-danger shadow-none pointer-events-auto">
+            <span className="w-2 h-2 rounded-full bg-danger shrink-0 bench-conflict-pulse" />
             <span className="font-semibold truncate">
               {eaveHeightConflicts.length > 0
                 ? `${eaveHeightConflicts.length} eave conflict${eaveHeightConflicts.length > 1 ? 's' : ''}`
@@ -5992,7 +5992,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onOpenInspector}
-                className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 font-semibold text-[11px] cursor-pointer shrink-0"
+                className="px-2 py-0.5 rounded bg-danger-tint hover:bg-danger-tint text-danger font-semibold text-[11px] cursor-pointer shrink-0"
               >
                 Inspect
               </button>
@@ -6002,25 +6002,25 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
         {/* Roof Perimeter & Ridge/Hip/Valley Color Legend (Desktop only) */}
         {!isMobile && (
-          <div className={`absolute bottom-3 right-3 flex items-center gap-3 rounded-xl border px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-md pointer-events-none ${isPaper ? 'border-line bg-surface/95 text-ink-2' : 'border-slate-800 bg-[#080d18]/92 text-slate-300'}`}>
+          <div className={`absolute bottom-3 right-3 flex items-center gap-3 rounded-xl border px-3 py-1.5 text-[11px] shadow-none  pointer-events-none ${isPaper ? 'border-line bg-surface/95 text-ink-2' : 'border-line bg-raised text-ink-2'}`}>
             <div className="flex items-center gap-1.5">
-              <span className="w-3 h-1 rounded-sm bg-emerald-400" />
+              <span className="w-3 h-1 rounded-sm bg-success" />
               <span className="font-medium">Eave</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 border-b-2 border-dashed border-indigo-400" />
+              <span className="w-3 h-0.5 border-b-2 border-dashed border-cobalt" />
               <span className="font-medium">Gable</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-3 h-1 rounded-sm bg-purple-400" />
+              <span className="w-3 h-1 rounded-sm bg-cobalt" />
               <span className="font-medium">Ridge</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-3 h-1 rounded-sm bg-sky-400" />
+              <span className="w-3 h-1 rounded-sm bg-cobalt" />
               <span className="font-medium">Hip</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 border-b-2 border-dashed border-amber-400" />
+              <span className="w-3 h-0.5 border-b-2 border-dashed border-warning" />
               <span className="font-medium">Valley</span>
             </div>
           </div>
@@ -6071,31 +6071,31 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-sm border rounded-2xl p-3 shadow-2xl space-y-2 ${
+                className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-sm border rounded-xl p-3 shadow-none space-y-2 ${
                   isPaper
                     ? 'border-line-strong bg-surface text-ink'
-                    : 'bg-[var(--bench-elevated)] border-[color:var(--bench-border-active)] text-white'
+                    : 'bg-surface border-cobalt text-ink'
                 } ${isMobile ? 'bottom-2' : 'bottom-4'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center font-mono font-black text-xs shrink-0 border-2 ${
-                        isPaper ? 'bg-surface text-ink' : 'bg-[var(--bench-input)] text-white'
+                      className={`w-7 h-7 rounded-full flex items-center justify-center font-mono font-bold text-xs shrink-0 border-2 ${
+                        isPaper ? 'bg-surface text-ink' : 'bg-raised text-ink'
                       }`}
                       style={{ borderColor: assignment ? '#10b981' : badgeColor }}
                     >
                       {badgeCode}
                     </span>
                     <div className="min-w-0">
-                      <div className={`text-xs font-bold truncate ${isPaper ? 'text-ink' : 'text-white'}`}>{badgeTitle}</div>
-                      <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
-                        Plan: <strong className={isPaper ? 'text-ink' : 'text-white'}>{planLenM}m</strong>
+                      <div className={`text-xs font-bold truncate ${isPaper ? 'text-ink' : 'text-ink'}`}>{badgeTitle}</div>
+                      <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
+                        Plan: <strong className={isPaper ? 'text-ink' : 'text-ink'}>{planLenM}m</strong>
                         {edgeObj && (
                           <span>
                             {' '}
                             · Z:{' '}
-                            <strong className={isPaper ? 'text-warning' : 'text-amber-300'}>
+                            <strong className={isPaper ? 'text-warning' : 'text-warning'}>
                               {currentEdgeZ.toFixed(1)}m
                             </strong>
                           </span>
@@ -6104,7 +6104,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <span>
                             {' '}
                             · True:{' '}
-                            <strong className={isPaper ? 'text-cobalt' : 'text-sky-300'}>
+                            <strong className={isPaper ? 'text-cobalt' : 'text-cobalt'}>
                               {assignable.trueSlopeLengthM}m
                             </strong>
                           </span>
@@ -6118,7 +6118,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 ${
                       isPaper
                         ? 'bg-raised hover:bg-sunken border-line text-ink-2 hover:text-ink'
-                        : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-slate-300 hover:text-white'
+                        : 'bg-surface hover:bg-raised border-line text-ink-2 hover:text-ink'
                     }`}
                     aria-label="Close Line Info"
                   >
@@ -6130,10 +6130,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 {!readOnlyGeometry && (edgeObj ? onBatchClassifyEdges : onBatchUpdateSkeletonType) && (
                   <div
                     className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] ${
-                      isPaper ? 'bg-raised border-line' : 'bg-slate-900/90 border-slate-800'
+                      isPaper ? 'bg-raised border-line' : 'bg-surface border-line'
                     }`}
                   >
-                    <span className={`font-bold shrink-0 ${isPaper ? 'text-ink-2' : 'text-slate-400'}`}>
+                    <span className={`font-bold shrink-0 ${isPaper ? 'text-ink-2' : 'text-muted'}`}>
                       Line Type:
                     </span>
                     <select
@@ -6149,7 +6149,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       className={`flex-1 border rounded-lg px-2 py-1 font-bold text-[11px] focus:outline-hidden ${
                         isPaper
                           ? 'bg-surface border-line text-ink focus:border-cobalt'
-                          : 'bg-slate-950 border-slate-700 text-white focus:border-sky-400'
+                          : 'bg-paper border-line text-ink focus:border-cobalt'
                       }`}
                     >
                       {ROOF_LINE_TYPE_CATALOG.map((item) => {
@@ -6172,24 +6172,24 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   return (
                     <div
                       className={`px-2.5 py-2 rounded-xl border space-y-2 text-[11px] ${
-                        isPaper ? 'bg-warning-tint border-amber-300' : 'bg-slate-900/90 border-amber-500/25'
+                        isPaper ? 'bg-warning-tint border-warning' : 'bg-surface border-warning/30'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className={`font-bold shrink-0 ${isPaper ? 'text-warning' : 'text-amber-300'}`}>
+                            <span className={`font-bold shrink-0 ${isPaper ? 'text-warning' : 'text-warning'}`}>
                               Eave Z:
                             </span>
                             <span
                               className={`text-[11px] font-bold px-1.5 py-0.5 rounded tabular-nums border ${
                                 isPinned
                                   ? isPaper
-                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                    : 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                                    ? 'bg-warning-tint text-warning border-warning'
+                                    : 'bg-warning-tint text-warning border-warning/30'
                                   : isPaper
                                     ? 'bg-sunken text-ink-2 border-line'
-                                    : 'bg-slate-800 text-slate-300 border-transparent'
+                                    : 'bg-raised text-ink-2 border-transparent'
                               }`}
                             >
                               {isPinned ? `Pinned ${displayZ.toFixed(2)}m` : 'Pitch-ruled'}
@@ -6205,7 +6205,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`px-2 py-1 rounded-lg border font-mono font-bold text-[11px] cursor-pointer ${
                               isPaper
                                 ? 'bg-surface hover:bg-sunken border-line text-ink-2'
-                                : 'bg-slate-800 hover:bg-slate-700 border-transparent text-slate-200'
+                                : 'bg-raised hover:bg-sunken border-transparent text-ink'
                             }`}
                           >
                             -0.5
@@ -6224,8 +6224,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             }}
                             className={`w-16 border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-[11px] tabular-nums focus:outline-hidden ${
                               isPaper
-                                ? 'bg-surface border-amber-400 text-ink focus:border-amber-600'
-                                : 'bg-slate-950 border-amber-500/40 text-white focus:border-amber-400'
+                                ? 'bg-surface border-warning text-ink focus:border-warning'
+                                : 'bg-paper border-warning/30 text-ink focus:border-warning'
                             }`}
                           />
                           <button
@@ -6236,7 +6236,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`px-2 py-1 rounded-lg border font-mono font-bold text-[11px] cursor-pointer ${
                               isPaper
                                 ? 'bg-surface hover:bg-sunken border-line text-ink-2'
-                                : 'bg-slate-800 hover:bg-slate-700 border-transparent text-slate-200'
+                                : 'bg-raised hover:bg-sunken border-transparent text-ink'
                             }`}
                           >
                             +0.5
@@ -6248,7 +6248,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, displayZ)}
-                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold cursor-pointer tabular-nums"
+                            className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer tabular-nums"
                           >
                             Pin {displayZ.toFixed(2)}m
                           </button>
@@ -6256,10 +6256,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, null)}
-                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                               isPaper
-                                ? 'bg-surface hover:bg-danger-tint border-rose-300 text-danger'
-                                : 'bg-slate-800 hover:bg-rose-600/35 border-rose-500/40 text-rose-200'
+                                ? 'bg-surface hover:bg-danger-tint border-danger text-danger'
+                                : 'bg-raised hover:bg-danger-tint border-danger/30 text-danger'
                             }`}
                           >
                             Clear pin
@@ -6271,8 +6271,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             onClick={() => onApplyEaveHeightToFace(edgeObj.id, displayZ)}
                             className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                               isPaper
-                                ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
-                                : 'bg-amber-500/15 hover:bg-amber-500/30 border-amber-500/35 text-amber-200'
+                                ? 'bg-warning-tint hover:bg-cobalt-hover-tint border-warning text-warning'
+                                : 'bg-warning-tint hover:bg-cobalt-hover-tint border-warning/30 text-warning'
                             }`}
                           >
                             Pin face eaves
@@ -6290,7 +6290,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
                               isPaper
                                 ? 'bg-surface hover:bg-sunken border-line text-ink-2'
-                                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                                : 'bg-raised hover:bg-sunken border-line text-ink'
                             }`}
                           >
                             Reset level plate
@@ -6305,11 +6305,11 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 {edgeObj && !readOnlyGeometry && onUpdateEdgeWall && (
                   <div
                     className={`px-2.5 py-2 rounded-xl border space-y-1.5 text-[11px] ${
-                      isPaper ? 'bg-raised border-line' : 'bg-slate-900/90 border-slate-800'
+                      isPaper ? 'bg-raised border-line' : 'bg-surface border-line'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`font-bold ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
+                      <span className={`font-bold ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
                         Wall Below Roof
                       </span>
                       <button
@@ -6317,12 +6317,12 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         onClick={() =>
                           onUpdateEdgeWall(edgeObj.id, { hasWall: !isEdgeWallEnabled(edgeObj) })
                         }
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all ${
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                           isEdgeWallEnabled(edgeObj)
-                            ? 'bg-amber-500 text-slate-950'
+                            ? 'bg-cobalt text-white'
                             : isPaper
-                              ? 'bg-sunken text-muted hover:text-ink border border-line'
-                              : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700'
+                              ? 'bg-sunken text-muted hover:text-white border border-line'
+                              : 'bg-raised text-muted hover:text-white border border-line'
                         }`}
                       >
                         {isEdgeWallEnabled(edgeObj) ? 'Wall ON' : 'Wall OFF'}
@@ -6330,7 +6330,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     </div>
                     {isEdgeWallEnabled(edgeObj) && (
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className={`text-[11px] font-bold shrink-0 ${isPaper ? 'text-muted' : 'text-slate-400'}`}>
+                        <span className={`text-[11px] font-bold shrink-0 ${isPaper ? 'text-muted' : 'text-muted'}`}>
                           Eave Width:
                         </span>
                         <div className="flex items-center gap-1">
@@ -6345,8 +6345,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                   activeSb
                                     ? 'bg-cobalt text-white'
                                     : isPaper
-                                      ? 'bg-surface hover:bg-sunken text-ink-2 border border-line'
-                                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                                      ? 'bg-surface hover:bg-sunken text-white-2 border border-line'
+                                      : 'bg-raised hover:bg-sunken text-white-2'
                                 }`}
                               >
                                 {sb === 0 ? '0m' : `${sb}m`}
@@ -6368,7 +6368,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`w-12 border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[11px] tabular-nums focus:outline-hidden ${
                               isPaper
                                 ? 'bg-surface border-line text-ink focus:border-cobalt'
-                                : 'bg-slate-950 border-slate-700 text-white focus:border-sky-400'
+                                : 'bg-paper border-line text-ink focus:border-cobalt'
                             }`}
                           />
                         </div>
@@ -6379,23 +6379,23 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
                 <div
                   className={`px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${
-                    isPaper ? 'bg-raised border-line' : 'bg-slate-900/90 border-slate-800'
+                    isPaper ? 'bg-raised border-line' : 'bg-surface border-line'
                   }`}
                 >
-                  <span className={`truncate ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
+                  <span className={`truncate ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
                     {assignment ? (
                       <>
-                        <span className={`font-bold ${isPaper ? 'text-success' : 'text-emerald-400'}`}>✓ </span>
-                        <span className={`font-bold ${isPaper ? 'text-ink' : 'text-white'}`}>
+                        <span className={`font-bold ${isPaper ? 'text-success' : 'text-success'}`}>✓ </span>
+                        <span className={`font-bold ${isPaper ? 'text-ink' : 'text-ink'}`}>
                           {assignment.profileName}
                         </span>
-                        <span className={`font-mono ${isPaper ? 'text-muted' : 'text-slate-400'}`}>
+                        <span className={`font-mono ${isPaper ? 'text-muted' : 'text-muted'}`}>
                           {' '}
                           ({assignment.quantity}×{assignment.pieceLengthLm}m)
                         </span>
                       </>
                     ) : (
-                      <span className={isPaper ? 'text-muted' : 'text-slate-400'}>Flashing: Not assigned</span>
+                      <span className={isPaper ? 'text-muted' : 'text-muted'}>Flashing: Not assigned</span>
                     )}
                   </span>
                 </div>
@@ -6415,10 +6415,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           ev
                         );
                       }}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                         isPaper
-                          ? 'bg-cobalt-tint hover:bg-sky-100 border-cobalt/40 text-cobalt'
-                          : 'bg-blue-600/25 hover:bg-blue-600/40 border-blue-500/50 text-sky-200'
+                          ? 'bg-cobalt-tint hover:bg-cobalt-hover border-cobalt/40 text-cobalt'
+                          : 'bg-cobalt-tint hover:bg-cobalt-tint border-line-strong text-cobalt'
                       }`}
                     >
                       <Ruler className="w-3.5 h-3.5" />
@@ -6433,10 +6433,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         setInspectedLine(null);
                         onSelectLineForFlashing(lineId);
                       }}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                         isPaper
-                          ? 'bg-success-tint hover:bg-emerald-100 border-emerald-300 text-success'
-                          : 'bg-emerald-600/25 hover:bg-emerald-600/40 border-emerald-500/50 text-emerald-300'
+                          ? 'bg-success-tint hover:bg-success-tint border-success text-success'
+                          : 'bg-success-tint hover:bg-success-tint border-success/30 text-success'
                       }`}
                     >
                       <PenTool className="w-3.5 h-3.5" />
@@ -6447,7 +6447,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   {edgeObj && !readOnlyGeometry && (onSetEdgeMode || onToggleEdgeGable) && (
                     <div
                       className={`flex items-center rounded-xl p-0.5 border ${
-                        isPaper ? 'bg-sunken border-line' : 'bg-slate-900 border-slate-700/80'
+                        isPaper ? 'bg-sunken border-line' : 'bg-surface border-line'
                       }`}
                     >
                       <button
@@ -6459,10 +6459,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }
                         className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                               edgeObj.type === 'outline'
-                              ? 'bg-emerald-600 text-white'
+                              ? 'bg-cobalt text-white'
                               : isPaper
-                                ? 'text-muted hover:text-ink'
-                                : 'text-slate-400 hover:text-white'
+                                ? 'text-muted hover:text-white'
+                                : 'text-muted hover:text-white'
                         }`}
                       >
                         Eave
@@ -6476,10 +6476,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }
                         className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                                                       isVerge
-                              ? 'bg-indigo-600 text-white'
+                              ? 'bg-cobalt text-white'
                               : isPaper
-                                ? 'text-muted hover:text-ink'
-                                : 'text-slate-400 hover:text-white'
+                                ? 'text-muted hover:text-white'
+                                : 'text-muted hover:text-white'
                         }`}
                       >
                         Gable
@@ -6491,10 +6491,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             onClick={() => onSetEdgeMode(edgeObj.id, 'wall')}
                             className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                               edgeObj.type === 'wall'
-                                ? 'bg-amber-600 text-white'
+                                ? 'bg-cobalt text-white'
                                 : isPaper
-                                  ? 'text-muted hover:text-ink'
-                                  : 'text-slate-400 hover:text-white'
+                                  ? 'text-muted hover:text-white'
+                                  : 'text-muted hover:text-white'
                             }`}
                           >
                             Wall
@@ -6504,10 +6504,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             onClick={() => onSetEdgeMode(edgeObj.id, 'apron')}
                             className={`min-h-[34px] px-2 rounded-lg text-[11px] font-bold cursor-pointer ${
                               edgeObj.type === 'apron'
-                                ? 'bg-amber-500 text-slate-950'
+                                ? 'bg-cobalt text-white'
                                 : isPaper
-                                  ? 'text-muted hover:text-ink'
-                                  : 'text-slate-400 hover:text-white'
+                                  ? 'text-muted hover:text-white'
+                                  : 'text-muted hover:text-white'
                             }`}
                           >
                             Apron
@@ -6524,10 +6524,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         setInspectedLine(null);
                         onSelectEdgeToDefine(edgeObj);
                       }}
-                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-bold cursor-pointer ${
                         isPaper
-                          ? 'bg-cobalt-tint hover:bg-sky-100 border-cobalt/40 text-cobalt'
-                          : 'bg-sky-600/25 hover:bg-sky-600/40 border-sky-500/40 text-sky-200'
+                          ? 'bg-cobalt-tint hover:bg-cobalt-hover border-cobalt/40 text-cobalt'
+                          : 'bg-cobalt-tint hover:bg-cobalt-tint border-line-strong text-cobalt'
                       }`}
                     >
                       Classify / Setup Plane
@@ -6543,15 +6543,15 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-xl border rounded-2xl p-2.5 space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
+            className={`absolute left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-xl border rounded-xl p-2.5 space-y-2 animate-in fade-in slide-in-from-bottom-2 ${
               isPaper
-                ? 'bg-surface border-line-strong text-ink shadow-sm'
-                : 'bg-[var(--bench-elevated)] backdrop-blur-md border-[color:var(--bench-border-active)] text-white shadow-2xl'
+                ? 'bg-surface border-line-strong text-ink shadow-none'
+                : 'bg-surface  border-cobalt text-ink shadow-none'
             } ${isMobile ? 'bottom-2' : 'bottom-4'}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className={`font-extrabold ${isPaper ? 'text-cobalt' : 'text-cyan-300'}`}>
+                <span className={`font-bold ${isPaper ? 'text-cobalt' : 'text-cobalt'}`}>
                   {totalMultiSelectedCount === 0
                     ? 'Multi-Select Active (tap items or use preset)'
                     : [
@@ -6582,7 +6582,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                     isPaper
                       ? 'bg-raised hover:bg-sunken border-line text-ink-2'
-                      : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-slate-200'
+                      : 'bg-surface hover:bg-raised border-line text-ink'
                   }`}
                 >
                   This Level Faces
@@ -6598,7 +6598,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                       isPaper
                         ? 'bg-raised hover:bg-sunken border-line text-success'
-                        : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-emerald-300'
+                        : 'bg-surface hover:bg-raised border-line text-success'
                     }`}
                   >
                     Level Eaves
@@ -6614,7 +6614,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                     isPaper
                       ? 'bg-raised hover:bg-sunken border-line text-success'
-                      : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-emerald-300'
+                      : 'bg-surface hover:bg-raised border-line text-success'
                   }`}
                 >
                   All Eaves
@@ -6629,7 +6629,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                     isPaper
                       ? 'bg-raised hover:bg-sunken border-line text-warning'
-                      : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-amber-300'
+                      : 'bg-surface hover:bg-raised border-line text-warning'
                   }`}
                 >
                   Unclassified
@@ -6642,7 +6642,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                         isPaper
                           ? 'bg-raised hover:bg-sunken border-line text-warning'
-                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-amber-200'
+                          : 'bg-surface hover:bg-raised border-line text-warning'
                       }`}
                     >
                       All Walls ({wallPlan.facets.length})
@@ -6657,8 +6657,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         }
                         className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                           isPaper
-                            ? 'bg-warning-tint hover:bg-amber-100 border-amber-300 text-warning'
-                            : 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-300'
+                            ? 'bg-warning-tint hover:bg-cobalt-hover-tint border-warning text-warning'
+                            : 'bg-warning-tint hover:bg-cobalt-hover-tint border-warning/30 text-warning'
                         }`}
                       >
                         Undetailed Walls
@@ -6672,8 +6672,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     onClick={onOpenInspector}
                     className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                       isPaper
-                        ? 'bg-cobalt-tint hover:bg-sky-100 border-cobalt/40 text-cobalt'
-                        : 'bg-sky-600/30 hover:bg-sky-600/50 border-sky-500/45 text-sky-200'
+                        ? 'bg-cobalt-tint hover:bg-cobalt-hover border-cobalt/40 text-cobalt'
+                        : 'bg-cobalt-tint hover:bg-cobalt-tint border-line-strong text-cobalt'
                     }`}
                   >
                     Batch Inspector
@@ -6686,7 +6686,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                       isPaper
                         ? 'bg-raised hover:bg-sunken border-line text-cobalt'
-                        : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-sky-300'
+                        : 'bg-surface hover:bg-raised border-line text-cobalt'
                     }`}
                   >
                     <Undo2 className="w-3 h-3" />
@@ -6706,7 +6706,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                     isPaper
                       ? 'bg-raised hover:bg-sunken border-line text-muted hover:text-ink'
-                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                      : 'bg-surface hover:bg-raised border-line text-muted hover:text-ink'
                   }`}
                 >
                   Clear
@@ -6716,8 +6716,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               {selectedPlaneIds.length >= 1 && onBatchUpdatePlanePitch && (
-                <div className={`flex items-center gap-1 border rounded-xl p-1 ${isPaper ? 'bg-sunken border-line' : 'bg-slate-950 border-slate-800'}`}>
-                  <span className={`px-1.5 text-[11px] font-bold ${isPaper ? 'text-cobalt' : 'text-sky-300'}`}>Pitch:</span>
+                <div className={`flex items-center gap-1 border rounded-xl p-1 ${isPaper ? 'bg-sunken border-line' : 'bg-paper border-line'}`}>
+                  <span className={`px-1.5 text-[11px] font-bold ${isPaper ? 'text-cobalt' : 'text-cobalt'}`}>Pitch:</span>
                   {[5, 12, 15, 22.5, 30].map((deg) => (
                     <button
                       key={deg}
@@ -6725,8 +6725,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       onClick={() => onBatchUpdatePlanePitch(selectedPlaneIds, deg)}
                       className={`px-2 py-0.5 rounded-lg font-mono font-bold text-[11px] cursor-pointer ${
                         isPaper
-                          ? 'bg-surface hover:bg-cobalt hover:text-white border border-line text-ink-2'
-                          : 'bg-slate-800 hover:bg-blue-600 text-white'
+                          ? 'bg-surface hover:bg-cobalt hover:text-white border border-line text-white-2'
+                          : 'bg-raised hover:bg-cobalt-hover text-white'
                       }`}
                     >
                       {deg}°
@@ -6745,7 +6745,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                   }}
                   className={`border rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    isPaper ? 'bg-surface border-line text-ink' : 'bg-slate-950 border-slate-700 text-white'
+                    isPaper ? 'bg-surface border-line text-ink' : 'bg-paper border-line text-ink'
                   }`}
                 >
                   <option value="">Set {selectedEdgeIds.length} Edges Type...</option>
@@ -6770,7 +6770,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                   }}
                   className={`border rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    isPaper ? 'bg-surface border-line text-ink' : 'bg-slate-950 border-slate-700 text-white'
+                    isPaper ? 'bg-surface border-line text-ink' : 'bg-paper border-line text-ink'
                   }`}
                 >
                   <option value="">Set {selectedSkeletonLineIds.length} Lines Type...</option>
@@ -6795,7 +6795,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       }
                     }}
                     className={`border rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    isPaper ? 'bg-surface border-line text-ink' : 'bg-slate-950 border-slate-700 text-white'
+                    isPaper ? 'bg-surface border-line text-ink' : 'bg-paper border-line text-ink'
                   }`}
                   >
                     <option value="">Set {selectedWallFacetIds.length} Walls Cladding...</option>
@@ -6816,7 +6816,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       }
                     }}
                     className={`border rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    isPaper ? 'bg-surface border-line text-ink' : 'bg-slate-950 border-slate-700 text-white'
+                    isPaper ? 'bg-surface border-line text-ink' : 'bg-paper border-line text-ink'
                   }`}
                   >
                     <option value="">Set {selectedWallFacetIds.length} Walls Role...</option>
@@ -6837,10 +6837,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     else selectedPlaneIds.forEach((pid) => onDeletePlane(pid));
                     setSelectedPlaneIds([]);
                   }}
-                  className={`px-3 py-1 rounded-xl border font-extrabold text-[11px] flex items-center gap-1 cursor-pointer ${
+                  className={`px-3 py-1 rounded-xl border font-bold text-[11px] flex items-center gap-1 cursor-pointer ${
                     isPaper
-                      ? 'bg-danger-tint hover:bg-rose-100 border-rose-300 text-danger'
-                      : 'bg-rose-600/25 hover:bg-rose-600/45 border-rose-500/50 text-rose-200'
+                      ? 'bg-danger-tint hover:bg-danger-tint border-danger text-danger'
+                      : 'bg-danger-tint hover:bg-danger-tint border-danger/30 text-danger'
                   }`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -6854,8 +6854,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onOpenInspector}
-                  className={`ml-auto px-3 py-1 rounded-xl text-white font-extrabold text-[11px] flex items-center gap-1 cursor-pointer ${
-                    isPaper ? 'bg-cobalt hover:bg-cobalt-hover' : 'bg-sky-600 hover:bg-sky-500'
+                  className={`ml-auto px-3 py-1 rounded-xl text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer ${
+                    isPaper ? 'bg-cobalt hover:bg-cobalt-hover' : 'bg-cobalt hover:bg-cobalt-hover'
                   }`}
                 >
                   <Sliders className="w-3.5 h-3.5" />
@@ -6875,10 +6875,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md border rounded-2xl p-3 shadow-2xl space-y-2.5 ${
+            className={`absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md border rounded-xl p-3 shadow-none space-y-2.5 ${
               isPaper
-                ? 'bg-surface border-line-strong text-ink shadow-sm'
-                : 'bg-[var(--bench-elevated)] border-[color:var(--bench-border-active)] text-white'
+                ? 'bg-surface border-line-strong text-ink shadow-none'
+                : 'bg-surface border-cobalt text-ink'
             }`}
           >
             {(() => {
@@ -6896,18 +6896,18 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-7 h-7 rounded-xl flex items-center justify-center font-black text-xs text-white shrink-0 border border-white/25"
+                        className="w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs text-ink shrink-0 border border-line"
                         style={{ backgroundColor: selectedPlaneObj.color || '#2563eb' }}
                       >
                         {selectedPlaneObj.code}
                       </span>
                       <div className="min-w-0">
-                        <div className={`text-xs font-bold truncate flex items-center gap-1.5 ${isPaper ? 'text-ink' : 'text-white'}`}>
+                        <div className={`text-xs font-bold truncate flex items-center gap-1.5 ${isPaper ? 'text-ink' : 'text-ink'}`}>
                           <span>
                             Face {selectedPlaneObj.code} · {selectedPlaneObj.name}
                           </span>
                         </div>
-                        <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
+                        <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
                           {selectedPlaneObj.pitchDeg}° · Z:{(selectedPlaneObj.eaveHeightM ?? 2.7).toFixed(1)}m ·{' '}
                           {selectedPlaneObj.area ? `${selectedPlaneObj.area.toFixed(1)}m²` : 'Area'} · {modeledMm}mm
                         </div>
@@ -6919,7 +6919,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 ${
                         isPaper
                           ? 'bg-raised hover:bg-sunken border-line text-ink-2 hover:text-ink'
-                          : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-slate-300 hover:text-white'
+                          : 'bg-surface hover:bg-raised border-line text-ink-2 hover:text-ink'
                       }`}
                       aria-label="Close Area Info"
                     >
@@ -6928,17 +6928,17 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   </div>
 
                   {!readOnlyGeometry && onUpdatePlaneOrderedSheetLength && (
-                    <div className={`border rounded-xl p-2.5 space-y-1.5 ${isPaper ? 'bg-raised border-line' : 'bg-[var(--bench-input)] border-[color:var(--bench-border)]'}`}>
+                    <div className={`border rounded-xl p-2.5 space-y-1.5 ${isPaper ? 'bg-raised border-line' : 'bg-raised border-line'}`}>
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className={`font-semibold ${isPaper ? 'text-cobalt' : 'text-sky-300'}`}>
+                        <span className={`font-semibold ${isPaper ? 'text-cobalt' : 'text-cobalt'}`}>
                           Sheet Order Length
                         </span>
                         {isOverridden ? (
-                          <span className={`font-mono font-bold tabular-nums ${isPaper ? 'text-success' : 'text-emerald-300'}`}>
+                          <span className={`font-mono font-bold tabular-nums ${isPaper ? 'text-success' : 'text-success'}`}>
                             Order: {orderedMm}mm (Plan {modeledMm}mm)
                           </span>
                         ) : (
-                          <span className={`font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
+                          <span className={`font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
                             Modeled: {modeledMm}mm
                           </span>
                         )}
@@ -6972,10 +6972,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`w-full min-h-[44px] sm:min-h-[38px] border rounded-xl pl-3 pr-10 py-1.5 text-sm font-mono font-bold tabular-nums focus:outline-hidden ${
                               isPaper
                                 ? 'bg-surface border-cobalt/40 text-ink focus:border-cobalt'
-                                : 'bg-[var(--bench-surface)] border-sky-500/45 text-white focus:border-sky-400'
+                                : 'bg-surface border-line-strong text-ink focus:border-cobalt'
                             }`}
                           />
-                          <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold pointer-events-none ${isPaper ? 'text-muted' : 'text-slate-300'}`}>
+                          <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold pointer-events-none ${isPaper ? 'text-muted' : 'text-ink-2'}`}>
                             mm
                           </span>
                         </div>
@@ -6983,7 +6983,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           type="button"
                           onClick={commitFaceSheetDraft}
                           className={`min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 ${
-                            isPaper ? 'bg-cobalt hover:bg-cobalt-hover' : 'bg-sky-600 hover:bg-sky-500'
+                            isPaper ? 'bg-cobalt hover:bg-cobalt-hover' : 'bg-cobalt hover:bg-cobalt-hover'
                           }`}
                           title="Apply Actual Sheet Length to BOM"
                         >
@@ -6997,7 +6997,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer shrink-0 ${
                               isPaper
                                 ? 'bg-sunken hover:bg-line text-ink-2'
-                                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white'
+                                : 'bg-raised hover:bg-sunken text-ink hover:text-ink'
                             }`}
                             title={`Reset to modeled ${modeledMm}mm`}
                           >
@@ -7016,8 +7016,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onClick={onOpenInspector}
                           className={`flex-1 min-h-[44px] px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                             isPaper
-                              ? 'bg-cobalt-tint hover:bg-sky-100 border-cobalt/40 text-cobalt'
-                              : 'bg-sky-600/25 hover:bg-sky-600/40 border-sky-500/45 text-sky-200'
+                              ? 'bg-cobalt-tint hover:bg-cobalt-hover border-cobalt/40 text-cobalt'
+                              : 'bg-cobalt-tint hover:bg-cobalt-tint border-line-strong text-cobalt'
                           }`}
                         >
                           <Sliders className="w-3.5 h-3.5" />
@@ -7031,8 +7031,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           onClick={() => onSetStartPlane(selectedPlaneObj.id)}
                           className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer ${
                             isPaper
-                              ? 'bg-success-tint hover:bg-emerald-100 border-emerald-300 text-success'
-                              : 'bg-emerald-600/20 hover:bg-emerald-600/35 border-emerald-500/45 text-emerald-200'
+                              ? 'bg-success-tint hover:bg-success-tint border-success text-success'
+                              : 'bg-success-tint hover:bg-success-tint border-success/30 text-success'
                           }`}
                         >
                           <Star className="w-3.5 h-3.5" />
@@ -7049,8 +7049,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           }}
                           className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer ml-auto ${
                             isPaper
-                              ? 'bg-danger-tint hover:bg-rose-100 border-rose-300 text-danger'
-                              : 'bg-rose-600/20 hover:bg-rose-600/40 border-rose-500/45 text-rose-200'
+                              ? 'bg-danger-tint hover:bg-danger-tint border-danger text-danger'
+                              : 'bg-danger-tint hover:bg-danger-tint border-danger/30 text-danger'
                           }`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -7080,25 +7080,25 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
-                className={`absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md border rounded-2xl p-3 shadow-2xl space-y-2.5 ${
+                className={`absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-16px)] max-w-md border rounded-xl p-3 shadow-none space-y-2.5 ${
                   isPaper
-                    ? 'bg-surface border-line-strong text-ink shadow-sm'
-                    : 'bg-[var(--bench-elevated)] border-amber-500/50 text-white'
+                    ? 'bg-surface border-line-strong text-ink shadow-none'
+                    : 'bg-surface border-warning/30 text-ink'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-7 h-7 rounded-xl flex items-center justify-center font-mono font-black text-xs text-white shrink-0 border border-white/25"
+                      className="w-7 h-7 rounded-xl flex items-center justify-center font-mono font-bold text-xs text-ink shrink-0 border border-line"
                       style={{ backgroundColor: cladMeta.hex }}
                     >
                       W{selectedWallFacetObj.code}
                     </span>
                     <div className="min-w-0">
-                      <div className={`text-xs font-bold truncate ${isPaper ? 'text-ink' : 'text-white'}`}>
+                      <div className={`text-xs font-bold truncate ${isPaper ? 'text-ink' : 'text-ink'}`}>
                         Wall {selectedWallFacetObj.code} · {kindMeta.shortLabel} · {cladMeta.shortLabel}
                       </div>
-                      <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-slate-300'}`}>
+                      <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
                         {selectedWallFacetObj.lengthM.toFixed(2)}m L × {selectedWallFacetObj.heightM.toFixed(2)}m H ·{' '}
                         {wallM.netCladdingAreaM2.toFixed(1)}m² net
                         {isStepRiser
@@ -7116,7 +7116,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     className={`min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 ${
                       isPaper
                         ? 'bg-raised hover:bg-sunken border-line text-muted hover:text-ink'
-                        : 'bg-[var(--bench-surface)] hover:bg-slate-800 border-[color:var(--bench-border)] text-slate-300 hover:text-white'
+                        : 'bg-surface hover:bg-raised border-line text-ink-2 hover:text-ink'
                     }`}
                     aria-label="Close Wall Info"
                   >
@@ -7130,7 +7130,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       type="button"
                       onClick={() => onOpenWallElevation(selectedWallFacetObj.id)}
                       className={`flex-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                        isPaper ? 'bg-warning hover:bg-amber-700' : 'bg-amber-600 hover:bg-amber-500'
+                        isPaper ? 'bg-warning hover:bg-cobalt-hover' : 'bg-cobalt hover:bg-cobalt-hover'
                       }`}
                     >
                       <Building2 className="w-3.5 h-3.5" />
@@ -7143,8 +7143,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       onClick={onOpenInspector}
                       className={`min-h-[44px] sm:min-h-[38px] px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                         isPaper
-                          ? 'bg-cobalt-tint hover:bg-sky-100 border-cobalt/40 text-cobalt'
-                          : 'bg-sky-600/25 hover:bg-sky-600/40 border-sky-500/45 text-sky-200'
+                          ? 'bg-cobalt-tint hover:bg-cobalt-hover border-cobalt/40 text-cobalt'
+                          : 'bg-cobalt-tint hover:bg-cobalt-tint border-line-strong text-cobalt'
                       }`}
                     >
                       <Sliders className="w-3.5 h-3.5" />
@@ -7170,21 +7170,21 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     transform: 'translate(-50%, -100%) translateY(-12px)'
                   }
             }
-            className={`absolute z-40 w-[min(280px,calc(100%-16px))] sm:w-60 bg-[var(--bench-elevated)] backdrop-blur-md border border-[color:var(--bench-border-active)] text-white rounded-2xl p-3 shadow-2xl space-y-2.5 animate-in fade-in zoom-in-95 ${
+            className={`absolute z-40 w-[min(280px,calc(100%-16px))] sm:w-60 bg-surface  border border-cobalt text-ink rounded-xl p-3 shadow-none space-y-2.5 animate-in fade-in zoom-in-95 ${
               isMobile ? 'bottom-2 left-1/2 -translate-x-1/2' : ''
             }`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h4 className="font-extrabold text-[11px] text-sky-300 uppercase tracking-wider truncate">
+                <h4 className="font-bold text-[11px] text-cobalt uppercase tracking-wider truncate">
                   {editingMeasurement.type === 'edge' ? 'Edge Length' : 'Roof Line Length'}
                 </h4>
-                <p className="text-[11px] text-slate-300 truncate">{editingMeasurement.label}</p>
+                <p className="text-[11px] text-ink-2 truncate">{editingMeasurement.label}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMeasurement(null)}
-                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-7 sm:h-7 rounded-lg bg-surface hover:bg-sunken border border-line flex items-center justify-center text-ink-2 hover:text-ink cursor-pointer shrink-0"
                 title="Close"
               >
                 <X className="w-4 sm:w-3.5 h-4 sm:h-3.5" />
@@ -7219,16 +7219,16 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                   }}
                   placeholder="6.2 or 6200"
-                  className="w-full min-h-[44px] sm:min-h-0 bg-[var(--bench-input)] border border-[color:var(--bench-border)] rounded-xl pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold text-white tabular-nums focus:outline-hidden focus:border-blue-500"
+                  className="w-full min-h-[44px] sm:min-h-0 bg-raised border border-line rounded-xl pl-2.5 pr-8 py-1.5 text-sm font-mono font-bold text-ink tabular-nums focus:outline-hidden focus:border-cobalt"
                 />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-slate-300 font-bold pointer-events-none">
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-ink-2 font-bold pointer-events-none">
                   {parseFloat(measurementInput) > 40 ? 'mm' : 'm'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMeasurement(null)}
-                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-md cursor-pointer shrink-0 flex items-center justify-center"
+                className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-2 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white shadow-none cursor-pointer shrink-0 flex items-center justify-center"
                 title="Done (Enter)"
               >
                 <Check className="w-4 h-4" />
@@ -7258,7 +7258,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     setMeasurementInput(nextStr);
                     applyMeasurementImmediate(nextStr, editingMeasurement);
                   }}
-                  className="min-h-[40px] sm:min-h-0 py-1.5 rounded-lg bg-[var(--bench-surface)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 font-bold text-[11px] sm:text-[11px] font-mono tabular-nums cursor-pointer"
+                  className="min-h-[40px] sm:min-h-0 py-1.5 rounded-lg bg-surface hover:bg-sunken border border-line text-ink font-bold text-[11px] sm:text-[11px] font-mono tabular-nums cursor-pointer"
                 >
                   {chip.label}m
                 </button>
@@ -7274,7 +7274,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 if (!targetEdge) return null;
                 const isEdgeGable = targetEdge.type === 'verge' || targetEdge.type === 'rake';
                 return (
-                  <div className="grid grid-cols-2 gap-1 p-0.5 bg-[var(--bench-input)] rounded-lg border border-[color:var(--bench-border)]">
+                  <div className="grid grid-cols-2 gap-1 p-0.5 bg-raised rounded-lg border border-line">
                     <button
                       type="button"
                       onClick={() => {
@@ -7283,8 +7283,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       }}
                       className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[11px] font-bold transition-all cursor-pointer ${
                         !isEdgeGable
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-white-2 hover:text-white'
                       }`}
                     >
                       Hipped
@@ -7297,8 +7297,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       }}
                       className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[11px] font-bold transition-all cursor-pointer ${
                         isEdgeGable
-                          ? 'bg-indigo-600 text-white'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-white-2 hover:text-white'
                       }`}
                     >
                       Gable
@@ -7315,7 +7315,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   setEditingMeasurement(null);
                   onSelectLineForFlashing(targetId);
                 }}
-                className="w-full min-h-[44px] sm:min-h-0 py-1.5 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] sm:text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="w-full min-h-[44px] sm:min-h-0 py-1.5 px-2.5 rounded-lg bg-success-tint hover:bg-success-tint border border-success/30 text-success text-[11px] sm:text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <PenTool className="w-3.5 sm:w-3 h-3.5 sm:h-3" />
                 <span>Assign Flashing</span>

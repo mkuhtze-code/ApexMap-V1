@@ -891,18 +891,18 @@ export const WallPlanWorkspace: React.FC<Props> = ({
   }
 
   return (
-    <div className="flex flex-col gap-3 h-full text-slate-100">
+    <div className="flex flex-col gap-3 h-full text-ink">
       {/* Top Action & Sub-View Toolbar */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
+          <div className="flex items-center p-0.5 bg-paper rounded-xl border border-line">
             <button
               type="button"
               onClick={() => setSubView('plan')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
                 subView === 'plan'
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-cobalt text-white'
+                  : 'text-muted hover:text-white'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
@@ -912,10 +912,10 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               type="button"
               disabled={!selectedFacet}
               onClick={() => selectedFacet && setSubView('elevation')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer flex items-center gap-1.5 disabled:opacity-45 ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-45 ${
                 subView === 'elevation'
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-cobalt text-white'
+                  : 'text-muted hover:text-white'
               }`}
             >
               <Building2 className="w-3.5 h-3.5" />
@@ -944,8 +944,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                   isDrawing && drawMode === 'ring'
-                    ? 'bg-amber-500 border-amber-400 text-slate-950'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                    ? 'bg-cobalt border-warning text-white'
+                    : 'bg-surface hover:bg-raised border-line text-white'
                 }`}
               >
                 <PenTool className="w-3.5 h-3.5" />
@@ -970,8 +970,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                   isDrawing && drawMode === 'wing'
-                    ? 'bg-teal-500 border-teal-400 text-slate-950'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-teal-300'
+                    ? 'bg-teal-500 border-teal-400 text-ink'
+                    : 'bg-surface hover:bg-raised border-line text-teal-300'
                 }`}
                 title="Draw open wing, privacy screen, or freestanding courtyard wall polyline"
               >
@@ -982,7 +982,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleSeedFromRoof}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-surface hover:bg-raised border border-line text-xs font-bold text-cobalt flex items-center gap-1.5 cursor-pointer"
                 title="Derive wall footprints under all roof bodies and eaves"
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -990,7 +990,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               </button>
 
               {(deriveStatusText || (wallPlan?.bodies && wallPlan.bodies.length > 1)) && (
-                <span className="px-2 py-1 rounded-lg bg-sky-950/60 border border-sky-500/35 text-[11px] font-mono font-bold text-sky-200 tabular-nums">
+                <span className="px-2 py-1 rounded-lg bg-cobalt-tint border border-line-strong text-[11px] font-mono font-bold text-cobalt tabular-nums">
                   {deriveStatusText ||
                     `${wallPlan?.bodies?.length || 1} ${
                       (wallPlan?.bodies?.length || 1) === 1 ? 'body' : 'bodies'
@@ -1002,7 +1002,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 type="button"
                 onClick={handleBuildFacesFromPlan}
                 disabled={(!wallPlan || wallPlan.points.length < 3) && levels.every((l) => l.outline.points.length < 3)}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                className="px-2.5 py-1.5 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
               >
                 <Layers className="w-3.5 h-3.5" />
                 <span>Build Faces</span>
@@ -1012,7 +1012,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleSyncRoofTops}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl bg-surface hover:bg-raised border border-line text-xs font-bold text-cobalt flex items-center gap-1.5 cursor-pointer"
                   title="Snap linked wall tops cleanly to overlying roof eaves"
                 >
                   <Link2 className="w-3.5 h-3.5" />
@@ -1024,7 +1024,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onBuildRoofFromWalls(wallPlan)}
-                  className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-2.5 py-1.5 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-none"
                   title="Copy wall outline to active roof level as RoofOutline (no auto skeleton)"
                 >
                   <Compass className="w-3.5 h-3.5" />
@@ -1038,8 +1038,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   onClick={() => setWallMultiMode((v) => !v)}
                   className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                     wallMultiMode || multiSelectedFacetIds.length >= 2
-                      ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-200'
-                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                      ? 'bg-success-tint border-success/30 text-success'
+                      : 'bg-surface hover:bg-raised border-line text-ink-2'
                   }`}
                   title="Tap multiple wall faces to batch edit (or Shift+Click)"
                 >
@@ -1057,7 +1057,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
         <div className="flex items-center gap-2 text-xs flex-wrap">
           {facets.length > 0 && (
-            <div className="flex flex-wrap items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800 gap-0.5">
+            <div className="flex flex-wrap items-center p-0.5 bg-paper rounded-xl border border-line gap-0.5">
               {(
                 [
                   { id: 'all', label: `All (${facets.length})` },
@@ -1074,8 +1074,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   onClick={() => setFilterMode(flt.id)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
                     filterMode === flt.id
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cobalt text-white'
+                      : 'text-muted hover:text-white'
                   }`}
                 >
                   {flt.label}
@@ -1084,8 +1084,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             </div>
           )}
 
-          <label className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1">
-            <span className="text-[11px] font-bold text-slate-400">Default H</span>
+          <label className="flex items-center gap-1.5 bg-paper border border-line rounded-xl px-2.5 py-1">
+            <span className="text-[11px] font-bold text-muted">Default H</span>
             <input
               type="number"
               step="0.1"
@@ -1099,9 +1099,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   setDefaultHeightM(+v.toFixed(2));
                 }
               }}
-              className="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-white font-mono font-bold text-xs tabular-nums text-right"
+              className="w-12 bg-surface border border-line rounded px-1 py-0.5 text-ink font-mono font-bold text-xs tabular-nums text-right"
             />
-            <span className="text-[11px] text-slate-500">m</span>
+            <span className="text-[11px] text-muted">m</span>
           </label>
 
           {!readOnly && wallPlan && (
@@ -1111,7 +1111,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 onUpdateWallPlan(null);
                 onSelectWallFacet(null);
               }}
-              className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 cursor-pointer"
+              className="p-1.5 rounded-xl bg-surface hover:bg-raised border border-line text-muted hover:text-danger cursor-pointer"
               title="Clear Wall Plan"
             >
               <Trash2 className="w-4 h-4" />
@@ -1126,10 +1126,10 @@ export const WallPlanWorkspace: React.FC<Props> = ({
           className={`rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border ${
             drawMode === 'wing'
               ? 'bg-teal-950/60 border-teal-500/45'
-              : 'bg-amber-950/60 border-amber-500/40'
+              : 'bg-warning-tint border-warning/30'
           }`}
         >
-          <span className={`font-bold ${drawMode === 'wing' ? 'text-teal-200' : 'text-amber-200'}`}>
+          <span className={`font-bold ${drawMode === 'wing' ? 'text-teal-200' : 'text-warning'}`}>
             {drawMode === 'wing'
               ? `Wing Wall (${draftPoints.length} pts) · snap to wall/corner, type length + Enter`
               : `Tap corners (${draftPoints.length} pts) · aim & type length (m or mm) + Enter`}
@@ -1141,9 +1141,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   ev.preventDefault();
                   commitTypedWallLength(typedLengthBuffer);
                 }}
-                className="flex items-center gap-1 bg-slate-950/90 border border-amber-500/40 rounded-lg px-1.5 py-0.5"
+                className="flex items-center gap-1 bg-paper border border-warning/30 rounded-lg px-1.5 py-0.5"
               >
-                <Ruler className="w-3 h-3 text-amber-400" />
+                <Ruler className="w-3 h-3 text-warning" />
                 <input
                   type="text"
                   inputMode="decimal"
@@ -1151,12 +1151,12 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   onChange={(ev) => setTypedLengthBuffer(ev.target.value)}
                   placeholder="Len m/mm"
                   aria-label="Typed wall segment length"
-                  className="w-20 bg-transparent text-white font-mono font-bold text-xs placeholder:text-slate-500 focus:outline-hidden tabular-nums"
+                  className="w-20 bg-transparent text-ink font-mono font-bold text-xs placeholder:text-muted focus:outline-hidden tabular-nums"
                 />
                 <button
                   type="submit"
                   disabled={parseDistanceInputToMetres(typedLengthBuffer, 'auto') === null}
-                  className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] cursor-pointer disabled:opacity-35"
+                  className="px-2 py-0.5 rounded bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-35"
                 >
                   Set
                 </button>
@@ -1169,7 +1169,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 setDraftPoints((p) => p.slice(0, -1));
                 setTypedLengthBuffer('');
               }}
-              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              className="px-2 py-1 rounded-lg bg-surface border border-line text-ink font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
             >
               <Undo2 className="w-3.5 h-3.5" />
               <span>Undo</span>
@@ -1178,7 +1178,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => commitDraftLoop(squareClosedPoints)}
-                className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-extrabold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold flex items-center gap-1 cursor-pointer"
                 title="Complete right-angle rectangle back to start (R)"
               >
                 <Square className="w-3.5 h-3.5" />
@@ -1190,7 +1190,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 type="button"
                 disabled={draftPoints.length < 2}
                 onClick={() => commitWingPolyline(draftPoints)}
-                className="px-2.5 py-1 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                className="px-2.5 py-1 rounded-lg bg-teal-500 hover:bg-teal-400 text-ink font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Finish Wing</span>
@@ -1200,7 +1200,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 type="button"
                 disabled={draftPoints.length < 3}
                 onClick={() => commitDraftLoop(draftPoints)}
-                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Close &amp; Build</span>
@@ -1217,9 +1217,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
         wallPlan.facets.length >= 3 &&
         levels.every((l) => l.outline.points.length < 3) &&
         onBuildRoofFromWalls && (
-          <div className="bg-indigo-950/45 border border-indigo-500/40 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-indigo-200">
-              <Compass className="w-4 h-4 text-indigo-400 shrink-0" />
+          <div className="bg-cobalt-tint border border-line-strong rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-cobalt">
+              <Compass className="w-4 h-4 text-cobalt shrink-0" />
               <span className="font-bold">
                 Wall plan closed ({wallPlan.facets.length} faces) — ready to seed the roof footprint in site metres.
               </span>
@@ -1227,7 +1227,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => onBuildRoofFromWalls(wallPlan)}
-              className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer"
             >
               Build roof from wall plan
             </button>
@@ -1236,9 +1236,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
       {/* Undetailed / Pending Confirmation Faces Prompt Strip */}
       {takeoffSummary.undetailedCount > 0 && nextUndetailedFacet && !isDrawing && (
-        <div className="bg-amber-950/35 border border-amber-500/35 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-amber-200">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="bg-warning-tint border border-warning/30 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-warning">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             <span className="font-bold">
               {takeoffSummary.undetailedCount} wall{' '}
               {takeoffSummary.undetailedCount === 1 ? 'face still needs' : 'faces still need'}{' '}
@@ -1254,7 +1254,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleConfirmAllDerived}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer"
                   title="Accept defaulted Profiled Metal cladding on derived faces"
                 >
                   Confirm Cladding
@@ -1266,7 +1266,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 onSelectWallFacet(nextUndetailedFacet.id);
                 setSubView('elevation');
               }}
-              className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer"
             >
               Detail Wall {nextUndetailedFacet.code}
             </button>
@@ -1275,17 +1275,17 @@ export const WallPlanWorkspace: React.FC<Props> = ({
       )}
 
       {/* True-Scale 2D Floor Plan Canvas + Selected Wall Bar */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-2.5 flex flex-col gap-2.5 flex-1 min-h-[300px]">
+      <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-col gap-2.5 flex-1 min-h-[300px]">
         <div
           ref={viewportRef}
-          className="relative flex-1 bg-[#070b14] border border-slate-800/90 rounded-xl overflow-hidden min-h-[260px] touch-none"
+          className="relative flex-1 bg-paper border border-line rounded-xl overflow-hidden min-h-[260px] touch-none"
         >
           {/* Floating Plan Zoom / Fit Controls */}
-          <div className="absolute top-2 right-2 z-15 flex items-center gap-0.5 p-0.5 rounded-xl bg-[#090d16]/90 backdrop-blur-md border border-slate-800 shadow-lg">
+          <div className="absolute top-2 right-2 z-15 flex items-center gap-0.5 p-0.5 rounded-xl bg-raised  border border-line shadow-none">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-raised cursor-pointer"
               title="Zoom Out"
               aria-label="Zoom Out Wall Plan"
             >
@@ -1297,7 +1297,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
               }}
-              className="px-2 py-1 rounded-lg text-[11px] font-mono font-bold text-slate-300 hover:text-white hover:bg-slate-800 tabular-nums cursor-pointer"
+              className="px-2 py-1 rounded-lg text-[11px] font-mono font-bold text-ink-2 hover:text-ink hover:bg-raised tabular-nums cursor-pointer"
               title="Fit Plan"
             >
               {Math.round(zoom * 100)}%
@@ -1305,7 +1305,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(6.0, +(z + 0.25).toFixed(2)))}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-raised cursor-pointer"
               title="Zoom In"
               aria-label="Zoom In Wall Plan"
             >
@@ -1318,7 +1318,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
                 }}
-                className="p-1.5 rounded-lg text-sky-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-cobalt hover:text-ink hover:bg-raised cursor-pointer"
                 title="Reset Fit"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
@@ -1779,11 +1779,11 @@ export const WallPlanWorkspace: React.FC<Props> = ({
           {/* Empty State Call-to-Action */}
           {!wallPlan && !isDrawing && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none p-4">
-              <div className="pointer-events-auto bg-[#0b101d]/95 border border-slate-700 rounded-2xl p-4 max-w-sm text-center space-y-2.5 shadow-2xl">
-                <div className="text-sm font-extrabold text-white">
+              <div className="pointer-events-auto bg-surface border border-line rounded-xl p-4 max-w-sm text-center space-y-2.5 shadow-none">
+                <div className="text-sm font-bold text-ink">
                   Single-Storey Wall Cladding Setup
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted">
                   Derive walls cleanly under your existing roof eaves or draw a custom floor plan on the same site grid.
                 </p>
                 <div className="flex items-center justify-center gap-2">
@@ -1791,7 +1791,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     type="button"
                     disabled={readOnly || levels.every((l) => l.outline.points.length < 3)}
                     onClick={handleSeedFromRoof}
-                    className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                    className="px-3 py-2 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Derive from Roof</span>
@@ -1803,7 +1803,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       setIsDrawing(true);
                       setDraftPoints([]);
                     }}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                    className="px-3 py-2 rounded-xl bg-raised hover:bg-sunken border border-line text-ink text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Draw Floor Plan</span>
@@ -1819,14 +1819,14 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             wallPlan &&
             selectedVertexIdx !== null &&
             selectedCornerAngleDeg !== null && (
-              <div className="absolute bottom-2.5 right-2.5 z-15 bg-[#0b101d]/95 border border-amber-500/45 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-xs shadow-xl">
-                <span className="font-mono text-amber-200 font-bold tabular-nums">
+              <div className="absolute bottom-2.5 right-2.5 z-15 bg-surface border border-warning/30 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-xs shadow-none">
+                <span className="font-mono text-warning font-bold tabular-nums">
                   Corner #{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
                 </span>
                 <button
                   type="button"
                   onClick={handleSquareSelectedCorner}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold flex items-center gap-1 cursor-pointer"
                   title="Force this corner to 90 degrees without shifting neighbors"
                 >
                   <Square className="w-3 h-3" />
@@ -1838,10 +1838,10 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
         {/* Selected Wall Face Quick Action Bar */}
         {selectedFacet && (
-          <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="bg-paper border border-line rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="w-6 h-6 rounded-lg flex items-center justify-center font-mono font-black text-xs text-white border border-white/20 shrink-0"
+                className="w-6 h-6 rounded-lg flex items-center justify-center font-mono font-bold text-xs text-ink border border-line shrink-0"
                 style={{
                   backgroundColor: getWallCladdingMeta(
                     getFacetPrimaryDisplayCladding(selectedFacet)
@@ -1851,7 +1851,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 {selectedFacet.code}
               </span>
               <div className="min-w-0">
-                <div className="font-bold text-white truncate flex items-center gap-1.5 flex-wrap">
+                <div className="font-bold text-ink truncate flex items-center gap-1.5 flex-wrap">
                   <span>
                     Wall {selectedFacet.code} ·{' '}
                     {selectedFacet.regions && selectedFacet.regions.length > 1
@@ -1860,12 +1860,12 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     {selectedFacet.heightSource === 'roof' ? ' · From Roof' : ''}
                   </span>
                   {getWallFacetKind(selectedFacet) !== 'exterior' && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300">
+                    <span className="px-1.5 py-0.5 rounded bg-raised border border-line text-[11px] font-bold text-cobalt">
                       {getWallFacetKindMeta(getWallFacetKind(selectedFacet)).shortLabel}
                     </span>
                   )}
                 </div>
-                <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                <div className="text-[11px] font-mono text-muted tabular-nums">
                   {selectedFacet.lengthM.toFixed(2)}m × {selectedFacet.heightM.toFixed(2)}m ·{' '}
                   {computeWallFacetMetrics(selectedFacet).netCladdingAreaM2.toFixed(2)} m² net ·{' '}
                   {selectedFacet.openings.length} openings
@@ -1877,7 +1877,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               {!readOnly && (
                 <>
                   <div className="flex items-center gap-1">
-                    <Ruler className="w-3.5 h-3.5 text-slate-500" />
+                    <Ruler className="w-3.5 h-3.5 text-muted" />
                     <input
                       type="number"
                       step="0.05"
@@ -1900,19 +1900,19 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                           (e.currentTarget as HTMLInputElement).blur();
                         }
                       }}
-                      className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white font-mono font-bold text-xs tabular-nums"
+                      className="w-16 bg-surface border border-line rounded-lg px-2 py-1 text-ink font-mono font-bold text-xs tabular-nums"
                       title="Edit wall length (m)"
                     />
-                    <span className="text-[11px] text-slate-500">m</span>
+                    <span className="text-[11px] text-muted">m</span>
                   </div>
                   <button
                     type="button"
                     disabled={selectedFacet.lengthM < 0.4}
                     onClick={() => handleSplitFacet(selectedFacet.id)}
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                    className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-ink font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40"
                     title="Split selected wall face cleanly at midpoint (Shift+Click faces to batch edit)"
                   >
-                    <Scissors className="w-3 h-3 text-amber-400" />
+                    <Scissors className="w-3 h-3 text-warning" />
                     <span>Split</span>
                   </button>
                 </>
@@ -1920,7 +1920,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setSubView('elevation')}
-                className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
               >
                 <Building2 className="w-3.5 h-3.5" />
                 <span>Detail Elevation</span>
@@ -1931,9 +1931,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
         {/* Multi-Select Batch Apply Bar (Multi mode, Shift+Click on Plan, or Checkboxes in Faces Table) */}
         {!readOnly && wallPlan && (multiSelectedFacetIds.length >= 1 || wallMultiMode) && (
-          <div className="bg-emerald-950/35 border border-emerald-500/40 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="bg-success-tint border border-success/30 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-extrabold text-emerald-300">
+              <span className="font-bold text-success">
                 {multiSelectedFacetIds.length === 0
                   ? 'Multi-Select Active (tap faces or select filtered)'
                   : `${multiSelectedFacetIds.length} wall ${multiSelectedFacetIds.length === 1 ? 'face' : 'faces'} selected`}
@@ -1942,7 +1942,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setMultiSelectedFacetIds(filteredFacets.map((f) => f.id))}
-                  className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer"
+                  className="px-2 py-0.5 rounded-lg bg-surface hover:bg-raised border border-line text-[11px] font-bold text-ink cursor-pointer"
                 >
                   Select Shown ({filteredFacets.length})
                 </button>
@@ -1952,7 +1952,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <select
                 value={batchCladding}
                 onChange={(e) => setBatchCladding(e.target.value as WallCladdingType)}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-bold"
+                className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-bold"
               >
                 {WALL_CLADDING_OPTIONS.map((opt) => (
                   <option key={opt.type} value={opt.type}>
@@ -1964,7 +1964,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 type="button"
                 disabled={multiSelectedFacetIds.length === 0}
                 onClick={() => applyBatchToSelected({ claddingType: batchCladding })}
-                className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 Apply Cladding
               </button>
@@ -1972,7 +1972,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <select
                 value={batchKind}
                 onChange={(e) => setBatchKind(e.target.value as WallFacetKind | '')}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-bold"
+                className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-bold"
               >
                 <option value="">Role...</option>
                 {WALL_FACET_KIND_OPTIONS.map((opt) => (
@@ -1985,7 +1985,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 type="button"
                 disabled={!batchKind || multiSelectedFacetIds.length === 0}
                 onClick={() => batchKind && applyBatchToSelected({ kind: batchKind })}
-                className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 Set Role
               </button>
@@ -1998,7 +1998,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 placeholder="H (m)"
                 value={batchHeightM}
                 onChange={(e) => setBatchHeightM(e.target.value)}
-                className="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-mono tabular-nums"
+                className="w-16 bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-mono tabular-nums"
               />
               <button
                 type="button"
@@ -2013,7 +2013,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     applyBatchToSelected({ heightM: h, heightSource: 'manual' });
                   }
                 }}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-raised hover:bg-sunken border border-line text-ink font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 Set H
               </button>
@@ -2021,7 +2021,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               <select
                 value={batchHeightSource}
                 onChange={(e) => setBatchHeightSource(e.target.value as WallHeightSource | '')}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white font-bold"
+                className="bg-surface border border-line rounded-lg px-2 py-1 text-[11px] text-ink font-bold"
               >
                 <option value="">Height Source...</option>
                 <option value="manual">Manual</option>
@@ -2034,7 +2034,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   batchHeightSource &&
                   applyBatchToSelected({ heightSource: batchHeightSource })
                 }
-                className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 Set Source
               </button>
@@ -2045,7 +2045,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   setMultiSelectedFacetIds([]);
                   setWallMultiMode(false);
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 rounded-lg text-muted hover:text-ink cursor-pointer"
                 title="Clear Selection"
               >
                 <X className="w-3.5 h-3.5" />
@@ -2057,10 +2057,10 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
       {/* Takeoff Schedules & Corner Topology Card */}
       {facets.length > 0 && (
-        <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-3 space-y-2.5 shrink-0">
+        <div className="bg-surface border border-line rounded-xl p-3 space-y-2.5 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
+              <div className="flex items-center p-0.5 bg-paper rounded-xl border border-line">
                 {(
                   [
                     { id: 'summary', label: 'Cladding Summary' },
@@ -2074,8 +2074,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     onClick={() => setScheduleTab(st.id)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                       scheduleTab === st.id
-                        ? 'bg-sky-600 text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-cobalt text-white'
+                        : 'text-muted hover:text-white'
                     }`}
                   >
                     {st.label}
@@ -2084,7 +2084,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               </div>
 
               {(fullSummary.secondaryFacesCount > 0 || takeoffScope !== 'all') && (
-                <div className="flex items-center p-0.5 bg-[#070b14] rounded-xl border border-slate-800">
+                <div className="flex items-center p-0.5 bg-paper rounded-xl border border-line">
                   {(
                     [
                       { id: 'all', label: 'All Scope' },
@@ -2098,8 +2098,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       onClick={() => setTakeoffScope(sc.id)}
                       className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                         takeoffScope === sc.id
-                          ? 'bg-violet-600 text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-muted hover:text-white'
                       }`}
                     >
                       {sc.label}
@@ -2108,7 +2108,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 </div>
               )}
 
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              <span className="text-[11px] font-mono text-muted tabular-nums">
                 {topology.externalCornersCount} ext · {topology.internalCornersCount} int notch ·{' '}
                 {topology.returnFacesCount} returns
                 {takeoffSummary.parapetCopingLm > 0
@@ -2118,22 +2118,22 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             </div>
 
             <div className="flex items-center gap-3 text-xs tabular-nums font-mono">
-              <span className="text-slate-400">
+              <span className="text-muted">
                 Gross {takeoffSummary.totalGrossAreaM2.toFixed(1)} m²
               </span>
-              <span className="text-amber-400">
+              <span className="text-warning">
                 Openings −{takeoffSummary.totalOpeningsAreaM2.toFixed(1)} m²
               </span>
-              <span className="text-emerald-400 font-extrabold">
+              <span className="text-success font-bold">
                 Net {takeoffSummary.totalNetAreaM2.toFixed(1)} m²
               </span>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-sans text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-ink font-sans text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 title="Download Wall Cladding & Openings CSV"
               >
-                <Download className="w-3 h-3 text-sky-400" />
+                <Download className="w-3 h-3 text-cobalt" />
                 <span>CSV</span>
               </button>
             </div>
@@ -2141,12 +2141,12 @@ export const WallPlanWorkspace: React.FC<Props> = ({
 
           {/* Linked Secondary Wall Sections Manager */}
           {wallPlan?.secondaryZones && wallPlan.secondaryZones.length > 0 && (
-            <div className="bg-violet-950/25 border border-violet-500/35 rounded-xl p-2.5 space-y-1.5">
+            <div className="bg-cobalt-tint border border-line rounded-xl p-2.5 space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-extrabold text-violet-200">
+                <span className="font-bold text-ink-2">
                   Secondary Wall Sections ({wallPlan.secondaryZones.length})
                 </span>
-                <span className="font-mono text-violet-300 tabular-nums">
+                <span className="font-mono text-ink-2 tabular-nums">
                   {fullSummary.secondaryNetAreaM2.toFixed(2)} m² net
                 </span>
               </div>
@@ -2154,12 +2154,12 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 {wallPlan.secondaryZones.map((zone) => (
                   <div
                     key={zone.id}
-                    className="flex flex-wrap items-center gap-2 bg-slate-950/90 border border-violet-500/30 rounded-lg px-2.5 py-1.5 text-[11px]"
+                    className="flex flex-wrap items-center gap-2 bg-paper border border-line rounded-lg px-2.5 py-1.5 text-[11px]"
                   >
-                    <span className="font-bold text-white">{zone.name}</span>
+                    <span className="font-bold text-ink">{zone.name}</span>
                     {!readOnly && (
                       <>
-                        <label className="flex items-center gap-1 text-slate-400">
+                        <label className="flex items-center gap-1 text-muted">
                           <span>Depth</span>
                           <input
                             type="number"
@@ -2173,7 +2173,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                                 onUpdateWallPlan(updateSecondaryZoneDepth(wallPlan, zone.id, d));
                               }
                             }}
-                            className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-white font-mono font-bold text-right tabular-nums"
+                            className="w-14 bg-surface border border-line rounded px-1.5 py-0.5 text-ink font-mono font-bold text-right tabular-nums"
                           />
                           <span>m</span>
                         </label>
@@ -2189,7 +2189,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                               )
                             )
                           }
-                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-violet-200 font-bold cursor-pointer"
+                          className="px-1.5 py-0.5 rounded bg-raised hover:bg-sunken text-ink-2 font-bold cursor-pointer"
                           title="Flip Inward vs Outward enclosure direction"
                         >
                           {zone.direction === 'outward' ? 'Outward' : 'Inward'}
@@ -2208,7 +2208,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                               onSelectWallFacet(fid);
                               setSubView('elevation');
                             }}
-                            className="px-1.5 py-0.5 rounded bg-violet-600/25 hover:bg-violet-600/45 border border-violet-500/40 text-violet-200 font-mono font-bold cursor-pointer"
+                            className="px-1.5 py-0.5 rounded bg-cobalt-tint hover:bg-cobalt-tint border border-line text-ink-2 font-mono font-bold cursor-pointer"
                           >
                             {cf.code || `S${i + 1}`}
                           </button>
@@ -2219,7 +2219,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onUpdateWallPlan(removeSecondaryZone(wallPlan, zone.id))}
-                        className="p-0.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                        className="p-0.5 text-muted hover:text-danger cursor-pointer"
                         title="Remove Secondary Section"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2235,7 +2235,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
+                  <tr className="border-b border-line text-[11px] uppercase text-muted">
                     <th className="py-1.5 pr-3 font-bold">Cladding Type</th>
                     <th className="py-1.5 px-2 font-bold">Faces</th>
                     <th className="py-1.5 px-2 font-bold text-right">Lineal (m)</th>
@@ -2244,27 +2244,27 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     <th className="py-1.5 pl-2 font-bold text-right">Net Cladding (m²)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-line">
                   {takeoffSummary.byCladding.map((grp) => (
-                    <tr key={grp.claddingType} className="text-slate-200">
+                    <tr key={grp.claddingType} className="text-ink">
                       <td className="py-1.5 pr-3">
                         <div className="flex items-center gap-2">
                           <span
-                            className="w-2.5 h-2.5 rounded-xs shrink-0 border border-white/20"
+                            className="w-2.5 h-2.5 rounded-xs shrink-0 border border-line"
                             style={{ backgroundColor: grp.hex }}
                           />
                           <span className="font-bold">{grp.label}</span>
                         </div>
                       </td>
-                      <td className="py-1.5 px-2 font-mono text-slate-400">
+                      <td className="py-1.5 px-2 font-mono text-muted">
                         {grp.faceCodes.join(', ')}
                       </td>
                       <td className="py-1.5 px-2 font-mono text-right">{grp.linealM.toFixed(2)}</td>
                       <td className="py-1.5 px-2 font-mono text-right">{grp.grossAreaM2.toFixed(2)}</td>
-                      <td className="py-1.5 px-2 font-mono text-right text-amber-400">
+                      <td className="py-1.5 px-2 font-mono text-right text-warning">
                         {grp.openingsAreaM2 > 0 ? `−${grp.openingsAreaM2.toFixed(2)}` : '0.00'}
                       </td>
-                      <td className="py-1.5 pl-2 font-mono text-right font-extrabold text-emerald-400">
+                      <td className="py-1.5 pl-2 font-mono text-right font-bold text-success">
                         {grp.netAreaM2.toFixed(2)}
                       </td>
                     </tr>
@@ -2278,7 +2278,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             <div className="overflow-x-auto max-h-56 overflow-y-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
+                  <tr className="border-b border-line text-[11px] uppercase text-muted">
                     {!readOnly && <th className="py-1.5 pr-1 font-bold w-6">Sel</th>}
                     <th className="py-1.5 pr-2 font-bold">Face</th>
                     <th className="py-1.5 px-2 font-bold">Role</th>
@@ -2290,7 +2290,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     <th className="py-1.5 pl-2 font-bold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-line">
                   {filteredFacets.map((f) => {
                     const m = computeWallFacetMetrics(f);
                     const undetailed = isWallFacetUndetailed(f);
@@ -2303,7 +2303,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       <tr
                         key={f.id}
                         onClick={() => onSelectWallFacet(f.id)}
-                        className="text-slate-200 hover:bg-slate-900/60 cursor-pointer"
+                        className="text-ink hover:bg-raised cursor-pointer"
                       >
                         {!readOnly && (
                           <td
@@ -2317,7 +2317,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                               type="checkbox"
                               checked={isMulti}
                               onChange={() => {}}
-                              className="accent-emerald-500 cursor-pointer"
+                              className="accent-success cursor-pointer"
                             />
                           </td>
                         )}
@@ -2326,7 +2326,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                           {isRet ? ' (Return)' : ''}
                         </td>
                         <td className="py-1.5 px-2">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-300">
+                          <span className="px-1.5 py-0.5 rounded bg-surface border border-line text-[11px] font-bold text-ink-2">
                             {km.shortLabel}
                           </span>
                         </td>
@@ -2340,13 +2340,13 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                         <td className="py-1.5 px-2 font-mono text-right">
                           {f.lengthM.toFixed(2)} × {f.heightM.toFixed(2)}m
                         </td>
-                        <td className="py-1.5 px-2 text-slate-400">
+                        <td className="py-1.5 px-2 text-muted">
                           {f.heightSource === 'roof' ? 'Roof Eave' : 'Manual'}
                         </td>
                         <td className="py-1.5 px-2 font-mono text-right">{f.openings.length}</td>
                         <td
                           className={`py-1.5 px-2 font-mono text-right font-bold ${
-                            undetailed ? 'text-amber-400' : 'text-emerald-400'
+                            undetailed ? 'text-warning' : 'text-success'
                           }`}
                         >
                           {m.netCladdingAreaM2.toFixed(2)}
@@ -2359,7 +2359,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                                 ev.stopPropagation();
                                 handleSplitFacet(f.id);
                               }}
-                              className="text-amber-400 hover:text-amber-300 font-bold cursor-pointer"
+                              className="text-warning hover:text-warning font-bold cursor-pointer"
                             >
                               Split
                             </button>
@@ -2371,7 +2371,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                               onSelectWallFacet(f.id);
                               setSubView('elevation');
                             }}
-                            className="text-sky-400 hover:text-sky-300 font-bold cursor-pointer"
+                            className="text-cobalt hover:text-cobalt font-bold cursor-pointer"
                           >
                             {undetailed ? 'Detail' : 'Edit'}
                           </button>
@@ -2387,13 +2387,13 @@ export const WallPlanWorkspace: React.FC<Props> = ({
           {scheduleTab === 'openings' && (
             <div className="overflow-x-auto max-h-56 overflow-y-auto">
               {openingsSchedule.rows.length === 0 ? (
-                <div className="text-xs text-slate-400 py-2">
+                <div className="text-xs text-muted py-2">
                   No windows, doors, or garage openings added yet. Open any wall elevation to add openings.
                 </div>
               ) : (
                 <table className="w-full text-left text-xs tabular-nums">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] uppercase text-slate-500">
+                    <tr className="border-b border-line text-[11px] uppercase text-muted">
                       <th className="py-1.5 pr-2 font-bold">Wall</th>
                       <th className="py-1.5 px-2 font-bold">Label</th>
                       <th className="py-1.5 px-2 font-bold">Type</th>
@@ -2402,7 +2402,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       <th className="py-1.5 pl-2 font-bold text-right">Area (m²)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-line">
                     {openingsSchedule.rows.map((row) => (
                       <tr
                         key={row.id}
@@ -2410,20 +2410,20 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                           onSelectWallFacet(row.facetId);
                           setSubView('elevation');
                         }}
-                        className="text-slate-200 hover:bg-slate-900/60 cursor-pointer"
+                        className="text-ink hover:bg-raised cursor-pointer"
                       >
-                        <td className="py-1.5 pr-2 font-mono font-bold text-sky-300">
+                        <td className="py-1.5 pr-2 font-mono font-bold text-cobalt">
                           {row.facetCode}
                         </td>
                         <td className="py-1.5 px-2 font-bold">{row.label}</td>
-                        <td className="py-1.5 px-2 capitalize text-slate-400">{row.type}</td>
+                        <td className="py-1.5 px-2 capitalize text-muted">{row.type}</td>
                         <td className="py-1.5 px-2 font-mono text-right">
                           {row.widthM.toFixed(2)} × {row.heightM.toFixed(2)}
                         </td>
                         <td className="py-1.5 px-2 font-mono text-right">
                           {row.sillHeightM.toFixed(2)}
                         </td>
-                        <td className="py-1.5 pl-2 font-mono text-right font-bold text-amber-400">
+                        <td className="py-1.5 pl-2 font-mono text-right font-bold text-warning">
                           {row.areaM2.toFixed(2)}
                         </td>
                       </tr>

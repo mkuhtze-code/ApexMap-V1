@@ -93,7 +93,7 @@ import {
 import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
 import { LongRunSheetOrder } from './longrun/LongRunSheetOrder';
 import { LongRunFlashingOrder } from './longrun/LongRunFlashingOrder';
-import { LongRunCutLists } from './longrun/LongRunCutLists';
+import { CutPack } from './longrun/CutPack';
 import { generateInitialLongRunData, calculateOffcutStats } from '../utils/longRunRoofEngine';
 import {
   RoofFacet,
@@ -1225,7 +1225,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* 4. GROUND CUT LISTS                                              */}
       {/* ---------------------------------------------------------------- */}
       {activeTab === 'commercials' && (
-        <LongRunCutLists
+        <CutPack
           project={selectedProject}
           facets={longRunFacets}
           onUpdateFacets={setLongRunFacets}

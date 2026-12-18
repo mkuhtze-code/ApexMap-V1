@@ -1,24 +1,38 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { displayOrderStatus } from '../utils/jobFlow';
-import { motion, useReducedMotion } from 'motion/react';
-import { getPressableProps } from '../ui/motion';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Download,
   FileSpreadsheet,
   FileText,
   Layers,
-  Loader2,
-  Package,
   Printer,
   Receipt,
   Ruler,
   Settings,
   ShoppingCart
 } from 'lucide-react';
+import {
+  ActionMenu,
+  Button,
+  CardHeader,
+  CheckSummary,
+  EmptyState,
+  Field,
+  IconButton,
+  Select,
+  SourceStamp,
+  StatusChip,
+  Table,
+  TableFrame,
+  Td,
+  Th,
+  type CheckSummaryItem
+} from '../ui/primitives';
 import {
   OnsiteMaterialOrder,
   Project,
@@ -82,6 +96,16 @@ interface Props {
   onOpenSettings?: () => void;
 }
 
+function formatStamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const day = date.getDate();
+  const month = date.toLocaleString('en-NZ', { month: 'short' });
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${day} ${month}, ${hh}:${mm}`;
+}
+
 function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8;') {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -104,7 +128,6 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   onOpenQuoteStage,
   onOpenSettings
 }) => {
-  const reduced = useReducedMotion();
   const companySettings = useCompanySettings();
   const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const enabledDeliveryMethods = useMemo(
@@ -146,6 +169,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const [invoiceOrder, setInvoiceOrder] = useState<OnsiteMaterialOrder | null>(null);
   const [isGeneratingPack, setIsGeneratingPack] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState(false);
 
   const selectedDeliveryMethod =
     enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
@@ -508,594 +532,658 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const envelopeRevision = Number(project.roofPlanModel?.envelopeSnapshot?.revision || 0);
+  const stampSource = orderSource?.modelUpdatedAt || orderSource?.capturedAt;
+  const stampWhen = stampSource ? formatStamp(stampSource) : '';
+  const sourceLabel = `From roof model rev ${envelopeRevision}${stampWhen ? ` · ${stampWhen}` : ''}`;
+
+  const blockerItems: CheckSummaryItem[] = [];
+  if (orderGuardError) {
+    blockerItems.push({ id: 'guard-error', message: orderGuardError });
+  }
+  if (staleBlockNotice) {
+    blockerItems.push({ id: 'stale-block', message: staleBlockNotice });
+  }
+  if (orderSource?.dirtyFaces) {
+    blockerItems.push({
+      id: 'dirty-faces',
+      message: 'Roof faces have unsaved changes. Rebuild and save the roof model before ordering.',
+      action: (
+        <Button variant="secondary" size="sm" onClick={onOpenMeasureModel}>
+          Open Measure
+        </Button>
+      )
+    });
+  }
+  if (orderSource && (orderSource.blockersCount > 0 || !orderSource.canLockMeasure)) {
+    const count = Math.max(orderSource.blockersCount, 1);
+    blockerItems.push({
+      id: 'takeoff-blockers',
+      message: `${count} take-off blocker${count === 1 ? '' : 's'} open. Resolve them in the roof model before you save this order.`,
+      action: (
+        <Button variant="secondary" size="sm" onClick={onOpenMeasureModel}>
+          Open Measure
+        </Button>
+      )
+    });
+    orderSource.completenessIssues.slice(0, 5).forEach((issue: any, idx: number) => {
+      const message =
+        issue?.message || issue?.title || issue?.description || issue?.code || 'Take-off check needs review.';
+      blockerItems.push({ id: `takeoff-issue-${idx}`, message });
+    });
+  }
+  if (orderSource?.areaSanityWarning) {
+    blockerItems.push({
+      id: 'area-check',
+      message: `Roof area check failed: ${orderSource.areaSanityWarning}`
+    });
+  }
+  if (
+    orderSource &&
+    !hasScheduledRollFormDate(project) &&
+    companySettings.rollForming.requireRollFormDateBeforeOrderLock
+  ) {
+    blockerItems.push({
+      id: 'roll-form-date',
+      message: `Book a roll-forming start date or job delivery date before ordering (${companySettings.rollForming.workshopLocation}).`
+    });
+  }
+  if (isStale && orderSource) {
+    blockerItems.push({
+      id: 'stale-counts',
+      message:
+        'Counts changed since this order screen opened. Update to current counts before you save an order. No order will be written from old counts.',
+      action: (
+        <Button variant="secondary" size="sm" onClick={handleUpdateToCurrentCounts}>
+          Update to current counts
+        </Button>
+      )
+    });
+  }
+  const isBlocked = blockerItems.length > 0;
+
+  const handleCopySummary = () => {
+    if (!orderSource || !bom) return;
+    const lines = [
+      `ORDER SUMMARY — ${project.projectNumber || 'Job'}${project.title ? ` · ${project.title}` : ''}`,
+      `Source: ${sourceLabel}`,
+      `Supplier: ${supplier}${
+        selectedSupplierBranch
+          ? ` · ${selectedSupplierBranch.leadTimeDays}d lead · Freight ${formatNZD(selectedSupplierBranch.freightNZD)}`
+          : ''
+      }`,
+      `Delivery: ${selectedDeliveryMethod.label} (${getDeliveryEtaLabel(selectedDeliveryMethod)})`,
+      `Net area: ${bom.totalRoofAreaM2} m²`,
+      `Sheets: ${bom.totalSheetsCount}`,
+      `Ordered length: ${bom.totalOrderedLm.toFixed(1)} lm`,
+      `Flashing runs: ${bom.flashingAssignments.length}`,
+      '',
+      'Sheet schedule:',
+      ...bom.sheetGroups.map(
+        (grp) =>
+          `  ${grp.lengthMm} mm (${grp.lengthM.toFixed(2)} m) × ${grp.count} · faces ${
+            grp.targetCodes.join(', ') || 'Main'
+          } · ${(grp.lengthM * grp.count).toFixed(2)} lm`
+      ),
+      '',
+      'Flashing schedule:',
+      ...(bom.flashingAssignments.length > 0
+        ? bom.flashingAssignments.map(
+            (fl) =>
+              `  ${fl.profileName} · ${fl.lineLabel} · ${fl.girthTier || 'Custom'} · ${fl.quantity} × ${fl.pieceLengthLm.toFixed(2)} m`
+          )
+        : ['  No flashing rules assigned.']),
+      '',
+      'Underlay & fasteners:',
+      `  Synthetic underlay: ${bom.estimatedUnderlayRolls} rolls`,
+      `  Class 4 crest screws: ${bom.estimatedScrewBoxes} × 500pk (${bom.estimatedScrewCount} screws)`,
+      `  Vented EPDM foam closures: ${bom.estimatedFoamClosureM} lm`,
+      ...(bom.penetrationKitCount > 0
+        ? [`  Penetration / boot kits: ${bom.penetrationKitCount}`]
+        : [])
+    ];
+    try {
+      void navigator.clipboard?.writeText(lines.join('\n'));
+    } catch {
+      // Clipboard can be blocked; CSV and PDF export still work.
+    }
+    setCopiedNotice(true);
+    setTimeout(() => setCopiedNotice(false), 3000);
+  };
+
+  const noBom = !bom;
+
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4">
-      <div className="max-w-7xl mx-auto space-y-3">
+    <div className="h-full overflow-y-auto overscroll-contain bg-paper text-ink p-3 md:p-4">
+      <div className="mx-auto max-w-7xl space-y-3">
+        <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0">
+                  <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">
+                    Order
+                  </h1>
+                  <p className="mt-0.5 text-[13px] leading-[18px] text-muted">
+                    {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
+                    {project.colorName} · check current counts and send one clean order.
+                  </p>
+                </div>
+                {onOpenSettings && (
+                  <IconButton
+                    label="Order settings"
+                    onClick={onOpenSettings}
+                    className="ml-auto shrink-0 lg:order-none"
+                  >
+                    <Settings className="h-4 w-4" aria-hidden="true" />
+                  </IconButton>
+                )}
+              </div>
+              {orderSource ? (
+                <SourceStamp className="mt-1.5" title={`Exact source: ${orderSource.revision}`}>
+                  {sourceLabel}
+                </SourceStamp>
+              ) : null}
+            </div>
+
+            {bom ? (
+              <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+                <ActionMenu
+                  label="Export"
+                  menuLabel="Order export actions"
+                  className="w-full md:w-auto"
+                  items={[
+                    {
+                      id: 'print',
+                      label: 'Print order',
+                      icon: <Printer className="h-4 w-4" />,
+                      onSelect: () => window.print()
+                    },
+                    {
+                      id: 'copy',
+                      label: copiedNotice ? 'Copied order summary' : 'Copy summary',
+                      icon: copiedNotice ? (
+                        <CheckCircle2 className="h-4 w-4 text-success" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      ),
+                      onSelect: handleCopySummary
+                    },
+                    {
+                      id: 'csv',
+                      label: 'CSV',
+                      icon: <FileSpreadsheet className="h-4 w-4" />,
+                      onSelect: handleExportCsv
+                    },
+                    {
+                      id: 'crew-pack',
+                      label: isGeneratingPack ? 'Building crew pack...' : 'Crew Pack PDF',
+                      icon: <FileText className="h-4 w-4" />,
+                      onSelect: handleDownloadCrewPackPdf,
+                      disabled: isGeneratingPack
+                    },
+                    {
+                      id: 'flashing-pdf',
+                      label: 'Flashing PDF',
+                      icon: <Printer className="h-4 w-4" />,
+                      onSelect: handleDownloadFlashingPdf
+                    }
+                  ]}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={onPushToQuote}
+                  className="w-full md:w-auto"
+                >
+                  <span>Build quote</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  onClick={handleSaveMaterialOrder}
+                  disabled={isBlocked}
+                  title={
+                    isBlocked
+                      ? 'Fix the blockers below before you save this order.'
+                      : 'Save this order as ready to send. It is not sent.'
+                  }
+                  className="col-span-2 min-h-12 w-full md:min-h-0 md:w-auto"
+                >
+                  <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                  <span>Ready to send</span>
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {noBom ? (
+          <EmptyState
+            title="No roof model saved yet."
+            description="Save a roof take-off in Measure to build an order from current counts."
+            icon={<Ruler className="h-5 w-5" aria-hidden="true" />}
+            action={
+              <Button onClick={onOpenMeasureModel}>
+                <Ruler className="h-4 w-4" aria-hidden="true" />
+                <span>Open Measure</span>
+              </Button>
+            }
+          />
+        ) : null}
+
+        {packError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-tint px-3 py-2 text-[13px] leading-[18px] text-danger"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{packError}</span>
+          </div>
+        ) : null}
+
+        {isBlocked ? (
+          <CheckSummary
+            title={`${blockerItems.length} item${blockerItems.length === 1 ? '' : 's'} stop this order`}
+            description="Fix these before you save the order. Nothing is sent from here."
+            items={blockerItems}
+            footer={
+              isStale && staleDiff.length > 0 ? (
+                <div className="rounded-md border border-line bg-surface divide-y divide-line text-xs tabular-nums">
+                  {staleDiff.slice(0, 8).map((diffItem) => (
+                    <div
+                      key={diffItem.key}
+                      className="flex items-start justify-between gap-2 px-2.5 py-1.5"
+                    >
+                      <span className="break-words text-ink-2">{diffItem.description}</span>
+                      <span className="shrink-0 font-mono font-semibold text-ink">
+                        {diffItem.change === 'added'
+                          ? 'new '
+                          : diffItem.change === 'removed'
+                            ? 'removed '
+                            : ''}
+                        {diffItem.previousQuantity !== diffItem.currentQuantity
+                          ? `${diffItem.previousQuantity} → ${diffItem.currentQuantity} (${diffItem.delta > 0 ? '+' : ''}${diffItem.delta})`
+                          : diffItem.currentQuantity}
+                      </span>
+                    </div>
+                  ))}
+                  {staleDiff.length > 8 ? (
+                    <div className="px-2.5 py-1.5 text-xs text-muted">
+                      + {staleDiff.length - 8} more changed line
+                      {staleDiff.length - 8 === 1 ? '' : 's'}
+                    </div>
+                  ) : null}
+                </div>
+              ) : undefined
+            }
+          />
+        ) : null}
+
+        {savedNotice ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-success/30 bg-success-tint px-3 py-2 text-[13px] leading-[18px] text-success"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{savedNotice}</span>
+          </div>
+        ) : null}
+
+        {bom && orderSource ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+              <section className="rounded-lg border border-line bg-surface p-3 md:col-span-7 md:p-4 space-y-3">
+                <h2 className="text-sm font-semibold leading-5 text-ink">Supplier and delivery</h2>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Supplier branch" htmlFor="order-supplier">
+                    <Select
+                      id="order-supplier"
+                      value={supplier}
+                      onChange={(e) =>
+                        setSupplier(e.target.value as OnsiteMaterialOrder['supplier'])
+                      }
+                    >
+                      {supplierBranchOptions.map((branch) => (
+                        <option key={branch} value={branch}>
+                          {branch}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Delivery method" htmlFor="order-delivery">
+                    <Select
+                      id="order-delivery"
+                      value={selectedDeliveryMethod.id}
+                      onChange={(e) => setSelectedDeliveryId(e.target.value)}
+                    >
+                      {enabledDeliveryMethods.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label} ({getDeliveryEtaLabel(m)})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                <div className="space-y-1 text-xs leading-4 text-muted">
+                  {selectedSupplierBranch ? (
+                    <p className="tabular-nums">
+                      {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
+                      {formatNZD(selectedSupplierBranch.freightNZD)}
+                      {selectedSupplierBranch.freeFreightOverNZD > 0
+                        ? ` · free over ${formatNZD(selectedSupplierBranch.freeFreightOverNZD)}`
+                        : ''}
+                    </p>
+                  ) : null}
+                  {(selectedDeliveryMethod.requiresCraneBooking ||
+                    selectedDeliveryMethod.requiresAccessNote) && (
+                    <p className="tabular-nums">
+                      {selectedDeliveryMethod.label} · Roll-forming lead{' '}
+                      {companySettings.rollForming.defaultLeadDays}d
+                      {selectedDeliveryMethod.requiresCraneBooking
+                        ? ' · Crane / HIAB booking required'
+                        : ''}
+                      {selectedDeliveryMethod.requiresAccessNote &&
+                      companySettings.delivery.defaultSiteAccessNote
+                        ? ` · ${companySettings.delivery.defaultSiteAccessNote}`
+                        : ''}
+                    </p>
+                  )}
+                  {exceedsMaxRunLength ? (
+                    <p className="tabular-nums text-warning">
+                      Longest sheet ({maxSheetLengthM.toFixed(2)} m) is over the configured max
+                      practical run length ({companySettings.rollForming.maxRunLengthM} m at{' '}
+                      {companySettings.rollForming.workshopLocation}).
+                    </p>
+                  ) : null}
+                  {compliance.pitchConflict ? (
+                    <p className="text-warning">{compliance.pitchMessage}</p>
+                  ) : null}
+                </div>
+              </section>
+
+              <section
+                aria-label="Order facts"
+                className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:col-span-5 md:grid-cols-2"
+              >
+                <div className="bg-surface px-3 py-3">
+                  <div className="text-xs text-muted">Net area</div>
+                  <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-ink">
+                    {bom.totalRoofAreaM2} m²
+                  </div>
+                </div>
+                <div className="bg-surface px-3 py-3">
+                  <div className="text-xs text-muted">Sheets</div>
+                  <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-ink">
+                    {bom.totalSheetsCount}
+                  </div>
+                </div>
+                <div className="bg-surface px-3 py-3">
+                  <div className="text-xs text-muted">Ordered length</div>
+                  <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-ink">
+                    {bom.totalOrderedLm.toFixed(1)} lm
+                  </div>
+                </div>
+                <div className="bg-surface px-3 py-3">
+                  <div className="text-xs text-muted">Flashing runs</div>
+                  <div className="mt-0.5 font-mono text-lg font-medium tabular-nums text-ink">
+                    {bom.flashingAssignments.length}
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+              <section className="rounded-lg border border-line bg-surface lg:col-span-7">
+                <CardHeader
+                  className="mb-0 rounded-t-lg px-3 py-3 md:px-4"
+                  title={`Long-run sheet schedule (${bom.totalSheetsCount} sheets)`}
+                  meta={`${bom.totalOrderedLm.toFixed(1)} lm · Offcuts reused: ${
+                    bom.totalOffcutsReused ?? 0
+                  }`}
+                />
+                <TableFrame className="rounded-t-none border-0 border-t border-line">
+                  <Table>
+                    <thead>
+                      <tr>
+                        <Th>Length</Th>
+                        <Th align="right">Qty</Th>
+                        <Th>Faces</Th>
+                        <Th align="right">Linear m</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bom.sheetGroups.map((grp, idx) => (
+                        <tr key={idx} className="hover:bg-raised">
+                          <Td className="font-mono font-semibold">
+                            {grp.lengthMm} mm ({grp.lengthM.toFixed(2)} m)
+                          </Td>
+                          <Td align="right" className="font-semibold">
+                            {grp.count}
+                          </Td>
+                          <Td>{grp.targetCodes.join(', ') || 'Main'}</Td>
+                          <Td align="right">{(grp.lengthM * grp.count).toFixed(2)} lm</Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableFrame>
+              </section>
+
+              <div className="space-y-3 lg:col-span-5">
+                <section className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
+                    <h2 className="flex items-center gap-1.5 text-sm font-semibold leading-5 text-ink">
+                      <Layers className="h-4 w-4 text-muted" aria-hidden="true" />
+                      <span>Flashings schedule ({bom.flashingAssignments.length})</span>
+                    </h2>
+                    <Button variant="link" size="sm" onClick={onOpenFlashings}>
+                      Edit flashings →
+                    </Button>
+                  </div>
+
+                  {bom.flashingAssignments.length > 0 ? (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto overscroll-contain">
+                      {bom.flashingAssignments.map((fl) => (
+                        <div
+                          key={fl.id}
+                          className="flex items-center justify-between gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-xs tabular-nums"
+                        >
+                          <div className="min-w-0">
+                            <span className="block truncate text-[13px] font-medium text-ink">
+                              {fl.profileName}
+                            </span>
+                            <span className="block truncate text-xs text-muted">
+                              {fl.lineLabel} · {fl.girthTier || 'Custom'}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono text-ink">
+                            {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">No flashing rules assigned.</p>
+                  )}
+                </section>
+
+                <section className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-2 text-xs tabular-nums">
+                  <h2 className="border-b border-line pb-2 text-sm font-semibold leading-5 text-ink">
+                    Underlay and fasteners
+                  </h2>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-2">Synthetic underlay (75 m² rolls)</span>
+                    <span className="font-mono font-semibold text-ink">
+                      {bom.estimatedUnderlayRolls} rolls
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-2">
+                      Class 4 crest screws ({bom.estimatedScrewCount} screws)
+                    </span>
+                    <span className="font-mono font-semibold text-ink">
+                      {bom.estimatedScrewBoxes} × 500pk
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ink-2">Vented EPDM foam closures</span>
+                    <span className="font-mono font-semibold text-ink">
+                      {bom.estimatedFoamClosureM} lm
+                    </span>
+                  </div>
+                  {bom.penetrationKitCount > 0 ? (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-ink-2">Penetration / boot kits</span>
+                      <span className="font-mono font-semibold text-ink">
+                        {bom.penetrationKitCount} kits
+                      </span>
+                    </div>
+                  ) : null}
+                </section>
+              </div>
+            </div>
+
+            {(project.materialOrders || []).length > 0 ? (
+              <section className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                  <h2 className="flex items-center gap-1.5 text-sm font-semibold leading-5 text-ink">
+                    <ClipboardList className="h-4 w-4 text-muted" aria-hidden="true" />
+                    <span>Orders ({(project.materialOrders || []).length})</span>
+                  </h2>
+                  <Button variant="link" size="sm" onClick={onOpenQuoteStage}>
+                    Open Quote &amp; Proposal →
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {(project.materialOrders || []).map((ord) => {
+                    const orderStale = isOrderStale(ord, orderSource);
+                    const orderStaleDiff =
+                      orderStale && orderSource
+                        ? diffStoredOrderAgainstCurrent(ord, orderSource)
+                        : [];
+                    return (
+                      <div
+                        key={ord.id}
+                        className={`flex flex-col gap-2 rounded-lg border bg-raised p-3 text-xs ${
+                          orderStale ? 'border-warning/40' : 'border-line'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[13px] font-semibold text-ink">
+                                {ord.orderNumber}
+                              </span>
+                              <StatusChip tone="neutral">{displayOrderStatus(ord.status)}</StatusChip>
+                              {ord.sourceKind === 'manual' ? (
+                                <StatusChip tone="info">Manual</StatusChip>
+                              ) : (
+                                <span className="font-mono text-xs text-muted">
+                                  {ord.sourceRevision || 'no source'}
+                                </span>
+                              )}
+                              {orderStale ? <StatusChip tone="due">Stale</StatusChip> : null}
+                            </div>
+                            <div className="mt-1 truncate text-xs text-muted">
+                              {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
+                            </div>
+                            {ord.manualReason ? (
+                              <div className="mt-0.5 text-xs text-ink-2">
+                                Reason: {ord.manualReason}
+                              </div>
+                            ) : null}
+                            {orderInvoiceCostNZD(ord) > 0 ? (
+                              <div className="mt-0.5 text-xs text-success">
+                                Invoice {ord.invoiceNumber || '(no number)'} ·{' '}
+                                {formatNZD(orderInvoiceCostNZD(ord))} ex GST
+                              </div>
+                            ) : ord.status === 'Received On Site' ? (
+                              <div className="mt-0.5 text-xs text-warning">
+                                Invoice cost pending
+                              </div>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setInvoiceOrder(ord)}
+                            >
+                              <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                {ord.status === 'Received On Site' ? 'Invoice' : 'Receive'}
+                              </span>
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={orderStale}
+                              title={
+                                orderStale
+                                  ? 'Stale order: update to current counts before exporting or dispatching.'
+                                  : undefined
+                              }
+                              onClick={() => {
+                                if (orderStale) {
+                                  setStaleBlockNotice(
+                                    `Order ${ord.orderNumber} is stale. Use “Update to current counts” on the order before export or dispatch.`
+                                  );
+                                  return;
+                                }
+                                const csvRows = [
+                                  'Category,Item,Quantity,Unit',
+                                  ...ord.items.map(
+                                    (it) =>
+                                      `"${it.category}","${it.itemDescription.replace(/"/g, '""')}",${it.quantity},"${it.unit}"`
+                                  )
+                                ].join('\n');
+                                downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
+                              }}
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>CSV</span>
+                            </Button>
+                          </div>
+                        </div>
+                        {orderStale ? (
+                          <div className="rounded-md border border-warning/30 bg-warning-tint p-2.5 space-y-1.5">
+                            <div className="text-xs font-semibold text-warning">
+                              Stale order — counts changed since this order was written. Export and
+                              dispatch blocked until refreshed.
+                            </div>
+                            {orderStaleDiff.length > 0 ? (
+                              <div className="space-y-0.5 text-xs tabular-nums text-ink-2">
+                                {orderStaleDiff.slice(0, 4).map((d) => (
+                                  <div key={d.key} className="flex justify-between gap-2">
+                                    <span className="truncate">{d.description}</span>
+                                    <span className="shrink-0 font-mono">
+                                      {d.previousQuantity} → {d.currentQuantity} (
+                                      {d.delta > 0 ? '+' : ''}
+                                      {d.delta})
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            <Button variant="secondary" size="sm" onClick={handleRefreshStaleOrders}>
+                              Update to current counts
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+          </>
+        ) : null}
+
         <PurchaseOrdersPanel
           project={project}
           companySettings={companySettings}
           activeMemberName={activeMemberName}
           onUpdateProject={onUpdateProject}
         />
-        {/* Top Action & Order Pack Bar */}
-        <div className="bg-surface border border-line rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink min-w-0">
-            <Package className="w-4 h-4 text-cobalt shrink-0" />
-            <span>Take-off &amp; Order</span>
-            <span className="text-xs font-mono text-ink-2 font-normal tabular-nums truncate">
-              · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) · {project.colorName}
-            </span>
-            {onOpenSettings && (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                title="Open order settings"
-                aria-label="Open order settings"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 hover:text-ink hover:border-line-strong cursor-pointer shrink-0"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {bom ? (
-              <>
-                <select
-                  value={supplier}
-                  onChange={(e) =>
-                    setSupplier(e.target.value as OnsiteMaterialOrder['supplier'])
-                  }
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-raised border border-line text-xs text-ink focus:outline-none focus:border-cobalt"
-                >
-                  {supplierBranchOptions.map((branch) => (
-                    <option key={branch} value={branch}>
-                      {branch}
-                    </option>
-                  ))}
-                </select>
-                {selectedSupplierBranch && (
-                  <span className="text-xs text-muted whitespace-nowrap">
-                    {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
-                    {formatNZD(selectedSupplierBranch.freightNZD)}
-                    {selectedSupplierBranch.freeFreightOverNZD > 0
-                      ? ` · free over ${formatNZD(selectedSupplierBranch.freeFreightOverNZD)}`
-                      : ''}
-                  </span>
-                )}
-
-                <select
-                  value={selectedDeliveryMethod.id}
-                  onChange={(e) => setSelectedDeliveryId(e.target.value)}
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-raised border border-line text-xs text-ink focus:outline-none focus:border-cobalt"
-                >
-                  {enabledDeliveryMethods.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label} ({getDeliveryEtaLabel(m)})
-                    </option>
-                  ))}
-                </select>
-
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={handleExportCsv}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-raised hover:bg-surface border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-success" />
-                  <span>CSV</span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={handleDownloadFlashingPdf}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-raised hover:bg-surface border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Printer className="w-3.5 h-3.5 text-warning" />
-                  <span>Flashing PDF</span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={handleDownloadCrewPackPdf}
-                  disabled={isGeneratingPack}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-60 border border-cobalt text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  {isGeneratingPack ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FileText className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isGeneratingPack ? 'Building pack...' : 'Crew Pack PDF'}</span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={handleSaveMaterialOrder}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Ready to send</span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  {...getPressableProps(reduced)}
-                  onClick={onPushToQuote}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-surface hover:bg-sunken border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Build Quote</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </motion.button>
-              </>
-            ) : (
-              <motion.button
-                type="button"
-                {...getPressableProps(reduced)}
-                onClick={onOpenMeasureModel}
-                className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Ruler className="w-3.5 h-3.5" />
-                <span>Open Measure</span>
-              </motion.button>
-            )}
-          </div>
-        </div>
-
-        {!bom && (
-          <div className="bg-surface border border-line rounded-xl p-6 text-center space-y-2.5">
-            <div className="text-sm font-semibold text-ink">No roof model saved yet.</div>
-            <button
-              type="button"
-              onClick={onOpenMeasureModel}
-              className="min-h-[44px] sm:min-h-0 sm:h-9 px-4 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Ruler className="w-3.5 h-3.5" />
-              <span>Open Measure</span>
-            </button>
-          </div>
-        )}
-
-        {packError && (
-          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
-            <span>{packError}</span>
-          </div>
-        )}
-
-        {orderGuardError && (
-          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
-            <span>{orderGuardError}</span>
-          </div>
-        )}
-
-        {staleBlockNotice && (
-          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
-            <span>{staleBlockNotice}</span>
-          </div>
-        )}
-
-        {isStale && orderSource && (
-          <div className="rounded-xl bg-warning-tint border border-warning/30 p-3 space-y-2 text-xs text-warning">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <div className="font-bold text-warning">
-                  Counts changed since this order screen opened. Order is stale.
-                </div>
-                <div className="text-warning text-[11px] mt-0.5">
-                  Update to current counts before you save an order. No order will be written from old counts.
-                </div>
-              </div>
-            </div>
-            {staleDiff.length > 0 && (
-              <div className="rounded-lg bg-paper border border-warning/30 divide-y divide-line">
-                {staleDiff.slice(0, 8).map((diffItem) => (
-                  <div key={diffItem.key} className="px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums">
-                    <span className="text-[11px] text-warning break-words">{diffItem.description}</span>
-                    <span className={`font-mono font-bold shrink-0 text-[11px] ${
-                      diffItem.delta > 0 ? 'text-warning' : 'text-cobalt'
-                    }`}>
-                      {diffItem.change === 'added' ? 'new ' : diffItem.change === 'removed' ? 'removed ' : ''}
-                      {diffItem.previousQuantity !== diffItem.currentQuantity
-                        ? `${diffItem.previousQuantity} → ${diffItem.currentQuantity} (${diffItem.delta > 0 ? '+' : ''}${diffItem.delta})`
-                        : diffItem.currentQuantity}
-                    </span>
-                  </div>
-                ))}
-                {staleDiff.length > 8 && (
-                  <div className="px-2.5 py-1.5 text-[11px] text-warning">
-                    + {staleDiff.length - 8} more changed line{staleDiff.length - 8 === 1 ? '' : 's'}
-                  </div>
-                )}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={handleUpdateToCurrentCounts}
-              className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-warning hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer w-full sm:w-auto"
-            >
-              Update to current counts
-            </button>
-          </div>
-        )}
-
-        {orderSource && (orderSource.blockersCount > 0 || !orderSource.canLockMeasure) && (
-          <div className="rounded-xl bg-danger-tint border border-danger/30 p-3 space-y-1.5 text-xs text-danger">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-              <div>
-                <div className="font-bold text-danger">
-                  {Math.max(orderSource.blockersCount, 1)} take-off blocker{orderSource.blockersCount === 1 ? '' : 's'} open — ordering is blocked.
-                </div>
-                <div className="text-[11px] text-danger">
-                  Resolve these in the roof model before you save an order.
-                </div>
-              </div>
-            </div>
-            {orderSource.completenessIssues.length > 0 && (
-              <ul className="list-disc pl-8 space-y-0.5 text-[11px] text-danger">
-                {orderSource.completenessIssues.slice(0, 5).map((issue: any, idx: number) => (
-                  <li key={idx}>{issue.message || issue.title || issue.description || issue.code}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        {orderSource?.dirtyFaces && (
-          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
-            <span>Roof faces have unsaved changes. Rebuild and save the roof model before ordering.</span>
-          </div>
-        )}
-
-        {orderSource && !hasScheduledRollFormDate(project) && companySettings.rollForming.requireRollFormDateBeforeOrderLock && (
-          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
-            <span>Roll-forming booking required before ordering ({companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.</span>
-          </div>
-        )}
-
-        {orderSource?.areaSanityWarning && (
-          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
-            <span>Area sanity check failed: {orderSource.areaSanityWarning}</span>
-          </div>
-        )}
-
-        {savedNotice && (
-          <div className="px-3 py-2 rounded-lg bg-success-tint border border-success/30 text-xs text-success flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
-            <span>{savedNotice}</span>
-          </div>
-        )}
-
-        {exceedsMaxRunLength && (
-          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2 tabular-nums">
-            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
-            <span>
-              Longest sheet ({maxSheetLengthM.toFixed(2)}m) exceeds configured max practical run length ({companySettings.rollForming.maxRunLengthM}m at {companySettings.rollForming.workshopLocation}).
-            </span>
-          </div>
-        )}
-
-        {(selectedDeliveryMethod.requiresCraneBooking || selectedDeliveryMethod.requiresAccessNote) && (
-          <div className="px-3 py-2 rounded-lg bg-surface border border-line text-[11px] text-ink-2 flex flex-wrap items-center gap-2 tabular-nums">
-            <span className="font-semibold text-ink">{selectedDeliveryMethod.label}</span>
-            <span className="text-muted">·</span>
-            <span>Roll-forming lead: {companySettings.rollForming.defaultLeadDays}d</span>
-            {selectedDeliveryMethod.requiresCraneBooking && (
-              <>
-                <span className="text-muted">·</span>
-                <span className="text-warning">Crane / HIAB booking required</span>
-              </>
-            )}
-            {selectedDeliveryMethod.requiresAccessNote && companySettings.delivery.defaultSiteAccessNote && (
-              <>
-                <span className="text-muted">·</span>
-                <span>{companySettings.delivery.defaultSiteAccessNote}</span>
-              </>
-            )}
-          </div>
-        )}
-
-        {compliance.pitchConflict && (
-          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
-              <span>{compliance.pitchMessage}</span>
-            </span>
-          </div>
-        )}
-
-        {bom && (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
-              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
-                <span className="text-[11px] text-ink-2 block">Net Area</span>
-                <span className="text-sm font-mono font-bold text-ink">{bom.totalRoofAreaM2} m²</span>
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
-                <span className="text-[11px] text-ink-2 block">Sheets</span>
-                <span className="text-sm font-mono font-bold text-ink">{bom.totalSheetsCount}</span>
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
-                <span className="text-[11px] text-ink-2 block">Ordered Length</span>
-                <span className="text-sm font-mono font-bold text-ink">{bom.totalOrderedLm.toFixed(1)} lm</span>
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
-                <span className="text-[11px] text-ink-2 block">Flashing Runs</span>
-                <span className="text-sm font-mono font-bold text-ink">{bom.flashingAssignments.length}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            {/* Sheet Cut Schedule */}
-            <div className="lg:col-span-7 bg-surface border border-line rounded-xl overflow-hidden">
-              <div className="px-3 py-2 border-b border-line flex flex-wrap items-center justify-between gap-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-ink-2">
-                  Long-Run Sheet Schedule ({bom.totalSheetsCount} sheets)
-                </span>
-                <span className="text-xs font-mono text-ink-2 tabular-nums">
-                  {bom.totalOrderedLm.toFixed(1)} lm · Offcuts reused:{' '}
-                  {bom.totalOffcutsReused ?? 0}
-                </span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-raised text-[11px] text-ink-2 border-b border-line">
-                    <tr>
-                      <th className="px-3 py-2 font-semibold">Length</th>
-                      <th className="px-3 py-2 font-semibold">Qty</th>
-                      <th className="px-3 py-2 font-semibold">Faces</th>
-                      <th className="px-3 py-2 font-semibold text-right">Linear m</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {bom.sheetGroups.map((grp, idx) => (
-                      <tr key={idx} className="hover:bg-surface">
-                        <td className="px-3 py-2 font-mono font-semibold text-ink">
-                          {grp.lengthMm} mm ({grp.lengthM.toFixed(2)} m)
-                        </td>
-                        <td className="px-3 py-2 font-mono text-cobalt font-bold">
-                          {grp.count}
-                        </td>
-                        <td className="px-3 py-2 text-ink">
-                          {grp.targetCodes.join(', ') || 'Main'}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-right text-ink">
-                          {(grp.lengthM * grp.count).toFixed(2)} lm
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Hardware, Flashings & Underlay */}
-            <div className="lg:col-span-5 space-y-3">
-              <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
-                <div className="flex items-center justify-between border-b border-line pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-warning" />
-                    <span>Flashings Schedule ({bom.flashingAssignments.length})</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onOpenFlashings}
-                    className="min-h-[44px] sm:min-h-0 px-2 text-[11px] font-semibold text-cobalt hover:text-cobalt cursor-pointer flex items-center"
-                  >
-                    Edit Flashings →
-                  </button>
-                </div>
-
-                {bom.flashingAssignments.length > 0 ? (
-                  <div className="space-y-1 max-h-48 overflow-y-auto overscroll-contain text-xs">
-                    {bom.flashingAssignments.map((fl) => (
-                      <div
-                        key={fl.id}
-                        className="px-2.5 py-2 rounded-lg bg-raised border border-line flex items-center justify-between gap-2 tabular-nums"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-medium text-ink block truncate">
-                            {fl.profileName}
-                          </span>
-                          <span className="text-[11px] text-ink-2 truncate block">
-                            {fl.lineLabel} · {fl.girthTier || 'Custom'}
-                          </span>
-                        </div>
-                        <span className="font-mono text-ink shrink-0">
-                          {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-ink-2">No flashing rules assigned.</p>
-                )}
-              </div>
-
-              <div className="bg-surface border border-line rounded-xl p-3 space-y-2 text-xs tabular-nums">
-                <div className="text-xs font-bold uppercase tracking-wider text-ink-2 border-b border-line pb-1.5">
-                  Underlay &amp; Fasteners
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-ink-2">Synthetic Underlay (75 m² rolls)</span>
-                  <span className="font-mono text-ink font-semibold">
-                    {bom.estimatedUnderlayRolls} rolls
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-ink-2">
-                    Class 4 Crest Screws ({bom.estimatedScrewCount} screws)
-                  </span>
-                  <span className="font-mono text-ink font-semibold">
-                    {bom.estimatedScrewBoxes} × 500pk
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-ink-2">Vented EPDM Foam Closures</span>
-                  <span className="font-mono text-ink font-semibold">
-                    {bom.estimatedFoamClosureM} lm
-                  </span>
-                </div>
-                {bom.penetrationKitCount > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-ink-2">Penetration / Boot Kits</span>
-                    <span className="font-mono text-ink font-semibold">
-                      {bom.penetrationKitCount} kits
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          </>
-        )}
-
-        {/* Saved Job Material Orders Register */}
-        {(project.materialOrders || []).length > 0 && (
-          <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
-                <ClipboardList className="w-3.5 h-3.5 text-success" />
-                <span>Orders ({(project.materialOrders || []).length})</span>
-              </span>
-              <button
-                type="button"
-                onClick={onOpenQuoteStage}
-                className="min-h-[44px] sm:min-h-0 px-2 text-xs font-semibold text-cobalt hover:text-cobalt cursor-pointer flex items-center"
-              >
-                Open Quote &amp; Proposal →
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {(project.materialOrders || []).map((ord) => {
-                const orderStale = isOrderStale(ord, orderSource);
-                const orderStaleDiff = orderStale && orderSource ? diffStoredOrderAgainstCurrent(ord, orderSource) : [];
-                return (
-                <div
-                  key={ord.id}
-                  className={`p-2.5 rounded-lg bg-raised border flex flex-col gap-2 text-xs ${
-                    orderStale ? 'border-warning/30' : 'border-line'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-mono font-bold text-ink flex flex-wrap items-center gap-2">
-                      <span>{ord.orderNumber}</span>
-                      <span className="text-[11px] font-sans font-medium text-success">
-                        · {displayOrderStatus(ord.status)}
-                      </span>
-                      {ord.sourceKind === 'manual' ? (
-                        <span className="text-xs font-sans font-bold uppercase text-cobalt bg-cobalt-tint border border-line-strong px-1.5 py-0.5 rounded">
-                          Manual
-                        </span>
-                      ) : (
-                        <span className="text-xs font-sans font-mono text-ink-2">
-                          {ord.sourceRevision || 'no source'}
-                        </span>
-                      )}
-                      {orderStale && (
-                        <span className="text-xs font-sans font-bold uppercase text-warning bg-warning-tint border border-warning/30 px-1.5 py-0.5 rounded">
-                          Stale
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-ink-2 truncate">
-                      {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
-                    </div>
-                    {ord.manualReason && (
-                      <div className="text-[11px] text-cobalt mt-0.5">
-                        Reason: {ord.manualReason}
-                      </div>
-                    )}
-                    {orderInvoiceCostNZD(ord) > 0 ? (
-                      <div className="text-[11px] text-success mt-0.5">
-                        Invoice {ord.invoiceNumber || '(no number)'} ·{' '}
-                        {formatNZD(orderInvoiceCostNZD(ord))} ex GST
-                      </div>
-                    ) : ord.status === 'Received On Site' ? (
-                      <div className="text-[11px] text-warning mt-0.5">
-                        Invoice cost pending
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setInvoiceOrder(ord)}
-                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-success-tint hover:bg-success-tint border border-success/30 text-success text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Receipt className="w-3 h-3" />
-                    <span>{ord.status === 'Received On Site' ? 'Invoice' : 'Receive'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={orderStale}
-                    title={orderStale ? 'Stale order: update to current counts before exporting or dispatching.' : undefined}
-                    onClick={() => {
-                      if (orderStale) {
-                        setStaleBlockNotice(
-                          `Order ${ord.orderNumber} is stale. Use “Update to current counts” on the order before export or dispatch.`
-                        );
-                        return;
-                      }
-                      const csvRows = [
-                        'Category,Item,Quantity,Unit',
-                        ...ord.items.map(
-                          (it) =>
-                            `"${it.category}","${it.itemDescription.replace(/"/g, '""')}",${it.quantity},"${it.unit}"`
-                        )
-                      ].join('\n');
-                      downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
-                    }}
-                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-surface hover:bg-sunken disabled:opacity-40 disabled:cursor-not-allowed border border-line text-ink text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>CSV</span>
-                  </button>
-                  </div>
-                  </div>
-                  {orderStale && (
-                    <div className="rounded-lg bg-warning-tint border border-warning/30 p-2.5 space-y-1.5">
-                      <div className="text-[11px] font-bold text-warning">
-                        Stale order — counts changed since this order was written. Export and dispatch blocked until refreshed.
-                      </div>
-                      {orderStaleDiff.length > 0 && (
-                        <div className="space-y-0.5 text-xs tabular-nums text-warning">
-                          {orderStaleDiff.slice(0, 4).map((d) => (
-                            <div key={d.key} className="flex justify-between gap-2">
-                              <span className="truncate">{d.description}</span>
-                              <span className="font-mono shrink-0">
-                                {d.previousQuantity} → {d.currentQuantity} ({d.delta > 0 ? '+' : ''}{d.delta})
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleRefreshStaleOrders}
-                        className="min-h-[40px] px-3 rounded-lg bg-warning hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        Update to current counts
-                      </button>
-                    </div>
-                  )}
-                </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
       <SupplierOrderInvoiceModal

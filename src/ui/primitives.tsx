@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import { UI_ELEVATION, UI_FOCUS_RING, UI_STATUS, UiStatusTone } from './tokens';
 
 /** Join class names and drop empty values. */
@@ -207,6 +207,201 @@ export const StatusChip: React.FC<StatusChipProps> = ({
       ) : null}
       {children}
     </span>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Source stamp and check summary                                      */
+/* ------------------------------------------------------------------ */
+
+export interface SourceStampProps {
+  children: React.ReactNode;
+  className?: string;
+  title?: string;
+}
+
+/** One calm line that says where the numbers came from and when. */
+export const SourceStamp: React.FC<SourceStampProps> = ({
+  children,
+  className,
+  title
+}) => (
+  <p className={cn('text-xs leading-4 text-muted', className)} title={title}>
+    {children}
+  </p>
+);
+
+export interface CheckSummaryItem {
+  id: string;
+  message: React.ReactNode;
+  action?: React.ReactNode;
+}
+
+export interface CheckSummaryProps {
+  title: string;
+  description?: string;
+  items: CheckSummaryItem[];
+  tone?: 'danger' | 'warning';
+  footer?: React.ReactNode;
+  className?: string;
+}
+
+/** One blocker summary with a reason per item and an optional fix action. */
+export const CheckSummary: React.FC<CheckSummaryProps> = ({
+  title,
+  description,
+  items,
+  tone = 'danger',
+  footer,
+  className
+}) => {
+  if (items.length === 0) return null;
+  const toneClass =
+    tone === 'warning'
+      ? 'border-warning/30 bg-warning-tint'
+      : 'border-danger/30 bg-danger-tint';
+  const textTone = tone === 'warning' ? 'text-warning' : 'text-danger';
+  return (
+    <section
+      role="status"
+      aria-label={title}
+      className={cn('rounded-lg border p-3 md:p-4', toneClass, className)}
+    >
+      <div className="flex items-start gap-2">
+        <AlertTriangle aria-hidden="true" className={cn('mt-0.5 h-4 w-4 shrink-0', textTone)} />
+        <div className="min-w-0">
+          <h2 className={cn('text-sm font-semibold leading-5', textTone)}>{title}</h2>
+          {description ? (
+            <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{description}</p>
+          ) : null}
+        </div>
+      </div>
+      <ul className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+          >
+            <span className="min-w-0 text-[13px] leading-[18px] text-ink">{item.message}</span>
+            {item.action ? <div className="shrink-0">{item.action}</div> : null}
+          </li>
+        ))}
+      </ul>
+      {footer ? <div className="mt-2.5">{footer}</div> : null}
+    </section>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Action menu                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface ActionMenuItem {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  hint?: string;
+  onSelect: () => void;
+  disabled?: boolean;
+}
+
+export interface ActionMenuProps {
+  label: string;
+  items: ActionMenuItem[];
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+  menuLabel?: string;
+  icon?: React.ReactNode;
+}
+
+/** One secondary button that opens a short list of related actions. */
+export const ActionMenu: React.FC<ActionMenuProps> = ({
+  label,
+  items,
+  variant = 'secondary',
+  size = 'md',
+  className,
+  menuLabel,
+  icon
+}) => {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: MouseEvent | TouchEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('touchstart', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('touchstart', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className={cn('relative inline-block', className)}>
+      <Button
+        variant={variant}
+        size={size}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={className ? 'w-full' : undefined}
+      >
+        {icon}
+        <span>{label}</span>
+        <ChevronDown aria-hidden="true" className="h-4 w-4" />
+      </Button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label={menuLabel || label}
+          className={cn(
+            'absolute right-0 z-30 mt-1 w-60 max-w-[calc(100vw-24px)] rounded-lg border border-line bg-surface py-1 text-left',
+            UI_ELEVATION.overlay
+          )}
+        >
+          {items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+              className={cn(
+                'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3 text-left text-sm text-ink hover:bg-raised focus-visible:bg-raised focus-visible:outline-none md:min-h-9',
+                item.disabled && 'pointer-events-none opacity-50'
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {item.icon ? (
+                  <span aria-hidden="true" className="shrink-0 text-ink-2">
+                    {item.icon}
+                  </span>
+                ) : null}
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.hint ? (
+                <span className="shrink-0 font-mono text-xs text-muted">{item.hint}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 };
 

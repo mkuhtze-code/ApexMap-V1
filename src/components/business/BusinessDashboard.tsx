@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronRight, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, ChevronRight, RefreshCw } from 'lucide-react';
 import type { Project, Quote } from '../../types/crm';
+import {
+  BottomSheet,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  StatusChip
+} from '../../ui/primitives';
+import { UI_FOCUS_RING } from '../../ui/tokens';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompanySettings } from '../../hooks/useCompanySettings';
 import { canViewBusinessReports } from '../../lib/authority';
@@ -361,32 +370,37 @@ function PreviewRow({
       onClick={() => onOpenRow(row)}
       disabled={!target}
       data-testid={`home-preview-${row.key}`}
-      className={`w-full text-left flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
-        row.tone === 'warning'
-          ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-50'
-          : 'border-slate-100 bg-slate-50/70 hover:bg-slate-100'
-      } ${target ? 'cursor-pointer' : 'cursor-default'}`}
+      className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md bg-raised px-2.5 py-2 text-left transition-colors hover:bg-sunken ${UI_FOCUS_RING} ${
+        target ? 'cursor-pointer' : 'cursor-default'
+      }`}
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-semibold text-slate-900">
-          {row.title}
+        <span className="flex min-w-0 items-center gap-1.5">
+          {row.tone === 'warning' ? (
+            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
+          ) : null}
+          <span className="block truncate text-xs font-semibold leading-4 text-ink">
+            {row.title}
+          </span>
         </span>
-        <span className="block truncate text-[10px] text-slate-500">{row.subtitle}</span>
+        {row.subtitle ? (
+          <span className="block truncate text-xs leading-4 text-muted">{row.subtitle}</span>
+        ) : null}
       </span>
-      <span className="shrink-0 flex items-center gap-0.5 text-right">
+      <span className="flex shrink-0 items-center gap-1 text-right">
         <span>
           {right.right && (
-            <span className="block text-[10px] font-semibold tabular-nums text-slate-700">
+            <span className="block font-mono text-xs font-semibold leading-4 tabular-nums text-ink">
               {right.right}
             </span>
           )}
           {right.rightSub && (
-            <span className="block text-[9px] tabular-nums text-slate-500">
+            <span className="block font-mono text-xs leading-4 tabular-nums text-muted">
               {right.rightSub}
             </span>
           )}
         </span>
-        {target && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+        {target ? <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" /> : null}
       </span>
     </button>
   );
@@ -419,52 +433,49 @@ function ShortListCard({
 }) {
   const shown = previewRows.slice(0, 2);
   return (
-    <div
-      data-testid={`home-card-${cardKey}`}
-      className="px-3 py-2.5"
-    >
-      <div className="flex items-start justify-between gap-2">
+    <div data-testid={`home-card-${cardKey}`} className="px-3 py-3 md:px-4">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <button
             type="button"
             onClick={onOpenAll}
             data-testid={`home-open-${cardKey}`}
-            className="text-left text-sm font-semibold leading-tight text-slate-900 hover:underline"
+            className={`text-left text-sm font-semibold leading-5 text-ink hover:text-cobalt ${UI_FOCUS_RING}`}
           >
             {title}
           </button>
-          <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{meaning}</p>
+          <p className="mt-0.5 text-xs leading-4 text-muted">{meaning}</p>
         </div>
         <span className="shrink-0 text-right">
-          <span className="block text-sm font-bold leading-tight tabular-nums text-slate-900">
+          <span className="block font-mono text-sm font-medium leading-5 tabular-nums text-ink">
             {primary}
           </span>
-          <span className="block text-[10px] leading-tight text-slate-500">{secondary}</span>
+          <span className="block text-xs leading-4 text-muted">{secondary}</span>
         </span>
       </div>
-      {incomplete && (
-        <p className="mt-1 text-[10px] leading-snug font-medium text-amber-700">
+      {incomplete ? (
+        <p className="mt-1.5 text-xs font-medium leading-4 text-warning">
           May be incomplete: quote data missing.
         </p>
-      )}
+      ) : null}
       {count === 0 ? (
-        <p className="mt-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] leading-snug text-slate-500">
+        <p className="mt-2 rounded-md bg-raised px-2.5 py-2 text-xs leading-4 text-muted">
           {empty}
         </p>
       ) : (
-        <div className="mt-1.5 space-y-1">
+        <div className="mt-2 space-y-1.5">
           {shown.map((row) => (
             <PreviewRow key={row.key} row={row} onOpenRow={onOpenRow} />
           ))}
-          {count > shown.length && (
+          {count > shown.length ? (
             <button
               type="button"
               onClick={onOpenAll}
-              className="w-full px-2 py-1 text-left text-[11px] font-semibold text-slate-600 hover:text-slate-900"
+              className={`w-full rounded-md px-2 py-1.5 text-left text-xs font-semibold text-cobalt hover:underline ${UI_FOCUS_RING}`}
             >
               See all {count} →
             </button>
-          )}
+          ) : null}
         </div>
       )}
     </div>
@@ -499,34 +510,30 @@ function MoneyTile({
       type="button"
       onClick={onOpen}
       data-testid={`home-card-${cardKey}`}
-      className="text-left rounded-xl border border-slate-200 bg-white p-3 flex flex-col gap-0.5 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      className={`flex min-h-[44px] flex-col gap-1 rounded-lg border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong md:p-4 ${UI_FOCUS_RING}`}
     >
-      <span className="flex items-center justify-between gap-1">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted md:text-[11px]">
           {label}
         </span>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
       </span>
-      <span className="text-[19px] leading-tight font-bold tabular-nums text-slate-900 break-words">
+      <span className="break-words font-mono text-xl font-medium leading-7 tabular-nums text-ink md:text-2xl md:leading-7">
         {value}
       </span>
-      {percentLine && (
-        <span className="text-[11px] font-semibold leading-snug text-slate-700">
-          {percentLine}
+      {percentLine ? (
+        <span className="text-xs font-semibold leading-4 text-ink-2">{percentLine}</span>
+      ) : null}
+      {subLine ? <span className="text-xs leading-4 text-muted">{subLine}</span> : null}
+      <span className="mt-0.5 text-xs leading-4 text-muted">{meaning}</span>
+      {count === 0 ? (
+        <span className="mt-0.5 text-xs font-medium leading-4 text-warning">{empty}</span>
+      ) : null}
+      {incomplete ? (
+        <span className="mt-1 inline-flex">
+          <StatusChip tone="due">May be incomplete</StatusChip>
         </span>
-      )}
-      {subLine && <span className="text-[11px] leading-snug text-slate-600">{subLine}</span>}
-      <span className="mt-0.5 text-[10px] leading-snug text-slate-500">{meaning}</span>
-      {count === 0 && (
-        <span className="mt-0.5 text-[10px] leading-snug font-medium text-amber-700">
-          {empty}
-        </span>
-      )}
-      {incomplete && (
-        <span className="mt-0.5 text-[10px] leading-snug font-medium text-amber-700">
-          May be incomplete: quote data missing.
-        </span>
-      )}
+      ) : null}
     </button>
   );
 }
@@ -542,32 +549,30 @@ function GpTrendCard({
   const months = trend.months || [];
   const hasNegative = months.some((month) => month.gpExGst < 0);
   return (
-    <section
-      data-testid="home-card-gpTrend"
-      className="rounded-xl border border-slate-200 bg-white px-3 py-2.5"
-    >
-      <div className="flex items-start justify-between gap-2">
+    <Card data-testid="home-card-gpTrend">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900">Gross profit trend</h2>
-          <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{trend.meaning}</p>
+          <h2 className="text-sm font-semibold leading-5 text-ink">Gross profit trend</h2>
+          <p className="mt-0.5 text-xs leading-4 text-muted">{trend.meaning}</p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onOpen}
           data-testid="home-open-gpTrend"
-          className="shrink-0 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+          className="shrink-0"
         >
           See months
-          <ChevronRight className="w-3 h-3" />
-        </button>
+          <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </Button>
       </div>
       {!trend.hasActivity ? (
-        <p className="mt-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2 py-2 text-[11px] leading-snug text-slate-500">
+        <p className="mt-3 rounded-md bg-raised px-3 py-2 text-xs leading-4 text-muted">
           {trend.empty}
         </p>
       ) : (
         <>
-          <div className="mt-2 grid grid-cols-6 gap-1 items-end" data-testid="home-gp-trend-bars">
+          <div className="mt-3 grid grid-cols-6 items-end gap-1" data-testid="home-gp-trend-bars">
             {months.map((month) => {
               const barStyle = {
                 height: `${Math.max(month.gpExGst === 0 ? 0 : 6, month.barPercent)}%`
@@ -580,43 +585,40 @@ function GpTrendCard({
               return (
                 <div
                   key={month.key}
-                  className="flex flex-col items-center min-w-0"
+                  className="flex min-w-0 flex-col items-center"
                   role="img"
                   aria-label={label}
                   title={label}
                 >
                   {hasNegative ? (
-                    <div className="w-full flex flex-col">
-                      <div className="h-8 w-full flex items-end justify-center border-b border-slate-200">
+                    <div className="flex w-full flex-col">
+                      <div className="flex h-8 w-full items-end justify-center border-b border-line">
                         {!month.negative && month.gpExGst !== 0 && (
-                          <div
-                            className="w-4 sm:w-5 rounded-t bg-emerald-500"
-                            style={barStyle}
-                          />
+                          <div className="w-4 rounded-t bg-cobalt sm:w-5" style={barStyle} />
                         )}
                       </div>
-                      <div className="h-8 w-full flex items-start justify-center">
+                      <div className="flex h-8 w-full items-start justify-center">
                         {month.negative && (
-                          <div className="w-4 sm:w-5 rounded-b bg-rose-400" style={barStyle} />
+                          <div className="w-4 rounded-b bg-danger sm:w-5" style={barStyle} />
                         )}
                       </div>
                     </div>
                   ) : (
-                    <div className="h-16 w-full flex items-end justify-center border-b border-slate-200">
+                    <div className="flex h-16 w-full items-end justify-center border-b border-line">
                       {month.gpExGst !== 0 && (
                         <div
-                          className={`w-4 sm:w-5 rounded-t ${
-                            month.negative ? 'bg-rose-400' : 'bg-emerald-500'
+                          className={`w-4 rounded-t sm:w-5 ${
+                            month.negative ? 'bg-danger' : 'bg-cobalt'
                           }`}
                           style={barStyle}
                         />
                       )}
                     </div>
                   )}
-                  <span className="mt-1 text-[10px] font-semibold leading-none text-slate-600">
+                  <span className="mt-1 text-xs font-semibold leading-4 text-ink-2">
                     {month.label}
                   </span>
-                  <span className="mt-0.5 w-full truncate text-center text-[9px] leading-none tabular-nums text-slate-500">
+                  <span className="mt-0.5 w-full truncate text-center font-mono text-xs leading-4 tabular-nums text-muted">
                     {month.gpExGst === 0 && month.jobCount === 0
                       ? '—'
                       : formatCompactNZD(month.gpExGst)}
@@ -625,14 +627,14 @@ function GpTrendCard({
               );
             })}
           </div>
-          {hasNegative && (
-            <p className="mt-1.5 text-[9px] text-slate-400">
-              Green bars are profit above the line, red bars are a loss below it.
+          {hasNegative ? (
+            <p className="mt-2 text-xs leading-4 text-muted">
+              Cobalt bars are profit above the line. Red bars are a loss below it.
             </p>
-          )}
+          ) : null}
         </>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -678,7 +680,7 @@ export const BusinessDashboard: React.FC<Props> = ({
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
         setError(
-          err instanceof Error ? err.message : 'The home dashboard could not be loaded.'
+          err instanceof Error ? err.message : 'Business could not be loaded.'
         );
         setUsingCache(Boolean(readCachedHomeDashboard()));
       } finally {
@@ -729,15 +731,6 @@ export const BusinessDashboard: React.FC<Props> = ({
     };
   }, [hasAccess, load]);
 
-  useEffect(() => {
-    if (!openCard) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenCard(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [openCard]);
-
   const detail = useMemo(
     () => (openCard && dashboard ? buildDetail(openCard, dashboard) : null),
     [openCard, dashboard]
@@ -750,42 +743,45 @@ export const BusinessDashboard: React.FC<Props> = ({
 
   if (!hasAccess) {
     return (
-      <div className="mx-auto max-w-2xl p-4">
-        <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-2">
-          Business reports are available to staff roles only.
+      <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
+        <div className="mx-auto max-w-2xl px-3 py-4 sm:px-4 md:px-6 md:py-6">
+          <Card className="text-sm text-ink-2">
+            Business reports are available to staff roles only.
+          </Card>
         </div>
       </div>
     );
   }
 
   const refreshButton = (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="sm"
       onClick={() => void load(true)}
       disabled={refreshing}
       data-testid="home-refresh"
-      aria-label="Refresh home dashboard"
-      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+      aria-label="Refresh business dashboard"
+      className="shrink-0"
     >
-      <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+      <RefreshCw
+        aria-hidden="true"
+        className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+      />
       Refresh
-    </button>
+    </Button>
   );
 
   if (loading && !dashboard) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
-        <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-5">
-          <div
-            className="rounded-xl border border-slate-200 bg-white p-5 text-center"
-            data-testid="home-loading"
-          >
-            <RefreshCw className="w-5 h-5 mx-auto text-slate-400 animate-spin" />
-            <p className="mt-2 text-sm font-semibold text-slate-700">
-              Building your morning numbers on the server…
+      <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
+        <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 md:px-6 md:py-6">
+          <Card padded={false} className="p-5 text-center" data-testid="home-loading">
+            <RefreshCw aria-hidden="true" className="mx-auto h-5 w-5 animate-spin text-muted" />
+            <p className="mt-2 text-sm font-semibold text-ink">
+              Building your business numbers on the server…
             </p>
-            <p className="mt-1 text-xs text-slate-500">Live quotes, jobs, POs and GP.</p>
-          </div>
+            <p className="mt-1 text-xs text-muted">Live quotes, jobs, POs and GP.</p>
+          </Card>
         </div>
       </div>
     );
@@ -793,27 +789,23 @@ export const BusinessDashboard: React.FC<Props> = ({
 
   if (!dashboard) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
-        <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-5">
-          <div
-            className="rounded-xl border border-rose-200 bg-white p-5 text-center"
-            data-testid="home-error"
-          >
-            <AlertTriangle className="w-5 h-5 mx-auto text-rose-500" />
-            <p className="mt-2 text-sm font-semibold text-slate-800">
-              The home dashboard could not be loaded.
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
+        <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-4 md:px-6 md:py-6">
+          <Card padded={false} className="p-5 text-center" data-testid="home-error">
+            <AlertTriangle aria-hidden="true" className="mx-auto h-5 w-5 text-danger" />
+            <p className="mt-2 text-sm font-semibold text-ink">Business could not be loaded.</p>
+            <p className="mt-1 text-xs text-muted">
               {error || 'Check your connection and try again.'}
             </p>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => void load(true)}
-              className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="mt-3"
             >
               Try again
-            </button>
-          </div>
+            </Button>
+          </Card>
         </div>
       </div>
     );
@@ -863,96 +855,107 @@ export const BusinessDashboard: React.FC<Props> = ({
   const pipelineCount = dashboard.pipeline.count;
 
   return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto bg-slate-50"
-      data-testid="home-dashboard"
-    >
-      <div className="mx-auto w-full max-w-3xl px-3 pb-16 pt-3 sm:px-5 sm:pt-5 space-y-2.5">
-        <header className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Home
-            </h1>
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
-              As at {formatAsAt(dashboard.asAt)} · {sourceLabel(dashboard.source)} · all money
-              ex GST{dashboard.gstPercent ? ` (GST ${dashboard.gstPercent}%)` : ''}
-            </p>
-          </div>
-          {refreshButton}
-        </header>
+    <div className="min-h-0 flex-1 overflow-y-auto bg-paper" data-testid="home-dashboard">
+      <div className="mx-auto w-full max-w-5xl space-y-4 px-3 pb-16 pt-4 sm:px-4 md:space-y-6 md:px-6 md:pt-6">
+        <PageHeader
+          title="Business"
+          description={`As at ${formatAsAt(dashboard.asAt)} · ${sourceLabel(dashboard.source)} · all money ex GST${dashboard.gstPercent ? ` (GST ${dashboard.gstPercent}%)` : ''}`}
+          actions={refreshButton}
+        />
 
-        {error && usingCache && (
+        {error && usingCache ? (
           <div
-            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800"
+            className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5"
             data-testid="home-offline-banner"
           >
-            Showing the last saved numbers from this device. Refresh when you have a connection.
-            {error ? ` (${error})` : ''}
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <StatusChip tone="due">Offline</StatusChip>
+              <p className="text-xs leading-4 text-ink-2">
+                Showing the last saved numbers from this device. Refresh when you have a
+                connection.
+                {error ? ` (${error})` : ''}
+              </p>
+            </div>
           </div>
-        )}
+        ) : null}
 
-        {dashboard.notes.length > 0 && !incomplete && (
+        {dashboard.notes.length > 0 && !incomplete ? (
           <div
-            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-800 space-y-1"
+            className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5"
             data-testid="home-notes"
           >
-            {dashboard.notes.map((note) => (
-              <p key={note}>{note}</p>
-            ))}
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <StatusChip tone="due">Note</StatusChip>
+              {dashboard.notes.map((note) => (
+                <p key={note} className="text-xs leading-4 text-ink-2">
+                  {note}
+                </p>
+              ))}
+            </div>
           </div>
-        )}
+        ) : null}
 
-        {quoteFacts && quoteFacts.missing > 0 && (
+        {quoteFacts && quoteFacts.missing > 0 ? (
           <div
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[11px] leading-snug text-amber-900 space-y-1.5"
+            className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-3"
             data-testid="home-quote-facts-note"
           >
-            <p className="font-bold">Some quote data is missing</p>
-            <p>
-              {quoteFacts.missing} quote{quoteFacts.missing === 1 ? '' : 's'}{' '}
-              {quoteFacts.missing === 1 ? 'was' : 'were'} saved before quote facts were
-              added. A $0 in Pipeline, Won or Gross profit may be missing data, not a real
-              zero.
-            </p>
-            {quoteFacts.fillable > 0 && isAdmin && (
-              <button
-                type="button"
-                onClick={() => void handleFillQuoteFacts()}
-                disabled={fillBusy}
-                data-testid="home-fill-quote-facts"
-                className="rounded-lg border border-amber-400 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-              >
-                {fillBusy
-                  ? 'Filling…'
-                  : `Fill ${quoteFacts.fillable} quote fact${
-                      quoteFacts.fillable === 1 ? '' : 's'
-                    }`}
-              </button>
-            )}
-            {quoteFacts.fillable > 0 && !isAdmin && (
-              <p>Ask an admin to fill them.</p>
-            )}
-            {quoteFacts.unfillable > 0 && (
-              <p>
-                {quoteFacts.unfillable} cannot be filled from saved data. Open and save
-                each quote once.
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <StatusChip tone="due">Quote data missing</StatusChip>
+              <p className="text-sm font-semibold leading-5 text-ink">Some quote data is missing</p>
+              <p className="text-xs leading-4 text-ink-2">
+                {quoteFacts.missing} quote{quoteFacts.missing === 1 ? '' : 's'}{' '}
+                {quoteFacts.missing === 1 ? 'was' : 'were'} saved before quote facts were added.
+                A $0 in Pipeline, Won or Gross profit may be missing data, not a real zero.
               </p>
-            )}
-            {fillError && <p className="font-semibold text-rose-700">{fillError}</p>}
+              {quoteFacts.fillable > 0 && isAdmin ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleFillQuoteFacts()}
+                  disabled={fillBusy}
+                  data-testid="home-fill-quote-facts"
+                >
+                  {fillBusy
+                    ? 'Filling…'
+                    : `Fill ${quoteFacts.fillable} quote fact${
+                        quoteFacts.fillable === 1 ? '' : 's'
+                      }`}
+                </Button>
+              ) : null}
+              {quoteFacts.fillable > 0 && !isAdmin ? (
+                <p className="text-xs leading-4 text-ink-2">Ask an admin to fill them.</p>
+              ) : null}
+              {quoteFacts.unfillable > 0 ? (
+                <p className="text-xs leading-4 text-ink-2">
+                  {quoteFacts.unfillable} cannot be filled from saved data. Open and save each
+                  quote once.
+                </p>
+              ) : null}
+              {fillError ? (
+                <p className="text-xs font-semibold leading-4 text-danger">{fillError}</p>
+              ) : null}
+            </div>
           </div>
-        )}
+        ) : null}
 
-        {fillMessage && (
+        {fillMessage ? (
           <div
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800"
+            className="flex items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5"
             data-testid="home-fill-result"
           >
-            {fillMessage}
+            <div className="min-w-0 flex-1 space-y-1">
+              <StatusChip tone="done">Done</StatusChip>
+              <p className="text-xs font-semibold leading-4 text-ink-2">{fillMessage}</p>
+            </div>
           </div>
-        )}
+        ) : null}
 
         {/* Money at the top */}
-        <section aria-label="Money this month" className="grid grid-cols-2 gap-2">
+        <section aria-label="Money this month" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           <MoneyTile
             cardKey="pipeline"
             label="Pipeline"
@@ -1013,11 +1016,11 @@ export const BusinessDashboard: React.FC<Props> = ({
         </section>
 
         {/* Work in hand */}
-        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        <Card padded={false}>
+          <h2 className="border-b border-line px-3 py-3 text-sm font-semibold leading-5 text-ink md:px-4">
             Work in hand
           </h2>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             <ShortListCard
               cardKey="onSiteThisWeek"
               title="On site this week"
@@ -1068,14 +1071,14 @@ export const BusinessDashboard: React.FC<Props> = ({
               onOpenRow={openRow}
             />
           </div>
-        </section>
+        </Card>
 
         {/* Quotes and follow-ups */}
-        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        <Card padded={false}>
+          <h2 className="border-b border-line px-3 py-3 text-sm font-semibold leading-5 text-ink md:px-4">
             Quotes &amp; follow-ups
           </h2>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             <ShortListCard
               cardKey="quotesWaiting"
               title="Waiting on the client"
@@ -1106,14 +1109,14 @@ export const BusinessDashboard: React.FC<Props> = ({
               onOpenRow={openRow}
             />
           </div>
-        </section>
+        </Card>
 
         {/* Purchasing */}
-        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        <Card padded={false}>
+          <h2 className="border-b border-line px-3 py-3 text-sm font-semibold leading-5 text-ink md:px-4">
             Purchasing
           </h2>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             <ShortListCard
               cardKey="posAwaiting"
               title="POs awaiting receipt"
@@ -1139,14 +1142,14 @@ export const BusinessDashboard: React.FC<Props> = ({
               onOpenRow={openRow}
             />
           </div>
-        </section>
+        </Card>
 
         {/* Sales */}
-        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <h2 className="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        <Card padded={false}>
+          <h2 className="border-b border-line px-3 py-3 text-sm font-semibold leading-5 text-ink md:px-4">
             Sales
           </h2>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             <ShortListCard
               cardKey="salesAwaiting"
               title="Sales orders awaiting the client"
@@ -1172,125 +1175,116 @@ export const BusinessDashboard: React.FC<Props> = ({
               onOpenRow={openRow}
             />
           </div>
-        </section>
+        </Card>
 
         {/* GP trend */}
         <GpTrendCard dashboard={dashboard} onOpen={() => setOpenCard('gpTrend')} />
 
-        {refreshing && (
-          <p className="text-center text-[10px] text-slate-400" data-testid="home-updating">
+        {refreshing ? (
+          <p className="text-center text-xs text-muted" data-testid="home-updating">
             Updating…
           </p>
-        )}
+        ) : null}
       </div>
 
-      {openCard && detail && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
-          onClick={() => setOpenCard(null)}
+      {openCard && detail ? (
+        <BottomSheet
+          open
+          onClose={() => setOpenCard(null)}
+          title={detail.title}
+          description={detail.valueLine}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={detail.title}
-            data-testid="home-detail-sheet"
-            className="w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-bold leading-tight text-slate-900">
-                  {detail.title}
-                </h2>
-                <p className="mt-0.5 text-[11px] font-medium text-slate-600">
-                  {detail.valueLine}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpenCard(null)}
-                data-testid="home-detail-close"
-                aria-label="Close list"
-                className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="px-4 py-3 space-y-3">
-              <p className="text-xs leading-snug text-slate-600">{detail.meaning}</p>
-              {detail.note && (
-                <p className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] leading-snug text-slate-600">
-                  {detail.note}
-                </p>
-              )}
-              {detailRowCount === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-xs leading-snug text-slate-500">
-                  {detail.empty}
-                </p>
-              ) : (
-                detail.sections.map((section, index) => (
-                  <div key={section.label || `section-${index}`}>
-                    {section.label && (
-                      <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                        {section.label}
-                      </h3>
-                    )}
-                    {section.rows.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">{section.empty}</p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {section.rows.map((row) => (
-                          <button
-                            key={row.key}
-                            type="button"
-                            disabled={!row.target}
-                            onClick={() => row.target && openTarget(row.target)}
-                            data-testid={`home-detail-row-${row.key}`}
-                            className={`w-full text-left rounded-xl border p-2.5 flex items-start justify-between gap-2 ${
-                              row.tone === 'warning'
-                                ? 'border-amber-200 bg-amber-50/50'
-                                : 'border-slate-200 bg-white'
-                            } ${row.target ? 'hover:bg-slate-50 cursor-pointer' : 'cursor-default'}`}
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-xs font-semibold leading-snug text-slate-900">
+          <div data-testid="home-detail-sheet" className="space-y-4">
+            <p className="text-xs leading-4 text-ink-2">{detail.meaning}</p>
+            {detail.note ? (
+              <p className="rounded-md bg-raised px-3 py-2 text-xs leading-4 text-ink-2">
+                {detail.note}
+              </p>
+            ) : null}
+            {detailRowCount === 0 ? (
+              <EmptyState title={detail.empty} />
+            ) : (
+              detail.sections.map((section, index) => (
+                <section key={section.label || `section-${index}`} className="space-y-2">
+                  {section.label ? (
+                    <h3 className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted md:text-[11px]">
+                      {section.label}
+                    </h3>
+                  ) : null}
+                  {section.rows.length === 0 ? (
+                    <p className="text-xs leading-4 text-muted">{section.empty}</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {section.rows.map((row) => (
+                        <button
+                          key={row.key}
+                          type="button"
+                          disabled={!row.target}
+                          onClick={() => row.target && openTarget(row.target)}
+                          data-testid={`home-detail-row-${row.key}`}
+                          className={`flex min-h-[44px] w-full items-start justify-between gap-3 rounded-md border bg-surface p-3 text-left transition-colors ${
+                            row.tone === 'warning' ? 'border-warning/40' : 'border-line'
+                          } ${
+                            row.target ? 'cursor-pointer hover:bg-raised' : 'cursor-default'
+                          } ${UI_FOCUS_RING}`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {row.tone === 'warning' ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                                />
+                              ) : null}
+                              <span className="block text-xs font-semibold leading-4 text-ink">
                                 {row.title}
                               </span>
-                              {row.subtitle && (
-                                <span className="block text-[11px] leading-snug text-slate-500 break-words">
-                                  {row.subtitle}
-                                </span>
-                              )}
-                              <span className="mt-0.5 block text-[11px] leading-snug text-slate-600">
-                                {row.detail}
+                            </span>
+                            {row.subtitle ? (
+                              <span className="mt-0.5 block break-words text-xs leading-4 text-muted">
+                                {row.subtitle}
                               </span>
+                            ) : null}
+                            <span className="mt-1 block text-xs leading-4 text-ink-2">
+                              {row.detail}
                             </span>
-                            <span className="shrink-0 text-right">
-                              {row.right && (
-                                <span className="block text-[11px] font-bold tabular-nums text-slate-900">
-                                  {row.right}
-                                </span>
-                              )}
-                              {row.rightSub && (
-                                <span className="block text-[10px] tabular-nums text-slate-500">
-                                  {row.rightSub}
-                                </span>
-                              )}
-                              {row.target && (
-                                <ChevronRight className="w-3.5 h-3.5 text-slate-400 ml-auto mt-1" />
-                              )}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            {row.right ? (
+                              <span className="block font-mono text-xs font-semibold leading-4 tabular-nums text-ink">
+                                {row.right}
+                              </span>
+                            ) : null}
+                            {row.rightSub ? (
+                              <span className="block font-mono text-xs leading-4 tabular-nums text-muted">
+                                {row.rightSub}
+                              </span>
+                            ) : null}
+                            {row.target ? (
+                              <ChevronRight
+                                aria-hidden="true"
+                                className="ml-auto mt-1 h-3.5 w-3.5 text-muted"
+                              />
+                            ) : null}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              ))
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => setOpenCard(null)}
+              data-testid="home-detail-close"
+              className="w-full sm:w-auto"
+            >
+              Close
+            </Button>
           </div>
-        </div>
-      )}
+        </BottomSheet>
+      ) : null}
     </div>
   );
 };

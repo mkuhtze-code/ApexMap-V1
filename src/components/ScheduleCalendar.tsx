@@ -19,12 +19,8 @@ import {
   WORKING_DAY_LABELS
 } from '../lib/companySettings';
 import { buildJobSignal, JobSignal, JobSignalSeverity } from '../ops/signals';
-import {
-  BENCH_BORDERS,
-  BENCH_FOCUS_RING,
-  BENCH_SURFACES,
-  BENCH_TEXT
-} from '../ui/tokens';
+import { UI_FOCUS_RING } from '../ui/tokens';
+import { Button, IconButton } from '../ui/primitives';
 import {
   LensEmptyState,
   SignalMetaItem,
@@ -45,13 +41,13 @@ type ScheduleViewMode = 'week_grid' | 'crew_lanes' | 'list';
 type ScheduleSeverityFilter = 'all' | JobSignalSeverity | 'crane_logistics';
 
 const EVENT_TYPE_DOT_CLASS: Record<string, string> = {
-  'HIAB Crane Delivery': 'bg-indigo-400',
-  'Scaffold Inspection': 'bg-amber-400',
-  'Rollforming Start': 'bg-sky-400',
-  'Underlay Dry-In': 'bg-cyan-400',
-  'Council Inspection': 'bg-emerald-400',
-  'PS3 Handover': 'bg-teal-400',
-  Default: 'bg-slate-400'
+  'HIAB Crane Delivery': 'bg-warning',
+  'Scaffold Inspection': 'bg-muted',
+  'Rollforming Start': 'bg-cobalt',
+  'Underlay Dry-In': 'bg-muted',
+  'Council Inspection': 'bg-muted',
+  'PS3 Handover': 'bg-success',
+  Default: 'bg-muted'
 };
 
 export const ScheduleCalendar: React.FC<Props> = ({
@@ -362,43 +358,43 @@ export const ScheduleCalendar: React.FC<Props> = ({
   };
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${BENCH_SURFACES.canvas} ${BENCH_TEXT.primary} overflow-hidden`}>
+    <div className={`flex-1 min-h-0 flex flex-col bg-paper text-ink overflow-hidden`}>
       {/* Thin Operational Schedule Toolbar */}
-      <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} px-3 sm:px-4 py-2 shrink-0 space-y-2`}>
+      <div className={`bg-surface border-b border-line px-3 sm:px-4 py-2 shrink-0 space-y-2`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             {headerSwitcher}
-            <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs ${BENCH_TEXT.numeric}`}>
-              <span className="text-sm font-semibold tracking-tight text-white font-sans">
+            <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums`}>
+              <span className="text-sm font-semibold tracking-tight text-ink font-sans">
                 Schedule
               </span>
-              <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className={BENCH_TEXT.secondary}>{filteredEvents.length} events</span>
+              <span className="text-muted" aria-hidden="true">·</span>
+              <span className="text-ink-2">{filteredEvents.length} events</span>
               {blockedEventsCount > 0 && (
                 <>
-                  <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span className="text-rose-300 font-semibold">
+                  <span className="text-muted" aria-hidden="true">·</span>
+                  <span className="text-danger font-semibold">
                     {blockedEventsCount} blocked
                   </span>
                 </>
               )}
               {attentionEventsCount > 0 && (
                 <>
-                  <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span className="text-amber-300 font-semibold">
+                  <span className="text-muted" aria-hidden="true">·</span>
+                  <span className="text-warning font-semibold">
                     {attentionEventsCount} attention
                   </span>
                 </>
               )}
-              <span className="hidden lg:inline text-slate-600" aria-hidden="true">·</span>
-              <span className={`hidden lg:inline ${BENCH_TEXT.muted}`}>
+              <span className="hidden lg:inline text-muted" aria-hidden="true">·</span>
+              <span className={`hidden lg:inline text-muted`}>
                 {companySettings.schedule.dayStart}–{companySettings.schedule.dayEnd} ({companySettings.schedule.defaultDurationHours}h)
               </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className={`flex items-center ${BENCH_SURFACES.surface} p-0.5 rounded-lg border ${BENCH_BORDERS.hairline}`}>
+            <div className={`flex items-center bg-sunken p-0.5 rounded-md border border-line`}>
               {(
                 [
                   { id: 'week_grid', label: 'Week' },
@@ -412,8 +408,8 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   onClick={() => setViewMode(tab.id)}
                   className={`min-h-[38px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     viewMode === tab.id
-                      ? 'bg-sky-600/25 text-white border border-sky-500/45'
-                      : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
+                      ? 'bg-cobalt-tint text-cobalt border border-cobalt/30'
+                      : `text-ink-2 hover:text-ink border border-transparent`
                   }`}
                 >
                   {tab.label}
@@ -421,24 +417,25 @@ export const ScheduleCalendar: React.FC<Props> = ({
               ))}
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => setIsAddEventOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-[32px] bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+              className="gap-1.5"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus aria-hidden="true" className="h-3.5 w-3.5" />
               <span>Add Event</span>
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Week Navigation + Filters */}
-        <div className={`pt-2 border-t ${BENCH_BORDERS.subtle} flex flex-col lg:flex-row lg:items-center justify-between gap-2`}>
+        <div className={`pt-2 border-t border-line flex flex-col lg:flex-row lg:items-center justify-between gap-2`}>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCurrentWeekOffset((prev) => prev - 1)}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg ${BENCH_TEXT.secondary} hover:text-white transition-colors cursor-pointer`}
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center bg-surface hover:bg-raised border border-line rounded-md text-ink-2 hover:text-ink transition-colors cursor-pointer`}
               title="Previous Week"
               aria-label="Previous Week"
             >
@@ -448,7 +445,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setCurrentWeekOffset(0)}
-              className={`px-2.5 min-h-[40px] sm:min-h-[32px] text-xs font-semibold ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg text-slate-200 cursor-pointer`}
+              className={`px-2.5 min-h-[40px] sm:min-h-[32px] text-xs font-semibold bg-surface hover:bg-raised border border-line rounded-md text-ink-2 cursor-pointer`}
             >
               This Week
             </button>
@@ -456,14 +453,14 @@ export const ScheduleCalendar: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setCurrentWeekOffset((prev) => prev + 1)}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center ${BENCH_SURFACES.surface} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg ${BENCH_TEXT.secondary} hover:text-white transition-colors cursor-pointer`}
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center bg-surface hover:bg-raised border border-line rounded-md text-ink-2 hover:text-ink transition-colors cursor-pointer`}
               title="Next Week"
               aria-label="Next Week"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
 
-            <span className={`text-xs font-semibold text-slate-200 ml-1 ${BENCH_TEXT.numeric}`}>
+            <span className={`text-xs font-semibold text-ink-2 ml-1 font-mono tabular-nums`}>
               {weekDays[0].dayNumber} {weekDays[0].monthName} – {weekDays[6].dayNumber}{' '}
               {weekDays[6].monthName} {weekDays[6].date.getFullYear()}
             </span>
@@ -482,10 +479,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 key={btn.id}
                 type="button"
                 onClick={() => setSeverityFilter(btn.id)}
-                className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg text-xs font-medium cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
+                className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-md text-xs font-medium cursor-pointer border transition-colors ${UI_FOCUS_RING} ${
                   severityFilter === btn.id
-                    ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                    : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
+                    ? `bg-cobalt-tint border-cobalt text-cobalt`
+                    : `bg-surface border-line text-ink-2 hover:text-ink`
                 }`}
               >
                 {btn.label}
@@ -493,14 +490,14 @@ export const ScheduleCalendar: React.FC<Props> = ({
             ))}
 
             <div className="relative flex-1 sm:flex-initial min-w-[150px]">
-              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${BENCH_TEXT.muted} pointer-events-none`} />
+              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none`} />
               <input
                 type="text"
                 placeholder="Search job or site..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search scheduled events"
-                className={`w-full sm:w-44 min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
+                className={`w-full sm:w-44 min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-2.5 bg-surface border border-line rounded-md text-xs text-ink placeholder:text-muted focus:outline-none focus:border-cobalt`}
               />
             </div>
 
@@ -508,7 +505,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
               value={selectedCrewFilter}
               onChange={(e) => setSelectedCrewFilter(e.target.value)}
               aria-label="Filter by crew"
-              className={`min-h-[40px] sm:min-h-0 sm:h-8 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
+              className={`min-h-[40px] sm:min-h-0 sm:h-8 bg-surface border border-line rounded-md px-2 text-xs font-medium text-ink-2 focus:outline-none focus:border-cobalt cursor-pointer`}
             >
               <option value="all">All Crew</option>
               {teamMembers.map((m) => (
@@ -522,7 +519,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
               value={selectedTypeFilter}
               onChange={(e) => setSelectedTypeFilter(e.target.value)}
               aria-label="Filter by event type"
-              className={`min-h-[40px] sm:min-h-0 sm:h-8 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
+              className={`min-h-[40px] sm:min-h-0 sm:h-8 bg-surface border border-line rounded-md px-2 text-xs font-medium text-ink-2 focus:outline-none focus:border-cobalt cursor-pointer`}
             >
               <option value="all">All Types</option>
               {activeEventTypes.map((et) => (
@@ -540,44 +537,45 @@ export const ScheduleCalendar: React.FC<Props> = ({
         <div className="max-w-[1600px] mx-auto">
           {/* 1. WEEK GRID */}
           {viewMode === 'week_grid' && (
-            <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
-              {weekDays.map((day) => {
+            <div className="overflow-x-auto pb-2">
+              <div className="grid grid-cols-1 gap-2.5 md:min-w-[1110px] md:grid-cols-[repeat(7,minmax(150px,1fr))]">
+                {weekDays.map((day) => {
                 const dayEvents = eventsByDate[day.isoDate] || [];
                 return (
                   <div
                     key={day.isoDate}
-                    className={`flex flex-col rounded-xl border transition-colors ${
+                    className={`flex flex-col rounded-lg border transition-colors ${
                       day.isToday
-                        ? 'bg-sky-950/20 border-sky-500/50'
+                        ? 'bg-cobalt-tint/40 border-cobalt'
                         : !day.isWorkingDay
-                        ? `${BENCH_SURFACES.chrome} ${BENCH_BORDERS.subtle} opacity-75`
-                        : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline}`
+                        ? `bg-surface border-line opacity-75`
+                        : `bg-surface border-line`
                     }`}
                   >
                     {/* Day Header */}
                     <div
                       className={`px-2.5 py-2 border-b flex items-center justify-between text-xs ${
                         day.isToday
-                          ? 'bg-sky-950/40 border-sky-500/35'
-                          : `${BENCH_SURFACES.chrome} ${BENCH_BORDERS.subtle}`
+                          ? 'bg-cobalt-tint border-cobalt/30'
+                          : `bg-surface border-line`
                       }`}
                     >
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="font-semibold text-white uppercase tracking-wide text-[11px]">
+                      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span className="font-semibold text-ink uppercase tracking-wide text-xs">
                           {day.dayName}
                         </span>
-                        <span className={`text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric}`}>
+                        <span className={`text-xs text-muted font-mono tabular-nums`}>
                           {day.dayNumber} {day.monthName}
                         </span>
                         {!day.isWorkingDay && (
-                          <span className={`text-[10px] ${BENCH_TEXT.muted}`}>· Off</span>
+                          <span className={`text-xs text-muted`}>· Off</span>
+                        )}
+                        {day.isToday && (
+                          <span className="text-xs font-semibold text-cobalt uppercase tracking-wider">
+                            Today
+                          </span>
                         )}
                       </div>
-                      {day.isToday && (
-                        <span className="text-[10px] font-semibold text-sky-300 uppercase tracking-wider">
-                          Today
-                        </span>
-                      )}
                     </div>
 
                     {/* Day Events */}
@@ -605,16 +603,16 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                     onOpenProjectDetails(project.id);
                                   }
                                 }}
-                                className={`p-2 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800/80 border ${
+                                className={`p-2 rounded-lg bg-surface hover:bg-raised border ${
                                   signal?.severity === 'blocked'
-                                    ? 'border-rose-500/45'
-                                    : BENCH_BORDERS.hairline
-                                } text-xs space-y-1 transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+                                    ? 'border-danger/40'
+                                    : 'border-line'
+                                } text-xs space-y-1 transition-colors cursor-pointer ${UI_FOCUS_RING}`}
                               >
                                 <div className="flex items-center justify-between gap-1.5">
                                   <span className="inline-flex items-center gap-1.5 min-w-0">
                                     <span className={`w-1.5 h-1.5 rounded-[2px] shrink-0 ${typeDot}`} />
-                                    <span className={`text-[11px] font-medium ${BENCH_TEXT.secondary} truncate`}>
+                                    <span className={`text-xs font-medium text-ink-2 truncate`}>
                                       {event.type}
                                     </span>
                                   </span>
@@ -626,7 +624,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                         e.stopPropagation();
                                         openEditEventModal(event, project);
                                       }}
-                                      className={`min-h-[32px] min-w-[32px] sm:min-h-[22px] sm:min-w-[22px] inline-flex items-center justify-center rounded ${BENCH_TEXT.muted} hover:text-white hover:bg-slate-700/60 cursor-pointer`}
+                                      className={`min-h-[32px] min-w-[32px] sm:min-h-[22px] sm:min-w-[22px] inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-raised cursor-pointer`}
                                       title="Reschedule & logistics"
                                       aria-label={`Reschedule ${event.title}`}
                                     >
@@ -635,13 +633,13 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                   )}
                                 </div>
 
-                                <div className="font-semibold text-white line-clamp-2 leading-tight">
+                                <div className="font-semibold text-ink line-clamp-2 leading-tight">
                                   {event.title}
                                 </div>
 
                                 {project && (
-                                  <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11px]">
-                                    <span className={`${BENCH_TEXT.numeric} text-sky-300 truncate`}>
+                                  <div className="flex items-center justify-between gap-1.5 pt-0.5 text-xs">
+                                    <span className={`font-mono tabular-nums text-cobalt truncate`}>
                                       {project.projectNumber}
                                     </span>
                                     {signal && (
@@ -655,13 +653,13 @@ export const ScheduleCalendar: React.FC<Props> = ({
 
                                 {(signal?.deliveryLabel || signal?.logisticsFlags.missingDeliveryMethod) && (
                                   <div
-                                    className={`text-[10px] truncate ${
+                                    className={`text-xs truncate ${
                                       signal.logisticsFlags.missingSiteAccessNote ||
                                       signal.logisticsFlags.missingDeliveryMethod
-                                        ? 'text-amber-300'
+                                        ? 'text-warning'
                                         : signal.logisticsFlags.requiresCrane
-                                        ? 'text-sky-300'
-                                        : BENCH_TEXT.secondary
+                                        ? 'text-cobalt'
+                                        : 'text-ink-2'
                                     }`}
                                   >
                                     {signal.deliveryLabel
@@ -675,7 +673,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                 )}
 
                                 {event.crewAssigned && event.crewAssigned.length > 0 && (
-                                  <div className={`text-[10px] ${BENCH_TEXT.muted} pt-1 border-t ${BENCH_BORDERS.subtle} truncate`}>
+                                  <div className={`text-xs text-muted pt-1 border-t border-line truncate`}>
                                     {event.crewAssigned.map((c) => c.split(' ')[0]).join(' · ')}
                                   </div>
                                 )}
@@ -683,7 +681,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             );
                           })
                         ) : (
-                          <div className={`h-full flex items-center justify-center text-center py-4 text-[11px] ${BENCH_TEXT.muted}`}>
+                          <div className={`h-full flex items-center justify-center text-center py-4 text-xs text-muted`}>
                             No site events
                           </div>
                         )}
@@ -695,14 +693,15 @@ export const ScheduleCalendar: React.FC<Props> = ({
                           setEventDate(day.isoDate);
                           setIsAddEventOpen(true);
                         }}
-                        className={`w-full min-h-[38px] sm:min-h-[26px] text-[11px] font-medium ${BENCH_TEXT.muted} hover:text-white hover:bg-slate-800/70 rounded-md border border-dashed ${BENCH_BORDERS.hairline} transition-colors cursor-pointer`}
+                        className={`w-full min-h-[38px] sm:min-h-[26px] text-xs font-medium text-muted hover:text-ink hover:bg-raised rounded-md border border-dashed border-line transition-colors cursor-pointer`}
                       >
                         + Add Event
                       </button>
                     </div>
                   </div>
                 );
-              })}
+                })}
+              </div>
             </div>
           )}
 
@@ -725,18 +724,18 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   return (
                     <div
                       key={member.id}
-                      className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden`}
+                      className={`bg-surface border border-line rounded-lg overflow-hidden`}
                     >
-                      <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.subtle} px-3 py-2 flex items-center justify-between`}>
+                      <div className={`bg-surface border-b border-line px-3 py-2 flex items-center justify-between`}>
                         <div>
-                          <div className="text-xs font-semibold text-white">{member.name}</div>
-                          <div className={`text-[11px] ${BENCH_TEXT.muted}`}>{member.role}</div>
+                          <div className="text-xs font-semibold text-ink">{member.name}</div>
+                          <div className={`text-xs text-muted`}>{member.role}</div>
                         </div>
-                        <span className={`text-xs ${BENCH_TEXT.numeric} ${BENCH_TEXT.secondary}`}>
+                        <span className={`text-xs font-mono tabular-nums text-ink-2`}>
                           {memberWeekEvents.length}
                         </span>
                       </div>
-                      <div className="divide-y divide-[color:var(--bench-border-subtle)]">
+                      <div className="divide-y divide-line">
                         {memberWeekEvents.length > 0 ? (
                           memberWeekEvents.map(({ event, project, signal, day }) => (
                             <div
@@ -750,28 +749,28 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                   onOpenProjectDetails(project.id);
                                 }
                               }}
-                              className="min-h-[52px] px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-800/60"
+                              className="min-h-[52px] px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-raised"
                             >
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-white truncate">
+                                <div className="text-xs font-semibold text-ink truncate">
                                   {event.title}
                                 </div>
-                                <div className={`text-[11px] ${BENCH_TEXT.secondary} flex flex-wrap items-center gap-x-1.5`}>
-                                  <span className={BENCH_TEXT.numeric}>
+                                <div className={`text-xs text-ink-2 flex flex-wrap items-center gap-x-1.5`}>
+                                  <span className="font-mono tabular-nums">
                                     {day.dayName} {day.dayNumber} {day.monthName}
                                   </span>
                                   {project && (
                                     <>
-                                      <span className="text-slate-600">·</span>
-                                      <span className={`${BENCH_TEXT.numeric} text-sky-300`}>
+                                      <span className="text-muted">·</span>
+                                      <span className={`font-mono tabular-nums text-cobalt`}>
                                         {project.projectNumber}
                                       </span>
                                     </>
                                   )}
                                   {signal?.deliveryLabel && (
                                     <>
-                                      <span className="text-slate-600">·</span>
-                                      <span className={signal.logisticsFlags.missingSiteAccessNote ? 'text-amber-300' : BENCH_TEXT.muted}>
+                                      <span className="text-muted">·</span>
+                                      <span className={signal.logisticsFlags.missingSiteAccessNote ? 'text-warning' : 'text-muted'}>
                                         {signal.deliveryLabel}
                                       </span>
                                     </>
@@ -787,7 +786,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             </div>
                           ))
                         ) : (
-                          <div className={`px-3 py-3 text-[11px] ${BENCH_TEXT.muted}`}>
+                          <div className={`px-3 py-3 text-xs text-muted`}>
                             Available this week
                           </div>
                         )}
@@ -798,33 +797,33 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               {/* Desktop Crew Table */}
-              <div className={`hidden md:block ${BENCH_SURFACES.surface} rounded-xl border ${BENCH_BORDERS.hairline} overflow-hidden`}>
+              <div className={`hidden md:block bg-surface rounded-lg border border-line overflow-hidden`}>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse min-w-[850px]">
                     <thead>
-                      <tr className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary}`}>
-                        <th className="p-3 font-semibold text-white w-48 shrink-0">Crew Member</th>
+                      <tr className={`bg-surface border-b border-line text-ink-2`}>
+                        <th className="p-3 font-semibold text-ink w-48 shrink-0">Crew Member</th>
                         {weekDays.map((d) => (
                           <th
                             key={d.isoDate}
                             className={`p-2.5 text-center font-semibold ${
-                              d.isToday ? 'bg-sky-950/35 text-sky-200' : ''
+                              d.isToday ? 'bg-cobalt-tint text-cobalt' : ''
                             }`}
                           >
-                            <div className="text-[11px] uppercase tracking-wide">{d.dayName}</div>
-                            <div className={`text-[10px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} font-normal`}>
+                            <div className="text-xs uppercase tracking-wide">{d.dayName}</div>
+                            <div className={`text-xs text-muted font-mono tabular-nums font-normal`}>
                               {d.dayNumber} {d.monthName}
                             </div>
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[color:var(--bench-border-subtle)]">
+                    <tbody className="divide-y divide-line">
                       {teamMembers.map((member) => (
-                        <tr key={member.id} className="hover:bg-slate-800/35 transition-colors">
-                          <td className={`p-3 align-top border-r ${BENCH_BORDERS.subtle}`}>
-                            <div className="font-semibold text-white text-xs">{member.name}</div>
-                            <div className={`text-[11px] ${BENCH_TEXT.muted}`}>{member.role}</div>
+                        <tr key={member.id} className="hover:bg-raised transition-colors">
+                          <td className={`p-3 align-top border-r border-line`}>
+                            <div className="font-semibold text-ink text-xs">{member.name}</div>
+                            <div className={`text-xs text-muted`}>{member.role}</div>
                           </td>
 
                           {weekDays.map((d) => {
@@ -837,8 +836,8 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             return (
                               <td
                                 key={d.isoDate}
-                                className={`p-2 align-top border-r ${BENCH_BORDERS.subtle} last:border-0 ${
-                                  d.isToday ? 'bg-sky-950/15' : ''
+                                className={`p-2 align-top border-r border-line last:border-0 ${
+                                  d.isToday ? 'bg-cobalt-tint/40' : ''
                                 }`}
                               >
                                 {dayEvents.length > 0 ? (
@@ -857,18 +856,18 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                             onOpenProjectDetails(project.id);
                                           }
                                         }}
-                                        className={`p-1.5 ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${
+                                        className={`p-1.5 bg-surface hover:bg-raised border ${
                                           signal?.severity === 'blocked'
-                                            ? 'border-rose-500/45'
-                                            : BENCH_BORDERS.hairline
-                                        } rounded-lg text-[11px] cursor-pointer space-y-0.5 ${BENCH_FOCUS_RING}`}
+                                            ? 'border-danger/40'
+                                            : 'border-line'
+                                        } rounded-lg text-xs cursor-pointer space-y-0.5 ${UI_FOCUS_RING}`}
                                         title={project ? `${event.title} (${project.title})` : event.title}
                                       >
-                                        <div className="font-semibold text-white truncate">
+                                        <div className="font-semibold text-ink truncate">
                                           {event.title}
                                         </div>
                                         <div className="flex items-center justify-between gap-1">
-                                          <span className={`${BENCH_TEXT.muted} ${BENCH_TEXT.numeric} truncate`}>
+                                          <span className={`text-muted font-mono tabular-nums truncate`}>
                                             {project?.projectNumber || event.type}
                                           </span>
                                           {signal && (
@@ -882,7 +881,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                     ))}
                                   </div>
                                 ) : (
-                                  <span className={`text-[10px] ${BENCH_TEXT.muted} block text-center py-2`}>
+                                  <span className={`text-xs text-muted block text-center py-2`}>
                                     —
                                   </span>
                                 )}
@@ -902,7 +901,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
           {viewMode === 'list' && (
             <>
               {filteredEvents.length > 0 ? (
-                <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden divide-y divide-[color:var(--bench-border-subtle)]`}>
+                <div className={`bg-surface border border-line rounded-lg overflow-hidden divide-y divide-line`}>
                   {filteredEvents.map(({ event, project, signal }) => {
                     const metaItems: SignalMetaItem[] = [
                       { key: 'date', text: event.date, mono: true, tone: 'accent' },
@@ -970,7 +969,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                 e.stopPropagation();
                                 openEditEventModal(event, project);
                               }}
-                              className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-xs font-medium ${BENCH_TEXT.secondary} hover:text-white inline-flex items-center gap-1 cursor-pointer ${BENCH_FOCUS_RING}`}
+                              className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-md bg-surface hover:bg-raised border border-line text-xs font-medium text-ink-2 hover:text-ink inline-flex items-center gap-1 cursor-pointer ${UI_FOCUS_RING}`}
                             >
                               <Clock className="w-3.5 h-3.5" />
                               <span>Edit / Logistics</span>
@@ -1005,37 +1004,32 @@ export const ScheduleCalendar: React.FC<Props> = ({
       {/* MODAL: ADD SITE SCHEDULE EVENT */}
       {isAddEventOpen && (
         <div
-          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 bg-ink/40 z-50 flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsAddEventOpen(false)}
         >
           <div
-            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100`}
+            className={`bg-surface rounded-xl max-w-lg w-full p-5 space-y-4 shadow-overlay border border-line text-ink`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
+            <div className={`flex items-center justify-between border-b border-line pb-3`}>
               <div className="flex items-center gap-2">
-                <CalendarIcon className="w-4 h-4 text-sky-400" />
-                <h3 className="text-sm font-semibold text-white">Schedule Trade Event</h3>
+                <CalendarIcon className="w-4 h-4 text-cobalt" />
+                <h3 className="text-sm font-semibold text-ink">Schedule Trade Event</h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsAddEventOpen(false)}
-                aria-label="Close modal"
-                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <IconButton label="Close modal" size="sm" onClick={() => setIsAddEventOpen(false)}>
+                <X aria-hidden="true" className="h-4 w-4" />
+              </IconButton>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Target Job
                 </label>
                 <select
                   value={targetProjectId}
                   onChange={(e) => setTargetProjectId(e.target.value)}
-                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-medium text-white focus:outline-none focus:border-sky-500`}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 font-medium text-ink focus:outline-none focus:border-cobalt`}
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1046,7 +1040,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Event Title
                 </label>
                 <input
@@ -1054,13 +1048,13 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   placeholder="e.g. HIAB Crane Tray Lift onto South Roof Pitch"
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
-                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 font-semibold text-ink placeholder:text-muted focus:outline-none focus:border-cobalt`}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                     Event Type
                   </label>
                   <select
@@ -1076,7 +1070,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                         setEventNotes(companySettings.delivery.defaultSiteAccessNote);
                       }
                     }}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
+                    className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 text-ink focus:outline-none focus:border-cobalt`}
                   >
                     {activeEventTypes.map((et) => (
                       <option key={et.id} value={et.id}>
@@ -1087,23 +1081,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                  <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                     Date
                   </label>
                   <input
                     type="date"
                     value={eventDate}
                     onChange={(e) => setEventDate(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                    className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 font-mono tabular-nums text-ink focus:outline-none focus:border-cobalt`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Assign Crew ({companySettings.schedule.defaultDurationHours}h default block)
                 </label>
-                <div className={`grid grid-cols-2 gap-2 ${BENCH_SURFACES.surface} p-2.5 rounded-lg border ${BENCH_BORDERS.hairline}`}>
+                <div className={`grid grid-cols-2 gap-2 bg-surface p-2.5 rounded-md border border-line`}>
                   {Array.from(
                     new Set([
                       ...companySettings.schedule.crewLabels,
@@ -1117,7 +1111,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                     return (
                       <label
                         key={label}
-                        className="flex items-center gap-2 cursor-pointer text-slate-200 min-h-[32px]"
+                        className="flex items-center gap-2 cursor-pointer text-ink-2 min-h-[32px]"
                       >
                         <input
                           type="checkbox"
@@ -1129,7 +1123,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                               setAssignedCrew((prev) => prev.filter((n) => n !== label));
                             }
                           }}
-                          className="rounded text-sky-500 focus:ring-sky-500"
+                          className="rounded text-cobalt focus:ring-brand"
                         />
                         <span className="truncate">{display}</span>
                       </label>
@@ -1139,7 +1133,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Site Notes / Instructions
                 </label>
                 <textarea
@@ -1147,23 +1141,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   placeholder="e.g. Traffic management approved for 07:30 AM arrival"
                   value={eventNotes}
                   onChange={(e) => setEventNotes(e.target.value)}
-                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
+                  className={`w-full bg-surface border border-line rounded-md p-2.5 text-ink placeholder:text-muted focus:outline-none focus:border-cobalt`}
                 />
               </div>
             </div>
 
-            <div className={`flex justify-end gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
+            <div className={`flex justify-end gap-2 pt-2 border-t border-line`}>
               <button
                 type="button"
                 onClick={() => setIsAddEventOpen(false)}
-                className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
+                className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-md border border-line text-ink-2 hover:text-ink text-xs font-semibold hover:bg-raised cursor-pointer`}
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleCreateEvent}
-                className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+                className={`min-h-[44px] sm:min-h-[34px] px-4 bg-cobalt hover:bg-cobalt-hover text-white rounded-md text-xs font-semibold transition-colors cursor-pointer ${UI_FOCUS_RING}`}
               >
                 Save Schedule Event
               </button>
@@ -1175,28 +1169,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
       {/* MODAL: EDIT / RESCHEDULE EVENT & LOGISTICS */}
       {editingEvent && (
         <div
-          className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 bg-ink/40 z-50 flex items-center justify-center p-3 sm:p-4"
           onClick={() => setEditingEvent(null)}
         >
           <div
-            className={`${BENCH_SURFACES.elevated} rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl border ${BENCH_BORDERS.hairline} text-slate-100 max-h-[90vh] overflow-y-auto`}
+            className={`bg-surface rounded-xl max-w-lg w-full p-5 space-y-4 shadow-overlay border border-line text-ink max-h-[90vh] overflow-y-auto`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className={`flex items-center justify-between border-b ${BENCH_BORDERS.subtle} pb-3`}>
-              <h3 className="text-sm font-semibold text-white">Edit Event &amp; Job Logistics</h3>
-              <button
-                type="button"
-                onClick={() => setEditingEvent(null)}
-                aria-label="Close modal"
-                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div className={`flex items-center justify-between border-b border-line pb-3`}>
+              <h3 className="text-sm font-semibold text-ink">Edit Event &amp; Job Logistics</h3>
+              <IconButton label="Close modal" size="sm" onClick={() => setEditingEvent(null)}>
+                <X aria-hidden="true" className="h-4 w-4" />
+              </IconButton>
             </div>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Event Title
                 </label>
                 <input
@@ -1208,12 +1197,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
                       event: { ...editingEvent.event, title: e.target.value }
                     })
                   }
-                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 font-semibold text-white focus:outline-none focus:border-sky-500`}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 font-semibold text-ink focus:outline-none focus:border-cobalt`}
                 />
               </div>
 
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Event Date
                 </label>
                 <input
@@ -1225,23 +1214,23 @@ export const ScheduleCalendar: React.FC<Props> = ({
                       event: { ...editingEvent.event, date: e.target.value }
                     })
                   }
-                  className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                  className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 font-mono tabular-nums text-ink focus:outline-none focus:border-cobalt`}
                 />
               </div>
 
               {editingEvent.projectId && (
-                <div className={`pt-2.5 border-t ${BENCH_BORDERS.subtle} space-y-2.5`}>
+                <div className={`pt-2.5 border-t border-line space-y-2.5`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`text-[11px] font-semibold uppercase tracking-wide text-sky-300`}>
+                    <span className={`text-xs font-semibold uppercase tracking-wide text-cobalt`}>
                       Job Delivery &amp; Key Checkpoints
                     </span>
-                    <span className={`text-[10px] ${BENCH_TEXT.muted}`}>
+                    <span className={`text-xs text-muted`}>
                       Lead {companySettings.rollForming.defaultLeadDays} working days
                     </span>
                   </div>
 
                   <div>
-                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                       Delivery Method
                     </label>
                     <select
@@ -1260,7 +1249,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                               : editingEvent.siteAccessNote
                         });
                       }}
-                      className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white focus:outline-none focus:border-sky-500`}
+                      className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 text-ink focus:outline-none focus:border-cobalt`}
                     >
                       <option value="">Unassigned</option>
                       {enabledDeliveryMethods.map((method) => (
@@ -1275,7 +1264,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase`}>
+                        <label className={`text-xs font-semibold text-ink-2 uppercase`}>
                           Roll-form Due
                         </label>
                         {editingEvent.deliveryDate && (
@@ -1291,7 +1280,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                 )
                               })
                             }
-                            className="text-[10px] text-sky-300 hover:text-white cursor-pointer"
+                            className="text-xs text-cobalt hover:text-ink cursor-pointer"
                           >
                             Auto (-{companySettings.rollForming.defaultLeadDays}d)
                           </button>
@@ -1306,12 +1295,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             rollFormDueDate: e.target.value
                           })
                         }
-                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                        className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2 font-mono tabular-nums text-ink focus:outline-none focus:border-cobalt`}
                       />
                     </div>
 
                     <div>
-                      <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                      <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                         Delivery Date
                       </label>
                       <input
@@ -1323,12 +1312,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             deliveryDate: e.target.value
                           })
                         }
-                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                        className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2 font-mono tabular-nums text-ink focus:outline-none focus:border-cobalt`}
                       />
                     </div>
 
                     <div>
-                      <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                      <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                         Install Start
                       </label>
                       <input
@@ -1340,13 +1329,13 @@ export const ScheduleCalendar: React.FC<Props> = ({
                             installStartDate: e.target.value
                           })
                         }
-                        className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 ${BENCH_TEXT.numeric} text-white focus:outline-none focus:border-sky-500`}
+                        className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2 font-mono tabular-nums text-ink focus:outline-none focus:border-cobalt`}
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                    <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                       Site Access / Crane Note
                     </label>
                     <input
@@ -1359,14 +1348,14 @@ export const ScheduleCalendar: React.FC<Props> = ({
                           siteAccessNote: e.target.value
                         })
                       }
-                      className={`w-full min-h-[44px] sm:min-h-[36px] ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
+                      className={`w-full min-h-[44px] sm:min-h-[36px] bg-surface border border-line rounded-md px-2.5 text-ink placeholder:text-muted focus:outline-none focus:border-cobalt`}
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className={`text-[11px] font-semibold ${BENCH_TEXT.secondary} uppercase block mb-1`}>
+                <label className={`text-xs font-semibold text-ink-2 uppercase block mb-1`}>
                   Event Notes
                 </label>
                 <textarea
@@ -1378,12 +1367,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
                       event: { ...editingEvent.event, notes: e.target.value }
                     })
                   }
-                  className={`w-full ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg p-2.5 text-white focus:outline-none focus:border-sky-500`}
+                  className={`w-full bg-surface border border-line rounded-md p-2.5 text-ink focus:outline-none focus:border-cobalt`}
                 />
               </div>
             </div>
 
-            <div className={`flex flex-wrap justify-between items-center gap-2 pt-2 border-t ${BENCH_BORDERS.subtle}`}>
+            <div className={`flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-line`}>
               {editingEvent.projectId && (
                 <button
                   type="button"
@@ -1391,7 +1380,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                     onOpenProjectDetails(editingEvent.projectId);
                     setEditingEvent(null);
                   }}
-                  className="text-xs font-semibold text-sky-300 hover:text-white flex items-center gap-1 cursor-pointer min-h-[36px]"
+                  className="text-xs font-semibold text-cobalt hover:text-ink flex items-center gap-1 cursor-pointer min-h-[36px]"
                 >
                   <span>Open Job</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1402,14 +1391,14 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setEditingEvent(null)}
-                  className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer`}
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 rounded-md border border-line text-ink-2 hover:text-ink text-xs font-semibold hover:bg-raised cursor-pointer`}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveRescheduledEvent}
-                  className={`min-h-[44px] sm:min-h-[34px] px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
+                  className={`min-h-[44px] sm:min-h-[34px] px-4 bg-cobalt hover:bg-cobalt-hover text-white rounded-md text-xs font-semibold transition-colors cursor-pointer ${UI_FOCUS_RING}`}
                 >
                   Save Changes
                 </button>

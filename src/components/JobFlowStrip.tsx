@@ -11,16 +11,13 @@ interface Props {
 
 /**
  * The one visible job line: Map -> Price -> Quote -> Order.
- * Display only. Works on light job bars and dark job list cards.
+ * Display only. Light job bars and job cards.
  */
 export const JobFlowStrip: React.FC<Props> = ({
   steps,
-  tone = 'dark',
   size = 'md',
   className = ''
 }) => {
-  const dark = tone === 'dark';
-
   return (
     <ol
       aria-label="Job progress: Map, Price, Quote, Order"
@@ -30,29 +27,8 @@ export const JobFlowStrip: React.FC<Props> = ({
         const done = step.state === 'done';
         const active = step.state === 'current';
 
-        const barClass = dark
-          ? done
-            ? 'bg-emerald-400'
-            : active
-            ? 'bg-sky-400'
-            : 'bg-slate-700'
-          : done
-          ? 'bg-success'
-          : active
-          ? 'bg-cobalt'
-          : 'bg-line';
-
-        const labelClass = dark
-          ? done
-            ? 'text-slate-300'
-            : active
-            ? 'text-white'
-            : 'text-slate-500'
-          : done
-          ? 'text-ink-2'
-          : active
-          ? 'text-ink'
-          : 'text-muted';
+        const barClass = done ? 'bg-success' : active ? 'bg-cobalt' : 'bg-line';
+        const labelClass = done ? 'text-ink-2' : active ? 'text-ink' : 'text-muted';
 
         return (
           <li
@@ -60,7 +36,7 @@ export const JobFlowStrip: React.FC<Props> = ({
             aria-current={active ? 'step' : undefined}
             className="min-w-0"
           >
-            <span aria-hidden="true" className={`block h-1.5 rounded-full ${barClass}`} />
+            <span aria-hidden="true" className={`block h-1.5 rounded ${barClass}`} />
             <span
               className={`mt-1 flex items-center gap-1 leading-none ${
                 size === 'sm' ? 'text-[11px]' : 'text-xs'

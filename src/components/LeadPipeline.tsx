@@ -26,7 +26,6 @@ import {
   Search,
   Settings,
   Sparkles,
-  Users,
   X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -43,12 +42,18 @@ import {
   LeadSignal
 } from '../ops/signals';
 import {
-  BENCH_BORDERS,
-  BENCH_FOCUS_RING,
-  BENCH_SAFE_AREA,
-  BENCH_SURFACES,
-  BENCH_TEXT
-} from '../ui/tokens';
+  Button,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  ModalFooter,
+  PageHeader,
+  Select,
+  StatusChip,
+  cn
+} from '../ui/primitives';
+import { UI_ELEVATION, UI_FOCUS_RING, UI_SAFE_AREA } from '../ui/tokens';
 import {
   inspectorDrawerVariants,
   inspectorMobileSheetVariants,
@@ -58,8 +63,7 @@ import {
   LensEmptyState,
   SignalMetaItem,
   SignalNodeCard,
-  SignalNodeRow,
-  SignalSeverityMark
+  SignalNodeRow
 } from './ops/SignalNodeRow';
 
 interface Props {
@@ -361,87 +365,77 @@ export const LeadPipeline: React.FC<Props> = ({
   };
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${BENCH_SURFACES.canvas} ${BENCH_TEXT.primary} overflow-hidden`}>
-      {/* Thin Operational Toolbar */}
-      <div className={`${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} px-3 sm:px-4 py-2 shrink-0 space-y-2`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-7 h-7 rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center shrink-0`}>
-              <Users className="w-3.5 h-3.5 text-emerald-400" />
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-              <h1 className="text-sm font-semibold text-white tracking-tight">Leads</h1>
-              <div className={`text-xs ${BENCH_TEXT.numeric} ${BENCH_TEXT.secondary} flex flex-wrap items-center gap-x-1.5`}>
-                <span>{filteredEntries.length} enquiries</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-slate-200">{formatNZD(totalPipelineNZD)}</span>
-                <span aria-hidden="true" className="hidden sm:inline text-slate-600">·</span>
-                <span className={`hidden sm:inline ${BENCH_TEXT.muted}`}>
-                  {totalAreaM2.toLocaleString()} m²
-                </span>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
+      <div className="shrink-0 border-b border-line bg-surface px-3 py-3 sm:px-4">
+        <PageHeader
+          title="Leads"
+          description={
+            <span className="font-mono tabular-nums">
+              {filteredEntries.length} enquiries · {formatNZD(totalPipelineNZD)} ·{' '}
+              {totalAreaM2.toLocaleString()} m²
+            </span>
+          }
+          actions={
+            <>
+              <div className="inline-flex items-center rounded-md border border-line bg-raised p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('kanban')}
+                  aria-pressed={viewMode === 'kanban'}
+                  className={cn(
+                    'inline-flex h-11 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors md:h-8',
+                    viewMode === 'kanban'
+                      ? 'bg-cobalt-tint text-cobalt'
+                      : 'text-ink-2 hover:bg-surface hover:text-ink',
+                    UI_FOCUS_RING
+                  )}
+                >
+                  <Kanban aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Board</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  aria-pressed={viewMode === 'list'}
+                  className={cn(
+                    'inline-flex h-11 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors md:h-8',
+                    viewMode === 'list'
+                      ? 'bg-cobalt-tint text-cobalt'
+                      : 'text-ink-2 hover:bg-surface hover:text-ink',
+                    UI_FOCUS_RING
+                  )}
+                >
+                  <List aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>List</span>
+                </button>
               </div>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className={`inline-flex items-center ${BENCH_SURFACES.surface} p-0.5 rounded-lg border ${BENCH_BORDERS.hairline}`}>
-              <button
-                type="button"
-                onClick={() => setViewMode('kanban')}
-                className={`min-h-[38px] sm:min-h-[30px] flex items-center gap-1 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === 'kanban'
-                    ? 'bg-sky-600/25 text-white border border-sky-500/45'
-                    : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
-                }`}
-              >
-                <Kanban className="w-3.5 h-3.5" />
-                <span>Board</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`min-h-[38px] sm:min-h-[30px] flex items-center gap-1 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-sky-600/25 text-white border border-sky-500/45'
-                    : `${BENCH_TEXT.secondary} hover:text-white border border-transparent`
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-                <span>List</span>
-              </button>
-            </div>
+              {onOpenSettings && (
+                <IconButton label="Open lead settings" size="sm" onClick={onOpenSettings}>
+                  <Settings aria-hidden="true" className="h-4 w-4" />
+                </IconButton>
+              )}
 
-            {onOpenSettings && (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                title="Open lead settings"
-                aria-label="Open lead settings"
-                className={`min-h-[38px] sm:min-h-[30px] inline-flex items-center justify-center px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:text-white cursor-pointer ${BENCH_FOCUS_RING}`}
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            )}
+              {canCreate && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setLeadError(null);
+                    setIsAddModalOpen(true);
+                  }}
+                >
+                  <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>New Enquiry</span>
+                </Button>
+              )}
+            </>
+          }
+        />
 
-            {canCreate && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLeadError(null);
-                  setIsAddModalOpen(true);
-                }}
-                className={`min-h-[44px] sm:min-h-[32px] inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${BENCH_FOCUS_RING}`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Enquiry</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className={`pt-2 border-t ${BENCH_BORDERS.subtle} flex flex-wrap items-center justify-between gap-2`}>
-          <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-            <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto">
               {filterButtons.map((btn) => {
                 const active = filterMode === btn.id;
                 return (
@@ -449,14 +443,22 @@ export const LeadPipeline: React.FC<Props> = ({
                     key={btn.id}
                     type="button"
                     onClick={() => setFilterMode(btn.id)}
-                    className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap cursor-pointer border transition-colors ${BENCH_FOCUS_RING} ${
+                    aria-pressed={active}
+                    className={cn(
+                      'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition-colors md:h-9',
                       active
-                        ? `bg-sky-600/20 ${BENCH_BORDERS.active} text-white`
-                        : `${BENCH_SURFACES.surface} ${BENCH_BORDERS.hairline} ${BENCH_TEXT.secondary} hover:text-white`
-                    }`}
+                        ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                      UI_FOCUS_RING
+                    )}
                   >
                     <span>{btn.label}</span>
-                    <span className={`${BENCH_TEXT.numeric} text-[11px] ${active ? 'text-sky-300' : BENCH_TEXT.muted}`}>
+                    <span
+                      className={cn(
+                        'font-mono tabular-nums',
+                        active ? 'text-cobalt' : 'text-muted'
+                      )}
+                    >
                       {btn.count}
                     </span>
                   </button>
@@ -464,41 +466,49 @@ export const LeadPipeline: React.FC<Props> = ({
               })}
             </div>
 
-            <div className="relative flex-1 min-w-[160px] max-w-xs">
-              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${BENCH_TEXT.muted} pointer-events-none`} />
-              <input
+            <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+              />
+              <Input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Filter client, architect, address..."
                 aria-label="Filter leads"
-                className={`w-full min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-7 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
+                className="pl-8 pr-8 text-xs"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                  className={cn(
+                    'absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink',
+                    UI_FOCUS_RING
+                  )}
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
 
-            <select
-              value={regionFilter}
-              onChange={(e) => setRegionFilter(e.target.value)}
-              aria-label="Filter by region"
-              className={`min-h-[40px] sm:min-h-0 sm:h-8 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg px-2 text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer`}
-            >
-              <option value="all">All Regions</option>
-              {companySettings.companyProfile.regionsServed.map((reg) => (
-                <option key={reg} value={reg}>
-                  {reg}
-                </option>
-              ))}
-            </select>
+            <div className="w-44 shrink-0">
+              <Select
+                value={regionFilter}
+                onChange={(e) => setRegionFilter(e.target.value)}
+                aria-label="Filter by region"
+                className="text-xs"
+              >
+                <option value="all">All Regions</option>
+                {companySettings.companyProfile.regionsServed.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
             {(searchTerm || regionFilter !== 'all' || filterMode !== 'all') && (
               <button
@@ -508,24 +518,27 @@ export const LeadPipeline: React.FC<Props> = ({
                   setRegionFilter('all');
                   setFilterMode('all');
                 }}
-                className="min-h-[36px] sm:min-h-0 text-xs text-sky-300 hover:text-white px-2 cursor-pointer"
+                className={cn(
+                  'inline-flex h-11 items-center px-2 text-xs font-semibold text-cobalt hover:underline md:h-9',
+                  UI_FOCUS_RING
+                )}
               >
                 Clear
               </button>
             )}
           </div>
 
-          <span className={`text-[11px] ${BENCH_TEXT.muted} ${BENCH_TEXT.numeric}`}>
+          <span className="font-mono text-xs tabular-nums text-muted">
             {filteredEntries.length}/{leads.length}
           </span>
         </div>
       </div>
 
       {/* BOARD OR LIST */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
-        <div className="max-w-[1600px] mx-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+        <div className="mx-auto max-w-[1600px]">
           {viewMode === 'kanban' ? (
-            <div className="flex flex-col md:flex-row gap-2.5 md:overflow-x-auto pb-2">
+            <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
               {STAGES.map((stage) => {
                 const stageEntries = filteredEntries.filter(
                   ({ lead }) => lead.stage === stage.key
@@ -534,27 +547,45 @@ export const LeadPipeline: React.FC<Props> = ({
                   (acc, { lead }) => acc + lead.estimatedValueNZD,
                   0
                 );
+                const blockedCount = stageEntries.filter(
+                  ({ signal }) => signal.severity === 'blocked'
+                ).length;
+                const attentionCount = stageEntries.filter(
+                  ({ signal }) => signal.severity === 'attention'
+                ).length;
 
                 return (
                   <div
                     key={stage.key}
-                    className={`w-full md:w-72 md:flex-shrink-0 ${BENCH_SURFACES.surface} rounded-xl p-2 flex flex-col md:max-h-[calc(100dvh-215px)] border ${BENCH_BORDERS.hairline}`}
+                    className="flex w-full flex-col rounded-lg border border-line bg-surface p-3 md:max-h-[calc(100dvh-260px)] md:w-72 md:flex-shrink-0"
                   >
-                    <div className={`px-1.5 pb-2 mb-2 border-b ${BENCH_BORDERS.subtle} flex items-center justify-between gap-2`}>
+                    <div className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
                       <div className="min-w-0">
-                        <h2 className="text-xs font-semibold text-white truncate">
+                        <h2 className="truncate text-sm font-semibold leading-5 text-ink">
                           {stage.label}
                         </h2>
-                        <span className={`text-[11px] ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted}`}>
+                        <span className="font-mono text-xs tabular-nums text-muted">
                           {formatNZD(stageTotal)}
                         </span>
                       </div>
-                      <span className={`text-xs ${BENCH_TEXT.numeric} font-semibold ${BENCH_TEXT.secondary}`}>
-                        {stageEntries.length}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {blockedCount > 0 && (
+                          <StatusChip tone="blocked" showDot={false}>
+                            {blockedCount}
+                          </StatusChip>
+                        )}
+                        {attentionCount > 0 && (
+                          <StatusChip tone="due" showDot={false}>
+                            {attentionCount}
+                          </StatusChip>
+                        )}
+                        <span className="font-mono text-xs font-semibold tabular-nums text-ink-2">
+                          {stageEntries.length}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
                       {stageEntries.map(({ lead, signal }) => (
                         <SignalNodeCard
                           key={lead.id}
@@ -587,10 +618,13 @@ export const LeadPipeline: React.FC<Props> = ({
                                     e.stopPropagation();
                                     openLinkedJobOrganism(signal);
                                   }}
-                                  className={`min-h-[40px] sm:min-h-[26px] px-2 rounded-md text-[11px] font-semibold text-emerald-300 hover:text-white hover:bg-emerald-950/70 inline-flex items-center gap-1 cursor-pointer ${BENCH_FOCUS_RING}`}
+                                  className={cn(
+                                    'inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink md:min-h-[32px]',
+                                    UI_FOCUS_RING
+                                  )}
                                   title="Open linked Job workspace"
                                 >
-                                  <Building className="w-3 h-3" />
+                                  <Building aria-hidden="true" className="h-3 w-3" />
                                   <span>Job</span>
                                 </button>
                               )}
@@ -600,10 +634,13 @@ export const LeadPipeline: React.FC<Props> = ({
                                   e.stopPropagation();
                                   onCreateQuoteFromLead(lead);
                                 }}
-                                className={`min-h-[40px] sm:min-h-[26px] px-2 rounded-md text-[11px] font-semibold text-sky-300 hover:text-white hover:bg-sky-600/20 inline-flex items-center gap-1 cursor-pointer ${BENCH_FOCUS_RING}`}
+                                className={cn(
+                                  'inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-cobalt hover:bg-cobalt-tint md:min-h-[32px]',
+                                  UI_FOCUS_RING
+                                )}
                                 title="Generate Quote Takeoff from this enquiry"
                               >
-                                <Sparkles className="w-3 h-3" />
+                                <Sparkles aria-hidden="true" className="h-3 w-3" />
                                 <span>Quote →</span>
                               </button>
                             </div>
@@ -612,9 +649,7 @@ export const LeadPipeline: React.FC<Props> = ({
                       ))}
 
                       {stageEntries.length === 0 && (
-                        <div className={`py-3 text-center text-[11px] ${BENCH_TEXT.muted}`}>
-                          Empty
-                        </div>
+                        <div className="py-3 text-center text-xs text-muted">Empty</div>
                       )}
                     </div>
                   </div>
@@ -622,7 +657,7 @@ export const LeadPipeline: React.FC<Props> = ({
               })}
             </div>
           ) : filteredEntries.length > 0 ? (
-            <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl overflow-hidden divide-y divide-[color:var(--bench-border-subtle)]`}>
+            <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
               {filteredEntries.map(({ lead, signal }) => (
                 <SignalNodeRow
                   key={lead.id}
@@ -642,17 +677,18 @@ export const LeadPipeline: React.FC<Props> = ({
                   onSelect={() => setSelectedLead(lead)}
                   trailingControls={
                     signal.linkedJobId && onFocusProject ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={(e) => {
                           e.stopPropagation();
                           openLinkedJobOrganism(signal);
                         }}
-                        className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-xs font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer ${BENCH_FOCUS_RING}`}
+                        className="min-h-[44px] md:min-h-[32px]"
                       >
-                        <Building className="w-3.5 h-3.5" />
+                        <Building aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>Open Job</span>
-                      </button>
+                      </Button>
                     ) : undefined
                   }
                   actionLabel="Quote"
@@ -674,7 +710,7 @@ export const LeadPipeline: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* LEVEL-2 LEAD SHEET DRAWER (Dark Telemetry Sheet) */}
+      {/* LEVEL-2 LEAD SHEET DRAWER */}
       <AnimatePresence>
         {selectedLead && (
           <motion.div
@@ -682,7 +718,7 @@ export const LeadPipeline: React.FC<Props> = ({
             initial={reduced ? false : 'closed'}
             animate="open"
             exit={reduced ? undefined : 'closed'}
-            className="fixed inset-0 z-50 bg-slate-950/75 flex items-end md:items-stretch md:justify-end"
+            className="fixed inset-0 z-50 flex items-end bg-ink/40 md:items-stretch md:justify-end"
             onClick={() => setSelectedLead(null)}
           >
             <motion.div
@@ -694,164 +730,166 @@ export const LeadPipeline: React.FC<Props> = ({
               initial={reduced ? false : 'closed'}
               animate="open"
               exit={reduced ? undefined : 'closed'}
-              className={`w-full md:max-w-lg max-h-[88dvh] md:max-h-none md:h-full ${BENCH_SURFACES.elevated} border-t md:border-t-0 md:border-l ${BENCH_BORDERS.hairline} rounded-t-2xl md:rounded-none flex flex-col overflow-hidden text-slate-100`}
+              className={cn(
+                'flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-xl border-t border-line bg-surface text-ink md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-l md:border-t-0',
+                UI_ELEVATION.overlay
+              )}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Drag Handle (Mobile) */}
-              <div className="md:hidden pt-2 flex justify-center shrink-0">
-                <div className="w-10 h-1 bg-slate-600 rounded-full" />
+              <div className="flex shrink-0 justify-center pt-2 md:hidden">
+                <div className="h-1 w-10 rounded-full bg-line-strong" />
               </div>
 
-              {/* Drawer Header */}
-              <div className={`px-4 py-3.5 border-b ${BENCH_BORDERS.subtle} ${BENCH_SURFACES.chrome} flex items-start justify-between gap-3 shrink-0`}>
+              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3.5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     {selectedLeadSignal && (
-                      <SignalSeverityMark
-                        severity={selectedLeadSignal.severity}
-                        label={selectedLeadSignal.severityLabel}
-                      />
+                      <StatusChip
+                        tone={
+                          selectedLeadSignal.severity === 'blocked'
+                            ? 'blocked'
+                            : selectedLeadSignal.severity === 'attention'
+                            ? 'due'
+                            : 'done'
+                        }
+                      >
+                        {selectedLeadSignal.severityLabel}
+                      </StatusChip>
                     )}
-                    <span className="text-slate-600" aria-hidden="true">·</span>
-                    <span className={`${BENCH_TEXT.muted} truncate`}>
-                      {selectedLead.region || 'NZ'}
-                    </span>
+                    <span className="text-muted" aria-hidden="true">·</span>
+                    <span className="truncate text-muted">{selectedLead.region || 'NZ'}</span>
                   </div>
-                  <h2 className="text-base font-semibold text-white mt-0.5 truncate">
+                  <h2 className="mt-1 truncate text-base font-semibold text-ink">
                     {selectedLead.clientName}
                   </h2>
-                  <p className={`text-xs ${BENCH_TEXT.secondary} truncate`}>
-                    {selectedLead.projectAddress}
-                  </p>
+                  <p className="truncate text-xs text-ink-2">{selectedLead.projectAddress}</p>
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  label="Close lead details"
+                  size="sm"
                   onClick={() => setSelectedLead(null)}
-                  aria-label="Close lead details"
-                  className={`min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer shrink-0`}
                 >
-                  <X className="w-4 h-4" />
-                </button>
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </IconButton>
               </div>
 
-              {/* Drawer Content */}
-              <div className={`p-4 space-y-4 flex-1 overflow-y-auto overscroll-contain text-xs ${BENCH_SAFE_AREA.bottomSheet}`}>
-                {/* Linked Job Organism Jump */}
+              <div
+                className={cn(
+                  'flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-4 text-xs',
+                  UI_SAFE_AREA.bottomSheet
+                )}
+              >
                 {selectedLeadSignal?.linkedJobId && onFocusProject && (
-                  <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-raised p-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-emerald-200">
+                      <div className="text-xs font-semibold text-ink">
                         Linked Job · {selectedLeadSignal.linkedJobNumber}
                       </div>
-                      <div className="text-[11px] text-emerald-300/80 truncate">
+                      <div className="truncate text-xs text-muted">
                         Next: {selectedLeadSignal.nextAction.label}
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => openLinkedJobOrganism(selectedLeadSignal)}
-                      className={`min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer ${BENCH_FOCUS_RING}`}
                     >
-                      <Building className="w-3.5 h-3.5" />
+                      <Building aria-hidden="true" className="h-3.5 w-3.5" />
                       <span>Open Job</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 )}
 
-                {/* Pipeline Action Zone */}
-                <div className={`${BENCH_SURFACES.surface} p-3 rounded-xl border ${BENCH_BORDERS.hairline} space-y-2.5`}>
-                  <div className="flex items-center justify-between">
-                    <span className={BENCH_TEXT.secondary}>Pipeline Stage</span>
-                    <span className="font-mono font-semibold text-white">
+                <div className="space-y-2.5 rounded-lg border border-line bg-surface p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-ink-2">Pipeline stage</span>
+                    <span className="font-mono text-xs font-semibold text-ink">
                       {selectedLeadSignal?.stageLabel || selectedLead.stage.replace('_', ' ')}
                     </span>
                   </div>
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <button
-                      type="button"
+                  <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={() => onCreateQuoteFromLead(selectedLead)}
-                      className={`min-h-[44px] sm:min-h-[34px] flex-1 px-3 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
+                      className="flex-1"
                     >
-                      <FileText className="w-3.5 h-3.5" />
+                      <FileText aria-hidden="true" className="h-3.5 w-3.5" />
                       <span>Create Quote from Lead</span>
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleStageAdvance(selectedLead)}
-                      className={`min-h-[44px] sm:min-h-[34px] px-3 text-xs font-semibold text-slate-100 ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} rounded-lg flex items-center justify-center gap-1 cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
                     >
                       <span>Advance Stage</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
 
-                {/* Scope & Specifications */}
                 <div className="space-y-2">
-                  <h3 className={`font-semibold ${BENCH_TEXT.secondary} uppercase tracking-wider text-[11px]`}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Scope &amp; Specification
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Architect / Builder</span>
-                      <span className="font-semibold text-white mt-0.5 block truncate">
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Architect / Builder</span>
+                      <span className="mt-0.5 block truncate text-sm font-semibold text-ink">
                         {selectedLead.companyOrArchitect || 'Direct Client'}
                       </span>
                     </div>
-
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Estimated Value</span>
-                      <span className={`font-semibold text-white mt-0.5 block ${BENCH_TEXT.numeric}`}>
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Estimated Value</span>
+                      <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-ink">
                         {formatNZD(selectedLead.estimatedValueNZD)}
                       </span>
                     </div>
-
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Profile Preferred</span>
-                      <span className="font-semibold text-white mt-0.5 block truncate">
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Profile Preferred</span>
+                      <span className="mt-0.5 block truncate text-sm font-semibold text-ink">
                         {selectedLead.profilePreferred}
                       </span>
                     </div>
-
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Material</span>
-                      <span className="font-semibold text-white mt-0.5 block truncate">
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Material</span>
+                      <span className="mt-0.5 block truncate text-sm font-semibold text-ink">
                         {selectedLead.materialPreferred}
                       </span>
                     </div>
-
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Roof Area &amp; Pitch</span>
-                      <span className={`font-semibold text-white mt-0.5 block ${BENCH_TEXT.numeric}`}>
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Roof Area &amp; Pitch</span>
+                      <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-ink">
                         {selectedLead.roofAreaM2} m² @ {selectedLead.pitchDegrees}°
                       </span>
                     </div>
-
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                      <span className={`${BENCH_TEXT.muted} block text-[11px]`}>Wind &amp; Exposure</span>
-                      <span className="font-semibold text-white mt-0.5 block truncate">
+                    <div className="rounded-lg border border-line bg-raised p-2.5">
+                      <span className="block text-xs text-muted">Wind &amp; Exposure</span>
+                      <span className="mt-0.5 block truncate text-sm font-semibold text-ink">
                         {selectedLead.windZone} · {selectedLead.exposureZone}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Contact Links */}
                 <div className="space-y-2">
-                  <h3 className={`font-semibold ${BENCH_TEXT.secondary} uppercase tracking-wider text-[11px]`}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Contact &amp; Follow-Up
                   </h3>
                   <div className="space-y-1.5">
                     {selectedLead.email && (
-                      <div className={`flex items-center justify-between gap-2 p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Mail className={`w-3.5 h-3.5 ${BENCH_TEXT.muted} shrink-0`} />
-                          <span className="text-slate-200 truncate">{selectedLead.email}</span>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface p-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Mail aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
+                          <span className="truncate text-sm text-ink">{selectedLead.email}</span>
                         </div>
                         <a
                           href={`mailto:${selectedLead.email}`}
-                          className="text-xs font-semibold text-sky-300 hover:text-white shrink-0"
+                          className={cn(
+                            'shrink-0 text-xs font-semibold text-cobalt hover:underline',
+                            UI_FOCUS_RING
+                          )}
                         >
                           Email
                         </a>
@@ -859,31 +897,35 @@ export const LeadPipeline: React.FC<Props> = ({
                     )}
 
                     {selectedLead.phone && (
-                      <div className={`flex items-center justify-between gap-2 p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline}`}>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Phone className={`w-3.5 h-3.5 ${BENCH_TEXT.muted} shrink-0`} />
-                          <span className={`text-slate-200 ${BENCH_TEXT.numeric}`}>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface p-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Phone aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
+                          <span className="font-mono text-sm tabular-nums text-ink">
                             {selectedLead.phone}
                           </span>
                         </div>
                         <a
                           href={`tel:${selectedLead.phone}`}
-                          className="text-xs font-semibold text-sky-300 hover:text-white shrink-0"
+                          className={cn(
+                            'shrink-0 text-xs font-semibold text-cobalt hover:underline',
+                            UI_FOCUS_RING
+                          )}
                         >
                           Call
                         </a>
                       </div>
                     )}
 
-                    <div className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline} flex items-center justify-between ${BENCH_TEXT.secondary}`}>
-                      <div className="flex items-center gap-2">
-                        <Calendar className={`w-3.5 h-3.5 ${BENCH_TEXT.muted}`} />
-                        <span>Next Follow-up Due</span>
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface p-2.5">
+                      <div className="flex items-center gap-2 text-xs text-ink-2">
+                        <Calendar aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+                        <span>Next follow-up due</span>
                       </div>
                       <strong
-                        className={`font-semibold ${BENCH_TEXT.numeric} ${
-                          selectedLeadSignal?.isOverdue ? 'text-rose-300' : 'text-white'
-                        }`}
+                        className={cn(
+                          'font-mono text-xs font-semibold tabular-nums',
+                          selectedLeadSignal?.isOverdue ? 'text-danger' : 'text-ink'
+                        )}
                       >
                         {formatDate(selectedLead.nextFollowUpDate)}
                       </strong>
@@ -891,16 +933,15 @@ export const LeadPipeline: React.FC<Props> = ({
                   </div>
                 </div>
 
-                {/* Notes Timeline */}
                 <div className="space-y-2">
-                  <h3 className={`font-semibold ${BENCH_TEXT.secondary} uppercase tracking-wider text-[11px]`}>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Notes &amp; Timeline
                   </h3>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto">
                     {selectedLead.notes.map((note, index) => (
                       <div
                         key={index}
-                        className={`p-2.5 ${BENCH_SURFACES.surface} rounded-lg border ${BENCH_BORDERS.hairline} text-slate-200 text-xs`}
+                        className="rounded-lg border border-line bg-raised p-2.5 text-xs leading-[18px] text-ink-2"
                       >
                         {note}
                       </div>
@@ -908,7 +949,7 @@ export const LeadPipeline: React.FC<Props> = ({
                   </div>
 
                   <div className="flex gap-2 pt-1">
-                    <input
+                    <Input
                       type="text"
                       value={newNoteText}
                       onChange={(e) => setNewNoteText(e.target.value)}
@@ -916,16 +957,16 @@ export const LeadPipeline: React.FC<Props> = ({
                         if (e.key === 'Enter') handleAddNote();
                       }}
                       placeholder="Add internal note or site update..."
-                      className={`flex-1 min-h-[44px] sm:min-h-[34px] px-3 text-xs ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-sky-500`}
+                      className="min-w-0 flex-1 text-xs"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={handleAddNote}
                       disabled={!newNoteText.trim()}
-                      className={`min-h-[44px] sm:min-h-[34px] px-3 text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white rounded-lg transition-colors cursor-pointer ${BENCH_FOCUS_RING}`}
                     >
                       Add
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -934,199 +975,169 @@ export const LeadPipeline: React.FC<Props> = ({
         )}
       </AnimatePresence>
 
-      {/* LEAN NEW ENQUIRY MODAL (Dark Bench Dialog) */}
-      {isAddModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          onClick={() => setIsAddModalOpen(false)}
-        >
-          <div
-            className={`${BENCH_SURFACES.elevated} rounded-2xl border ${BENCH_BORDERS.hairline} max-w-lg w-full shadow-2xl overflow-hidden text-xs text-slate-100`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={`px-5 py-3.5 border-b ${BENCH_BORDERS.subtle} ${BENCH_SURFACES.chrome} flex items-center justify-between gap-4`}>
-              <div>
-                <h2 className="text-sm font-semibold text-white">New Enquiry</h2>
-                <p className={`text-xs ${BENCH_TEXT.muted} mt-0.5`}>
-                  Capture who, where, and what. Measure and pricing come next.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(false)}
-                aria-label="Close modal"
-                className={`min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg ${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} flex items-center justify-center ${BENCH_TEXT.secondary} hover:text-white cursor-pointer`}
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <Modal
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        title="New Enquiry"
+        description="Capture who, where, and what. Measure and pricing come next."
+        size="md"
+      >
+        <form onSubmit={handleCreateLeadSubmit} className="space-y-4">
+          {!canCreate && (
+            <div className="flex items-center gap-2 rounded-lg border border-line bg-surface p-3 text-xs text-ink-2">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-warning" />
+              <span>Role ({ROLE_LABELS[activeRole]}) cannot create new enquiries.</span>
             </div>
+          )}
 
-            <form onSubmit={handleCreateLeadSubmit} className="p-5 space-y-3.5">
-              {!canCreate && (
-                <div className="p-3 rounded-lg bg-amber-950/60 border border-amber-500/45 text-amber-200 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>
-                    Role ({ROLE_LABELS[activeRole]}) cannot create new enquiries.
-                  </span>
-                </div>
-              )}
+          <Field label="Customer / client name" htmlFor="lead-client-name" required>
+            <Input
+              id="lead-client-name"
+              type="text"
+              required
+              autoFocus
+              placeholder="e.g. John Henderson"
+              value={leadClientName}
+              onChange={(e) => setLeadClientName(e.target.value)}
+            />
+          </Field>
 
-              <div>
-                <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>
-                  Customer / Client Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  placeholder="e.g. John Henderson"
-                  value={leadClientName}
-                  onChange={(e) => setLeadClientName(e.target.value)}
-                  className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                />
-              </div>
+          <Field
+            label="Project name"
+            htmlFor="lead-project-name"
+            hint="Or enter a site address below."
+          >
+            <Input
+              id="lead-project-name"
+              type="text"
+              placeholder="e.g. Omaha Beach House"
+              value={leadProjectName}
+              onChange={(e) => setLeadProjectName(e.target.value)}
+            />
+          </Field>
 
-              <div className="space-y-3">
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>
-                    Project Name <span className={`${BENCH_TEXT.muted} font-normal`}>(or enter site address below)</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Omaha Beach House"
-                    value={leadProjectName}
-                    onChange={(e) => setLeadProjectName(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>
-                    Site Address <span className={`${BENCH_TEXT.muted} font-normal`}>(required if no project name)</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 42 Omaha Drive, Omaha Beach"
-                    value={leadSiteAddress}
-                    onChange={(e) => setLeadSiteAddress(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
-              </div>
+          <Field
+            label="Site address"
+            htmlFor="lead-site-address"
+            hint="Required if there is no project name."
+          >
+            <Input
+              id="lead-site-address"
+              type="text"
+              placeholder="e.g. 42 Omaha Drive, Omaha Beach"
+              value={leadSiteAddress}
+              onChange={(e) => setLeadSiteAddress(e.target.value)}
+            />
+          </Field>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>Phone</label>
-                  <input
-                    type="tel"
-                    placeholder="021 000 0000"
-                    value={leadPhone}
-                    onChange={(e) => setLeadPhone(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>Email</label>
-                  <input
-                    type="email"
-                    placeholder="client@domain.co.nz"
-                    value={leadEmail}
-                    onChange={(e) => setLeadEmail(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-3 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-sky-500`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>
-                  Lead source
-                </label>
-                <select
-                  value={leadSource}
-                  onChange={(e) => setLeadSource(e.target.value)}
-                  className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white focus:outline-none focus:border-sky-500 cursor-pointer`}
-                >
-                  <option value="">Optional</option>
-                  {leadSources.map((source) => (
-                    <option key={source} value={source}>
-                      {source}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>Job Type</label>
-                  <select
-                    value={leadJobType}
-                    onChange={(e) => setLeadJobType(e.target.value)}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white focus:outline-none focus:border-sky-500 cursor-pointer`}
-                  >
-                    <option value="">Optional</option>
-                    {activeJobTypes.map((jt) => (
-                      <option key={jt.id} value={jt.id}>
-                        {jt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>Profile Interest</label>
-                  <select
-                    value={leadProfile}
-                    onChange={(e) => setLeadProfile(e.target.value as RoofingProfile | '')}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white focus:outline-none focus:border-sky-500 cursor-pointer`}
-                  >
-                    <option value="">Undecided</option>
-                    <option value="Archtech Super Seam 38mm">Super Seam 38mm</option>
-                    <option value="Archtech Angle Seam">Angle Seam</option>
-                    <option value="Archtech Double Angle Seam">Double Angle Seam</option>
-                    <option value="Archtech Interlocking Panels">Interlocking Panels</option>
-                    <option value="TRS Corrugate 0.55mm">TRS Corrugate 0.55mm</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={`block ${BENCH_TEXT.secondary} font-medium mb-1`}>Material Interest</label>
-                  <select
-                    value={leadMaterial}
-                    onChange={(e) => setLeadMaterial(e.target.value as CoilMaterial | '')}
-                    className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 ${BENCH_SURFACES.input} border ${BENCH_BORDERS.hairline} rounded-lg text-white focus:outline-none focus:border-sky-500 cursor-pointer`}
-                  >
-                    <option value="">Undecided</option>
-                    <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Vitor+ PVDF</option>
-                    <option value="Kiwicolour® Zenex+ Extreme Coastal">Zenex+ Coastal</option>
-                    <option value="The Roofing Store MagnaFlow®">MagnaFlow®</option>
-                    <option value="VMZinc® Anthra-Zinc">VMZinc®</option>
-                  </select>
-                </div>
-              </div>
-
-              {leadError && (
-                <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/45 text-rose-200">
-                  {leadError}
-                </div>
-              )}
-
-              <div className={`pt-3 border-t ${BENCH_BORDERS.subtle} flex items-center justify-end gap-2`}>
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className={`min-h-[44px] sm:min-h-[34px] px-4 text-xs font-medium ${BENCH_TEXT.secondary} hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap`}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!canCreate}
-                  className={`min-h-[44px] sm:min-h-[34px] px-4 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${BENCH_FOCUS_RING}`}
-                >
-                  Create enquiry
-                </button>
-              </div>
-            </form>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Phone" htmlFor="lead-phone">
+              <Input
+                id="lead-phone"
+                type="tel"
+                placeholder="021 000 0000"
+                value={leadPhone}
+                onChange={(e) => setLeadPhone(e.target.value)}
+              />
+            </Field>
+            <Field label="Email" htmlFor="lead-email">
+              <Input
+                id="lead-email"
+                type="email"
+                placeholder="client@domain.co.nz"
+                value={leadEmail}
+                onChange={(e) => setLeadEmail(e.target.value)}
+              />
+            </Field>
           </div>
-        </div>
-      )}
+
+          <Field label="Lead source" htmlFor="lead-source">
+            <Select
+              id="lead-source"
+              value={leadSource}
+              onChange={(e) => setLeadSource(e.target.value)}
+            >
+              <option value="">Optional</option>
+              {leadSources.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Job type" htmlFor="lead-job-type">
+              <Select
+                id="lead-job-type"
+                value={leadJobType}
+                onChange={(e) => setLeadJobType(e.target.value)}
+              >
+                <option value="">Optional</option>
+                {activeJobTypes.map((jt) => (
+                  <option key={jt.id} value={jt.id}>
+                    {jt.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Profile interest" htmlFor="lead-profile">
+              <Select
+                id="lead-profile"
+                value={leadProfile}
+                onChange={(e) => setLeadProfile(e.target.value as RoofingProfile | '')}
+              >
+                <option value="">Undecided</option>
+                <option value="Archtech Super Seam 38mm">Super Seam 38mm</option>
+                <option value="Archtech Angle Seam">Angle Seam</option>
+                <option value="Archtech Double Angle Seam">Double Angle Seam</option>
+                <option value="Archtech Interlocking Panels">Interlocking Panels</option>
+                <option value="TRS Corrugate 0.55mm">TRS Corrugate 0.55mm</option>
+              </Select>
+            </Field>
+            <Field label="Material interest" htmlFor="lead-material">
+              <Select
+                id="lead-material"
+                value={leadMaterial}
+                onChange={(e) => setLeadMaterial(e.target.value as CoilMaterial | '')}
+              >
+                <option value="">Undecided</option>
+                <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Vitor+ PVDF</option>
+                <option value="Kiwicolour® Zenex+ Extreme Coastal">Zenex+ Coastal</option>
+                <option value="The Roofing Store MagnaFlow®">MagnaFlow®</option>
+                <option value="VMZinc® Anthra-Zinc">VMZinc®</option>
+              </Select>
+            </Field>
+          </div>
+
+          {leadError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/30 bg-danger-tint px-3 py-2 text-xs text-danger"
+            >
+              {leadError}
+            </div>
+          )}
+
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setIsAddModalOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!canCreate}
+              className="w-full sm:w-auto"
+            >
+              Create enquiry
+            </Button>
+          </ModalFooter>
+        </form>
+      </Modal>
     </div>
   );
 };

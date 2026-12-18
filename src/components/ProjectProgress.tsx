@@ -57,6 +57,8 @@ import {
 import { formatDriveFolderUrl } from '../lib/googleDrive';
 import { fetchProjectEvents, fetchProjectMembers } from '../lib/projectsRepository';
 import { resolveProjectScopedQuote } from '../utils/projectScoping';
+import { Button, Field, Input, Modal, ModalFooter, StatusChip, Textarea } from '../ui/primitives';
+import { UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
   projects: Project[];
@@ -179,7 +181,7 @@ export const ProjectProgress: React.FC<Props> = ({
   }, [selectedProject?.id, selectedProject?.jobStage, selectedProject?.roofAreaM2, activeRole]);
 
   if (!selectedProject) {
-    return <div className="p-8 text-center text-slate-500">No jobs available.</div>;
+    return <div className="p-8 text-center text-muted">No jobs available.</div>;
   }
 
   const currentStage: JobWorkflowStage = selectedProject.jobStage || 'enquiry_measure';
@@ -553,7 +555,7 @@ export const ProjectProgress: React.FC<Props> = ({
   return (
     <div className="space-y-3 sm:space-y-4 text-ink">
       {/* JOB HEADER */}
-      <header className="overflow-hidden rounded-lg border border-line bg-surface shadow-[0_1px_2px_rgba(22,24,27,0.04)]">
+      <header className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="flex items-center justify-between gap-2 border-b border-line bg-raised/60 px-3.5 py-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
             {onBackToJobs ? (
@@ -571,22 +573,17 @@ export const ProjectProgress: React.FC<Props> = ({
             <span aria-hidden="true" className="text-line-strong">
               /
             </span>
-            <span className="truncate font-mono text-[11px] font-medium tabular-nums text-muted">
+            <span className="truncate font-mono text-xs font-medium tabular-nums text-muted">
               {selectedProject.projectNumber}
             </span>
-            {jobIsLive && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-tint px-2 py-0.5 text-[11px] font-semibold text-success">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
-                Live job
-              </span>
-            )}
+            {jobIsLive && <StatusChip tone="done">Live job</StatusChip>}
           </div>
 
           <select
             aria-label="Switch active job"
             value={selectedProject.id}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="min-h-9 max-w-[132px] cursor-pointer rounded-md border border-line bg-surface px-2 text-[11px] font-medium text-ink-2 focus:outline-none focus:ring-2 focus:ring-cobalt/30 sm:max-w-xs sm:text-xs"
+            className="min-h-9 max-w-[132px] cursor-pointer rounded-md border border-line bg-surface px-2 text-xs font-medium text-ink-2 focus:outline-none focus:ring-2 focus:ring-cobalt/30 sm:max-w-xs sm:text-xs"
           >
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
@@ -652,13 +649,13 @@ export const ProjectProgress: React.FC<Props> = ({
           <div className="space-y-3 border-t border-line pt-4">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Status
                 </span>
-                <span className="rounded-full bg-cobalt-tint px-2.5 py-1 text-xs font-semibold text-cobalt">
+                <StatusChip tone="info" showDot={false}>
                   {currentStageDef.label}
-                </span>
-                <span className="font-mono text-[11px] tabular-nums text-muted">
+                </StatusChip>
+                <span className="font-mono text-xs tabular-nums text-muted">
                   Stage {stageStepNumber} of {STAGES_LIST.length} · {selectedProject.progressPercent}% complete
                 </span>
               </div>
@@ -723,7 +720,7 @@ export const ProjectProgress: React.FC<Props> = ({
                       }`}
                     />
                     <span
-                      className={`hidden truncate text-[11px] sm:block ${
+                      className={`hidden truncate text-xs sm:block ${
                         isCurrent
                           ? 'font-semibold text-ink'
                           : isCompleted
@@ -784,7 +781,7 @@ export const ProjectProgress: React.FC<Props> = ({
             >
               <span>{tab.label}</span>
               {tab.id === 'financials' && pendingVariations.length > 0 && (
-                <span className="rounded-full bg-warning-tint px-1.5 py-0.5 font-mono text-[10px] text-warning">
+                <span className="rounded bg-warning-tint px-1.5 py-0.5 font-mono text-xs text-warning">
                   {pendingVariations.length}
                 </span>
               )}
@@ -828,7 +825,7 @@ export const ProjectProgress: React.FC<Props> = ({
           <section aria-label="Next action and contract value" className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12">
             <div className="flex flex-col justify-between gap-4 rounded-lg border border-line bg-surface p-4 sm:p-5 lg:col-span-5">
               <div className="space-y-1.5">
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-cobalt">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-cobalt">
                   Next action · {currentStageDef.label}
                 </span>
                 <h2 className="text-balance text-[17px] font-bold tracking-tight text-ink sm:text-lg">
@@ -849,7 +846,7 @@ export const ProjectProgress: React.FC<Props> = ({
             <div className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface lg:col-span-7">
               <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <div className="p-4">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                     Accepted quote
                   </span>
                   <span className="mt-1.5 block font-mono text-xl font-bold tabular-nums text-ink">
@@ -861,7 +858,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   </span>
                 </div>
                 <div className="p-4">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                     Approved variations
                   </span>
                   <span className="mt-1.5 block font-mono text-xl font-bold tabular-nums text-ink">
@@ -874,7 +871,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   </span>
                 </div>
                 <div className="bg-raised/50 p-4">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-cobalt">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-cobalt">
                     Contract value
                   </span>
                   <span className="mt-1.5 block font-mono text-xl font-bold tabular-nums text-cobalt sm:text-2xl">
@@ -883,7 +880,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   <span className="mt-1 block text-xs text-muted">Inc GST</span>
                 </div>
               </div>
-              <p className="mt-auto border-t border-line bg-raised/60 px-4 py-2 text-[11px] text-muted">
+              <p className="mt-auto border-t border-line bg-raised/60 px-4 py-2 text-xs text-muted">
                 Contract value = accepted quote + approved variations. An approved variation updates this figure once.
               </p>
             </div>
@@ -892,7 +889,7 @@ export const ProjectProgress: React.FC<Props> = ({
           <section aria-label="Linked records" className="space-y-2.5 rounded-lg border border-line bg-surface p-3.5 sm:p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-1">
               <h3 className="text-[13px] font-semibold text-ink">Linked records</h3>
-              <span className="text-[11px] text-muted">Accepted quote · Purchase orders · Sales order</span>
+              <span className="text-xs text-muted">Accepted quote · Purchase orders · Sales order</span>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {linkedQuote && onOpenQuoteSummary ? (
@@ -905,7 +902,7 @@ export const ProjectProgress: React.FC<Props> = ({
                     <FileText className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                       Accepted quote
                     </span>
                     <span className="block truncate text-[13px] font-semibold text-ink">
@@ -920,7 +917,7 @@ export const ProjectProgress: React.FC<Props> = ({
                     <FileText className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                       Accepted quote
                     </span>
                     <span className="block text-[13px] font-medium text-muted">Not accepted yet</span>
@@ -940,7 +937,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   <ClipboardList className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                     Purchase orders
                   </span>
                   <span className="block truncate text-[13px] font-semibold text-ink">
@@ -965,7 +962,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   <ReceiptText className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                     Sales order
                   </span>
                   <span className="block truncate text-[13px] font-semibold text-ink">
@@ -995,7 +992,7 @@ export const ProjectProgress: React.FC<Props> = ({
                     </p>
                   </div>
                   {acceptedLines.length > 0 && (
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
                       {acceptedLines.length} line{acceptedLines.length === 1 ? '' : 's'}
                     </span>
                   )}
@@ -1015,7 +1012,7 @@ export const ProjectProgress: React.FC<Props> = ({
                           >
                             <div className="min-w-0">
                               {showSection && (
-                                <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-cobalt">
+                                <span className="mb-0.5 block text-xs font-semibold uppercase tracking-wider text-cobalt">
                                   {line.section}
                                 </span>
                               )}
@@ -1023,7 +1020,7 @@ export const ProjectProgress: React.FC<Props> = ({
                                 {line.description}
                               </p>
                               {(line.quantity !== undefined || line.unit) && (
-                                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                                <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
                                   {line.quantity !== undefined ? line.quantity : ''}
                                   {line.unit ? ` ${line.unit}` : ''}
                                 </p>
@@ -1144,7 +1141,7 @@ export const ProjectProgress: React.FC<Props> = ({
                               {item.label}
                             </span>
                             {item.notes && !item.completed && (
-                              <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                              <span className="mt-0.5 block text-xs leading-relaxed text-muted">
                                 {item.notes}
                               </span>
                             )}
@@ -1192,7 +1189,7 @@ export const ProjectProgress: React.FC<Props> = ({
               <section aria-label="Job activity" className="rounded-lg border border-line bg-surface p-3.5 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[13px] font-semibold text-ink">Job activity</h3>
-                  <span className="font-mono text-[11px] tabular-nums text-muted">
+                  <span className="font-mono text-xs tabular-nums text-muted">
                     {jobActivityEntries.length} entr{jobActivityEntries.length === 1 ? 'y' : 'ies'}
                   </span>
                 </div>
@@ -1211,7 +1208,7 @@ export const ProjectProgress: React.FC<Props> = ({
                           <p className="text-[13px] font-semibold leading-snug text-ink">
                             {entry.title}
                           </p>
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted">
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
                             {entry.timestamp}
                           </span>
                         </div>
@@ -1219,7 +1216,7 @@ export const ProjectProgress: React.FC<Props> = ({
                           <p className="mt-1 text-xs leading-relaxed text-ink-2">{entry.details}</p>
                         )}
                         {entry.author && (
-                          <p className="mt-1 text-[11px] font-medium text-muted">{entry.author}</p>
+                          <p className="mt-1 text-xs font-medium text-muted">{entry.author}</p>
                         )}
                       </li>
                     ))}
@@ -1412,7 +1409,7 @@ export const ProjectProgress: React.FC<Props> = ({
                         </span>
                       )}
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-muted">
+                    <span className="shrink-0 font-mono text-xs text-muted">
                       {item.completed ? 'Done' : 'To do'}
                     </span>
                   </button>
@@ -1428,7 +1425,7 @@ export const ProjectProgress: React.FC<Props> = ({
           <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-ink">Delivery milestones</h3>
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 {milestones.length > 0 ? `${milestonesCompleted}/${milestones.length} done` : 'No milestones'}
               </span>
             </div>
@@ -1460,16 +1457,16 @@ export const ProjectProgress: React.FC<Props> = ({
                         {m.title}
                       </span>
                       {m.description && (
-                        <span className="mt-0.5 block text-[11px] text-muted">{m.description}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{m.description}</span>
                       )}
                       {m.completed && m.inspectorName && (
-                        <span className="mt-0.5 block text-[10px] text-success">
+                        <span className="mt-0.5 block text-xs text-success">
                           Verified by {m.inspectorName} · {m.completedAt}
                         </span>
                       )}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11px] text-muted">
+                  <span className="shrink-0 font-mono text-xs text-muted">
                     {m.completed ? 'Done' : 'Pending'}
                   </span>
                 </button>
@@ -1511,18 +1508,18 @@ export const ProjectProgress: React.FC<Props> = ({
                       {item.completed && <Check className="h-3 w-3" aria-hidden="true" />}
                     </span>
                     <span>
-                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                         {item.category}
                       </span>
                       <span className="mt-0.5 block text-xs font-semibold text-ink">
                         {item.label}
                       </span>
                       {item.notes && (
-                        <span className="mt-0.5 block text-[11px] text-muted">{item.notes}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{item.notes}</span>
                       )}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11px] text-muted">
+                  <span className="shrink-0 font-mono text-xs text-muted">
                     {item.completed ? 'Pass' : 'Pending'}
                   </span>
                 </button>
@@ -1542,35 +1539,35 @@ export const ProjectProgress: React.FC<Props> = ({
         <div className="space-y-3 sm:space-y-4">
           <div className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="p-4">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                 Accepted quote
               </span>
               <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-ink">
                 {formatNZD(totalContract)}
               </span>
-              <span className="mt-0.5 block text-[11px] text-muted">
+              <span className="mt-0.5 block text-xs text-muted">
                 {acceptedQuoteNumber ? `${acceptedQuoteNumber} · inc GST` : 'Base contract'}
               </span>
             </div>
             <div className="p-4">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-muted">
                 Approved variations
               </span>
               <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-ink">
                 +{formatNZD(variationsIncGst)}
               </span>
-              <span className="mt-0.5 block text-[11px] text-muted">
+              <span className="mt-0.5 block text-xs text-muted">
                 {approvedVariations.length} approved · {formatNZD(variationsTotal)} ex GST
               </span>
             </div>
             <div className="bg-raised/50 p-4">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-cobalt">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-cobalt">
                 Contract value
               </span>
               <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-cobalt">
                 {formatNZD(adjustedContract)}
               </span>
-              <span className="mt-0.5 block text-[11px] text-muted">
+              <span className="mt-0.5 block text-xs text-muted">
                 {pendingVariations.length} sent waiting for client
               </span>
             </div>
@@ -1641,7 +1638,7 @@ export const ProjectProgress: React.FC<Props> = ({
                     <span className="mt-2.5 block truncate text-xs font-bold text-ink group-hover:text-cobalt">
                       {plan.title}
                     </span>
-                    <span className="mt-0.5 block font-mono text-[11px] text-muted">
+                    <span className="mt-0.5 block font-mono text-xs text-muted">
                       Rev {plan.revision} · {plan.scale}
                     </span>
                   </button>
@@ -1688,7 +1685,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   </div>
                   <div className="p-2.5 text-xs">
                     <p className="truncate font-medium text-ink">{photo.caption}</p>
-                    <span className="mt-0.5 block font-mono text-[10px] text-muted">
+                    <span className="mt-0.5 block font-mono text-xs text-muted">
                       {photo.takenAt}
                     </span>
                   </div>
@@ -1711,7 +1708,7 @@ export const ProjectProgress: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setActiveTab('overview')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-xs font-semibold text-ink-2 hover:text-ink ${UI_FOCUS_RING}`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Job Overview</span>
@@ -1755,82 +1752,63 @@ export const ProjectProgress: React.FC<Props> = ({
       )}
 
       {/* Log Site Update Modal */}
-      {isRecordSiteProgressOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Log Site Progress Update</h3>
-              <button
-                type="button"
-                onClick={() => setIsRecordSiteProgressOpen(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <Modal
+        open={isRecordSiteProgressOpen}
+        onClose={() => setIsRecordSiteProgressOpen(false)}
+        title="Log site progress update"
+      >
+        <form onSubmit={handleRecordSiteProgressSubmit} className="space-y-4">
+          <Field label="Proposed progress %" htmlFor="site-progress-percent">
+            <div className="flex items-center gap-3">
+              <input
+                id="site-progress-percent"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={siteProposedPercent}
+                onChange={(e) => setSiteProposedPercent(Number(e.target.value))}
+                className="flex-1 cursor-pointer accent-cobalt"
+              />
+              <span className="w-12 text-right font-mono text-sm font-semibold tabular-nums text-ink">
+                {siteProposedPercent}%
+              </span>
             </div>
-
-            <form onSubmit={handleRecordSiteProgressSubmit} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">
-                  Proposed Progress %
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={siteProposedPercent}
-                    onChange={(e) => setSiteProposedPercent(Number(e.target.value))}
-                    className="flex-1 cursor-pointer accent-slate-900"
-                  />
-                  <span className="font-mono font-bold text-slate-900 w-12 text-right tabular-nums">
-                    {siteProposedPercent}%
-                  </span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Daily Site Notes *</label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="e.g. Underlay completed across main pitch. Standing seam trays rollformed and 60% fixed."
-                  value={siteNotes}
-                  onChange={(e) => setSiteNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">
-                  Site Photo URL (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="https://... or photo file URL"
-                  value={sitePhotoUrl}
-                  onChange={(e) => setSitePhotoUrl(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 font-mono text-[11px]"
-                />
-              </div>
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsRecordSiteProgressOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer"
-                >
-                  Submit for Approval
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+          </Field>
+          <Field label="Daily site notes" htmlFor="site-progress-notes" required>
+            <Textarea
+              id="site-progress-notes"
+              rows={3}
+              required
+              placeholder="e.g. Underlay completed across main pitch. Standing seam trays rollformed and 60% fixed."
+              value={siteNotes}
+              onChange={(e) => setSiteNotes(e.target.value)}
+            />
+          </Field>
+          <Field label="Site photo URL (optional)" htmlFor="site-progress-photo">
+            <Input
+              id="site-progress-photo"
+              type="text"
+              placeholder="https://... or photo file URL"
+              value={sitePhotoUrl}
+              onChange={(e) => setSitePhotoUrl(e.target.value)}
+              className="font-mono"
+            />
+          </Field>
+          <ModalFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setIsRecordSiteProgressOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" className="w-full sm:w-auto">
+              Submit for approval
+            </Button>
+          </ModalFooter>
+        </form>
+      </Modal>
     </div>
   );
 };

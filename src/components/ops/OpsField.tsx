@@ -1,27 +1,40 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  BarChart3,
   Calendar,
+  Clock3,
   FolderKanban,
-  LayoutGrid,
   Plus,
   Search,
+  SlidersHorizontal,
   Smartphone,
+  Undo2,
   Users,
   X
 } from 'lucide-react';
 import { JobWorkflowStage, Lead, Project, Quote } from '../../types/crm';
 import { JobSignal, LeadSignal, OperationPulse } from '../../ops/signals';
 import { buildOpsFieldModel, OpsFieldFilter, OpsProbeView } from '../../ops/fieldModel';
+import {
+  FIELD_SNOOZE_STORAGE_KEY,
+  SnoozedJob,
+  activeSnoozes,
+  describeJobMove,
+  parseSnoozes,
+  selectNextMoves,
+  snoozeJob,
+  snoozedJobIds,
+  unsnoozeJob
+} from '../../ops/fieldMoves';
 import { CompanySettings } from '../../lib/companySettings';
 import { ActiveToolId } from '../../utils/jobStages';
 import { RoofPlane } from '../../types/exactRoofing';
-import { deriveJobProgress, formatCompactMoney, getColorsteelSwatch } from './JobEntity';
+import { formatCompactMoney, getColorsteelSwatch } from './JobEntity';
 import { readProjectRoofPlanes } from '../../utils/roofModelState';
-import { Button, EmptyState, IconButton, StatusChip } from '../../ui/primitives';
+import { BottomSheet, Button, EmptyState, StatusChip } from '../../ui/primitives';
 import { UI_ELEVATION, UI_FOCUS_RING } from '../../ui/tokens';
 import type { UiStatusTone } from '../../ui/tokens';
+import type { MoveTone } from '../../ops/fieldMoves';
 
 interface Props {
   pulse: OperationPulse;
@@ -45,7 +58,6 @@ interface Props {
   onResumeActiveJob?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenProbe: (probe: OpsProbeView) => void;
-  onOpenBusiness?: () => void;
 }
 
 const FILTER_OPTIONS: { id: OpsFieldFilter; label: string }[] = [
@@ -69,72 +81,16 @@ const STAGE_ORDER: { id: JobWorkflowStage; label: string }[] = [
 
 const FOCUS = UI_FOCUS_RING;
 
-const TONE_CLASS: Record<'danger' | 'warning' | 'muted', string> = {
+const TONE_CLASS: Record<MoveTone, string> = {
   danger: 'text-danger',
   warning: 'text-warning',
   muted: 'text-muted'
 };
 
+const RANK_CLASS = ['text-cobalt', 'text-ink-2', 'text-muted'];
+
 function streetOf(signal: JobSignal): string {
   return (signal.address || signal.title || 'Untitled job').split(',')[0].trim();
-}
-
-function reasonFromNextAction(code: JobSignal['nextAction']['code']): string {
-  switch (code) {
-    case 'resolve_conflicts':
-      return 'Open conflicts to fix';
-    case 'open_measure':
-      return 'Roof model not saved';
-    case 'open_aerial':
-      return 'No roof model yet';
-    case 'open_flashings':
-      return 'Flashings not assigned';
-    case 'open_order':
-      return 'Takeoff not run';
-    case 'open_quote':
-      return 'Quote not built';
-    case 'set_delivery':
-      return 'Delivery date is empty';
-    case 'schedule_install':
-      return 'Install not scheduled';
-    case 'open_site':
-      return 'Site stage not started';
-    default:
-      return 'Needs a move';
-  }
-}
-
-function jobStateReason(signal: JobSignal): { text: string; tone: 'danger' | 'warning' | 'muted' } {
-  const conflicts = signal.geometryConflictCount + signal.flashingConflictCount;
-  if (signal.severity === 'blocked') {
-    if (conflicts > 0) {
-      return {
-        text: `${conflicts} conflict${conflicts === 1 ? '' : 's'} to fix`,
-        tone: 'danger'
-      };
-    }
-    if (signal.completenessBlockerCount > 0) {
-      const count = signal.completenessBlockerCount;
-      return { text: `${count} blocker${count === 1 ? '' : 's'} open`, tone: 'danger' };
-    }
-    return { text: signal.nextAction.label, tone: 'danger' };
-  }
-  if (signal.timeSeverity === 'overdue') {
-    return { text: signal.timeSummaryLabel || 'Overdue', tone: 'warning' };
-  }
-  if (signal.logisticsFlags.missingDeliveryMethod) {
-    return { text: 'Delivery date is empty', tone: 'warning' };
-  }
-  if (signal.timeSeverity === 'due_soon') {
-    return { text: signal.timeSummaryLabel || 'Due soon', tone: 'warning' };
-  }
-  if (signal.stage === 'completed') {
-    return { text: 'Completed', tone: 'muted' };
-  }
-  if (signal.severity === 'attention') {
-    return { text: reasonFromNextAction(signal.nextAction.code), tone: 'warning' };
-  }
-  return { text: reasonFromNextAction(signal.nextAction.code), tone: 'muted' };
 }
 
 function severityTone(signal: JobSignal): UiStatusTone {
@@ -247,9 +203,8 @@ const PlanTile: React.FC<{
 }> = ({ signal, project, isActive, onOpen, onAction }) => {
   const swatch = getColorsteelSwatch(signal.colorName);
   const roofPlanes = useMemo(() => readProjectRoofPlanes(project), [project]);
-  const progress = deriveJobProgress(signal, project);
-  const reason = jobStateReason(signal);
-  const isComplete = signal.stage === 'completed';
+  const move = describeJobMove(signal);
+  const deliveryOrSchedule = signal.deliveryLabel || signal.scheduleLabel;
 
   return (
     <article
@@ -277,9 +232,6 @@ const PlanTile: React.FC<{
         <div className="absolute left-2 top-2 flex items-center gap-1.5">
           <StatusChip tone={severityTone(signal)}>{signal.severityLabel}</StatusChip>
         </div>
-        <span className="absolute right-2 top-2 font-mono text-xs tabular-nums text-muted">
-          {progress}%
-        </span>
       </div>
 
       <div className="flex flex-1 flex-col p-3 md:p-4">
@@ -294,28 +246,20 @@ const PlanTile: React.FC<{
         <p className="mt-1 truncate font-mono text-xs tabular-nums text-muted">
           {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
         </p>
-        <p className={`mt-2 truncate text-xs ${TONE_CLASS[reason.tone]}`}>{reason.text}</p>
+        <p className={`mt-2 truncate text-xs ${TONE_CLASS[move.tone]}`}>{move.reason}</p>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="truncate text-xs text-muted">
-            {signal.deliveryLabel || 'Delivery unset'}
-          </span>
+          <span className="truncate text-xs text-muted">{deliveryOrSchedule || ''}</span>
           <Button
             variant="secondary"
             size="sm"
             onClick={(event) => {
               event.stopPropagation();
-              if (isComplete) {
-                onOpen();
-              } else {
-                onAction();
-              }
+              onAction();
             }}
             className="border-cobalt/40 text-cobalt hover:bg-cobalt-tint"
           >
-            <span className="max-w-[150px] truncate">
-              {isComplete ? 'Open job' : signal.nextAction.label}
-            </span>
+            <span className="max-w-[150px] truncate">{move.actionLabel}</span>
             <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
           </Button>
         </div>
@@ -337,37 +281,37 @@ export const OpsField: React.FC<Props> = ({
   onQuickJobAction,
   onSelectLeadEntity,
   onQuickNewJob,
-  onOpenProbe,
-  onOpenBusiness
+  onOpenProbe
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<OpsFieldFilter>(initialFilter);
   const [stageFilter, setStageFilter] = useState<JobWorkflowStage | 'all'>('all');
-  const [probesOpen, setProbesOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const probesRef = useRef<HTMLDivElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [snoozes, setSnoozes] = useState<SnoozedJob[]>(() =>
+    parseSnoozes(typeof window !== 'undefined' ? window.localStorage.getItem(FIELD_SNOOZE_STORAGE_KEY) : null)
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     setFilter(initialFilter);
   }, [initialFilter]);
 
   useEffect(() => {
-    if (!probesOpen) return;
-    const onOutside = (event: MouseEvent) => {
-      if (probesRef.current && !probesRef.current.contains(event.target as Node)) {
-        setProbesOpen(false);
-      }
-    };
-    const onEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setProbesOpen(false);
-    };
-    window.addEventListener('mousedown', onOutside);
-    window.addEventListener('keydown', onEsc);
-    return () => {
-      window.removeEventListener('mousedown', onOutside);
-      window.removeEventListener('keydown', onEsc);
-    };
-  }, [probesOpen]);
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(FIELD_SNOOZE_STORAGE_KEY, JSON.stringify(snoozes));
+  }, [snoozes]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const active = activeSnoozes(snoozes, nowMs);
+    if (active.length !== snoozes.length) {
+      setSnoozes(active);
+    }
+  }, [snoozes, nowMs]);
 
   const fieldModel = useMemo(
     () =>
@@ -419,18 +363,9 @@ export const OpsField: React.FC<Props> = ({
     [visibleJobs]
   );
 
-  const nextMoves = useMemo(() => {
-    return visibleJobs
-      .filter(
-        (signal) =>
-          signal.severity !== 'healthy' ||
-          signal.timeSeverity === 'overdue' ||
-          signal.timeSeverity === 'due_soon' ||
-          signal.logisticsFlags.missingDeliveryMethod
-      )
-      .filter((signal) => !dismissed.includes(signal.jobId))
-      .slice(0, 3);
-  }, [visibleJobs, dismissed]);
+  const activeSnoozeList = useMemo(() => activeSnoozes(snoozes, nowMs), [snoozes, nowMs]);
+  const snoozedIds = useMemo(() => snoozedJobIds(snoozes, nowMs), [snoozes, nowMs]);
+  const nextMoves = useMemo(() => selectNextMoves(visibleJobs, snoozedIds, 3), [visibleJobs, snoozedIds]);
 
   const showLeads =
     stageFilter === 'all' &&
@@ -439,7 +374,11 @@ export const OpsField: React.FC<Props> = ({
       : filter === 'all' && fieldModel.unlinkedLeads.length > 0);
   const leadsToShow = filter === 'leads' ? fieldModel.matchingLeads : fieldModel.unlinkedLeads;
   const hasResults = visibleJobs.length > 0 || showLeads;
-  const hasActiveFilter = filter !== 'all' || searchQuery.trim().length > 0;
+  const hasActiveFilter =
+    filter !== 'all' || stageFilter !== 'all' || searchQuery.trim().length > 0;
+  const hasFilterChips = filter !== 'all' || stageFilter !== 'all';
+  const activeFilterLabel = FILTER_OPTIONS.find((option) => option.id === filter)?.label || 'All';
+  const activeStageLabel = STAGE_ORDER.find((stage) => stage.id === stageFilter)?.label;
 
   const handleQuickAction = (signal: JobSignal) => {
     onQuickJobAction(
@@ -450,11 +389,25 @@ export const OpsField: React.FC<Props> = ({
     );
   };
 
+  const handleSnooze = (signal: JobSignal) => {
+    const current = Date.now();
+    setNowMs(current);
+    setSnoozes((prev) => snoozeJob(prev, signal.jobId, current));
+  };
+
+  const handleUndoSnooze = () => {
+    const current = Date.now();
+    setNowMs(current);
+    const active = activeSnoozes(snoozes, current);
+    const last = active[active.length - 1];
+    if (!last) return;
+    setSnoozes((prev) => unsnoozeJob(prev, last.jobId));
+  };
+
   const resetFilters = () => {
     setFilter('all');
     setStageFilter('all');
     setSearchQuery('');
-    setDismissed([]);
   };
 
   const probeOptions: {
@@ -463,7 +416,7 @@ export const OpsField: React.FC<Props> = ({
     detail: string;
     icon: React.FC<{ className?: string }>;
   }[] = [
-    { id: 'status_board', label: 'Jobs list', detail: 'Sortable stage table', icon: FolderKanban },
+    { id: 'status_board', label: 'Jobs list', detail: 'All jobs by stage', icon: FolderKanban },
     { id: 'leads', label: 'Leads board', detail: 'Enquiry stages', icon: Users },
     { id: 'schedule', label: 'Schedule', detail: 'Crew and delivery dates', icon: Calendar },
     { id: 'site_visit', label: 'Site visits', detail: 'Field checks and photos', icon: Smartphone }
@@ -473,188 +426,144 @@ export const OpsField: React.FC<Props> = ({
     <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
       <div className="mx-auto w-full max-w-[1680px] px-3 pb-16 pt-4 sm:px-4 sm:pt-5 lg:px-6">
         <header>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">Field</h1>
-                {onOpenBusiness && (
-                  <Button variant="secondary" size="sm" onClick={onOpenBusiness}>
-                    <BarChart3 aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Business</span>
-                  </Button>
-                )}
-              </div>
-              <p className="mt-1 font-mono text-xs tabular-nums text-muted">
-                {pulse.totals.jobs} jobs · {fieldModel.summary.blockedJobs} blocked ·{' '}
-                {fieldModel.summary.dueThisWeek} due · {fieldModel.summary.quotesAwaiting} quotes ·{' '}
-                {fieldModel.summary.openLeadsCount} leads
-              </p>
-            </div>
+          <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">
+            Field
+          </h1>
 
-            <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-              <div className="relative min-w-[200px] flex-1 sm:max-w-[300px]">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search address, job #, client..."
-                  aria-label="Search jobs"
-                  className="h-11 w-full rounded-md border border-line-strong bg-surface pl-8 pr-10 text-sm text-ink placeholder:text-muted transition-colors focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-brand/30 md:h-10"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink ${FOCUS}`}
-                  >
-                    <X aria-hidden="true" className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="relative" ref={probesRef}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setProbesOpen((open) => !open)}
-                  aria-expanded={probesOpen}
+          <div className="mt-3 flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search address, job #, client..."
+                aria-label="Search jobs"
+                className="h-11 w-full rounded-md border border-line-strong bg-surface pl-8 pr-10 text-sm text-ink placeholder:text-muted transition-colors focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-brand/30 md:h-10"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink ${FOCUS}`}
                 >
-                  <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Lists</span>
-                </Button>
-
-                {probesOpen && (
-                  <div className={`absolute right-0 z-40 mt-1.5 w-64 overflow-hidden rounded-lg border border-line bg-surface p-1 ${UI_ELEVATION.overlay}`}>
-                    <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-                      Secondary lists
-                    </div>
-                    {probeOptions.map((option) => {
-                      const Icon = option.icon;
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => {
-                            setProbesOpen(false);
-                            onOpenProbe(option.id);
-                          }}
-                          className={`flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-raised ${FOCUS}`}
-                        >
-                          <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-                          <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-ink">
-                              {option.label}
-                            </span>
-                            <span className="block text-xs text-muted">{option.detail}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {canCreateJob && (
-                <Button variant="primary" size="sm" onClick={onQuickNewJob}>
-                  <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>New job</span>
-                </Button>
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
               )}
             </div>
-          </div>
 
-          <nav
-            aria-label="Job filters"
-            className="mt-4 flex items-center gap-4 overflow-x-auto border-b border-line"
-          >
-            {FILTER_OPTIONS.map((option) => {
-              const active = filter === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => setFilter(option.id)}
-                  aria-pressed={active}
-                  className={`relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-sm font-medium transition-colors ${FOCUS} ${
-                    active
-                      ? 'font-semibold text-cobalt after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-cobalt'
-                      : 'text-ink-2 hover:text-ink'
-                  }`}
-                >
-                  <span>{option.label}</span>
-                  <span
-                    className={`font-mono text-xs tabular-nums ${
-                      active ? 'text-cobalt' : 'text-muted'
-                    }`}
-                  >
-                    {fieldModel.filterCounts[option.id]}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2.5">
-            <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted">
-              Stages
-            </span>
-            <button
-              type="button"
-              onClick={() => setStageFilter('all')}
-              className={`rounded px-2 py-1 text-xs transition-colors ${FOCUS} ${
-                stageFilter === 'all'
-                  ? 'bg-cobalt-tint font-semibold text-cobalt'
-                  : 'text-muted hover:bg-raised hover:text-ink'
-              }`}
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setFiltersOpen(true)}
+              aria-haspopup="dialog"
+              className="px-2.5 sm:px-3"
             >
-              All <span className="font-mono tabular-nums">{orderedJobs.length}</span>
-            </button>
-            {stageCounts.map((stage) => (
-              <button
-                key={stage.id}
-                type="button"
-                onClick={() => setStageFilter(stageFilter === stage.id ? 'all' : stage.id)}
-                className={`rounded px-2 py-1 text-xs transition-colors ${FOCUS} ${
-                  stageFilter === stage.id
-                    ? 'bg-cobalt-tint font-semibold text-cobalt'
-                    : 'text-muted hover:bg-raised hover:text-ink'
-                }`}
-              >
-                {stage.label}{' '}
-                <span className="font-mono tabular-nums">{stage.count}</span>
-              </button>
-            ))}
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+              <span>Filters</span>
+              {hasFilterChips && (
+                <span className="rounded bg-cobalt-tint px-1.5 font-mono text-xs tabular-nums text-cobalt">
+                  {(filter !== 'all' ? 1 : 0) + (stageFilter !== 'all' ? 1 : 0)}
+                </span>
+              )}
+            </Button>
+
+            {canCreateJob && (
+              <Button variant="secondary" size="md" onClick={onQuickNewJob} className="px-2.5 sm:px-3">
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                <span className="hidden sm:inline">New job</span>
+                <span className="sm:hidden">New</span>
+              </Button>
+            )}
           </div>
+
+          {hasFilterChips && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+              {filter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  aria-label={`Clear ${activeFilterLabel} filter`}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-cobalt/40 bg-cobalt-tint px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface ${FOCUS}`}
+                >
+                  <span>{activeFilterLabel}</span>
+                  <span className="font-mono tabular-nums">
+                    {fieldModel.filterCounts[filter]}
+                  </span>
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {stageFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setStageFilter('all')}
+                  aria-label={`Clear ${activeStageLabel} filter`}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-cobalt/40 bg-cobalt-tint px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface ${FOCUS}`}
+                >
+                  <span>{activeStageLabel}</span>
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetFilters}
+                className={`min-h-[36px] px-1.5 text-xs font-medium text-muted hover:text-ink ${FOCUS}`}
+              >
+                Clear all
+              </button>
+            </div>
+          )}
         </header>
 
-        <section aria-label="Next moves" className="mt-7">
-          <div className="flex items-baseline justify-between gap-3">
+        <section aria-label="Next moves" className="mt-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
               Next moves
             </h2>
-            <span className="text-xs text-muted">Ranked by urgency, then value</span>
+            <div className="flex items-center gap-3">
+              {activeSnoozeList.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                  <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span className="font-mono tabular-nums">{activeSnoozeList.length} snoozed</span>
+                  <button
+                    type="button"
+                    onClick={handleUndoSnooze}
+                    className={`inline-flex min-h-[44px] items-center gap-1 rounded-md px-1.5 font-semibold text-cobalt hover:bg-raised md:min-h-[32px] ${FOCUS}`}
+                  >
+                    <Undo2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    Undo
+                  </button>
+                </span>
+              )}
+              <span className="hidden text-xs text-muted sm:inline">Ranked by urgency, then value</span>
+            </div>
           </div>
 
           {nextMoves.length === 0 ? (
             <p className="mt-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
-              Nothing needs a move today.
+              {activeSnoozeList.length > 0
+                ? 'Nothing else needs a move today. Snoozed jobs return tomorrow.'
+                : 'Nothing needs a move today.'}
             </p>
           ) : (
             <div className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
               {nextMoves.map((signal, index) => {
-                const reason = jobStateReason(signal);
+                const move = describeJobMove(signal);
                 return (
                   <div
                     key={signal.jobId}
-                    className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-4"
+                    className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4"
                   >
-                    <div className="flex min-w-0 items-start gap-3 sm:flex-1">
-                      <span className="w-4 shrink-0 pt-0.5 font-mono text-xs tabular-nums text-muted">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <span
+                        className={`w-4 shrink-0 pt-0.5 font-mono text-sm font-semibold tabular-nums ${
+                          RANK_CLASS[index] || 'text-muted'
+                        }`}
+                      >
                         {index + 1}
                       </span>
                       <button
@@ -665,31 +574,40 @@ export const OpsField: React.FC<Props> = ({
                         <span className="block truncate text-sm font-semibold text-ink">
                           {streetOf(signal)}
                         </span>
-                        <span className={`block truncate text-xs ${TONE_CLASS[reason.tone]}`}>
-                          {reason.text}
+                        <span className={`block truncate text-xs font-medium ${TONE_CLASS[move.tone]}`}>
+                          {move.reason}
+                        </span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-muted">
+                          <span className="text-ink-2">
+                            {formatCompactMoney(signal.contractValueNZD)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{signal.stageLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{signal.clientName || signal.projectNumber}</span>
                         </span>
                       </button>
                     </div>
                     <div className="flex items-center gap-2 pl-7 sm:shrink-0 sm:pl-0">
-                      <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 sm:block">
-                        {formatCompactMoney(signal.contractValueNZD)}
-                      </span>
                       <Button
-                        variant="secondary"
+                        variant="primary"
                         size="sm"
                         onClick={() => handleQuickAction(signal)}
-                        className="min-w-0 flex-1 justify-between border-cobalt/40 text-cobalt hover:bg-cobalt-tint sm:flex-none"
+                        className="min-w-0 flex-1 justify-between sm:flex-none"
                       >
-                        <span className="truncate">{signal.nextAction.label}</span>
-                        <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
+                        <span className="max-w-[190px] truncate">{move.actionLabel}</span>
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       </Button>
-                      <IconButton
-                        label="Not now"
+                      <Button
+                        variant="ghost"
                         size="sm"
-                        onClick={() => setDismissed((prev) => [...prev, signal.jobId])}
+                        onClick={() => handleSnooze(signal)}
+                        aria-label={`Snooze ${streetOf(signal)} until tomorrow`}
+                        className="text-muted"
                       >
-                        <X aria-hidden="true" className="h-3.5 w-3.5" />
-                      </IconButton>
+                        <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Snooze</span>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -799,6 +717,110 @@ export const OpsField: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      <BottomSheet
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filters"
+        description="Narrow the job wall. Next moves stays ranked for the jobs in view."
+      >
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Status</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {FILTER_OPTIONS.map((option) => {
+              const active = filter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setFilter(option.id)}
+                  aria-pressed={active}
+                  className={`flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${FOCUS} ${
+                    active
+                      ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                      : 'border-line bg-surface text-ink hover:bg-raised'
+                  }`}
+                >
+                  <span className="truncate">{option.label}</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      active ? 'text-cobalt' : 'text-muted'
+                    }`}
+                  >
+                    {fieldModel.filterCounts[option.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Stage</h3>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setStageFilter('all')}
+              aria-pressed={stageFilter === 'all'}
+              className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold transition-colors ${FOCUS} ${
+                stageFilter === 'all'
+                  ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                  : 'border-line bg-surface text-ink hover:bg-raised'
+              }`}
+            >
+              All <span className="font-mono tabular-nums">{orderedJobs.length}</span>
+            </button>
+            {stageCounts.map((stage) => (
+              <button
+                key={stage.id}
+                type="button"
+                onClick={() => setStageFilter(stageFilter === stage.id ? 'all' : stage.id)}
+                aria-pressed={stageFilter === stage.id}
+                className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold transition-colors ${FOCUS} ${
+                  stageFilter === stage.id
+                    ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                    : 'border-line bg-surface text-ink hover:bg-raised'
+                }`}
+              >
+                {stage.label}{' '}
+                <span className="font-mono tabular-nums">{stage.count}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Go to</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {probeOptions.map((option) => {
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    setFiltersOpen(false);
+                    onOpenProbe(option.id);
+                  }}
+                  className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-raised ${FOCUS}`}
+                >
+                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold text-ink">
+                      {option.label}
+                    </span>
+                    <span className="block truncate text-xs text-muted">{option.detail}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <Button variant="primary" size="lg" fullWidth onClick={() => setFiltersOpen(false)}>
+          Show {visibleJobs.length} {visibleJobs.length === 1 ? 'job' : 'jobs'}
+        </Button>
+      </BottomSheet>
     </div>
   );
 };

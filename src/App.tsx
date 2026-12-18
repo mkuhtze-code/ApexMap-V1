@@ -1856,10 +1856,6 @@ export default function App() {
                     setIsClientPortalMode(false);
                     setActiveTab(probe);
                   }}
-                  onOpenBusiness={() => {
-                    setIsClientPortalMode(false);
-                    setActiveTab('business');
-                  }}
                 />
               )}
 

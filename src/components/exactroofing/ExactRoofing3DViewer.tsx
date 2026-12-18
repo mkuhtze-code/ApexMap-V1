@@ -4,8 +4,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   Box,
   ChevronDown,
-  ChevronUp,
   Cloud,
+  Compass,
   Layers,
   Moon,
   Rotate3d,
@@ -60,6 +60,8 @@ import {
   resolveWallProfileForFacet
 } from '../../utils/wallProfileLibrary';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
+import { BottomSheet } from '../../ui/primitives';
+import { UI_FOCUS_RING } from '../../ui/tokens';
 
 interface Props {
   outline: RoofOutline;
@@ -91,6 +93,30 @@ interface Props {
 }
 
 type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
+
+const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [
+  { id: 'iso', label: 'Iso' },
+  { id: 'top', label: 'Top' },
+  { id: 'north', label: 'North' },
+  { id: 'east', label: 'East' },
+  { id: 'south', label: 'South' },
+  { id: 'west', label: 'West' }
+];
+
+const DOCK_BUTTON =
+  'inline-flex min-h-11 md:min-h-10 items-center justify-center gap-1.5 rounded-md border px-2.5 md:px-2 text-xs md:text-[11px] font-semibold transition-colors cursor-pointer ' +
+  UI_FOCUS_RING;
+const DOCK_BUTTON_IDLE = 'border-line bg-surface text-ink-2 hover:bg-raised hover:text-ink';
+const DOCK_BUTTON_ACTIVE = 'border-cobalt bg-cobalt text-white';
+const DOCK_SEGMENT =
+  'inline-flex min-h-11 md:min-h-10 items-center justify-center rounded-md px-2.5 md:px-2 text-xs md:text-[11px] font-semibold transition-colors cursor-pointer ' +
+  UI_FOCUS_RING;
+const SHEET_OPTION =
+  'inline-flex min-h-11 md:min-h-10 items-center justify-center gap-1.5 rounded-md border px-3 text-xs md:text-[11px] font-semibold transition-colors cursor-pointer ' +
+  UI_FOCUS_RING;
+const SHEET_OPTION_IDLE = 'border-line bg-surface text-ink-2 hover:bg-raised hover:text-ink';
+const SHEET_OPTION_ACTIVE = 'border-cobalt bg-cobalt text-white';
+const SHEET_OPTION_TINT = 'border-line-strong bg-cobalt-tint text-cobalt';
 
 interface LightingPreset {
   skyBg: string;
@@ -287,6 +313,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   const [isAutoRotating, setIsAutoRotating] = useState<boolean>(false);
   const [isDockOpen, setIsDockOpen] = useState<boolean>(false);
   const [wallCheckMode, setWallCheckMode] = useState<boolean>(false);
+  const [isCameraMenuOpen, setIsCameraMenuOpen] = useState<boolean>(false);
+  const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset>('iso');
   const [compassDeg, setCompassDeg] = useState<number>(-42);
   const [hoveredPlaneId, setHoveredPlaneId] = useState<string | null>(null);
   const [hoveredWallFacetId, setHoveredWallFacetId] = useState<string | null>(null);
@@ -398,6 +426,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   planesRef.current = planes;
   const wallPlanRef = useRef(wallPlan);
   wallPlanRef.current = wallPlan;
+  const wallCheckModeRef = useRef(wallCheckMode);
+  wallCheckModeRef.current = wallCheckMode;
 
   // 1. Initialize Three.js WebGL Studio Renderer, Environment IBL, 3-Point Lights & Controls
   useEffect(() => {
@@ -1038,6 +1068,13 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     const handlePointerMove = (ev: PointerEvent) => {
       if (ev.buttons > 0) return;
       const hit = getHitTarget(ev.clientX, ev.clientY);
+      if (wallCheckModeRef.current) {
+        renderer.domElement.style.cursor = hit.wallFacetId ? 'pointer' : 'grab';
+        setHoveredFlashingLineId(null);
+        setHoveredPlaneId(null);
+        setHoveredWallFacetId((prev) => (prev === hit.wallFacetId ? prev : hit.wallFacetId));
+        return;
+      }
       renderer.domElement.style.cursor =
         hit.flashingLineId || hit.planeId || hit.wallFacetId ? 'pointer' : 'grab';
       setHoveredFlashingLineId((prev) =>
@@ -1051,6 +1088,10 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       const moved = Math.hypot(ev.clientX - downPt.x, ev.clientY - downPt.y);
       if (moved > 7) return;
       const hit = getHitTarget(ev.clientX, ev.clientY);
+      if (wallCheckModeRef.current) {
+        if (hit.wallFacetId) onSelectWallFacetRef.current?.(hit.wallFacetId);
+        return;
+      }
       if (hit.flashingLineId) {
         onSelectFlashingLineRef.current?.(hit.flashingLineId);
       } else if (hit.wallFacetId) {
@@ -1377,9 +1418,12 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     () => (badgeFlashingId ? flashingConflicts.find((c) => c.lineId === badgeFlashingId) || null : null),
     [flashingConflicts, badgeFlashingId]
   );
-  const badgePlane = !hoveredFlashingLineId ? hoveredPlane || (!hoveredWallFacet ? selectedPlane : null) : null;
+  const badgePlane = !wallCheckMode && !hoveredFlashingLineId
+    ? hoveredPlane || (!hoveredWallFacet ? selectedPlane : null)
+    : null;
   const badgeWallFacet = !hoveredFlashingLineId
-    ? hoveredWallFacet || (!hoveredPlane && !selectedPlane ? selectedWallFacet : null)
+    ? hoveredWallFacet ||
+      (wallCheckMode || (!hoveredPlane && !selectedPlane) ? selectedWallFacet : null)
     : null;
 
   return (
@@ -1398,6 +1442,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
       {/* Minimal Top-Left Viewport Identity & Active Face Readout */}
       <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5 max-w-[calc(100%-4.5rem)]">
+        {!wallCheckMode && (
         <div className="inline-flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-surface border border-line shadow-none w-fit max-w-full min-w-0">
           <div className="inline-flex items-start gap-2 min-w-0">
             <span
@@ -1414,8 +1459,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
             </span>
           )}
         </div>
+        )}
 
-        {!portalMode && badgePlane && (
+        {!portalMode && !wallCheckMode && badgePlane && (
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border border-line-strong text-[11px] font-bold text-ink shadow-none w-fit">
             <span
               className="w-2.5 h-2.5 rounded-xs shrink-0"
@@ -1432,24 +1478,23 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           const wallMeta = getWallCladdingMeta(badgeWallFacet.claddingType);
           const metrics = computeWallFacetMetrics(badgeWallFacet);
           const wallProfile = resolveWallProfileForFacet(badgeWallFacet);
-          const regionLabel =
-            badgeWallFacet.regions && badgeWallFacet.regions.length > 0
-              ? `${badgeWallFacet.regions.length} zones`
-              : wallMeta.shortLabel;
           return (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border border-warning/30 text-[11px] font-bold text-ink shadow-none w-fit tabular-nums">
+            <div
+              data-testid="wall-check-badge"
+              className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs md:text-[11px] font-semibold text-ink shadow-none w-fit"
+            >
               <span
                 className="w-2.5 h-2.5 rounded-xs shrink-0 border border-line"
-                style={{ backgroundColor: wallMeta.hex }}
+                style={{ backgroundColor: wallProfile?.colourHex || wallMeta.hex }}
               />
-              <span className="truncate">
-                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)}m · {metrics.netCladdingAreaM2.toFixed(1)} m² net · {wallProfile?.name || wallMeta.label} · {wallMeta.label}
+              <span className="truncate tabular-nums">
+                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)} m · {metrics.netCladdingAreaM2.toFixed(1)} m² net · {wallProfile?.name || wallMeta.label} · {wallProfile?.colourName || wallMeta.label}
               </span>
             </div>
           );
         })()}
 
-        {!portalMode && (badgeFlashingLine || badgeFlashingAssign || badgeFlashingConflict) && (
+        {!portalMode && !wallCheckMode && (badgeFlashingLine || badgeFlashingAssign || badgeFlashingConflict) && (
           <div
             className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border text-[11px] font-bold shadow-none w-fit max-w-md ${
               badgeFlashingConflict
@@ -1480,7 +1525,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           </div>
         )}
 
-        {!portalMode && flashingConflicts.length > 0 && (
+        {!portalMode && !wallCheckMode && flashingConflicts.length > 0 && (
           <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-warning-tint border border-warning/30 text-[11px] font-bold text-warning shadow-none max-w-md">
             <span className="w-2 h-2 rounded-full bg-warning shrink-0" />
             <span className="truncate">
@@ -1489,7 +1534,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           </div>
         )}
 
-        {!portalMode && eaveHeightConflicts.length > 0 && (
+        {!portalMode && !wallCheckMode && eaveHeightConflicts.length > 0 && (
           <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-danger-tint border border-danger/30 text-[11px] font-bold text-danger shadow-none max-w-md">
             <span className="w-2 h-2 rounded-full bg-danger shrink-0" />
             <span className="truncate">
@@ -1524,118 +1569,348 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         </svg>
       </div>
 
-      {/* Collapsible Bottom Studio Control Dock (Zero Side Card Clutter) */}
+      {/* Quiet bottom dock: camera, reset, Check walls, Studio */}
       <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-col items-center pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl w-full sm:w-auto bg-surface border border-line rounded-xl shadow-none overflow-hidden">
-          {/* Compact Primary Strip */}
-          <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 flex-wrap">
-            {/* Camera Presets */}
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  { id: 'iso', label: 'Iso' },
-                  { id: 'top', label: 'Top' },
-                  { id: 'north', label: 'N' },
-                  { id: 'east', label: 'E' },
-                  { id: 'south', label: 'S' },
-                  { id: 'west', label: 'W' }
-                ] as const
-              ).map((cam) => (
-                <button
-                  key={cam.id}
-                  type="button"
-                  onClick={() => sceneCtxRef.current?.applyCameraPreset(cam.id)}
-                  className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-[11px] font-bold text-ink hover:text-ink cursor-pointer transition-colors"
-                >
-                  {cam.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => sceneCtxRef.current?.applyCameraPreset('iso')}
-                className="p-1.5 rounded-lg bg-surface hover:bg-raised border border-line text-ink-2 hover:text-ink cursor-pointer"
-                title="Reset View"
+        <div className="pointer-events-auto w-full max-w-3xl sm:w-auto bg-surface border border-line rounded-xl shadow-none">
+          {!portalMode && wallCheckMode ? (
+            <div data-testid="check-walls-dock">
+              {/* Summary sits above the controls where the eye lands */}
+              <div
+                data-testid="check-walls-summary"
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-xl border-b border-line bg-cobalt-tint px-3 py-2"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <Layers aria-hidden="true" className="h-4 w-4 shrink-0 text-cobalt" />
+                    Check walls
+                  </span>
+                  <span className="font-mono text-xs tabular-nums text-ink-2">
+                    {wallSummary.count} walls · {wallSummary.netAreaM2.toFixed(1)} m² net ·{' '}
+                    {wallSummary.undetailedCount} need detail
+                  </span>
+                </div>
+                <span className="text-xs text-muted">
+                  Read-only · Click a wall to read it · Edit in Wall Plan or Elevation
+                </span>
+              </div>
 
-            {/* Day/Overcast/Dusk/Night, Shading, Spin & Studio Drawer Toggle */}
-            <div className="flex items-center gap-1 flex-wrap">
-              {!portalMode && wallPlan && wallPlan.facets.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
+                <div className="relative flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsCameraMenuOpen((v) => !v)}
+                    aria-expanded={isCameraMenuOpen}
+                    aria-haspopup="menu"
+                    className={`${DOCK_BUTTON} ${DOCK_BUTTON_IDLE}`}
+                  >
+                    <Compass aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>
+                      {CAMERA_PRESETS.find((cam) => cam.id === activeCameraPreset)?.label ||
+                        'Iso'}
+                    </span>
+                    <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                  {isCameraMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Camera view"
+                      className="absolute bottom-full left-0 z-20 mb-1 w-32 rounded-md border border-line bg-surface p-1 shadow-none"
+                    >
+                      {CAMERA_PRESETS.map((cam) => (
+                        <button
+                          key={cam.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            sceneCtxRef.current?.applyCameraPreset(cam.id);
+                            setActiveCameraPreset(cam.id);
+                            setIsCameraMenuOpen(false);
+                          }}
+                          className={`flex min-h-11 md:min-h-9 w-full items-center rounded px-2.5 text-left text-xs md:text-[11px] font-semibold transition-colors cursor-pointer ${UI_FOCUS_RING} ${
+                            activeCameraPreset === cam.id
+                              ? 'bg-cobalt-tint text-cobalt'
+                              : 'text-ink-2 hover:bg-raised hover:text-ink'
+                          }`}
+                        >
+                          {cam.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sceneCtxRef.current?.applyCameraPreset('iso');
+                      setActiveCameraPreset('iso');
+                      setIsCameraMenuOpen(false);
+                    }}
+                    title="Reset view"
+                    aria-label="Reset view"
+                    className={`${DOCK_BUTTON} min-w-11 md:min-w-10 px-0 md:px-0 ${DOCK_BUTTON_IDLE}`}
+                  >
+                    <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <span aria-hidden="true" className="mx-0.5 hidden h-6 w-px bg-line sm:block" />
+
+                <button
+                  type="button"
+                  onClick={() => setShowWalls((v) => !v)}
+                  aria-pressed={showWalls}
+                  className={`${DOCK_BUTTON} ${
+                    showWalls
+                      ? 'border-line-strong bg-cobalt-tint text-cobalt'
+                      : DOCK_BUTTON_IDLE
+                  }`}
+                >
+                  Walls {showWalls ? 'on' : 'off'}
+                </button>
+
+                <div
+                  className="flex items-center rounded-lg border border-line bg-paper p-0.5"
+                  role="group"
+                  aria-label="Wall check filter"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All walls' },
+                      { id: 'undetailed', label: 'Needs detail' }
+                    ] as const
+                  ).map((fOpt) => (
+                    <button
+                      key={fOpt.id}
+                      type="button"
+                      onClick={() => setActiveWallFilter(fOpt.id)}
+                      aria-pressed={activeWallFilter === fOpt.id}
+                      className={`${DOCK_SEGMENT} ${
+                        activeWallFilter === fOpt.id
+                          ? 'bg-cobalt text-white'
+                          : 'text-ink-2 hover:bg-raised hover:text-ink'
+                      }`}
+                    >
+                      {fOpt.label}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
-                    setWallCheckMode((v) => {
-                      const next = !v;
-                      if (next) {
-                        setShowWalls(true);
-                        setActiveWallFilter('all');
-                        setIsDockOpen(false);
-                      }
-                      return next;
-                    });
+                    setWallCheckMode(false);
+                    setIsCameraMenuOpen(false);
                   }}
-                  aria-pressed={wallCheckMode}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                    wallCheckMode
-                      ? 'bg-cobalt border-cobalt text-white'
-                      : 'bg-surface border-line text-white-2 hover:text-white'
-                  }`}
+                  className={`${DOCK_BUTTON} border-line-strong bg-surface text-ink hover:bg-raised`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Check walls</span>
+                  Done
                 </button>
-              )}
-
-              {wallCheckMode ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setShowWalls((v) => !v)}
-                    aria-pressed={showWalls}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
-                      showWalls
-                        ? 'bg-cobalt-tint border-line-strong text-cobalt'
-                        : 'bg-surface border-line text-muted'
-                    }`}
-                  >
-                    Walls {showWalls ? 'on' : 'off'}
-                  </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-1.5 px-2 py-1.5">
+              <div className="relative flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsCameraMenuOpen((v) => !v)}
+                  aria-expanded={isCameraMenuOpen}
+                  aria-haspopup="menu"
+                  className={`${DOCK_BUTTON} ${DOCK_BUTTON_IDLE}`}
+                >
+                  <Compass aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>
+                    {CAMERA_PRESETS.find((cam) => cam.id === activeCameraPreset)?.label ||
+                      'Iso'}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                </button>
+                {isCameraMenuOpen && (
                   <div
-                    className="flex items-center p-0.5 rounded-lg bg-paper border border-line"
-                    role="group"
-                    aria-label="Wall check filter"
+                    role="menu"
+                    aria-label="Camera view"
+                    className="absolute bottom-full left-0 z-20 mb-1 w-32 rounded-md border border-line bg-surface p-1 shadow-none"
                   >
-                    {(
-                      [
-                        { id: 'all', label: 'All walls' },
-                        { id: 'undetailed', label: 'Needs detail' }
-                      ] as const
-                    ).map((fOpt) => (
+                    {CAMERA_PRESETS.map((cam) => (
                       <button
-                        key={fOpt.id}
+                        key={cam.id}
                         type="button"
-                        onClick={() => setActiveWallFilter(fOpt.id)}
-                        aria-pressed={activeWallFilter === fOpt.id}
-                        className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                          activeWallFilter === fOpt.id
-                            ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
+                        role="menuitem"
+                        onClick={() => {
+                          sceneCtxRef.current?.applyCameraPreset(cam.id);
+                          setActiveCameraPreset(cam.id);
+                          setIsCameraMenuOpen(false);
+                        }}
+                        className={`flex min-h-11 md:min-h-9 w-full items-center rounded px-2.5 text-left text-xs md:text-[11px] font-semibold transition-colors cursor-pointer ${UI_FOCUS_RING} ${
+                          activeCameraPreset === cam.id
+                            ? 'bg-cobalt-tint text-cobalt'
+                            : 'text-ink-2 hover:bg-raised hover:text-ink'
                         }`}
                       >
-                        {fOpt.label}
+                        {cam.label}
                       </button>
                     ))}
                   </div>
-                </>
-              ) : (
-                <>
-              <div
-                className="flex items-center p-0.5 rounded-lg bg-paper border border-line"
-                role="group"
-                aria-label="Scene Lighting Mode"
-              >
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sceneCtxRef.current?.applyCameraPreset('iso');
+                    setActiveCameraPreset('iso');
+                    setIsCameraMenuOpen(false);
+                  }}
+                  title="Reset view"
+                  aria-label="Reset view"
+                  className={`${DOCK_BUTTON} min-w-11 md:min-w-10 px-0 md:px-0 ${DOCK_BUTTON_IDLE}`}
+                >
+                  <RotateCcw aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {portalMode && (
+                  <>
+                    <div
+                      className="flex items-center rounded-lg border border-line bg-paper p-0.5"
+                      role="group"
+                      aria-label="Scene Lighting Mode"
+                    >
+                      {(
+                        [
+                          { id: 'day', label: 'Day', Icon: Sun },
+                          { id: 'overcast', label: 'Cloud', Icon: Cloud },
+                          { id: 'dusk', label: 'Dusk', Icon: Sunset },
+                          { id: 'night', label: 'Night', Icon: Moon }
+                        ] as const
+                      ).map(({ id, label, Icon }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setLightingMode(id)}
+                          aria-pressed={lightingMode === id}
+                          title={id === 'overcast' ? 'Soft Overcast Daylight' : `${label} Lighting`}
+                          className={`${DOCK_SEGMENT} ${
+                            lightingMode === id
+                              ? 'bg-cobalt text-white'
+                              : 'text-ink-2 hover:bg-raised hover:text-ink'
+                          }`}
+                        >
+                          <Icon aria-hidden="true" className="h-4 w-4 md:h-3.5 md:w-3.5" />
+                          <span className="hidden sm:inline">{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoRotating((v) => !v)}
+                      aria-pressed={isAutoRotating}
+                      className={`${DOCK_BUTTON} ${
+                        isAutoRotating ? DOCK_BUTTON_ACTIVE : DOCK_BUTTON_IDLE
+                      }`}
+                    >
+                      <Rotate3d aria-hidden="true" className="h-4 w-4" />
+                      <span className="hidden sm:inline">Spin</span>
+                    </button>
+                  </>
+                )}
+
+                {!portalMode && wallPlan && wallPlan.facets.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWallCheckMode(true);
+                      setShowWalls(true);
+                      setActiveWallFilter('all');
+                      setIsDockOpen(false);
+                      setIsCameraMenuOpen(false);
+                    }}
+                    className={`${DOCK_BUTTON} border-line-strong bg-surface text-cobalt hover:bg-cobalt-tint`}
+                  >
+                    <Layers aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>Check walls</span>
+                  </button>
+                )}
+
+                {!portalMode && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDockOpen(true)}
+                    title="Open Studio controls"
+                    className={`${DOCK_BUTTON} ${DOCK_BUTTON_IDLE}`}
+                  >
+                    <Layers aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>Studio</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!portalMode && (
+        <BottomSheet
+          open={isDockOpen}
+          onClose={() => setIsDockOpen(false)}
+          title="Studio"
+          description="Roof finish, lighting, shading and layers"
+        >
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-ink-2">Roof profile</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'corrugate', label: 'Corrugate' },
+                    { id: 'trapezoidal', label: '5-Rib' },
+                    { id: 'standing_seam', label: 'Standing Seam' }
+                  ] as const
+                ).map((prof) => (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    onClick={() => setProfileKey(prof.id)}
+                    aria-pressed={profileKey === prof.id}
+                    className={`${SHEET_OPTION} ${
+                      profileKey === prof.id ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
+                    }`}
+                  >
+                    {prof.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-xs md:text-[11px] font-semibold uppercase text-muted">
+                  Finish
+                </span>
+                {COLORSTEEL_SWATCHES.map((sw) => (
+                  <button
+                    key={sw.id}
+                    type="button"
+                    onClick={() => {
+                      setSwatchId(sw.id);
+                      setShadingMode('studio_finish');
+                    }}
+                    title={sw.name}
+                    aria-label={`Colorsteel ${sw.name}`}
+                    aria-pressed={swatchId === sw.id && shadingMode === 'studio_finish'}
+                    className={`min-h-11 min-w-11 md:min-h-10 md:min-w-10 rounded-md border p-0.5 cursor-pointer transition-transform ${
+                      swatchId === sw.id && shadingMode === 'studio_finish'
+                        ? 'border-cobalt ring-1 ring-brand'
+                        : 'border-line hover:scale-105'
+                    } ${UI_FOCUS_RING}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block h-full w-full rounded"
+                      style={{ backgroundColor: sw.hex }}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="text-xs font-semibold text-ink-2">Lighting</div>
+              <div className="flex flex-wrap gap-1.5">
                 {(
                   [
                     { id: 'day', label: 'Day', Icon: Sun },
@@ -1650,157 +1925,21 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     onClick={() => setLightingMode(id)}
                     aria-pressed={lightingMode === id}
                     title={id === 'overcast' ? 'Soft Overcast Daylight' : `${label} Lighting`}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                      lightingMode === id
-                        ? id === 'day'
-                          ? 'bg-cobalt text-white'
-                          : id === 'overcast'
-                          ? 'bg-raised text-white'
-                          : id === 'dusk'
-                          ? 'bg-cobalt text-white'
-                          : 'bg-cobalt text-white'
-                        : 'text-muted hover:text-white'
+                    className={`${SHEET_OPTION} ${
+                      lightingMode === id ? SHEET_OPTION_ACTIVE : SHEET_OPTION_IDLE
                     }`}
                   >
-                    <Icon className="w-3 h-3" />
-                    <span className="hidden sm:inline">{label}</span>
+                    <Icon aria-hidden="true" className="h-4 w-4" />
+                    {label}
                   </button>
                 ))}
               </div>
-
-              {!portalMode && (
-                <>
-                  <div className="flex items-center p-0.5 rounded-lg bg-paper border border-line">
-                    {(
-                      [
-                        { id: 'studio_finish', label: 'Shaded' },
-                        { id: 'facet_zones', label: 'Faces' },
-                        { id: 'wireframe', label: 'CAD' }
-                      ] as const
-                    ).map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => setShadingMode(mode.id)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                          shadingMode === mode.id
-                            ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setIsAutoRotating((v) => !v)}
-                className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
-                  isAutoRotating
-                    ? 'bg-cobalt border-line text-white'
-                    : 'bg-surface border-line text-white-2 hover:text-white'
-                }`}
-              >
-                <Rotate3d className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline">Spin</span>
-              </button>
-
-              {!portalMode && (
-                <button
-                  type="button"
-                  onClick={() => setIsDockOpen((v) => !v)}
-                  className="px-2 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-[11px] font-bold text-cobalt flex items-center gap-1 cursor-pointer"
-                  title="Toggle Material & Layer Studio Controls"
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  className="flex items-center rounded-lg border border-line bg-paper p-0.5"
+                  role="group"
+                  aria-label="Stage environment"
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Studio</span>
-                  {isDockOpen ? (
-                    <ChevronDown className="w-3 h-3" />
-                  ) : (
-                    <ChevronUp className="w-3 h-3" />
-                  )}
-                </button>
-              )}
-                </>
-              )}
-            </div>
-          </div>
-
-          {!portalMode && wallCheckMode && (
-            <div className="px-3 py-1.5 border-t border-line bg-paper flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-ink-2">
-              <span>
-                {wallSummary.count} walls · {wallSummary.netAreaM2.toFixed(1)} m² net ·{' '}
-                {wallSummary.undetailedCount} need detail
-              </span>
-              <span className="font-sans text-muted">
-                Click a wall to read it. Edit walls in Wall Plan or Elevation.
-              </span>
-            </div>
-          )}
-
-          {/* Expandable Architectural Materials & Lighting Controls */}
-          {!portalMode && !wallCheckMode && isDockOpen && (
-            <div className="px-3 py-2 border-t border-line bg-paper flex flex-wrap items-center justify-between gap-2.5 text-[11px]">
-              {/* Profile Selector */}
-              <div className="flex items-center gap-1">
-                <span className="text-[11px] font-mono uppercase text-muted font-bold mr-0.5">
-                  Profile
-                </span>
-                {(
-                  [
-                    { id: 'corrugate', label: 'Corrugate' },
-                    { id: 'trapezoidal', label: '5-Rib' },
-                    { id: 'standing_seam', label: 'Standing Seam' }
-                  ] as const
-                ).map((prof) => (
-                  <button
-                    key={prof.id}
-                    type="button"
-                    onClick={() => setProfileKey(prof.id)}
-                    className={`px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors ${
-                      profileKey === prof.id
-                        ? 'bg-cobalt-tint border-line-strong text-cobalt'
-                        : 'bg-surface border-line text-muted hover:text-ink'
-                    }`}
-                  >
-                    {prof.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Colorsteel Coil Swatches */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-mono uppercase text-muted font-bold">
-                  Finish
-                </span>
-                <div className="flex items-center gap-1">
-                  {COLORSTEEL_SWATCHES.map((sw) => (
-                    <button
-                      key={sw.id}
-                      type="button"
-                      onClick={() => {
-                        setSwatchId(sw.id);
-                        setShadingMode('studio_finish');
-                      }}
-                      title={sw.name}
-                      aria-label={`Colorsteel ${sw.name}`}
-                      className={`w-5 h-5 rounded-md border transition-transform cursor-pointer ${
-                        swatchId === sw.id && shadingMode === 'studio_finish'
-                          ? 'border-cobalt scale-110 ring-1 ring-brand'
-                          : 'border-line hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Environment Stage & Surface Weathering */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <div className="flex items-center p-0.5 rounded-lg bg-surface border border-line">
                   {(
                     [
                       { id: 'studio', label: 'Studio' },
@@ -1811,18 +1950,20 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       key={env.id}
                       type="button"
                       onClick={() => setEnvMode(env.id)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                        envMode === env.id
-                          ? 'bg-cobalt text-white'
-                          : 'text-muted hover:text-white'
+                      aria-pressed={envMode === env.id}
+                      className={`${DOCK_SEGMENT} ${
+                        envMode === env.id ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
                       }`}
                     >
                       {env.label}
                     </button>
                   ))}
                 </div>
-
-                <div className="flex items-center p-0.5 rounded-lg bg-surface border border-line">
+                <div
+                  className="flex items-center rounded-lg border border-line bg-paper p-0.5"
+                  role="group"
+                  aria-label="Surface weathering"
+                >
                   {(
                     [
                       { id: 'new', label: 'New' },
@@ -1833,10 +1974,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                       key={w.id}
                       type="button"
                       onClick={() => setWeatheringMode(w.id)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                        weatheringMode === w.id
-                          ? 'bg-cobalt text-white'
-                          : 'text-muted hover:text-white'
+                      aria-pressed={weatheringMode === w.id}
+                      className={`${DOCK_SEGMENT} ${
+                        weatheringMode === w.id ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
                       }`}
                     >
                       {w.label}
@@ -1844,16 +1984,59 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   ))}
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-ink-2">
+                {lightingMode === 'night' ? (
+                  <Moon aria-hidden="true" className="h-4 w-4 text-cobalt" />
+                ) : (
+                  <Sun aria-hidden="true" className="h-4 w-4 text-warning" />
+                )}
+                <span>Sun angle</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  value={sunAzimuthDeg}
+                  onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
+                  className="min-h-11 w-32 accent-cobalt cursor-pointer md:min-h-0"
+                  aria-label="Sun or Moon Azimuth Angle"
+                />
+              </label>
+            </div>
 
-              {/* Layer & Sun/Moon Azimuth Controls */}
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="text-xs font-semibold text-ink-2">Shading</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'studio_finish', label: 'Shaded' },
+                    { id: 'facet_zones', label: 'Faces' },
+                    { id: 'wireframe', label: 'CAD' }
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setShadingMode(mode.id)}
+                    aria-pressed={shadingMode === mode.id}
+                    className={`${SHEET_OPTION} ${
+                      shadingMode === mode.id ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-3">
+              <div className="text-xs font-semibold text-ink-2">Layers</div>
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => setShowFlashings((v) => !v)}
-                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
-                    showFlashings
-                      ? 'bg-success-tint border-success/30 text-success'
-                      : 'bg-surface border-line text-muted'
+                  aria-pressed={showFlashings}
+                  className={`${SHEET_OPTION} ${
+                    showFlashings ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
                   }`}
                 >
                   Flashings
@@ -1861,27 +2044,37 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setShowWalls((v) => !v)}
-                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
-                    showWalls
-                      ? 'bg-success-tint border-success/30 text-success'
-                      : 'bg-surface border-line text-muted'
-                  }`}
+                  aria-pressed={showWalls}
+                  className={`${SHEET_OPTION} ${showWalls ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE}`}
                 >
                   Walls
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowSheetSeams((v) => !v)}
-                  className={`px-2 py-1 rounded-lg font-bold border cursor-pointer ${
-                    showSheetSeams
-                      ? 'bg-success-tint border-success/30 text-success'
-                      : 'bg-surface border-line text-muted'
+                  aria-pressed={showSheetSeams}
+                  className={`${SHEET_OPTION} ${
+                    showSheetSeams ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
                   }`}
                 >
                   Seams
                 </button>
-                {wallPlan && wallPlan.facets.length > 0 && showWalls && (
-                  <div className="flex flex-wrap items-center p-0.5 rounded-lg bg-surface border border-line gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAutoRotating((v) => !v)}
+                  aria-pressed={isAutoRotating}
+                  className={`${SHEET_OPTION} ${
+                    isAutoRotating ? SHEET_OPTION_ACTIVE : SHEET_OPTION_IDLE
+                  }`}
+                >
+                  <Rotate3d aria-hidden="true" className="h-4 w-4" />
+                  Spin
+                </button>
+              </div>
+              {wallPlan && wallPlan.facets.length > 0 && showWalls && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-ink-2">Wall filter</div>
+                  <div className="flex flex-wrap gap-1.5">
                     {(
                       [
                         { id: 'all', label: 'All Walls' },
@@ -1896,39 +2089,21 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                         key={fOpt.id}
                         type="button"
                         onClick={() => setActiveWallFilter(fOpt.id)}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
-                          activeWallFilter === fOpt.id
-                            ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
+                        aria-pressed={activeWallFilter === fOpt.id}
+                        className={`${SHEET_OPTION} ${
+                          activeWallFilter === fOpt.id ? SHEET_OPTION_TINT : SHEET_OPTION_IDLE
                         }`}
                       >
                         {fOpt.label}
                       </button>
                     ))}
                   </div>
-                )}
-
-                <label className="flex items-center gap-1.5 text-muted font-bold">
-                  {lightingMode === 'night' ? (
-                    <Moon className="w-3.5 h-3.5 text-cobalt" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5 text-warning" />
-                  )}
-                  <input
-                    type="range"
-                    min={0}
-                    max={360}
-                    value={sunAzimuthDeg}
-                    onChange={(e) => setSunAzimuthDeg(Number(e.target.value))}
-                    className="w-16 accent-warning cursor-pointer"
-                    aria-label="Sun or Moon Azimuth Angle"
-                  />
-                </label>
-              </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 };

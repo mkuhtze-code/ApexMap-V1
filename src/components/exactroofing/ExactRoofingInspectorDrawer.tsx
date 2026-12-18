@@ -900,7 +900,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           className={`py-1.5 rounded-lg text-[11px] font-mono font-bold border cursor-pointer ${
                             commonPitch !== null && Math.abs(commonPitch - deg) < 0.2
                               ? 'bg-cobalt text-white border-cobalt'
-                              : 'bg-paper hover:bg-raised text-white-2 border-line'
+                              : 'bg-paper hover:bg-raised text-ink-2 border-line'
                           }`}
                         >
                           {deg}°
@@ -930,7 +930,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           commonDir === 'left'
                             ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Left → Right
@@ -946,7 +946,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           commonDir === 'right'
                             ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Right → Left
@@ -1166,7 +1166,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                             commonEdgeWall === true
                               ? 'bg-cobalt text-white'
-                              : 'bg-raised text-white-2 hover:text-white'
+                              : 'bg-raised text-ink-2 hover:text-ink'
                           }`}
                         >
                           Wall ON
@@ -1349,7 +1349,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                               commonWallHeightSrc === 'roof'
                                 ? 'bg-cobalt text-white'
-                                : 'bg-raised text-white-2 hover:text-white'
+                                : 'bg-raised text-ink-2 hover:text-ink'
                             }`}
                           >
                             From Roof
@@ -1365,7 +1365,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                               commonWallHeightSrc === 'manual'
                                 ? 'bg-cobalt text-white'
-                                : 'bg-raised text-white-2 hover:text-white'
+                                : 'bg-raised text-ink-2 hover:text-ink'
                             }`}
                           >
                             Manual
@@ -1975,7 +1975,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       className={`py-2 sm:py-1 rounded-xl sm:rounded-md text-[11px] sm:text-[11px] font-mono font-bold transition-colors cursor-pointer border ${
                         Math.abs(selectedPlane.pitchDeg - deg) < 0.2
                           ? 'bg-cobalt text-white border-cobalt'
-                          : 'bg-raised hover:bg-raised text-muted border-line hover:text-white'
+                          : 'bg-raised hover:bg-raised text-muted border-line hover:text-ink'
                       }`}
                     >
                       {deg}°
@@ -1994,7 +1994,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     className={`py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       selectedPlane.underlapSide === 'left'
                         ? 'bg-cobalt text-white shadow-none'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Left to Right
@@ -2004,7 +2004,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     className={`py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       selectedPlane.underlapSide === 'right'
                         ? 'bg-cobalt text-white shadow-none'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Right to Left
@@ -2141,7 +2141,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                               className={`py-1.5 rounded-lg text-[11px] font-bold tabular-nums cursor-pointer transition-all border ${
                                 isPinned && Math.abs((selectedPlane.eaveHeightM ?? 2.7) - preset.z) < 0.08
                                   ? 'bg-cobalt text-white border-warning'
-                                  : 'bg-paper hover:bg-raised text-white-2 border-line'
+                                  : 'bg-paper hover:bg-raised text-ink-2 border-line'
                               }`}
                             >
                               {preset.label}
@@ -2237,7 +2237,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                             wallActive
                               ? 'bg-cobalt text-white'
-                              : 'bg-raised text-muted hover:text-white border border-line'
+                              : 'bg-raised text-muted hover:text-ink border border-line'
                           }`}
                         >
                           {wallActive ? 'Wall ON' : 'Wall OFF'}
@@ -2255,7 +2255,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                 className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold cursor-pointer ${
                                   Math.abs(setbackVal - sb) < 0.02
                                     ? 'bg-cobalt text-white'
-                                    : 'bg-raised hover:bg-sunken text-white-2'
+                                    : 'bg-raised hover:bg-sunken text-ink-2'
                                 }`}
                               >
                                 {sb === 0 ? '0m' : `${sb}m`}
@@ -3140,7 +3140,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                       outline.edges.every((e) => e.type === 'outline')
                         ? 'bg-cobalt text-white shadow-none'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Hip
@@ -3152,7 +3152,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       outline.edges.some((e) => isGableEdgeType(e.type)) &&
                       !outline.edges.some((e) => e.type === 'ridge')
                         ? 'bg-cobalt text-white shadow-none'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Gable
@@ -3163,7 +3163,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                       outline.edges.some((e) => e.type === 'ridge')
                         ? 'bg-cobalt text-white shadow-none'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     Mono
@@ -3270,7 +3270,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                   className={`px-1.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                                     isGable
                                       ? 'bg-cobalt text-white'
-                                      : 'text-muted hover:text-white-2'
+                                      : 'text-muted hover:text-ink-2'
                                   }`}
                                 >
                                   Gab
@@ -3283,7 +3283,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                       className={`px-1.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                                         isWall
                                           ? 'bg-cobalt text-white'
-                                          : 'text-muted hover:text-white-2'
+                                          : 'text-muted hover:text-ink-2'
                                       }`}
                                     >
                                       Wall
@@ -3294,7 +3294,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                       className={`px-1.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                                         isApron
                                           ? 'bg-cobalt text-white'
-                                          : 'text-muted hover:text-white-2'
+                                          : 'text-muted hover:text-ink-2'
                                       }`}
                                     >
                                       Apron
@@ -3313,7 +3313,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                 className={`px-1.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                                   isEdgePinned
                                     ? 'bg-warning-tint text-warning border-warning/30 hover:bg-cobalt-hover-tint'
-                                    : 'bg-surface text-muted hover:text-white border-line'
+                                    : 'bg-surface text-muted hover:text-ink border-line'
                                 }`}
                               >
                                 {isEdgePinned ? 'Unpin' : 'Pin'}
@@ -3329,7 +3329,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                 className={`px-1.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                                   isEdgeWallEnabled(edge)
                                     ? 'bg-cobalt text-white border-warning'
-                                    : 'bg-surface text-muted hover:text-white-2 border-line'
+                                    : 'bg-surface text-muted hover:text-ink-2 border-line'
                                 }`}
                               >
                                 Below
@@ -3665,7 +3665,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         className={`px-2 py-1 rounded-lg cursor-pointer transition-colors ${
                           wallFilterMode === fOpt.id
                             ? 'bg-cobalt text-white'
-                            : 'text-muted hover:text-white'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {fOpt.label}

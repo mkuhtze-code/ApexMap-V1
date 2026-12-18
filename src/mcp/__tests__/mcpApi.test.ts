@@ -8,6 +8,8 @@ import { getMcpDiscoveryPayload, MCP_TOOLS } from '../registry';
 import { defaultScopesForRole } from '../scopes';
 import { createMcpStore } from '../store';
 import type { McpActor } from '../types';
+import { INITIAL_QUOTES } from '../../data/initialData';
+import type { Quote } from '../../types/crm';
 
 const STAFF_ACTOR: McpActor = {
   actorId: 'staff-estimator-1',
@@ -190,7 +192,7 @@ async function runTests() {
   // Field lead cannot create quote versions
   const fieldQuoteRes = await executeMcpTool({
     tool: 'apex_create_quote_version',
-    arguments: { jobId: 'proj-3', reason: 'Attempted unauthorized quote rev' },
+    arguments: { jobId: 'proj-1', reason: 'Attempted unauthorized quote rev' },
     requestId: crypto.randomUUID(),
     confirmed: true,
     actor: FIELD_ACTOR,
@@ -254,7 +256,8 @@ async function runTests() {
   assert.equal(listRes.body.ok, true);
   if (listRes.body.ok) {
     const d = listRes.body.data as { jobs: Array<{ id: string }> };
-    assert.ok(d.jobs.length >= 3);
+    assert.equal(d.jobs.length, 2, 'Seed holds the real job and the one demo job');
+    assert.deepEqual(d.jobs.map((job) => job.id).sort(), ['proj-1', 'proj-wall-demo']);
   }
 
   const getJobRes = await executeMcpTool({
@@ -817,10 +820,29 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   // 6. Quote Versioning & Lock Enforcement
   // ---------------------------------------------------------------------------
+  // The cleaned seeds have no open quote, so add one for this test only.
+  const openQuoteFixture: Quote = {
+    ...INITIAL_QUOTES.find((quote) => quote.id === 'quote-01-v2')!,
+    id: 'quote-open-1-v1',
+    projectId: 'proj-1',
+    quoteNumber: 'ARCH-Q-TEST-OPEN-v1',
+    baseQuoteNumber: 'ARCH-Q-TEST-OPEN',
+    version: 1,
+    status: 'sent',
+    isLocked: false,
+    supersedesId: undefined,
+    supersededById: undefined,
+    supersededAt: undefined,
+    supersededReason: undefined,
+    clientToken: 'test_open_quote_token',
+    auditTrail: []
+  };
+  await store.saveQuote({ quote: openQuoteFixture });
+
   // Staff cannot set status to 'accepted'
   const acceptForbidden = await executeMcpTool({
     tool: 'apex_set_quote_status',
-    arguments: { quoteId: 'quote-03-v1', status: 'accepted' },
+    arguments: { quoteId: 'quote-open-1-v1', status: 'accepted' },
     requestId: crypto.randomUUID(),
     confirmed: true,
     actor: STAFF_ACTOR,
@@ -841,11 +863,11 @@ async function runTests() {
   assert.equal(mutateAccepted.httpStatus, 409);
   if (!mutateAccepted.body.ok) assert.equal(mutateAccepted.body.error.code, 'conflict');
 
-  // Open quote-03-v1 can create v2 (superseding v1)
+  // Open quote-open-1-v1 can create v2 (superseding v1)
   const revQuoteRes = await executeMcpTool({
     tool: 'apex_create_quote_version',
     arguments: {
-      quoteId: 'quote-03-v1',
+      quoteId: 'quote-open-1-v1',
       reason: 'Updated flaxpod flashing specification',
       colorName: 'FlaxPod',
       expectedVersion: 1
@@ -976,7 +998,7 @@ async function runTests() {
 
     const dbReadOnlyQuoteAttempt = await executeMcpTool({
       tool: 'apex_create_quote_version',
-      arguments: { jobId: 'proj-3', reason: 'Should fail without write_quotes scope' },
+      arguments: { jobId: 'proj-1', reason: 'Should fail without write_quotes scope' },
       requestId: crypto.randomUUID(),
       confirmed: true,
       actor: readActor,
@@ -1022,7 +1044,7 @@ async function runTests() {
 
     const geoQuoteBlocked = await executeMcpTool({
       tool: 'apex_create_quote_version',
-      arguments: { jobId: 'proj-3', reason: 'Geometry key lacks write_quotes' },
+      arguments: { jobId: 'proj-1', reason: 'Geometry key lacks write_quotes' },
       requestId: crypto.randomUUID(),
       confirmed: true,
       actor: geoActor,

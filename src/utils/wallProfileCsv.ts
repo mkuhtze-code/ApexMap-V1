@@ -361,6 +361,15 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
   const missingColumns = ['name', 'cover_width_mm'].filter((c) => !headersFound.includes(c));
   const rows: WallProfileCsvPreviewRow[] = [];
   const starters = createDefaultWallProfiles();
+  // Starter rates for categories that no longer have a sample profile row.
+  const categoryStarterRates: Partial<
+    Record<
+      WallProfile['category'],
+      Pick<WallProfile, 'flashingRatePerLm' | 'battenRatePerLm' | 'cavityRatePerM2'>
+    >
+  > = {
+    extruded_aluminium: { flashingRatePerLm: 36, battenRatePerLm: 4.2, cavityRatePerM2: 6.5 }
+  };
   const money = (n: number) => `$${n.toFixed(2)}`;
 
   for (let r = 1; r < table.length; r++) {
@@ -427,6 +436,7 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
     const safeCover = cover as number;
     const category = parseCategory(get('category'));
     const starter = starters.find((p) => p.category === category) || starters[0];
+    const starterRates = (category && categoryStarterRates[category]) || starter;
     const course = parseNumber(get('course_height_mm'));
     const ribHeight = parseNumber(get('rib_height_mm'));
     const ribCentres = parseNumber(get('rib_centres_mm'));
@@ -487,7 +497,7 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
     const cavityRate = parseNumber(rawCavityRate);
     if (flashingRate === null || battenRate === null || cavityRate === null) {
       warnings.push(
-        `No flashing, batten or cavity rates in the file. Starter rates are used: flashings ${money(starter.flashingRatePerLm)}/lm, battens ${money(starter.battenRatePerLm)}/lm, cavity ${money(starter.cavityRatePerM2)}/m2. Edit them in the profile if your supplier differs.`
+        `No flashing, batten or cavity rates in the file. Starter rates are used: flashings ${money(starterRates.flashingRatePerLm)}/lm, battens ${money(starterRates.battenRatePerLm)}/lm, cavity ${money(starterRates.cavityRatePerM2)}/m2. Edit them in the profile if your supplier differs.`
       );
     }
 
@@ -508,9 +518,9 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
       colourName: colourName || undefined,
       colourHex: colourHex || undefined,
       pricePerLm: resolvedPricePerLm,
-      flashingRatePerLm: flashingRate ?? starter.flashingRatePerLm,
-      battenRatePerLm: battenRate ?? starter.battenRatePerLm,
-      cavityRatePerM2: cavityRate ?? starter.cavityRatePerM2,
+      flashingRatePerLm: flashingRate ?? starterRates.flashingRatePerLm,
+      battenRatePerLm: battenRate ?? starterRates.battenRatePerLm,
+      cavityRatePerM2: cavityRate ?? starterRates.cavityRatePerM2,
       cavityDepthMm: parseNumber(get('cavity_depth_mm')) ?? NZ_WALL_CLADDING_DEFAULTS.cavityDepthMm,
       battenWidthMm: parseNumber(get('batten_width_mm')) ?? NZ_WALL_CLADDING_DEFAULTS.battenWidthMm,
       battenDepthMm: parseNumber(get('batten_depth_mm')) ?? NZ_WALL_CLADDING_DEFAULTS.battenDepthMm,

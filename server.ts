@@ -24,12 +24,10 @@ import {
 import { isValidAppRole } from './src/lib/authority';
 import { normalizeAuthorityOverrides, resolveAuthority } from './src/lib/teamAuthority';
 import { registerHomeDashboardRoutes } from './src/server/homeDashboardRoutes';
+import { registerIntakeRoutes } from './src/server/intakeApi';
 import type { Database } from './src/types/database';
 import {
-  LINZ_ATTRIBUTION,
   extractLinzProvidedAreaM2,
-  fetchLinzOutlinesServer,
-  geocodeNzAddressServer,
   getLinzKeys,
   isValidNzCoord,
   parseGeoJsonRings
@@ -1423,159 +1421,7 @@ app.post('/api/ai/plan-triage-diagnose', async (req, res) => {
 
 // LINZ shared helpers imported from ./src/mcp/linzServerHelpers
 
-app.get('/api/linz/status', (_req, res) => {
-  const { basemapsKey, dataKey } = getLinzKeys();
-  return res.json({
-    hasBasemapsKey: Boolean(basemapsKey),
-    hasDataKey: Boolean(dataKey),
-    hasGoogleMapsKey: Boolean(
-      (process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || '').trim()
-    ),
-    dataLayer: 101290,
-    attribution: LINZ_ATTRIBUTION
-  });
-});
-
-app.get('/api/google/geocode', async (req, res) => {
-  const rawQuery = typeof req.query.address === 'string' ? req.query.address.trim() : '';
-  if (rawQuery.length < 2 || rawQuery.length > 200) {
-    return res.status(400).json({ error: 'Address query must be between 2 and 200 characters.' });
-  }
-
-  const googleMapsKey = (
-    process.env.VITE_GOOGLE_MAPS_API_KEY ||
-    process.env.GOOGLE_MAPS_API_KEY ||
-    ''
-  ).trim();
-  if (!googleMapsKey) {
-    return res.json({
-      available: false,
-      fallbackToLinz: true,
-      results: []
-    });
-  }
-
-  const sanitizedQuery = rawQuery.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
-  try {
-    const geocodeUrl =
-      `https://geocode.googleapis.com/v4/geocode/address/${encodeURIComponent(sanitizedQuery)}` +
-      `?regionCode=nz&languageCode=en`;
-
-    const upstream = await fetch(geocodeUrl, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': googleMapsKey,
-        'X-Goog-FieldMask':
-          'results.placeId,results.location,results.formattedAddress,results.granularity',
-        'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio'
-      },
-      signal: AbortSignal.timeout(7000)
-    });
-
-    const payload = (await upstream.json().catch(() => ({}))) as {
-      error?: { code?: number; status?: string; message?: string };
-      results?: Array<{
-        placeId?: string;
-        formattedAddress?: string;
-        granularity?: string;
-        location?: { latitude?: number; longitude?: number };
-      }>;
-    };
-
-    if (
-      upstream.status === 429 ||
-      payload?.error?.status === 'RESOURCE_EXHAUSTED' ||
-      payload?.error?.code === 429
-    ) {
-      return res.status(429).json({
-        available: false,
-        quotaExceeded: true,
-        error: payload?.error?.message || 'Google Maps Geocoding quota reached.',
-        results: []
-      });
-    }
-
-    if (!upstream.ok) {
-      return res.json({
-        available: false,
-        fallbackToLinz: true,
-        error: payload?.error?.message || `google_geocode_${upstream.status}`,
-        results: []
-      });
-    }
-
-    const mapped = (payload.results || [])
-      .map((item) => {
-        const lat = Number(item.location?.latitude);
-        const lng = Number(item.location?.longitude);
-        if (!isValidNzCoord(lat, lng)) return null;
-        return {
-          label: item.formattedAddress || sanitizedQuery,
-          lat,
-          lng,
-          source: 'google_geocode' as const,
-          placeId: item.placeId || null,
-          granularity: item.granularity || null,
-          suburb: null,
-          city: null
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
-
-    return res.json({
-      available: true,
-      results: mapped
-    });
-  } catch (err) {
-    console.warn('Google Geocoding API proxy failed, client may fall back to LINZ:', err);
-    return res.json({
-      available: false,
-      fallbackToLinz: true,
-      results: []
-    });
-  }
-});
-
-app.get('/api/linz/geocode', async (req, res) => {
-  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  if (rawQuery.length < 2 || rawQuery.length > 200) {
-    return res.status(400).json({ error: 'Address query must be between 2 and 200 characters.' });
-  }
-
-  const result = await geocodeNzAddressServer(rawQuery);
-  return res.json(result);
-});
-
-app.get('/api/linz/outlines', async (req, res) => {
-  const lat = Number(req.query.lat);
-  const lng = Number(req.query.lng);
-  const radiusRaw = req.query.radiusM !== undefined ? Number(req.query.radiusM) : 95;
-  const radiusM = Number.isFinite(radiusRaw) ? Math.min(300, Math.max(20, radiusRaw)) : 95;
-
-  if (!isValidNzCoord(lat, lng)) {
-    return res.status(400).json({ error: 'Coordinates must lie within New Zealand bounds.' });
-  }
-
-  const result = await fetchLinzOutlinesServer({ lat, lng, radiusM });
-  if (!result.available && result.httpStatus) {
-    return res.status(result.httpStatus).json({
-      available: false,
-      reason: result.reason,
-      layerId: result.layerId,
-      attribution: result.attribution,
-      outlines: []
-    });
-  }
-
-  return res.json({
-    available: result.available,
-    reason: result.reason,
-    layerId: result.layerId,
-    attribution: result.attribution,
-    outlines: result.outlines
-  });
-});
+registerIntakeRoutes(app);
 
 // Resolve NZ suburb or postal_code bounding box via Nominatim NZ (no mass Google Geocode)
 app.get('/api/linz/region-bounds', async (req, res) => {
@@ -1908,47 +1754,6 @@ app.post('/api/linz/ingest/:jobId/cancel', (req, res) => {
   }
   job.cancelRequested = true;
   return res.json({ ok: true, status: job.status });
-});
-
-app.get('/api/linz/tiles/:z/:x/:y', async (req, res) => {
-  const z = Number(req.params.z);
-  const x = Number(req.params.x);
-  const y = Number(req.params.y);
-
-  if (
-    !Number.isInteger(z) ||
-    !Number.isInteger(x) ||
-    !Number.isInteger(y) ||
-    z < 12 ||
-    z > 22
-  ) {
-    return res.status(400).json({ error: 'Invalid tile coordinates.' });
-  }
-  const maxIndex = 1 << z;
-  if (x < 0 || y < 0 || x >= maxIndex || y >= maxIndex) {
-    return res.status(400).json({ error: 'Tile index out of bounds.' });
-  }
-
-  const { basemapsKey } = getLinzKeys();
-  if (!basemapsKey) {
-    return res.status(503).json({ error: 'LINZ_BASEMAPS_API_KEY not configured on server.' });
-  }
-
-  try {
-    const tileUrl = `https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/${z}/${x}/${y}.webp?api=${encodeURIComponent(basemapsKey)}`;
-    const upstream = await fetch(tileUrl, { signal: AbortSignal.timeout(8000) });
-    if (!upstream.ok) {
-      return res.status(upstream.status).end();
-    }
-    const contentType = upstream.headers.get('content-type') || 'image/webp';
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    return res.send(buf);
-  } catch (err) {
-    console.error('LINZ tile proxy error:', err);
-    return res.status(502).end();
-  }
 });
 
 /**

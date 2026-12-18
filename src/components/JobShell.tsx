@@ -451,7 +451,7 @@ export const JobShell: React.FC<Props> = ({
           aria-hidden={!isMeasureCanvasActive}
           className={
             activeStage === 'measure_model'
-              ? 'flex-1 min-h-0 p-0 sm:p-1.5 bg-[var(--bench-canvas)] flex flex-col overflow-hidden'
+              ? 'flex-1 min-h-0 p-0 sm:p-1.5 bg-paper flex flex-col overflow-hidden'
               : 'hidden'
           }
         >
@@ -507,7 +507,7 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 flex flex-col bg-[var(--bench-canvas)] overflow-hidden"
+            className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden"
           >
             <FlashingsStreamShell
               project={project}

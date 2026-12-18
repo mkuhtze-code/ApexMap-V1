@@ -13,7 +13,7 @@ interface Props {
 }
 
 const inputClass =
-  'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none';
+  'w-full rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs text-ink focus:border-line focus:outline-none';
 
 export const SupplierOrderInvoiceModal: React.FC<Props> = ({
   order,
@@ -111,18 +111,18 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-2xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+    <div className="fixed inset-0 z-50 bg-ink/40  flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-xl border border-line shadow-none w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-xs">
+        <div className="p-4 bg-surface text-ink flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-amber-400" />
+            <Receipt className="w-4 h-4 text-warning" />
             <div>
               <h3 className="font-bold text-sm">
                 {order.status === 'Received On Site'
                   ? 'Supplier invoice cost'
                   : 'Receive supplier order'}
               </h3>
-              <p className="text-[11px] text-slate-400 font-mono">
+              <p className="text-[11px] text-muted font-mono">
                 {order.orderNumber} · {order.supplier}
               </p>
             </div>
@@ -131,7 +131,7 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="text-slate-400 hover:text-white cursor-pointer"
+            className="text-muted hover:text-ink cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -140,7 +140,7 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
         <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
-              <span className="block font-semibold text-slate-700 mb-1">
+              <span className="block font-semibold text-ink mb-1">
                 Supplier invoice number
               </span>
               <input
@@ -152,7 +152,7 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
               />
             </label>
             <label className="block">
-              <span className="block font-semibold text-slate-700 mb-1">Invoice date</span>
+              <span className="block font-semibold text-ink mb-1">Invoice date</span>
               <input
                 type="date"
                 value={invoiceDate}
@@ -162,16 +162,16 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
             </label>
           </div>
 
-          <div className="rounded-lg border border-slate-200 overflow-hidden">
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-              <span className="font-semibold text-slate-700">
+          <div className="rounded-lg border border-line overflow-hidden">
+            <div className="px-3 py-2 bg-raised border-b border-line flex items-center justify-between gap-2">
+              <span className="font-semibold text-ink">
                 Real cost per line (GST exclusive)
               </span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-muted">
                 {order.items.length} line{order.items.length === 1 ? '' : 's'}
               </span>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {draftLines.map(({ item, unitCost }) => {
                 const lineTotal =
                   Number.isFinite(unitCost) && unitCost > 0
@@ -183,15 +183,15 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
                     className="px-3 py-2.5 grid grid-cols-1 sm:grid-cols-[1fr_7rem_6rem] gap-2 sm:items-center"
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-slate-800 leading-snug">
+                      <div className="font-medium text-ink leading-snug">
                         {item.itemDescription}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-muted">
                         {item.category} · {item.quantity} {item.unit}
                       </div>
                     </div>
                     <label className="block">
-                      <span className="sm:hidden block text-[11px] text-slate-500 mb-0.5">
+                      <span className="sm:hidden block text-[11px] text-muted mb-0.5">
                         Unit cost ($ ex GST)
                       </span>
                       <input
@@ -208,7 +208,7 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
                         className={inputClass}
                       />
                     </label>
-                    <div className="text-right font-mono font-semibold text-slate-800 tabular-nums">
+                    <div className="text-right font-mono font-semibold text-ink tabular-nums">
                       {lineTotal > 0 ? formatNZDWithDecimals(lineTotal) : '—'}
                     </div>
                   </div>
@@ -218,20 +218,20 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
           </div>
 
           <div className="flex justify-end">
-            <div className="w-full sm:w-72 space-y-1.5 rounded-lg bg-slate-50 border border-slate-200 p-3">
-              <div className="flex justify-between text-slate-600">
+            <div className="w-full sm:w-72 space-y-1.5 rounded-lg bg-raised border border-line p-3">
+              <div className="flex justify-between text-muted">
                 <span>Invoice cost (ex GST)</span>
                 <span className="font-mono tabular-nums">
                   {formatNZDWithDecimals(totals.subtotal)}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-muted">
                 <span>GST</span>
                 <span className="font-mono tabular-nums">
                   {formatNZDWithDecimals(totals.gst)}
                 </span>
               </div>
-              <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-1.5">
+              <div className="flex justify-between font-bold text-ink border-t border-line pt-1.5">
                 <span>Invoice total</span>
                 <span className="font-mono tabular-nums">
                   {formatNZDWithDecimals(totals.total)}
@@ -241,7 +241,7 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
           </div>
 
           {hasMissingCost && (
-            <p className="flex items-start gap-1.5 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <p className="flex items-start gap-1.5 text-[11px] text-warning bg-warning-tint border border-warning rounded-lg px-3 py-2">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
                 Some lines have no cost. You can save now and add them later. This order
@@ -250,28 +250,28 @@ export const SupplierOrderInvoiceModal: React.FC<Props> = ({
             </p>
           )}
           {error && (
-            <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            <p className="text-[11px] text-danger bg-danger-tint border border-danger rounded-lg px-3 py-2">
               {error}
             </p>
           )}
         </div>
 
-        <div className="p-3 sm:p-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <span className="text-[11px] text-slate-500">
+        <div className="p-3 sm:p-4 border-t border-line bg-raised flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span className="text-[11px] text-muted">
             Received by {receivedBy}
           </span>
           <div className="flex items-center gap-2 justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-white cursor-pointer min-h-[40px]"
+              className="px-3.5 py-2 rounded-lg border border-line-strong text-ink font-semibold hover:bg-white cursor-pointer min-h-[40px]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer flex items-center gap-1.5 min-h-[40px]"
+              className="px-3.5 py-2 rounded-lg bg-surface text-ink font-semibold hover:bg-raised cursor-pointer flex items-center gap-1.5 min-h-[40px]"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>

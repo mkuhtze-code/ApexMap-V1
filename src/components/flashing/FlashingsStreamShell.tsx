@@ -35,7 +35,7 @@ import {
   resolveFlashingConflictOnProject
 } from '../../utils/flashingConflictActions';
 import { getPressableProps } from '../../ui/motion';
-import { BENCH_BORDERS, BENCH_FOCUS_RING, BENCH_SURFACES, BENCH_TEXT } from '../../ui/tokens';
+import { UI_FOCUS_RING } from '../../ui/tokens';
 
 export type FlashingStreamMode = 'assign' | 'designer' | 'workshop';
 
@@ -246,26 +246,26 @@ export const FlashingsStreamShell: React.FC<Props> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-[var(--bench-canvas)] overflow-hidden relative">
+    <div className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden relative">
       {/* Compact Stream Header: Assign -> Design -> Workshop continuity */}
       <div
-        className={`px-2 sm:px-3 py-1.5 ${BENCH_SURFACES.chrome} border-b ${BENCH_BORDERS.hairline} flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
+        className={`px-2 sm:px-3 py-1.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
       >
         <div className="flex items-center gap-1">
           <motion.button
             type="button"
             {...getPressableProps(reduced)}
             onClick={() => onChangeMode('assign')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
+            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
               mode === 'assign'
-                ? 'bg-sky-600 border-sky-500 text-white'
-                : `${BENCH_SURFACES.surface} text-slate-300 hover:text-white ${BENCH_BORDERS.hairline}`
+                ? 'bg-cobalt border-cobalt text-white'
+                : `bg-surface text-ink-2 hover:text-ink border-line`
             }`}
           >
             <Sliders className="w-3.5 h-3.5 shrink-0" />
             <span>Assign</span>
             {flashingConflicts.length > 0 && (
-              <span className="font-mono text-[11px] font-bold px-1 rounded bg-rose-500/25 text-rose-200 tabular-nums">
+              <span className="font-mono text-[11px] font-bold px-1 rounded bg-danger-tint text-danger tabular-nums">
                 {flashingConflicts.length}
               </span>
             )}
@@ -277,10 +277,10 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             onClick={() => {
               onChangeMode('designer');
             }}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
+            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
               mode === 'designer'
-                ? 'bg-sky-600 border-sky-500 text-white'
-                : `${BENCH_SURFACES.surface} text-slate-300 hover:text-white ${BENCH_BORDERS.hairline}`
+                ? 'bg-cobalt border-cobalt text-white'
+                : `bg-surface text-ink-2 hover:text-ink border-line`
             }`}
           >
             <PenTool className="w-3.5 h-3.5 shrink-0" />
@@ -291,10 +291,10 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             type="button"
             {...getPressableProps(reduced)}
             onClick={() => onChangeMode('workshop')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${BENCH_FOCUS_RING} ${
+            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
               mode === 'workshop'
-                ? 'bg-sky-600 border-sky-500 text-white'
-                : `${BENCH_SURFACES.surface} text-slate-300 hover:text-white ${BENCH_BORDERS.hairline}`
+                ? 'bg-cobalt border-cobalt text-white'
+                : `bg-surface text-ink-2 hover:text-ink border-line`
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5 shrink-0" />
@@ -304,21 +304,21 @@ export const FlashingsStreamShell: React.FC<Props> = ({
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
           {selectedProfile && (
-            <span className="hidden md:inline text-sky-300 truncate max-w-[200px]">
+            <span className="hidden md:inline text-cobalt truncate max-w-[200px]">
               Active: {selectedProfile.name}
             </span>
           )}
           {flashingConflicts.length > 0 && (
-            <span className="text-rose-300 font-semibold">
+            <span className="text-danger font-semibold">
               {flashingConflicts.length} conflict{flashingConflicts.length === 1 ? '' : 's'}
             </span>
           )}
           {structuralUnassignedCount > 0 && (
-            <span className="text-amber-300 font-semibold">
+            <span className="text-warning font-semibold">
               {structuralUnassignedCount} unassigned
             </span>
           )}
-          <span className={`${BENCH_TEXT.secondary} hidden sm:inline`}>
+          <span className={`text-ink-2 hidden sm:inline`}>
             {flashingAssignments.length}/{assignableLines.length} edges · {totalLinearMetres.toFixed(1)} lm ·{' '}
             {customProfiles.length} custom
           </span>
@@ -326,8 +326,8 @@ export const FlashingsStreamShell: React.FC<Props> = ({
       </div>
 
       {notice && (
-        <div className="px-3 py-1.5 bg-slate-900 border-b border-sky-500/40 text-xs text-sky-200 flex items-center gap-2 shrink-0">
-          <CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        <div className="px-3 py-1.5 bg-surface border-b border-line-strong text-xs text-cobalt flex items-center gap-2 shrink-0">
+          <CheckCircle2 className="w-3.5 h-3.5 text-cobalt shrink-0" />
           <span className="truncate">{notice}</span>
         </div>
       )}
@@ -340,17 +340,17 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             {flashingConflicts.length > 0 && (
               <section
                 aria-label="Flashing rebuild conflicts"
-                className="rounded-xl border border-rose-500/45 bg-rose-950/20 p-3 space-y-2.5"
+                className="rounded-xl border border-danger/30 bg-danger-tint p-3 space-y-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-rose-200">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-semibold text-danger">
+                    <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
                     <span>
                       {flashingConflicts.length} flashing override conflict
                       {flashingConflicts.length === 1 ? '' : 's'} requiring resolution
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono text-rose-300/80">
+                  <span className="text-[11px] font-mono text-danger">
                     Conflicted overrides stay excluded from BOM until resolved
                   </span>
                 </div>
@@ -363,29 +363,29 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                         key={c.id}
                         className={`rounded-lg border ${
                           c.keptOverride
-                            ? 'border-amber-500/40 bg-amber-950/20'
-                            : 'border-rose-500/35 bg-[#0b101d]'
+                            ? 'border-warning/30 bg-warning-tint'
+                            : 'border-danger/30 bg-surface'
                         } p-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5`}
                       >
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="font-semibold text-white">{c.lineLabel}</span>
-                            <span className="font-mono text-[11px] text-rose-300">
+                            <span className="font-semibold text-ink">{c.lineLabel}</span>
+                            <span className="font-mono text-[11px] text-danger">
                               {c.previousKind} → {c.currentKind}
                             </span>
                             {c.profileName && (
-                              <span className="font-mono text-[11px] text-slate-300">
+                              <span className="font-mono text-[11px] text-ink-2">
                                 {c.profileName}
                                 {c.productCode ? ` (${c.productCode})` : ''}
                               </span>
                             )}
                             {c.keptOverride && (
-                              <span className="font-mono text-[11px] text-amber-300 font-semibold">
+                              <span className="font-mono text-[11px] text-warning font-semibold">
                                 Kept override · Excl. BOM
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-300">{c.message}</p>
+                          <p className="text-xs text-ink-2">{c.message}</p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -393,7 +393,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleConflictAction(c.lineId, 'rebuild_from_rule')}
-                              className="min-h-[36px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                              className="min-h-[36px] px-2.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Rebuild from rule</span>
@@ -403,7 +403,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenLineAssignModal(line)}
-                              className="min-h-[36px] px-2.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/45 text-sky-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                              className="min-h-[36px] px-2.5 rounded-lg bg-cobalt-tint hover:bg-cobalt-tint border border-line-strong text-cobalt text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                             >
                               <Sliders className="w-3.5 h-3.5" />
                               <span>Reassign</span>
@@ -413,7 +413,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleConflictAction(c.lineId, 'keep_excluded')}
-                              className="min-h-[36px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                              className="min-h-[36px] px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-warning text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                             >
                               <ShieldOff className="w-3.5 h-3.5" />
                               <span>Keep (excl. BOM)</span>
@@ -422,7 +422,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                           <button
                             type="button"
                             onClick={() => handleConflictAction(c.lineId, 'remove')}
-                            className="min-h-[36px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-700/60 text-rose-200 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                            className="min-h-[36px] px-2.5 rounded-lg bg-danger-tint hover:bg-danger-tint border border-danger/30 text-danger text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Remove</span>
@@ -438,11 +438,11 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             {/* Roof Edge Assignments Instrument */}
             {assignableLines.length === 0 ? (
               <div
-                className={`rounded-xl border ${BENCH_BORDERS.hairline} ${BENCH_SURFACES.surface} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                className={`rounded-xl border border-line bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
               >
                 <div className="space-y-1">
-                  <div className="text-sm font-semibold text-white">No roof edges modeled yet</div>
-                  <p className="text-xs text-slate-300">
+                  <div className="text-sm font-semibold text-ink">No roof edges modeled yet</div>
+                  <p className="text-xs text-ink-2">
                     Model roof geometry in Measure first to assign ridges, barges, valleys, and aprons—or design custom bench flashings directly.
                   </p>
                 </div>
@@ -451,7 +451,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={onOpenMeasure}
-                      className="min-h-[40px] px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[40px] px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5" />
                       <span>Open Measure</span>
@@ -460,7 +460,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => onChangeMode('designer')}
-                    className="min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3 rounded-lg bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <PenTool className="w-3.5 h-3.5" />
                     <span>Design Profile</span>
@@ -470,12 +470,12 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             ) : (
               <section
                 aria-label="Roof edge flashing assignments"
-                className={`rounded-xl border ${BENCH_BORDERS.hairline} ${BENCH_SURFACES.surface} overflow-hidden`}
+                className={`rounded-xl border border-line bg-surface overflow-hidden`}
               >
                 <div
-                  className={`px-3 py-2 border-b ${BENCH_BORDERS.subtle} flex flex-wrap items-center justify-between gap-2`}
+                  className={`px-3 py-2 border-b border-line flex flex-wrap items-center justify-between gap-2`}
                 >
-                  <div className="flex items-center gap-1 bg-slate-950/80 border border-slate-800 p-0.5 rounded-lg text-xs">
+                  <div className="flex items-center gap-1 bg-paper border border-line p-0.5 rounded-lg text-xs">
                     {(
                       [
                         { id: 'all' as const, label: `All (${assignableLines.length})` },
@@ -489,8 +489,8 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                         onClick={() => setAssignFilter(f.id)}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
                           assignFilter === f.id
-                            ? 'bg-slate-800 text-white font-semibold'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-raised text-ink font-semibold'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {f.label}
@@ -503,9 +503,9 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={handleAutoAssignStructural}
-                        className="min-h-[34px] px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/45 text-emerald-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="min-h-[34px] px-2.5 rounded-lg bg-success-tint hover:bg-success-tint border border-success/30 text-success text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                        <Sparkles className="w-3.5 h-3.5 text-success" />
                         <span>Auto-assign from rules ({unassignedLines.length})</span>
                       </button>
                     )}
@@ -513,11 +513,11 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                 </div>
 
                 {filteredLines.length === 0 ? (
-                  <div className="px-3 py-6 text-center text-xs text-slate-400">
+                  <div className="px-3 py-6 text-center text-xs text-muted">
                     No roof edges match this filter.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-800/80">
+                  <div className="divide-y divide-line">
                     {filteredLines.map((line) => {
                       const assigned = assignmentByLineId.get(line.lineId);
                       const conflict = conflictByLineId.get(line.lineId);
@@ -531,28 +531,28 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                           key={line.lineId}
                           className={`px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
                             isLineSelected
-                              ? 'bg-sky-950/35'
+                              ? 'bg-cobalt-tint'
                               : conflict
-                              ? 'bg-rose-950/15'
-                              : 'hover:bg-slate-900/70'
+                              ? 'bg-danger-tint'
+                              : 'hover:bg-raised'
                           }`}
                         >
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="font-semibold text-white">{line.label}</span>
-                              <span className="font-mono text-[11px] text-sky-300">
+                              <span className="font-semibold text-ink">{line.label}</span>
+                              <span className="font-mono text-[11px] text-cobalt">
                                 {getFlashingKindDisplayLabel(line.flashingKind)}
                               </span>
-                              <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                              <span className="font-mono text-[11px] text-ink-2 tabular-nums">
                                 {line.trueSlopeLengthM.toFixed(2)} m
                               </span>
                               {line.pitchesDeg.length > 0 && (
-                                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                                <span className="font-mono text-[11px] text-muted tabular-nums">
                                   {line.pitchesDeg.map((p) => `${p}°`).join('/')}
                                 </span>
                               )}
                               {isOutOfScope && (
-                                <span className="font-mono text-[11px] text-slate-500">
+                                <span className="font-mono text-[11px] text-muted">
                                   Out of scope
                                 </span>
                               )}
@@ -560,28 +560,28 @@ export const FlashingsStreamShell: React.FC<Props> = ({
 
                             <div className="text-xs font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               {conflict ? (
-                                <span className="text-rose-300">
+                                <span className="text-danger">
                                   Conflict: {conflict.profileName} ({conflict.previousKind} → {conflict.currentKind})
                                   {conflict.keptOverride ? ' · Kept (excl. BOM)' : ''}
                                 </span>
                               ) : assigned ? (
                                 <>
-                                  <span className="text-emerald-300 font-semibold font-sans">
+                                  <span className="text-success font-semibold font-sans">
                                     {assigned.profileName}
                                   </span>
                                   {assigned.productCode && (
-                                    <span className="text-slate-400">{assigned.productCode}</span>
+                                    <span className="text-muted">{assigned.productCode}</span>
                                   )}
-                                  <span className="text-slate-400">
+                                  <span className="text-muted">
                                     {assigned.quantity}× {assigned.pieceLengthLm.toFixed(2)}m ={' '}
                                     {assigned.totalLinearMetres.toFixed(2)} lm
                                   </span>
-                                  <span className="text-slate-500">
+                                  <span className="text-muted">
                                     ({assigned.source === 'rule' ? 'Rule' : 'Manual'})
                                   </span>
                                 </>
                               ) : (
-                                <span className="text-amber-300 font-sans">Unassigned edge</span>
+                                <span className="text-warning font-sans">Unassigned edge</span>
                               )}
                             </div>
                           </div>
@@ -590,14 +590,14 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenLineAssignModal(line)}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/45 text-sky-200 text-xs font-semibold cursor-pointer transition-colors"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-cobalt-tint hover:bg-cobalt-tint border border-line-strong text-cobalt text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {assigned ? 'Edit Rule' : 'Assign'}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleOpenLineInDesigner(line, profileForActions)}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold cursor-pointer transition-colors"
                             >
                               Design
                             </button>
@@ -605,7 +605,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenLineInWorkshop(profileForActions, line.lineId)}
-                                className="min-h-[34px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                                className="min-h-[34px] px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold cursor-pointer transition-colors"
                               >
                                 Workshop
                               </button>
@@ -622,10 +622,10 @@ export const FlashingsStreamShell: React.FC<Props> = ({
             {/* Custom Job Flashing Profiles Strip */}
             <section
               aria-label="Job custom flashing profiles"
-              className={`rounded-xl border ${BENCH_BORDERS.hairline} ${BENCH_SURFACES.surface} p-3 space-y-2`}
+              className={`rounded-xl border border-line bg-surface p-3 space-y-2`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-white">
+                <span className="text-xs font-semibold text-ink">
                   Project Profiles ({customProfiles.length})
                 </span>
                 <button
@@ -634,13 +634,13 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                     setDesignerAssignLine(null);
                     onChangeMode('designer');
                   }}
-                  className="text-xs font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
+                  className="text-xs font-semibold text-cobalt hover:text-cobalt cursor-pointer"
                 >
                   + Design new profile
                 </button>
               </div>
               {customProfiles.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted">
                   No custom job flashing profiles saved yet. Open Design to draw or customize any E2/AS1 preset.
                 </p>
               ) : (
@@ -652,13 +652,13 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                         key={prof.id}
                         className={`rounded-lg border p-2.5 flex items-center justify-between gap-2 ${
                           isSelected
-                            ? 'bg-sky-950/35 border-sky-500/60'
-                            : 'bg-slate-950/70 border-slate-800'
+                            ? 'bg-cobalt-tint border-line-strong'
+                            : 'bg-paper border-line'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-white truncate">{prof.name}</div>
-                          <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                          <div className="text-xs font-semibold text-ink truncate">{prof.name}</div>
+                          <div className="text-[11px] font-mono text-muted tabular-nums">
                             {prof.segments.length} legs · {prof.developedBlankWidthMm || prof.developedLengthMm || 0}mm blank
                           </div>
                         </div>
@@ -670,14 +670,14 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                               onSelectFlashingId(prof.id);
                               onChangeMode('designer');
                             }}
-                            className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium cursor-pointer"
+                            className="px-2 py-1 rounded bg-raised hover:bg-sunken text-xs text-ink font-medium cursor-pointer"
                           >
                             Design
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOpenLineInWorkshop(prof.id)}
-                            className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium cursor-pointer"
+                            className="px-2 py-1 rounded bg-raised hover:bg-sunken text-xs text-ink font-medium cursor-pointer"
                           >
                             Cut List
                           </button>
@@ -713,17 +713,6 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                   : undefined
               }
               onAssignProfile={handleAssignFromDesigner}
-              suiteNav={{
-                onGoAssign: () => {
-                  setDesignerAssignLine(null);
-                  onChangeMode('assign');
-                },
-                onGoWorkshop: (pid) => {
-                  if (pid !== undefined) onSelectFlashingId(pid);
-                  setDesignerAssignLine(null);
-                  onChangeMode('workshop');
-                }
-              }}
               onClose={() => {
                 setDesignerAssignLine(null);
                 onChangeMode('workshop');
@@ -740,17 +729,8 @@ export const FlashingsStreamShell: React.FC<Props> = ({
               projects={projects}
               activeMemberName={activeMemberName}
               project={project}
-              theme="dark"
               roofAssignments={flashingAssignments}
               initialProfileId={selectedFlashingId}
-              suiteNav={{
-                onGoAssign: () => onChangeMode('assign'),
-                onGoDesign: (pid) => {
-                  if (pid !== undefined) onSelectFlashingId(pid);
-                  setDesignerAssignLine(null);
-                  onChangeMode('designer');
-                }
-              }}
               onUpdateProject={onUpdateProject}
             />
           </div>
@@ -770,12 +750,6 @@ export const FlashingsStreamShell: React.FC<Props> = ({
         onOpenDrawingSuite={(line, seedProfileId) => handleOpenLineInDesigner(line, seedProfileId)}
         onSaveAssignment={handleSaveModalAssignment}
         onRemoveAssignment={handleRemoveModalAssignment}
-        suiteNav={{
-          onGoWorkshop: (pid) => {
-            setModalLineId(null);
-            handleOpenLineInWorkshop(pid || null, modalLine?.lineId || null);
-          }
-        }}
       />
     </div>
   );

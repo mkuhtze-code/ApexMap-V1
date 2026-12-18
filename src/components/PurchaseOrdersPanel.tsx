@@ -66,8 +66,8 @@ interface LineForm {
 }
 
 const inputClass =
-  'w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none';
-const labelClass = 'block text-xs font-semibold text-slate-600 mb-1';
+  'w-full min-h-[44px] rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none';
+const labelClass = 'block text-xs font-semibold text-muted mb-1';
 
 function toLineForm(line: DraftLineInput): LineForm {
   return {
@@ -106,7 +106,7 @@ function downloadBytes(filename: string, bytes: Uint8Array, mime: string) {
 function StatusChip({ order }: { order: OnsiteMaterialOrder }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${purchaseOrderStatusTone(
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${purchaseOrderStatusTone(
         order.status
       )}`}
     >
@@ -117,7 +117,7 @@ function StatusChip({ order }: { order: OnsiteMaterialOrder }) {
 
 function CostPendingChip() {
   return (
-    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+    <span className="inline-flex items-center rounded-full border border-warning bg-warning-tint px-2 py-0.5 text-xs font-bold text-warning">
       Cost pending
     </span>
   );
@@ -126,7 +126,7 @@ function CostPendingChip() {
 function DeliveryLabel({ order }: { order: OnsiteMaterialOrder }) {
   const yard = order.deliveryDestination === 'yard';
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+    <span className="inline-flex items-center gap-1 text-[11px] text-muted">
       {yard ? <Building2 className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
       {yard ? 'Deliver to yard' : 'Deliver to site'}
     </span>
@@ -304,11 +304,11 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
+      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Purchase orders</h3>
-            <p className="text-[11px] text-slate-500">
+            <h3 className="text-sm font-bold text-ink">Purchase orders</h3>
+            <p className="text-[11px] text-muted">
               Supplier POs from take-off counts. Numbers come from the server.
             </p>
           </div>
@@ -319,35 +319,35 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
               setCreateOpen(true);
               setError(null);
             }}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-surface px-3.5 py-2.5 text-xs font-bold text-ink hover:bg-raised"
           >
             <Plus className="h-4 w-4" />
             <span>New PO</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <span className="text-[11px] font-semibold text-emerald-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success bg-success-tint px-3 py-2">
+          <span className="text-[11px] font-semibold text-success">
             Real material cost on this job (received, ex GST)
           </span>
-          <span className="font-mono text-sm font-bold tabular-nums text-emerald-900">
+          <span className="font-mono text-sm font-bold tabular-nums text-success">
             {formatNZDWithDecimals(materialCost)}
           </span>
         </div>
 
         {notice && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+          <div className="rounded-xl border border-success bg-success-tint px-3 py-2 text-xs font-medium text-success">
             {notice}
           </div>
         )}
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+          <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
             {error}
           </div>
         )}
 
         {orders.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-xs text-muted">
             No purchase orders on this job yet. Tap New PO to start one from the current take-off counts.
           </div>
         ) : (
@@ -371,7 +371,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
               return (
                 <div
                   key={order.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
+                  className="rounded-xl border border-line bg-white p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -380,30 +380,30 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       className="min-w-0 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-sm font-bold text-slate-900">
+                        <span className="font-mono text-sm font-bold text-ink">
                           {order.orderNumber || 'Number pending'}
                         </span>
                         <StatusChip order={order} />
                         {pendingCost && <CostPendingChip />}
                       </div>
-                      <div className="mt-0.5 truncate text-xs font-semibold text-slate-700">
+                      <div className="mt-0.5 truncate text-xs font-semibold text-ink">
                         {order.supplier || 'No supplier'}
                       </div>
                     </button>
-                    <span className="shrink-0 text-right font-mono text-xs font-bold tabular-nums text-slate-900">
+                    <span className="shrink-0 text-right font-mono text-xs font-bold tabular-nums text-ink">
                       {formatNZDWithDecimals(totals.totalIncGst)}
-                      <span className="block text-[10px] font-normal text-slate-500">inc GST</span>
+                      <span className="block text-xs font-normal text-muted">inc GST</span>
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
                     <span>Ordered {order.orderDate ? formatDate(order.orderDate) : '—'}</span>
                     <span>Required {order.requiredByDate ? formatDate(order.requiredByDate) : '—'}</span>
                     <DeliveryLabel order={order} />
                   </div>
 
                   {stale && (
-                    <div className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                    <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-2.5 py-1.5 text-[11px] text-warning">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>Take-off counts changed since this PO. The PO lines stay as saved.</span>
                     </div>
@@ -413,7 +413,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setDetailOrderId(order.id)}
-                      className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                      className="min-h-[40px] rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised"
                     >
                       Open
                     </button>
@@ -421,7 +421,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       type="button"
                       onClick={() => handlePdf(order)}
                       disabled={busyPdfId === order.id}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:opacity-50"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       <span>{busyPdfId === order.id ? 'Making PDF...' : 'PDF'}</span>
@@ -433,7 +433,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                           setEditingOrder(order);
                           setCreateOpen(true);
                         }}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -443,7 +443,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setSendOrderId(order.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-sky-600 px-3 text-[11px] font-bold text-white hover:bg-sky-500"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-cobalt px-3 text-[11px] font-bold text-white hover:bg-cobalt-hover"
                       >
                         <Send className="h-3.5 w-3.5" />
                         <span>Record send</span>
@@ -455,8 +455,8 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                         onClick={() => setReceiveOrderId(order.id)}
                         className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-3 text-[11px] font-bold ${
                           (order.status === 'Received' || order.status === 'Received On Site') && cost <= 0
-                            ? 'border border-amber-300 bg-amber-50 text-amber-900'
-                            : 'bg-emerald-700 text-white hover:bg-emerald-600'
+                            ? 'border border-warning bg-warning-tint text-warning'
+                            : 'bg-cobalt text-white hover:bg-cobalt-hover'
                         }`}
                       >
                         {order.status === 'Received' || order.status === 'Received On Site' ? (
@@ -475,7 +475,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     )}
                   </div>
                   {cost > 0 && (
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-[11px] text-muted">
                       Recorded material cost: <span className="font-mono font-bold">{formatNZDWithDecimals(cost)}</span> ex GST
                     </div>
                   )}
@@ -684,14 +684,14 @@ const PurchaseOrderFormModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/70 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
+      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
           <div>
             <h3 className="text-sm font-bold">
               {initialOrder ? `Edit ${initialOrder.orderNumber}` : 'New purchase order'}
             </h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-muted">
               {project.projectNumber} · {project.siteAddress || project.title}
             </p>
           </div>
@@ -699,7 +699,7 @@ const PurchaseOrderFormModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close purchase order form"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -707,7 +707,7 @@ const PurchaseOrderFormModal: React.FC<{
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+            <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
               {error}
             </div>
           )}
@@ -759,8 +759,8 @@ const PurchaseOrderFormModal: React.FC<{
                 onClick={() => setDeliveryDestination('site')}
                 className={`min-h-[52px] rounded-xl border px-3 py-2 text-left text-xs font-bold ${
                   deliveryDestination === 'site'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-300 bg-white text-slate-700'
+                    ? 'border-line bg-surface text-ink'
+                    : 'border-line-strong bg-white text-ink'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
@@ -768,8 +768,8 @@ const PurchaseOrderFormModal: React.FC<{
                   Job site
                 </span>
                 <span
-                  className={`mt-0.5 block truncate text-[10px] font-normal ${
-                    deliveryDestination === 'site' ? 'text-slate-300' : 'text-slate-500'
+                  className={`mt-0.5 block truncate text-xs font-normal ${
+                    deliveryDestination === 'site' ? 'text-ink-2' : 'text-muted'
                   }`}
                 >
                   {project.siteAddress || 'No site address'}
@@ -780,8 +780,8 @@ const PurchaseOrderFormModal: React.FC<{
                 onClick={() => setDeliveryDestination('yard')}
                 className={`min-h-[52px] rounded-xl border px-3 py-2 text-left text-xs font-bold ${
                   deliveryDestination === 'yard'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-300 bg-white text-slate-700'
+                    ? 'border-line bg-surface text-ink'
+                    : 'border-line-strong bg-white text-ink'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
@@ -789,8 +789,8 @@ const PurchaseOrderFormModal: React.FC<{
                   Archtech yard
                 </span>
                 <span
-                  className={`mt-0.5 block truncate text-[10px] font-normal ${
-                    deliveryDestination === 'yard' ? 'text-slate-300' : 'text-slate-500'
+                  className={`mt-0.5 block truncate text-xs font-normal ${
+                    deliveryDestination === 'yard' ? 'text-ink-2' : 'text-muted'
                   }`}
                 >
                   {yardLabel}
@@ -801,12 +801,12 @@ const PurchaseOrderFormModal: React.FC<{
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">Lines</span>
+              <span className="text-xs font-bold text-ink">Lines</span>
               <button
                 type="button"
                 onClick={handleUseTakeoff}
                 disabled={!hasTakeoffCounts}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>
@@ -816,12 +816,12 @@ const PurchaseOrderFormModal: React.FC<{
                 </span>
               </button>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted">
               Take-off counts are only read. Saving this PO never changes the take-off maths.
             </p>
 
             {lines.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500">
+              <div className="rounded-xl border border-dashed border-line-strong px-3 py-4 text-center text-xs text-muted">
                 No lines yet. Tap “Start from take-off counts” or add a line manually.
               </div>
             ) : (
@@ -833,17 +833,17 @@ const PurchaseOrderFormModal: React.FC<{
                   return (
                     <div
                       key={line.id}
-                      className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                      className="space-y-2 rounded-xl border border-line bg-raised p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-slate-500">
+                        <span className="text-[11px] font-bold text-muted">
                           Line {index + 1}
                         </span>
                         <button
                           type="button"
                           onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
                           aria-label={`Remove line ${index + 1}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-muted hover:text-danger"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -860,7 +860,7 @@ const PurchaseOrderFormModal: React.FC<{
                       />
                       <div className="grid grid-cols-3 gap-2">
                         <label className="block">
-                          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                          <span className="mb-0.5 block text-xs font-semibold text-muted">
                             Qty
                           </span>
                           <input
@@ -877,7 +877,7 @@ const PurchaseOrderFormModal: React.FC<{
                           />
                         </label>
                         <label className="block">
-                          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                          <span className="mb-0.5 block text-xs font-semibold text-muted">
                             Unit
                           </span>
                           <input
@@ -889,7 +889,7 @@ const PurchaseOrderFormModal: React.FC<{
                           />
                         </label>
                         <label className="block">
-                          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                          <span className="mb-0.5 block text-xs font-semibold text-muted">
                             Rate ($ ex GST)
                           </span>
                           <input
@@ -908,8 +908,8 @@ const PurchaseOrderFormModal: React.FC<{
                         </label>
                       </div>
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-500">Line total ex GST</span>
-                        <span className="font-mono font-bold tabular-nums text-slate-900">
+                        <span className="text-muted">Line total ex GST</span>
+                        <span className="font-mono font-bold tabular-nums text-ink">
                           {formatNZDWithDecimals(lineTotal)}
                         </span>
                       </div>
@@ -922,7 +922,7 @@ const PurchaseOrderFormModal: React.FC<{
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, blankLine()])}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-400 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-white text-xs font-bold text-ink hover:bg-raised"
             >
               <Plus className="h-4 w-4" />
               <span>Add line</span>
@@ -936,31 +936,31 @@ const PurchaseOrderFormModal: React.FC<{
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
               placeholder="Delivery notes, access, site contact..."
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
             />
           </label>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
-            <div className="flex justify-between text-slate-600">
+          <div className="rounded-xl border border-line bg-raised p-3 text-xs space-y-1">
+            <div className="flex justify-between text-muted">
               <span>Subtotal ex GST</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(subtotal)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-muted">
               <span>GST ({gstPercent}% from settings)</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(gst)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
+            <div className="flex justify-between border-t border-line pt-1.5 text-sm font-bold text-ink">
               <span>Total inc GST</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(total)}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-slate-200 bg-white p-3">
+        <div className="flex items-center gap-2 border-t border-line bg-white p-3">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink"
           >
             Cancel
           </button>
@@ -968,7 +968,7 @@ const PurchaseOrderFormModal: React.FC<{
             type="button"
             onClick={handleSubmit}
             disabled={saving}
-            className="min-h-[44px] flex-[2] rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="min-h-[44px] flex-[2] rounded-xl bg-surface px-3 text-xs font-bold text-ink hover:bg-raised disabled:opacity-60"
           >
             {saving
               ? 'Saving...'
@@ -1028,16 +1028,16 @@ const PurchaseOrderDetailModal: React.FC<{
   const pendingCost = purchaseOrderCostPending(order);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/70 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
+      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
           <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-2 text-sm font-bold">
               <span className="font-mono">{order.orderNumber}</span>
               <StatusChip order={order} />
               {pendingCost && <CostPendingChip />}
             </h3>
-            <p className="truncate text-[11px] text-slate-400">
+            <p className="truncate text-[11px] text-muted">
               {order.supplier} · {project.projectNumber}
             </p>
           </div>
@@ -1045,7 +1045,7 @@ const PurchaseOrderDetailModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close purchase order"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1053,7 +1053,7 @@ const PurchaseOrderDetailModal: React.FC<{
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {stale && (
-            <div className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            <div className="flex items-start gap-1.5 rounded-xl border border-warning bg-warning-tint px-3 py-2 text-[11px] text-warning">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Take-off counts changed since this PO was saved. The PO keeps its saved lines.
@@ -1062,21 +1062,21 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-              <div className="text-[10px] font-bold uppercase text-slate-500">Ordered</div>
+            <div className="rounded-xl border border-line bg-raised p-2.5">
+              <div className="text-xs font-bold uppercase text-muted">Ordered</div>
               <div className="mt-0.5 font-semibold">{formatDate(order.orderDate)}</div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-              <div className="text-[10px] font-bold uppercase text-slate-500">Required by</div>
+            <div className="rounded-xl border border-line bg-raised p-2.5">
+              <div className="text-xs font-bold uppercase text-muted">Required by</div>
               <div className="mt-0.5 font-semibold">
                 {order.requiredByDate ? formatDate(order.requiredByDate) : 'Not set'}
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
-            <div className="font-bold text-slate-800">Delivery</div>
-            <div className="flex items-start gap-1.5 text-slate-600">
+          <div className="rounded-xl border border-line p-3 text-xs space-y-1">
+            <div className="font-bold text-ink">Delivery</div>
+            <div className="flex items-start gap-1.5 text-muted">
               {order.deliveryDestination === 'yard' ? (
                 <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               ) : (
@@ -1087,14 +1087,14 @@ const PurchaseOrderDetailModal: React.FC<{
                 {order.deliveryAddress || order.deliverySiteAddress}
               </span>
             </div>
-            <div className="text-slate-500">
+            <div className="text-muted">
               Job: {project.projectNumber} · {project.title}
             </div>
-            {order.notes && <div className="pt-1 text-slate-600">Notes: {order.notes}</div>}
+            {order.notes && <div className="pt-1 text-muted">Notes: {order.notes}</div>}
           </div>
 
           {order.sentAt && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 space-y-0.5">
+            <div className="rounded-xl border border-cobalt bg-cobalt p-3 text-xs text-cobalt space-y-0.5">
               <div className="font-bold">Send record</div>
               <div>
                 Sent by {order.sentBy} to {order.sentTo}
@@ -1111,7 +1111,7 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           {order.status === 'Cancelled' && (
-            <div className="rounded-xl border border-slate-200 bg-slate-100 p-3 text-xs text-slate-700">
+            <div className="rounded-xl border border-line bg-raised p-3 text-xs text-ink">
               Cancelled by {order.cancelledBy}
               {order.cancelledAt ? ` on ${formatDate(order.cancelledAt.slice(0, 10))}` : ''}
               {order.cancelReason ? ` · ${order.cancelReason}` : ''}
@@ -1119,22 +1119,22 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           <div>
-            <div className="mb-1.5 text-xs font-bold text-slate-800">Lines</div>
-            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            <div className="mb-1.5 text-xs font-bold text-ink">Lines</div>
+            <div className="divide-y divide-line rounded-xl border border-line">
               {order.items.map((item) => {
                 const qtyReceived = received[item.id] || 0;
                 return (
                   <div key={item.id} className="p-3 text-xs space-y-1">
-                    <div className="font-semibold text-slate-900">{item.itemDescription}</div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                    <div className="font-semibold text-ink">{item.itemDescription}</div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
                       <span>
                         Ordered {item.quantity} {item.unit}
                       </span>
                       <span>Received {qtyReceived}</span>
                       <span>Rate {formatNZDWithDecimals(Number(item.rateNZD) || 0)}</span>
                     </div>
-                    <div className="flex justify-between text-slate-700">
-                      <span className="text-slate-500">Line total ex GST</span>
+                    <div className="flex justify-between text-ink">
+                      <span className="text-muted">Line total ex GST</span>
                       <span className="font-mono font-bold">
                         {formatNZDWithDecimals(purchaseOrderLineTotal(item))}
                       </span>
@@ -1145,24 +1145,24 @@ const PurchaseOrderDetailModal: React.FC<{
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
-            <div className="flex justify-between text-slate-600">
+          <div className="rounded-xl border border-line bg-raised p-3 text-xs space-y-1">
+            <div className="flex justify-between text-muted">
               <span>Subtotal ex GST</span>
               <span className="font-mono tabular-nums">
                 {formatNZDWithDecimals(totals.subtotalExGst)}
               </span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-muted">
               <span>GST ({totals.gstPercent}%)</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(totals.gst)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
+            <div className="flex justify-between border-t border-line pt-1.5 text-sm font-bold text-ink">
               <span>Total inc GST</span>
               <span className="font-mono tabular-nums">
                 {formatNZDWithDecimals(totals.totalIncGst)}
               </span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 text-emerald-800">
+            <div className="flex justify-between border-t border-line pt-1.5 text-success">
               <span>Real material cost recorded</span>
               <span className="font-mono font-bold">
                 {formatNZDWithDecimals(cost)} ex GST
@@ -1172,14 +1172,14 @@ const PurchaseOrderDetailModal: React.FC<{
 
           {(order.receipts || []).length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-800">Receipts</div>
+              <div className="text-xs font-bold text-ink">Receipts</div>
               {(order.receipts || []).map((receipt) => (
                 <div
                   key={receipt.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1"
+                  className="rounded-xl border border-line bg-white p-3 text-xs space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-ink">
                       Invoice {receipt.invoiceNumber || '(no number)'}
                       {receipt.invoiceDate ? ` · ${formatDate(receipt.invoiceDate)}` : ''}
                     </span>
@@ -1187,11 +1187,11 @@ const PurchaseOrderDetailModal: React.FC<{
                       {formatNZDWithDecimals(receipt.subtotalExGst)} ex GST
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-muted">
                     Received by {receipt.receivedBy} on{' '}
                     {formatDate(receipt.receivedAt.slice(0, 10))}
                   </div>
-                  <div className="space-y-0.5 text-[11px] text-slate-600">
+                  <div className="space-y-0.5 text-[11px] text-muted">
                     {receipt.lines.map((line) => (
                       <div key={`${receipt.id}-${line.itemId}`} className="flex justify-between gap-2">
                         <span className="truncate">
@@ -1212,18 +1212,18 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           {order.status === 'Received' && cost <= 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-xl border border-warning bg-warning-tint px-3 py-2 text-xs text-warning">
               Received with no supplier invoice cost yet. Add cost so back costing can read it.
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-white p-3">
           <button
             type="button"
             onClick={onPdf}
             disabled={makePdfBusy}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink disabled:opacity-50"
           >
             <FileDown className="h-4 w-4" />
             <span>{makePdfBusy ? 'Making PDF...' : 'PDF'}</span>
@@ -1232,7 +1232,7 @@ const PurchaseOrderDetailModal: React.FC<{
             <button
               type="button"
               onClick={onEdit}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink"
             >
               <Pencil className="h-4 w-4" />
               <span>Edit</span>
@@ -1242,7 +1242,7 @@ const PurchaseOrderDetailModal: React.FC<{
             <button
               type="button"
               onClick={onSend}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-500"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-cobalt px-3 text-xs font-bold text-white hover:bg-cobalt-hover"
             >
               <Send className="h-4 w-4" />
               <span>Record send</span>
@@ -1252,7 +1252,7 @@ const PurchaseOrderDetailModal: React.FC<{
             <button
               type="button"
               onClick={onReceive}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-600"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-cobalt px-3 text-xs font-bold text-white hover:bg-cobalt-hover"
             >
               <PackageCheck className="h-4 w-4" />
               <span>
@@ -1268,7 +1268,7 @@ const PurchaseOrderDetailModal: React.FC<{
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger bg-white px-3 text-xs font-bold text-danger"
             >
               <Ban className="h-4 w-4" />
               <span>Cancel</span>
@@ -1296,12 +1296,12 @@ const SendPurchaseOrderModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/70 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:rounded-2xl">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
+      <div className="w-full max-w-md rounded-t-2xl border border-line bg-white p-4 text-ink shadow-none sm:rounded-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold">Record send</h3>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted">
               {order.orderNumber} · {order.supplier}
             </p>
           </div>
@@ -1309,24 +1309,24 @@ const SendPurchaseOrderModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close send record"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-raised"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900">
+        <p className="mt-2 rounded-xl border border-cobalt bg-cobalt px-3 py-2 text-[11px] text-cobalt">
           Apex does not email the supplier. Send the PO PDF in your own email or portal first, then
           record how and who you sent it to.
         </p>
         {error && (
-          <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <div className="mt-2 rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
             {error}
           </div>
         )}
         <div className="mt-3 space-y-3">
           <label className="block">
             <span className={labelClass}>Sent by</span>
-            <input type="text" value={activeMemberName} readOnly className={`${inputClass} bg-slate-50`} />
+            <input type="text" value={activeMemberName} readOnly className={`${inputClass} bg-raised`} />
           </label>
           <label className="block">
             <span className={labelClass}>Channel</span>
@@ -1354,7 +1354,7 @@ const SendPurchaseOrderModal: React.FC<{
               onChange={(event) => setNote(event.target.value)}
               rows={2}
               placeholder="Reference or person you spoke to"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
             />
           </label>
         </div>
@@ -1362,7 +1362,7 @@ const SendPurchaseOrderModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
           >
             Cancel
           </button>
@@ -1371,7 +1371,7 @@ const SendPurchaseOrderModal: React.FC<{
             onClick={() => {
               setError(onSave({ channel, sentTo, note }));
             }}
-            className="min-h-[44px] flex-[2] rounded-xl bg-sky-600 text-xs font-bold text-white hover:bg-sky-500"
+            className="min-h-[44px] flex-[2] rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Save send record
           </button>
@@ -1437,12 +1437,12 @@ const ReceivePurchaseOrderModal: React.FC<{
   });
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/70 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
+      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
           <div>
             <h3 className="text-sm font-bold">Record receipt</h3>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-muted">
               {order.orderNumber} · {order.supplier}
             </p>
           </div>
@@ -1450,7 +1450,7 @@ const ReceivePurchaseOrderModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close receipt form"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1458,11 +1458,11 @@ const ReceivePurchaseOrderModal: React.FC<{
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+            <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
               {error}
             </div>
           )}
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-muted">
             Enter what actually arrived and the supplier invoice cost ex GST. Only received
             quantities add to the job material cost.
           </p>
@@ -1493,17 +1493,17 @@ const ReceivePurchaseOrderModal: React.FC<{
               const already = received[item.id] || 0;
               const remaining = Math.max(0, Number(item.quantity) - already);
               return (
-                <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div key={item.id} className="rounded-xl border border-line bg-raised p-3 space-y-2">
                   <div>
-                    <div className="font-semibold text-slate-900">{item.itemDescription}</div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="font-semibold text-ink">{item.itemDescription}</div>
+                    <div className="text-[11px] text-muted">
                       Ordered {item.quantity} {item.unit} · already received {already} · remaining{' '}
                       {remaining}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
-                      <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                      <span className="mb-0.5 block text-xs font-semibold text-muted">
                         Received now ({item.unit})
                       </span>
                       <input
@@ -1520,7 +1520,7 @@ const ReceivePurchaseOrderModal: React.FC<{
                       />
                     </label>
                     <label className="block">
-                      <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">
+                      <span className="mb-0.5 block text-xs font-semibold text-muted">
                         Invoice unit cost ($ ex GST)
                       </span>
                       <input
@@ -1543,25 +1543,25 @@ const ReceivePurchaseOrderModal: React.FC<{
             })}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-            <div className="flex justify-between text-slate-600">
+          <div className="rounded-xl border border-line bg-raised p-3 space-y-1">
+            <div className="flex justify-between text-muted">
               <span>Receipt cost ex GST</span>
               <span className="font-mono font-bold tabular-nums">
                 {formatNZDWithDecimals(receiptSubtotal)}
               </span>
             </div>
-            <div className="flex justify-between text-slate-600">
+            <div className="flex justify-between text-muted">
               <span>GST ({effectiveGst}%)</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(receiptGst)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-slate-900">
+            <div className="flex justify-between border-t border-line pt-1.5 font-bold text-ink">
               <span>Receipt total inc GST</span>
               <span className="font-mono tabular-nums">
                 {formatNZDWithDecimals(roundCostNZD(receiptSubtotal + receiptGst))}
               </span>
             </div>
             {costPending && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+              <div className="flex items-center gap-1.5 rounded-lg border border-warning bg-warning-tint px-2 py-1.5 text-[11px] text-warning">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>Some received lines have no cost yet. This receipt will be marked cost pending.</span>
               </div>
@@ -1569,11 +1569,11 @@ const ReceivePurchaseOrderModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-slate-200 bg-white p-3">
+        <div className="flex items-center gap-2 border-t border-line bg-white p-3">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
           >
             Cancel
           </button>
@@ -1599,7 +1599,7 @@ const ReceivePurchaseOrderModal: React.FC<{
               });
               if (saveError) setError(saveError);
             }}
-            className="min-h-[44px] flex-[2] rounded-xl bg-emerald-700 text-xs font-bold text-white hover:bg-emerald-600"
+            className="min-h-[44px] flex-[2] rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Save receipt
           </button>
@@ -1621,14 +1621,14 @@ const CancelPurchaseOrderModal: React.FC<{
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/70 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl sm:rounded-2xl">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
+      <div className="w-full max-w-md rounded-t-2xl border border-line bg-white p-4 text-ink shadow-none sm:rounded-xl">
         <h3 className="text-sm font-bold">Cancel {order.orderNumber}?</h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-muted">
           Cancelled POs stay on the job for the record. They cannot be sent or receive goods.
         </p>
         {error && (
-          <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <div className="mt-2 rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
             {error}
           </div>
         )}
@@ -1639,14 +1639,14 @@ const CancelPurchaseOrderModal: React.FC<{
             onChange={(event) => setReason(event.target.value)}
             rows={2}
             placeholder="e.g. Supplier could not meet the date"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
           />
         </label>
         <div className="mt-4 flex gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
           >
             Keep PO
           </button>
@@ -1656,7 +1656,7 @@ const CancelPurchaseOrderModal: React.FC<{
               const saveError = onSave(reason);
               if (saveError) setError(saveError);
             }}
-            className="min-h-[44px] flex-1 rounded-xl bg-rose-700 text-xs font-bold text-white hover:bg-rose-600"
+            className="min-h-[44px] flex-1 rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Cancel PO
           </button>

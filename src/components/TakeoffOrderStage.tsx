@@ -509,7 +509,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[var(--bench-canvas)] text-slate-100 p-2.5 sm:p-4">
+    <div className="h-full overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4">
       <div className="max-w-7xl mx-auto space-y-3">
         <PurchaseOrdersPanel
           project={project}
@@ -518,11 +518,11 @@ export const TakeoffOrderStage: React.FC<Props> = ({
           onUpdateProject={onUpdateProject}
         />
         {/* Top Action & Order Pack Bar */}
-        <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-white min-w-0">
-            <Package className="w-4 h-4 text-sky-400 shrink-0" />
+        <div className="bg-surface border border-line rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink min-w-0">
+            <Package className="w-4 h-4 text-cobalt shrink-0" />
             <span>Take-off &amp; Order</span>
-            <span className="text-xs font-mono text-slate-300 font-normal tabular-nums truncate">
+            <span className="text-xs font-mono text-ink-2 font-normal tabular-nums truncate">
               · {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) · {project.colorName}
             </span>
             {onOpenSettings && (
@@ -531,7 +531,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 onClick={onOpenSettings}
                 title="Open order settings"
                 aria-label="Open order settings"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[color:var(--bench-border)] bg-[var(--bench-surface)] text-slate-300 hover:text-white hover:border-sky-500/60 cursor-pointer shrink-0"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 hover:text-ink hover:border-line-strong cursor-pointer shrink-0"
               >
                 <Settings className="w-3.5 h-3.5" />
               </button>
@@ -546,7 +546,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   onChange={(e) =>
                     setSupplier(e.target.value as OnsiteMaterialOrder['supplier'])
                   }
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-raised border border-line text-xs text-ink focus:outline-none focus:border-cobalt"
                 >
                   {supplierBranchOptions.map((branch) => (
                     <option key={branch} value={branch}>
@@ -555,7 +555,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   ))}
                 </select>
                 {selectedSupplierBranch && (
-                  <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                  <span className="text-xs text-muted whitespace-nowrap">
                     {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
                     {formatNZD(selectedSupplierBranch.freightNZD)}
                     {selectedSupplierBranch.freeFreightOverNZD > 0
@@ -567,7 +567,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 <select
                   value={selectedDeliveryMethod.id}
                   onChange={(e) => setSelectedDeliveryId(e.target.value)}
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 px-2.5 rounded-lg bg-raised border border-line text-xs text-ink focus:outline-none focus:border-cobalt"
                 >
                   {enabledDeliveryMethods.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -580,9 +580,9 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleExportCsv}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] hover:bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-raised hover:bg-surface border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-success" />
                   <span>CSV</span>
                 </motion.button>
 
@@ -590,9 +590,9 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleDownloadFlashingPdf}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-input)] hover:bg-[var(--bench-elevated)] border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-raised hover:bg-surface border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <Printer className="w-3.5 h-3.5 text-amber-400" />
+                  <Printer className="w-3.5 h-3.5 text-warning" />
                   <span>Flashing PDF</span>
                 </motion.button>
 
@@ -601,7 +601,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   {...getPressableProps(reduced)}
                   onClick={handleDownloadCrewPackPdf}
                   disabled={isGeneratingPack}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 border border-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-60 border border-cobalt text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {isGeneratingPack ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -615,7 +615,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={handleSaveMaterialOrder}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
                   <span>Ready to send</span>
@@ -625,7 +625,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   type="button"
                   {...getPressableProps(reduced)}
                   onClick={onPushToQuote}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 border border-[color:var(--bench-border)] text-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-surface hover:bg-sunken border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>Build Quote</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -636,7 +636,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 type="button"
                 {...getPressableProps(reduced)}
                 onClick={onOpenMeasureModel}
-                className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Ruler className="w-3.5 h-3.5" />
                 <span>Open Measure</span>
@@ -646,60 +646,60 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         </div>
 
         {!bom && (
-          <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-6 text-center space-y-2.5">
-            <div className="text-sm font-semibold text-slate-100">No roof model saved yet.</div>
+          <div className="bg-surface border border-line rounded-xl p-6 text-center space-y-2.5">
+            <div className="text-sm font-semibold text-ink">No roof model saved yet.</div>
             <button
               type="button"
               onClick={onOpenMeasureModel}
-              className="min-h-[44px] sm:min-h-0 sm:h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 sm:h-9 px-4 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Ruler className="w-3.5 h-3.5" />
-              <span>Open Exact Roofing</span>
+              <span>Open Measure</span>
             </button>
           </div>
         )}
 
         {packError && (
-          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
             <span>{packError}</span>
           </div>
         )}
 
         {orderGuardError && (
-          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
             <span>{orderGuardError}</span>
           </div>
         )}
 
         {staleBlockNotice && (
-          <div className="px-3 py-2 rounded-lg bg-amber-950/60 border border-amber-500/50 text-xs text-amber-100 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             <span>{staleBlockNotice}</span>
           </div>
         )}
 
         {isStale && orderSource && (
-          <div className="rounded-xl bg-amber-950/60 border border-amber-500/60 p-3 space-y-2 text-xs text-amber-100">
+          <div className="rounded-xl bg-warning-tint border border-warning/30 p-3 space-y-2 text-xs text-warning">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <div className="font-extrabold text-amber-200">
+                <div className="font-bold text-warning">
                   Counts changed since this order screen opened. Order is stale.
                 </div>
-                <div className="text-amber-100/90 text-[11px] mt-0.5">
+                <div className="text-warning text-[11px] mt-0.5">
                   Update to current counts before you save an order. No order will be written from old counts.
                 </div>
               </div>
             </div>
             {staleDiff.length > 0 && (
-              <div className="rounded-lg bg-slate-950/50 border border-amber-500/30 divide-y divide-amber-500/20">
+              <div className="rounded-lg bg-paper border border-warning/30 divide-y divide-line">
                 {staleDiff.slice(0, 8).map((diffItem) => (
                   <div key={diffItem.key} className="px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums">
-                    <span className="text-[11px] text-amber-50/90 break-words">{diffItem.description}</span>
+                    <span className="text-[11px] text-warning break-words">{diffItem.description}</span>
                     <span className={`font-mono font-bold shrink-0 text-[11px] ${
-                      diffItem.delta > 0 ? 'text-amber-200' : 'text-sky-200'
+                      diffItem.delta > 0 ? 'text-warning' : 'text-cobalt'
                     }`}>
                       {diffItem.change === 'added' ? 'new ' : diffItem.change === 'removed' ? 'removed ' : ''}
                       {diffItem.previousQuantity !== diffItem.currentQuantity
@@ -709,7 +709,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   </div>
                 ))}
                 {staleDiff.length > 8 && (
-                  <div className="px-2.5 py-1.5 text-[11px] text-amber-200/80">
+                  <div className="px-2.5 py-1.5 text-[11px] text-warning">
                     + {staleDiff.length - 8} more changed line{staleDiff.length - 8 === 1 ? '' : 's'}
                   </div>
                 )}
@@ -718,7 +718,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleUpdateToCurrentCounts}
-              className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer w-full sm:w-auto"
+              className="min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg bg-warning hover:bg-cobalt-hover text-white text-xs font-bold cursor-pointer w-full sm:w-auto"
             >
               Update to current counts
             </button>
@@ -726,20 +726,20 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         )}
 
         {orderSource && (orderSource.blockersCount > 0 || !orderSource.canLockMeasure) && (
-          <div className="rounded-xl bg-rose-950/50 border border-rose-500/40 p-3 space-y-1.5 text-xs text-rose-100">
+          <div className="rounded-xl bg-danger-tint border border-danger/30 p-3 space-y-1.5 text-xs text-danger">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-rose-200">
+                <div className="font-bold text-danger">
                   {Math.max(orderSource.blockersCount, 1)} take-off blocker{orderSource.blockersCount === 1 ? '' : 's'} open — ordering is blocked.
                 </div>
-                <div className="text-[11px] text-rose-100/80">
+                <div className="text-[11px] text-danger">
                   Resolve these in the roof model before you save an order.
                 </div>
               </div>
             </div>
             {orderSource.completenessIssues.length > 0 && (
-              <ul className="list-disc pl-8 space-y-0.5 text-[11px] text-rose-100/90">
+              <ul className="list-disc pl-8 space-y-0.5 text-[11px] text-danger">
                 {orderSource.completenessIssues.slice(0, 5).map((issue: any, idx: number) => (
                   <li key={idx}>{issue.message || issue.title || issue.description || issue.code}</li>
                 ))}
@@ -749,36 +749,36 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         )}
 
         {orderSource?.dirtyFaces && (
-          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
             <span>Roof faces have unsaved changes. Rebuild and save the roof model before ordering.</span>
           </div>
         )}
 
         {orderSource && !hasScheduledRollFormDate(project) && companySettings.rollForming.requireRollFormDateBeforeOrderLock && (
-          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             <span>Roll-forming booking required before ordering ({companySettings.rollForming.workshopLocation}). Add a Rollforming Start event or job delivery date first.</span>
           </div>
         )}
 
         {orderSource?.areaSanityWarning && (
-          <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-danger-tint border border-danger/30 text-xs text-danger flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
             <span>Area sanity check failed: {orderSource.areaSanityWarning}</span>
           </div>
         )}
 
         {savedNotice && (
-          <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-success-tint border border-success/30 text-xs text-success flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
             <span>{savedNotice}</span>
           </div>
         )}
 
         {exceedsMaxRunLength && (
-          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 tabular-nums">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center gap-2 tabular-nums">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             <span>
               Longest sheet ({maxSheetLengthM.toFixed(2)}m) exceeds configured max practical run length ({companySettings.rollForming.maxRunLengthM}m at {companySettings.rollForming.workshopLocation}).
             </span>
@@ -786,19 +786,19 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         )}
 
         {(selectedDeliveryMethod.requiresCraneBooking || selectedDeliveryMethod.requiresAccessNote) && (
-          <div className="px-3 py-2 rounded-lg bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-[11px] text-slate-300 flex flex-wrap items-center gap-2 tabular-nums">
-            <span className="font-semibold text-white">{selectedDeliveryMethod.label}</span>
-            <span className="text-slate-500">·</span>
+          <div className="px-3 py-2 rounded-lg bg-surface border border-line text-[11px] text-ink-2 flex flex-wrap items-center gap-2 tabular-nums">
+            <span className="font-semibold text-ink">{selectedDeliveryMethod.label}</span>
+            <span className="text-muted">·</span>
             <span>Roll-forming lead: {companySettings.rollForming.defaultLeadDays}d</span>
             {selectedDeliveryMethod.requiresCraneBooking && (
               <>
-                <span className="text-slate-500">·</span>
-                <span className="text-amber-300">Crane / HIAB booking required</span>
+                <span className="text-muted">·</span>
+                <span className="text-warning">Crane / HIAB booking required</span>
               </>
             )}
             {selectedDeliveryMethod.requiresAccessNote && companySettings.delivery.defaultSiteAccessNote && (
               <>
-                <span className="text-slate-500">·</span>
+                <span className="text-muted">·</span>
                 <span>{companySettings.delivery.defaultSiteAccessNote}</span>
               </>
             )}
@@ -806,9 +806,9 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         )}
 
         {compliance.pitchConflict && (
-          <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
               <span>{compliance.pitchMessage}</span>
             </span>
           </div>
@@ -817,39 +817,39 @@ export const TakeoffOrderStage: React.FC<Props> = ({
         {bom && (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
-              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
-                <span className="text-[11px] text-slate-300 block">Net Area</span>
-                <span className="text-sm font-mono font-bold text-white">{bom.totalRoofAreaM2} m²</span>
+              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
+                <span className="text-[11px] text-ink-2 block">Net Area</span>
+                <span className="text-sm font-mono font-bold text-ink">{bom.totalRoofAreaM2} m²</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
-                <span className="text-[11px] text-slate-300 block">Sheets</span>
-                <span className="text-sm font-mono font-bold text-white">{bom.totalSheetsCount}</span>
+              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
+                <span className="text-[11px] text-ink-2 block">Sheets</span>
+                <span className="text-sm font-mono font-bold text-ink">{bom.totalSheetsCount}</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
-                <span className="text-[11px] text-slate-300 block">Ordered Length</span>
-                <span className="text-sm font-mono font-bold text-white">{bom.totalOrderedLm.toFixed(1)} lm</span>
+              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
+                <span className="text-[11px] text-ink-2 block">Ordered Length</span>
+                <span className="text-sm font-mono font-bold text-ink">{bom.totalOrderedLm.toFixed(1)} lm</span>
               </div>
-              <div className="px-3 py-2 rounded-xl bg-[var(--bench-surface)] border border-[color:var(--bench-border)]">
-                <span className="text-[11px] text-slate-300 block">Flashing Runs</span>
-                <span className="text-sm font-mono font-bold text-white">{bom.flashingAssignments.length}</span>
+              <div className="px-3 py-2 rounded-xl bg-surface border border-line">
+                <span className="text-[11px] text-ink-2 block">Flashing Runs</span>
+                <span className="text-sm font-mono font-bold text-ink">{bom.flashingAssignments.length}</span>
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
             {/* Sheet Cut Schedule */}
-            <div className="lg:col-span-7 bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl overflow-hidden">
-              <div className="px-3 py-2 border-b border-[color:var(--bench-border)] flex flex-wrap items-center justify-between gap-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <div className="lg:col-span-7 bg-surface border border-line rounded-xl overflow-hidden">
+              <div className="px-3 py-2 border-b border-line flex flex-wrap items-center justify-between gap-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-ink-2">
                   Long-Run Sheet Schedule ({bom.totalSheetsCount} sheets)
                 </span>
-                <span className="text-xs font-mono text-slate-300 tabular-nums">
+                <span className="text-xs font-mono text-ink-2 tabular-nums">
                   {bom.totalOrderedLm.toFixed(1)} lm · Offcuts reused:{' '}
                   {bom.totalOffcutsReused ?? 0}
                 </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-[var(--bench-input)] text-[11px] text-slate-300 border-b border-[color:var(--bench-border)]">
+                  <thead className="bg-raised text-[11px] text-ink-2 border-b border-line">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Length</th>
                       <th className="px-3 py-2 font-semibold">Qty</th>
@@ -857,19 +857,19 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                       <th className="px-3 py-2 font-semibold text-right">Linear m</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-line">
                     {bom.sheetGroups.map((grp, idx) => (
-                      <tr key={idx} className="hover:bg-[var(--bench-elevated)]/60">
-                        <td className="px-3 py-2 font-mono font-semibold text-white">
+                      <tr key={idx} className="hover:bg-surface">
+                        <td className="px-3 py-2 font-mono font-semibold text-ink">
                           {grp.lengthMm} mm ({grp.lengthM.toFixed(2)} m)
                         </td>
-                        <td className="px-3 py-2 font-mono text-sky-300 font-bold">
+                        <td className="px-3 py-2 font-mono text-cobalt font-bold">
                           {grp.count}
                         </td>
-                        <td className="px-3 py-2 text-slate-200">
+                        <td className="px-3 py-2 text-ink">
                           {grp.targetCodes.join(', ') || 'Main'}
                         </td>
-                        <td className="px-3 py-2 font-mono text-right text-slate-200">
+                        <td className="px-3 py-2 font-mono text-right text-ink">
                           {(grp.lengthM * grp.count).toFixed(2)} lm
                         </td>
                       </tr>
@@ -881,16 +881,16 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
             {/* Hardware, Flashings & Underlay */}
             <div className="lg:col-span-5 space-y-3">
-              <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2">
-                <div className="flex items-center justify-between border-b border-[color:var(--bench-border)] pb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+              <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-line pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-warning" />
                     <span>Flashings Schedule ({bom.flashingAssignments.length})</span>
                   </span>
                   <button
                     type="button"
                     onClick={onOpenFlashings}
-                    className="min-h-[44px] sm:min-h-0 px-2 text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer flex items-center"
+                    className="min-h-[44px] sm:min-h-0 px-2 text-[11px] font-semibold text-cobalt hover:text-cobalt cursor-pointer flex items-center"
                   >
                     Edit Flashings →
                   </button>
@@ -901,55 +901,55 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     {bom.flashingAssignments.map((fl) => (
                       <div
                         key={fl.id}
-                        className="px-2.5 py-2 rounded-lg bg-[var(--bench-input)] border border-[color:var(--bench-border)] flex items-center justify-between gap-2 tabular-nums"
+                        className="px-2.5 py-2 rounded-lg bg-raised border border-line flex items-center justify-between gap-2 tabular-nums"
                       >
                         <div className="min-w-0">
-                          <span className="font-medium text-slate-100 block truncate">
+                          <span className="font-medium text-ink block truncate">
                             {fl.profileName}
                           </span>
-                          <span className="text-[11px] text-slate-300 truncate block">
+                          <span className="text-[11px] text-ink-2 truncate block">
                             {fl.lineLabel} · {fl.girthTier || 'Custom'}
                           </span>
                         </div>
-                        <span className="font-mono text-slate-100 shrink-0">
+                        <span className="font-mono text-ink shrink-0">
                           {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-300">No flashing rules assigned.</p>
+                  <p className="text-xs text-ink-2">No flashing rules assigned.</p>
                 )}
               </div>
 
-              <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2 text-xs tabular-nums">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-300 border-b border-[color:var(--bench-border)] pb-1.5">
+              <div className="bg-surface border border-line rounded-xl p-3 space-y-2 text-xs tabular-nums">
+                <div className="text-xs font-bold uppercase tracking-wider text-ink-2 border-b border-line pb-1.5">
                   Underlay &amp; Fasteners
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-300">Synthetic Underlay (75 m² rolls)</span>
-                  <span className="font-mono text-white font-semibold">
+                  <span className="text-ink-2">Synthetic Underlay (75 m² rolls)</span>
+                  <span className="font-mono text-ink font-semibold">
                     {bom.estimatedUnderlayRolls} rolls
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-300">
+                  <span className="text-ink-2">
                     Class 4 Crest Screws ({bom.estimatedScrewCount} screws)
                   </span>
-                  <span className="font-mono text-white font-semibold">
+                  <span className="font-mono text-ink font-semibold">
                     {bom.estimatedScrewBoxes} × 500pk
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-300">Vented EPDM Foam Closures</span>
-                  <span className="font-mono text-white font-semibold">
+                  <span className="text-ink-2">Vented EPDM Foam Closures</span>
+                  <span className="font-mono text-ink font-semibold">
                     {bom.estimatedFoamClosureM} lm
                   </span>
                 </div>
                 {bom.penetrationKitCount > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-slate-300">Penetration / Boot Kits</span>
-                    <span className="font-mono text-white font-semibold">
+                    <span className="text-ink-2">Penetration / Boot Kits</span>
+                    <span className="font-mono text-ink font-semibold">
                       {bom.penetrationKitCount} kits
                     </span>
                   </div>
@@ -962,16 +962,16 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
         {/* Saved Job Material Orders Register */}
         {(project.materialOrders || []).length > 0 && (
-          <div className="bg-[var(--bench-surface)] border border-[color:var(--bench-border)] rounded-xl p-3 space-y-2">
+          <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <ClipboardList className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-xs font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
+                <ClipboardList className="w-3.5 h-3.5 text-success" />
                 <span>Orders ({(project.materialOrders || []).length})</span>
               </span>
               <button
                 type="button"
                 onClick={onOpenQuoteStage}
-                className="min-h-[44px] sm:min-h-0 px-2 text-xs font-semibold text-sky-400 hover:text-sky-300 cursor-pointer flex items-center"
+                className="min-h-[44px] sm:min-h-0 px-2 text-xs font-semibold text-cobalt hover:text-cobalt cursor-pointer flex items-center"
               >
                 Open Quote &amp; Proposal →
               </button>
@@ -983,47 +983,47 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 return (
                 <div
                   key={ord.id}
-                  className={`p-2.5 rounded-lg bg-[var(--bench-input)] border flex flex-col gap-2 text-xs ${
-                    orderStale ? 'border-amber-500/60' : 'border-[color:var(--bench-border)]'
+                  className={`p-2.5 rounded-lg bg-raised border flex flex-col gap-2 text-xs ${
+                    orderStale ? 'border-warning/30' : 'border-line'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-mono font-bold text-white flex flex-wrap items-center gap-2">
+                    <div className="font-mono font-bold text-ink flex flex-wrap items-center gap-2">
                       <span>{ord.orderNumber}</span>
-                      <span className="text-[11px] font-sans font-medium text-emerald-300">
+                      <span className="text-[11px] font-sans font-medium text-success">
                         · {displayOrderStatus(ord.status)}
                       </span>
                       {ord.sourceKind === 'manual' ? (
-                        <span className="text-[10px] font-sans font-bold uppercase text-sky-300 bg-sky-500/10 border border-sky-500/30 px-1.5 py-0.5 rounded">
+                        <span className="text-xs font-sans font-bold uppercase text-cobalt bg-cobalt-tint border border-line-strong px-1.5 py-0.5 rounded">
                           Manual
                         </span>
                       ) : (
-                        <span className="text-[10px] font-sans font-mono text-slate-300">
+                        <span className="text-xs font-sans font-mono text-ink-2">
                           {ord.sourceRevision || 'no source'}
                         </span>
                       )}
                       {orderStale && (
-                        <span className="text-[10px] font-sans font-bold uppercase text-amber-200 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded">
+                        <span className="text-xs font-sans font-bold uppercase text-warning bg-warning-tint border border-warning/30 px-1.5 py-0.5 rounded">
                           Stale
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-slate-300 truncate">
+                    <div className="text-[11px] text-ink-2 truncate">
                       {ord.supplier} · {ord.items.length} line items · {ord.orderDate}
                     </div>
                     {ord.manualReason && (
-                      <div className="text-[11px] text-sky-200 mt-0.5">
+                      <div className="text-[11px] text-cobalt mt-0.5">
                         Reason: {ord.manualReason}
                       </div>
                     )}
                     {orderInvoiceCostNZD(ord) > 0 ? (
-                      <div className="text-[11px] text-emerald-300 mt-0.5">
+                      <div className="text-[11px] text-success mt-0.5">
                         Invoice {ord.invoiceNumber || '(no number)'} ·{' '}
                         {formatNZD(orderInvoiceCostNZD(ord))} ex GST
                       </div>
                     ) : ord.status === 'Received On Site' ? (
-                      <div className="text-[11px] text-amber-300 mt-0.5">
+                      <div className="text-[11px] text-warning mt-0.5">
                         Invoice cost pending
                       </div>
                     ) : null}
@@ -1032,7 +1032,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setInvoiceOrder(ord)}
-                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-success-tint hover:bg-success-tint border border-success/30 text-success text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Receipt className="w-3 h-3" />
                     <span>{ord.status === 'Received On Site' ? 'Invoice' : 'Receive'}</span>
@@ -1057,7 +1057,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                       ].join('\n');
                       downloadTextFile(`${ord.orderNumber}.csv`, csvRows);
                     }}
-                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-[var(--bench-elevated)] hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-[color:var(--bench-border)] text-slate-100 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-3 rounded-lg bg-surface hover:bg-sunken disabled:opacity-40 disabled:cursor-not-allowed border border-line text-ink text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>CSV</span>
@@ -1065,12 +1065,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   </div>
                   </div>
                   {orderStale && (
-                    <div className="rounded-lg bg-amber-950/50 border border-amber-500/40 p-2.5 space-y-1.5">
-                      <div className="text-[11px] font-bold text-amber-200">
+                    <div className="rounded-lg bg-warning-tint border border-warning/30 p-2.5 space-y-1.5">
+                      <div className="text-[11px] font-bold text-warning">
                         Stale order — counts changed since this order was written. Export and dispatch blocked until refreshed.
                       </div>
                       {orderStaleDiff.length > 0 && (
-                        <div className="space-y-0.5 text-[10px] tabular-nums text-amber-100/90">
+                        <div className="space-y-0.5 text-xs tabular-nums text-warning">
                           {orderStaleDiff.slice(0, 4).map((d) => (
                             <div key={d.key} className="flex justify-between gap-2">
                               <span className="truncate">{d.description}</span>
@@ -1084,7 +1084,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={handleRefreshStaleOrders}
-                        className="min-h-[40px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                        className="min-h-[40px] px-3 rounded-lg bg-warning hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer"
                       >
                         Update to current counts
                       </button>

@@ -140,23 +140,23 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
     (checkedFlashingsOk ? 1 : 0);
 
   return (
-    <div className="space-y-4 pb-6 font-sans text-white">
+    <div className="space-y-4 pb-6 font-sans text-ink">
       {/* 1. HEADER & SITE MEASURE PURPOSE */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-surface border border-line rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-400">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cobalt">
             <Ruler className="w-4 h-4" />
             <span>Pre-Order Site Measure Check</span>
             {measureLocked && (
-              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-warning-tint text-warning border border-warning/30 text-[11px]">
                 LOCKED
               </span>
             )}
           </div>
-          <h2 className="text-lg sm:text-xl font-black text-white">
+          <h2 className="text-lg sm:text-xl font-bold text-ink">
             Confirm Roof Elements, Sheet Lengths &amp; Flashings Before Ordering
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted">
             {project
               ? `${project.projectNumber} · ${project.title}${project.siteAddress ? ` · ${project.siteAddress}` : ''}`
               : 'Verify on-site dimensions against the modeled plan before dispatching material orders.'}
@@ -167,9 +167,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenOrderModal}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            className="min-h-11 md:min-h-[42px] px-3.5 py-2 rounded-xl bg-surface hover:bg-raised text-ink border border-line text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
-            <ShoppingCart className="w-4 h-4 text-sky-400" />
+            <ShoppingCart className="w-4 h-4 text-cobalt" />
             <span>{measureLocked ? 'Order Pack' : 'Review Order Pack'}</span>
           </button>
 
@@ -185,10 +185,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   ? `Resolve ${completenessReport.blockersCount} blocker(s) before locking`
                   : 'Confirm & lock final site measure to emit Order Pack'
               }
-              className={`min-h-[42px] px-4 py-2 rounded-xl text-white text-xs font-extrabold flex items-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`min-h-11 md:min-h-[42px] px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-2 shadow-none whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
                 (completenessReport && !completenessReport.canLockMeasure) || areaSanity?.ok === false
-                  ? 'bg-rose-700 border border-rose-400/50'
-                  : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer'
+                  ? 'bg-cobalt border border-danger/30'
+                  : 'bg-cobalt hover:bg-cobalt-hover cursor-pointer'
               }`}
             >
               <Lock className="w-4 h-4" />
@@ -205,13 +205,13 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
       </div>
 
       {areaSanity && !areaSanity.ok && (
-        <div className="rounded-2xl border border-rose-500/55 bg-rose-950/35 p-3.5 flex items-start gap-2.5 text-xs text-rose-100">
-          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-danger/30 bg-danger-tint p-3.5 flex items-start gap-2.5 text-xs text-danger">
+          <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <div className="font-extrabold text-rose-200">
+            <div className="font-bold text-danger">
               Roof Area Sanity Check Failed ({areaSanity.modeledAreaM2.toFixed(1)}m² modeled vs {areaSanity.footprintAreaM2.toFixed(1)}m² net footprint)
             </div>
-            <p className="text-rose-200/90">
+            <p className="text-danger">
               {areaSanity.warning || 'Modeled area exceeds pitch-adjusted net footprint band. Rebuild faces from edges before locking.'}
             </p>
           </div>
@@ -225,17 +225,17 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div className="space-y-2.5">
             {completenessReport && completenessReport.issues.length > 0 && (
               <div
-                className={`rounded-2xl border p-3.5 space-y-2 ${
+                className={`rounded-xl border p-3.5 space-y-2 ${
                   completenessReport.blockersCount > 0
-                    ? 'bg-[#0b101d] border-rose-500/45'
-                    : 'bg-[#0b101d] border-amber-500/40'
+                    ? 'bg-surface border-danger/30'
+                    : 'bg-surface border-warning/30'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                  <div className="flex items-center gap-2 text-xs font-bold text-ink">
                     <AlertTriangle
                       className={`w-4 h-4 shrink-0 ${
-                        completenessReport.blockersCount > 0 ? 'text-rose-400' : 'text-amber-400'
+                        completenessReport.blockersCount > 0 ? 'text-danger' : 'text-warning'
                       }`}
                     />
                     <span>
@@ -244,7 +244,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         : `${completenessReport.warningsCount} Optional Warning${completenessReport.warningsCount === 1 ? '' : 's'}`}
                     </span>
                   </div>
-                  <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                  <span className="text-[11px] text-muted font-mono tabular-nums">
                     {completenessReport.blockersCount} blockers · {completenessReport.warningsCount} warnings
                   </span>
                 </div>
@@ -252,26 +252,26 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   {completenessReport.issues.slice(0, 6).map((issue) => (
                     <div
                       key={`top-${issue.id}`}
-                      className="px-3 py-2 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                      className="px-3 py-2 rounded-xl bg-paper border border-line flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-100 truncate">
+                        <div className="font-bold text-ink truncate">
                           <span
                             className={
-                              issue.severity === 'blocker' ? 'text-rose-400 mr-1.5' : 'text-amber-300 mr-1.5'
+                              issue.severity === 'blocker' ? 'text-danger mr-1.5' : 'text-warning mr-1.5'
                             }
                           >
                             [{issue.severity === 'blocker' ? 'Blocker' : 'Warn'}]
                           </span>
                           {issue.title}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">{issue.detail}</div>
+                        <div className="text-[11px] text-muted truncate">{issue.detail}</div>
                       </div>
                       {onJumpToCompletenessIssue && (
                         <button
                           type="button"
                           onClick={() => onJumpToCompletenessIssue(issue)}
-                          className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
+                          className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           Fix
                         </button>
@@ -283,23 +283,23 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             )}
 
             {auditReport && auditReport.recommendedPatches.length > 0 && onApplyDeterministicPatches && (
-              <div className="rounded-2xl border border-sky-500/35 bg-[#0b101d] p-3.5 space-y-2">
+              <div className="rounded-xl border border-line-strong bg-surface p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-white">
-                    <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-ink">
+                    <Sparkles className="w-4 h-4 text-cobalt shrink-0" />
                     <span>
                       System Checks &amp; Safe Fixes ({auditReport.recommendedPatches.length})
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                    <span className="text-[11px] text-muted font-mono tabular-nums">
                       {auditReport.status} · {auditReport.prevailingWind} wind · min {auditReport.profileMinPitchDeg}°
                     </span>
                     {auditReport.recommendedPatches.length > 1 && (
                       <button
                         type="button"
                         onClick={() => onApplyDeterministicPatches(auditReport.recommendedPatches)}
-                        className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
+                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         Apply All ({auditReport.recommendedPatches.length})
                       </button>
@@ -310,16 +310,16 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   {auditReport.recommendedPatches.slice(0, 6).map((patch) => (
                     <div
                       key={patch.id}
-                      className="px-3 py-2 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                      className="px-3 py-2 rounded-xl bg-paper border border-line flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-100 truncate">{patch.label}</div>
-                        <div className="text-[11px] text-slate-400 truncate">{patch.reason}</div>
+                        <div className="font-bold text-ink truncate">{patch.label}</div>
+                        <div className="text-[11px] text-muted truncate">{patch.reason}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onApplyDeterministicPatches([patch])}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-sky-600 border border-slate-700 hover:border-sky-500 text-sky-200 hover:text-white text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
+                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover border border-line hover:border-cobalt text-cobalt hover:text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         Apply
                       </button>
@@ -336,68 +336,68 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setCheckedFacesOk((v) => !v)}
-          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
+          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
             checkedFacesOk
-              ? 'bg-emerald-950/40 border-emerald-500/50'
-              : 'bg-[#101726] border-slate-800 hover:border-slate-700'
+              ? 'bg-success-tint border-success/30'
+              : 'bg-surface border-line hover:border-line'
           }`}
         >
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400">1. Roof Faces &amp; Pitches</div>
-            <div className="text-lg font-black text-white font-mono tabular-nums mt-0.5">
+            <div className="text-[11px] font-bold uppercase text-muted">1. Roof Faces &amp; Pitches</div>
+            <div className="text-lg font-bold text-ink font-mono tabular-nums mt-0.5">
               {displayPlanes.length} Faces · {bom.totalRoofAreaM2.toFixed(1)} m²
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-muted mt-0.5">
               {checkedFacesOk ? 'Verified on site' : 'Tap to mark faces verified'}
             </div>
           </div>
           <CheckCircle2
-            className={`w-5 h-5 shrink-0 ${checkedFacesOk ? 'text-emerald-400' : 'text-slate-600'}`}
+            className={`w-5 h-5 shrink-0 ${checkedFacesOk ? 'text-success' : 'text-muted'}`}
           />
         </button>
 
         <button
           type="button"
           onClick={() => setCheckedSheetsOk((v) => !v)}
-          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
+          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
             checkedSheetsOk
-              ? 'bg-emerald-950/40 border-emerald-500/50'
-              : 'bg-[#101726] border-slate-800 hover:border-slate-700'
+              ? 'bg-success-tint border-success/30'
+              : 'bg-surface border-line hover:border-line'
           }`}
         >
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400">2. Sheet Cut Lengths</div>
-            <div className="text-lg font-black text-sky-400 font-mono tabular-nums mt-0.5">
+            <div className="text-[11px] font-bold uppercase text-muted">2. Sheet Cut Lengths</div>
+            <div className="text-lg font-bold text-cobalt font-mono tabular-nums mt-0.5">
               {bom.totalSheetsCount} sheets · {bom.totalOrderedLm.toFixed(1)} m
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-muted mt-0.5">
               {checkedSheetsOk ? 'Sheet lengths checked' : 'Tap to mark lengths verified'}
             </div>
           </div>
           <CheckCircle2
-            className={`w-5 h-5 shrink-0 ${checkedSheetsOk ? 'text-emerald-400' : 'text-slate-600'}`}
+            className={`w-5 h-5 shrink-0 ${checkedSheetsOk ? 'text-success' : 'text-muted'}`}
           />
         </button>
 
         <button
           type="button"
           onClick={() => setCheckedFlashingsOk((v) => !v)}
-          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
+          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2 ${
             checkedFlashingsOk
-              ? 'bg-emerald-950/40 border-emerald-500/50'
+              ? 'bg-success-tint border-success/30'
               : missingStructuralFlashings.length > 0
-              ? 'bg-amber-950/25 border-amber-500/40'
-              : 'bg-[#101726] border-slate-800 hover:border-slate-700'
+              ? 'bg-warning-tint border-warning/30'
+              : 'bg-surface border-line hover:border-line'
           }`}
         >
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400">3. Flashings &amp; Girths</div>
-            <div className="text-lg font-black text-white font-mono tabular-nums mt-0.5">
+            <div className="text-[11px] font-bold uppercase text-muted">3. Flashings &amp; Girths</div>
+            <div className="text-lg font-bold text-ink font-mono tabular-nums mt-0.5">
               {flashingAssignments.length}/{structuralLines.length || assignableLines.length} Assigned
             </div>
             <div
               className={`text-[11px] mt-0.5 ${
-                missingStructuralFlashings.length > 0 ? 'text-amber-300 font-semibold' : 'text-slate-400'
+                missingStructuralFlashings.length > 0 ? 'text-warning font-semibold' : 'text-muted'
               }`}
             >
               {missingStructuralFlashings.length > 0
@@ -406,33 +406,33 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             </div>
           </div>
           <CheckCircle2
-            className={`w-5 h-5 shrink-0 ${checkedFlashingsOk ? 'text-emerald-400' : 'text-slate-600'}`}
+            className={`w-5 h-5 shrink-0 ${checkedFlashingsOk ? 'text-success' : 'text-muted'}`}
           />
         </button>
 
-        <div className="p-3.5 rounded-2xl border bg-[#101726] border-slate-800 flex items-start justify-between gap-2">
+        <div className="p-3.5 rounded-xl border bg-surface border-line flex items-start justify-between gap-2">
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400">4. Order Readiness</div>
-            <div className="text-lg font-black text-emerald-400 font-mono tabular-nums mt-0.5">
+            <div className="text-[11px] font-bold uppercase text-muted">4. Order Readiness</div>
+            <div className="text-lg font-bold text-success font-mono tabular-nums mt-0.5">
               {stepsDoneCount}/3 Checked
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-muted mt-0.5">
               {bom.estimatedScrewBoxes} screw boxes · {bom.estimatedUnderlayRolls} UL rolls
             </div>
           </div>
-          <Wrench className="w-5 h-5 text-slate-500 shrink-0" />
+          <Wrench className="w-5 h-5 text-muted shrink-0" />
         </div>
       </div>
 
       {/* 3. ROOF FACES, EAVE WIDTHS & TRUE SLOPE SHEET LENGTHS */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white flex items-center gap-2">
-              <Compass className="w-4 h-4 text-sky-400" />
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <Compass className="w-4 h-4 text-cobalt" />
               <span>Section 1: Roof Faces, Pitches &amp; True Slope Lengths</span>
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               Confirm field tape measurements match these eave widths, wall setbacks, and sloped sheet runs.
             </p>
           </div>
@@ -441,16 +441,16 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             <button
               type="button"
               onClick={onOpenPlanTab}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-raised hover:bg-sunken text-ink text-xs font-bold cursor-pointer"
             >
               Edit on Plan
             </button>
           )}
         </div>
 
-        <div className="overflow-x-auto border border-slate-800 rounded-xl">
+        <div className="overflow-x-auto border border-line rounded-xl">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+            <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
               <tr>
                 <th className="py-2.5 px-3">Face</th>
                 <th className="py-2.5 px-3">Tier / Eave Z</th>
@@ -463,7 +463,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 {!measureLocked && <th className="py-2.5 px-3 text-right">Adjust</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-line">
               {displayPlanes.map((p) => {
                 const eaveW =
                   p.eaveWidthM ??
@@ -526,9 +526,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   <tr
                     key={p.id}
                     onClick={() => onSelectPlane(p.id)}
-                    className="hover:bg-slate-900/60 transition-colors cursor-pointer"
+                    className="hover:bg-raised transition-colors cursor-pointer"
                   >
-                    <td className="py-2.5 px-3 font-bold text-white whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-bold text-ink whitespace-nowrap">
                       <span className="inline-flex items-center gap-2">
                         <span
                           className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -539,13 +539,13 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         </span>
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono text-warning tabular-nums whitespace-nowrap">
                       {p.levelCode || 'L1'} · {(p.eaveHeightM ?? 2.7).toFixed(2)}m
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-white tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-ink tabular-nums">
                       {eaveW.toFixed(2)} m
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">
                       {modeledMm}mm
                     </td>
                     <td
@@ -573,17 +573,17 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                               }
                             }}
                             aria-label={`Order sheet length mm for ${p.code}`}
-                            className={`w-20 bg-slate-950 border rounded-lg px-2 py-1 text-right font-mono font-black text-xs tabular-nums focus:outline-hidden ${
+                            className={`w-20 bg-paper border rounded-lg px-2 py-1 text-right font-mono font-bold text-xs tabular-nums focus:outline-hidden ${
                               isOverridden
-                                ? 'border-emerald-500/60 text-emerald-300 focus:border-emerald-400'
-                                : 'border-slate-700 text-sky-300 focus:border-sky-400'
+                                ? 'border-success/30 text-success focus:border-success'
+                                : 'border-line text-cobalt focus:border-cobalt'
                             }`}
                           />
                           {isOverridden && (
                             <button
                               type="button"
                               onClick={() => onUpdatePlaneOrderedSheetLength(p.id, undefined)}
-                              className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 font-sans font-bold cursor-pointer"
+                              className="px-1.5 py-1 rounded bg-raised hover:bg-sunken text-[11px] text-ink-2 font-sans font-bold cursor-pointer"
                               title={`Reset to ${modeledMm}mm`}
                             >
                               Reset
@@ -591,19 +591,19 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                           )}
                         </div>
                       ) : (
-                        <span className={isOverridden ? 'font-black text-emerald-300' : 'font-bold text-sky-300'}>
+                        <span className={isOverridden ? 'font-bold text-success' : 'font-bold text-cobalt'}>
                           {effectiveMm}mm
                           {isOverridden ? ' *' : ''}
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-200 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono text-ink tabular-nums">
                       {p.pitchDeg}°
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-300 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono text-ink-2 tabular-nums">
                       {(p.area || 0).toFixed(1)} m²
                     </td>
-                    <td className="py-2.5 px-3 text-slate-300 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-ink-2 whitespace-nowrap">
                       {p.underlapSide === 'left' ? 'Left → Right' : 'Right → Left'}
                     </td>
                     {!measureLocked && (
@@ -614,7 +614,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onOpenPlaneEditor(p)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-[11px] font-bold cursor-pointer"
+                          className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink hover:text-white text-[11px] font-bold cursor-pointer"
                         >
                           Edit
                         </button>
@@ -629,30 +629,30 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
       </div>
 
       {/* 4. SHEET LENGTHS TO ORDER */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
-              <Scissors className="w-4 h-4 text-sky-400" />
+            <h3 className="text-sm font-bold text-ink flex flex-wrap items-center gap-2">
+              <Scissors className="w-4 h-4 text-cobalt" />
               <span>Section 2: Ordered Sheet Lengths ({bom.totalSheetsCount} Sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered)</span>
-              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[11px] font-bold">
+              <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold">
                 {activeOrderMode === 'practical' ? 'Practical (Site Cut List)' : 'Optimized (Tight Nest)'}
               </span>
             </h3>
-            <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+            <p className="text-xs text-muted font-mono tabular-nums mt-0.5">
               {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · Waste {bom.wastePercent}% · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} lm saved)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!measureLocked && onChangeSheetOrderMode && (
-              <div className="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-0.5">
+              <div className="inline-flex rounded-xl bg-paper border border-line p-0.5">
                 <button
                   type="button"
                   onClick={() => onChangeSheetOrderMode('practical')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
                     activeOrderMode === 'practical'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cobalt text-white shadow-none'
+                      : 'text-muted hover:text-white'
                   }`}
                 >
                   Practical (Site Cut List)
@@ -660,10 +660,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onChangeSheetOrderMode('optimized')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                  className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
                     activeOrderMode === 'optimized'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cobalt text-white shadow-none'
+                      : 'text-muted hover:text-white'
                   }`}
                 >
                   Optimized (Tight Nest)
@@ -674,7 +674,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onRecalculateLayout}
-                className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-sky-300 hover:text-white border border-blue-500/40 text-xs font-bold cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-cobalt-tint hover:bg-cobalt-hover text-cobalt hover:text-white border border-line-strong text-xs font-bold cursor-pointer"
               >
                 Recalculate Cuts
               </button>
@@ -682,17 +682,17 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted bg-paper border border-line rounded-xl px-3 py-2">
           <span>{bom.sheetOrderAssumption || getSheetOrderAssumptionText(activeOrderMode)}</span>
           {resolvedComparison && (
-            <span className="font-mono text-slate-300 tabular-nums">
+            <span className="font-mono text-ink-2 tabular-nums">
               Practical: {resolvedComparison.practicalOrderedLm.toFixed(1)} lm ({resolvedComparison.practicalDistinctLengths} len) · Optimized: {resolvedComparison.optimizedOrderedLm.toFixed(1)} lm ({resolvedComparison.optimizedDistinctLengths} len)
             </span>
           )}
         </div>
 
         {bom.sheetGroups.length === 0 ? (
-          <div className="p-4 rounded-xl bg-slate-900/60 border border-dashed border-slate-800 text-xs text-slate-400">
+          <div className="p-4 rounded-xl bg-surface border border-dashed border-line text-xs text-muted">
             No sheet groups calculated yet. Tap Recalculate Cuts above or open Offcuts.
           </div>
         ) : (
@@ -705,45 +705,45 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 return (
                   <div
                     key={grp.lengthMm}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 space-y-2 font-mono text-xs tabular-nums"
+                    className="bg-paper border border-line rounded-xl px-3.5 py-2.5 space-y-2 font-mono text-xs tabular-nums"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-sm font-black text-white flex flex-wrap items-center gap-1.5">
+                        <div className="text-sm font-bold text-ink flex flex-wrap items-center gap-1.5">
                           <span>
-                            {grp.count} @ <span className="text-sky-400">{grp.lengthMm} mm</span>
+                            {grp.count} @ <span className="text-cobalt">{grp.lengthMm} mm</span>
                           </span>
                           {grp.hasSiteOverride && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-sans font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-sans font-bold">
                               Site Override (was {grp.modeledLengthMm}mm)
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-sans text-slate-400">
+                        <div className="text-[11px] font-sans text-muted">
                           Faces {grp.targetCodes.join(', ') || 'Main'}
                           {grp.hasOffcutHarvest ? ' · includes repressed offcut' : ''}
                         </div>
                       </div>
-                      <span className="text-slate-300 font-bold shrink-0">{(grp.count * grp.lengthM).toFixed(2)} lm</span>
+                      <span className="text-ink-2 font-bold shrink-0">{(grp.count * grp.lengthM).toFixed(2)} lm</span>
                     </div>
                     {hasCutDowns && (
-                      <div className="pt-1 border-t border-slate-800/80">
+                      <div className="pt-1 border-t border-line">
                         <button
                           type="button"
                           onClick={() => setExpandedGroupMm(isExpanded ? null : grp.lengthMm)}
-                          className="text-[11px] font-sans font-bold text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-sans font-bold text-cobalt hover:text-cobalt flex items-center gap-1 cursor-pointer"
                         >
                           <span>{isExpanded ? 'Hide cut details' : `Cut details (${cutDetails.length})`}</span>
                           {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                         </button>
                         {isExpanded && (
-                          <div className="mt-1.5 space-y-1 text-[11px] text-slate-300">
+                          <div className="mt-1.5 space-y-1 text-[11px] text-ink-2">
                             {cutDetails.map((d) => (
                               <div key={`${d.faceCode}-${d.requiredCutMm}`} className="flex items-center justify-between gap-2">
                                 <span>
-                                  {d.qty} × <strong className="text-white">{d.requiredCutMm} mm</strong> ({d.faceCode})
+                                  {d.qty} × <strong className="text-ink">{d.requiredCutMm} mm</strong> ({d.faceCode})
                                 </span>
-                                <span className="font-sans text-[11px] text-sky-300">
+                                <span className="font-sans text-[11px] text-cobalt">
                                   cut from {grp.lengthMm} mm
                                 </span>
                               </div>
@@ -756,11 +756,11 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 );
               })}
             </div>
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
-              <span className="font-bold text-sky-300">
+            <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
+              <span className="font-bold text-cobalt">
                 {bom.totalSheetsCount} sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered
               </span>
-              <span className="text-slate-400">
+              <span className="text-muted">
                 {bom.totalOffcutsReused ?? 0} offcuts repressed separately (+{bom.savedOffcutLm.toFixed(1)} lm saved)
               </span>
             </div>
@@ -769,22 +769,22 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
       </div>
 
       {/* 5. FLASHING RUNS & DIMENSIONS VERIFICATION */}
-      <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <PenTool className="w-4 h-4 text-success" />
               <span>Section 3: Flashing Runs &amp; Dimensions ({flashingAssignments.length}/{structuralLines.length} Structural Assigned)</span>
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               Check sloped flashing lengths and assign missing profiles before sending order to CNC Workshop.
             </p>
           </div>
         </div>
 
         {missingStructuralFlashings.length > 0 && (
-          <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="p-3 rounded-xl bg-warning-tint border border-warning/30 text-warning text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
             <span>
               {missingStructuralFlashings.length} structural flashing line
               {missingStructuralFlashings.length === 1 ? ' still needs' : 's still need'} a flashing profile assigned before ordering.
@@ -792,9 +792,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="overflow-x-auto border border-slate-800 rounded-xl">
+        <div className="overflow-x-auto border border-line rounded-xl">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/90 text-slate-400 uppercase text-[11px] font-bold border-b border-slate-800">
+            <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
               <tr>
                 <th className="py-2.5 px-3">Roof Line</th>
                 <th className="py-2.5 px-3">Type</th>
@@ -804,37 +804,37 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 {!measureLocked && <th className="py-2.5 px-3 text-right">Action</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-line">
               {structuralLines.map((line) => {
                 const assigned = assignmentByLineId.get(line.lineId);
                 return (
-                  <tr key={line.lineId} className="hover:bg-slate-900/50 transition-colors">
-                    <td className="py-2.5 px-3 font-bold text-white">{line.label}</td>
-                    <td className="py-2.5 px-3 text-slate-300">
+                  <tr key={line.lineId} className="hover:bg-raised transition-colors">
+                    <td className="py-2.5 px-3 font-bold text-ink">{line.label}</td>
+                    <td className="py-2.5 px-3 text-ink-2">
                       {getFlashingKindDisplayLabel(line.flashingKind)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-sky-300 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-cobalt tabular-nums">
                       {line.trueSlopeLengthM.toFixed(2)} m
                     </td>
                     <td className="py-2.5 px-3">
                       {assigned ? (
-                        <div className="text-emerald-300 font-semibold">
+                        <div className="text-success font-semibold">
                           {assigned.profileName}{' '}
-                          <span className="text-slate-400 font-mono text-[11px]">
+                          <span className="text-muted font-mono text-[11px]">
                             ({assigned.developedBlankWidthMm || 350}mm blank)
                           </span>
                         </div>
                       ) : (
-                        <span className="text-amber-300 font-semibold">Not assigned yet</span>
+                        <span className="text-warning font-semibold">Not assigned yet</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                       {assigned ? (
-                        <span className="text-white font-bold">
+                        <span className="text-ink font-bold">
                           {assigned.quantity} × {assigned.pieceLengthLm.toFixed(2)}m ({assigned.totalLinearMetres.toFixed(1)}m)
                         </span>
                       ) : (
-                        <span className="text-slate-500">
+                        <span className="text-muted">
                           Est. {line.recommendedQuantity} × {line.recommendedPieceLengthM.toFixed(2)}m
                         </span>
                       )}
@@ -844,10 +844,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onSelectLineForFlashing(line.lineId)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                             assigned
-                              ? 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                              : 'bg-sky-600 hover:bg-sky-500 text-white'
+                              ? 'bg-raised hover:bg-sunken text-white'
+                              : 'bg-cobalt hover:bg-cobalt-hover text-white'
                           }`}
                         >
                           {assigned ? 'Change' : 'Assign'}
@@ -862,8 +862,8 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
         </div>
 
         {eaveLines.length > 0 && (
-          <details className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-3">
-            <summary className="text-xs font-bold text-slate-300 cursor-pointer select-none">
+          <details className="bg-surface border border-line rounded-xl p-3">
+            <summary className="text-xs font-bold text-ink-2 cursor-pointer select-none">
               Optional Perimeter Eaves / Gutter Starters ({eaveLines.length} edges)
             </summary>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2.5">
@@ -872,11 +872,11 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 return (
                   <div
                     key={line.lineId}
-                    className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs"
+                    className="p-2.5 rounded-xl bg-paper border border-line flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-200 truncate">{line.label}</div>
-                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      <div className="font-bold text-ink truncate">{line.label}</div>
+                      <div className="text-[11px] font-mono text-muted tabular-nums">
                         {line.trueSlopeLengthM.toFixed(2)}m ·{' '}
                         {assigned ? assigned.profileName : 'No drip flashing'}
                       </div>
@@ -885,7 +885,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onSelectLineForFlashing(line.lineId)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
+                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
                       >
                         {assigned ? 'Edit' : 'Assign'}
                       </button>
@@ -898,8 +898,8 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
         )}
 
         {assets.length > 0 && (
-          <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2 text-xs">
-            <div className="font-bold text-slate-300">
+          <div className="p-3 rounded-xl bg-surface border border-line space-y-2 text-xs">
+            <div className="font-bold text-ink-2">
               Roof Penetrations / Features Modeled ({assets.length})
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -909,13 +909,13 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                 return (
                   <div
                     key={a.id}
-                    className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2"
+                    className="p-2.5 rounded-xl bg-paper border border-line flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="font-bold text-cyan-300 truncate">
+                      <div className="font-bold text-cobalt truncate">
                         {a.label || a.type.replace('_', ' ')} ({a.widthM.toFixed(2)}×{a.depthM.toFixed(2)}m)
                       </div>
-                      <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      <div className="text-[11px] font-mono text-muted tabular-nums">
                         {hp ? `Face ${hp.code}` : 'No host face'}
                         {m ? ` · Eave ${m.distFromEaveM.toFixed(2)}m · Apex ${m.distFromApexM.toFixed(2)}m` : ''}
                       </div>
@@ -930,31 +930,31 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
 
       {/* 6. WALLS, RETURNS & TAKEOFF COMPLETENESS GATE */}
       {(wallSummary || (completenessReport && !completenessReport.isComplete)) && (
-        <div className="bg-[#0b101d] border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-amber-400" />
+              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-warning" />
                 <span>Section 4: Walls, Returns &amp; Completeness Check</span>
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted">
                 Verify all wall elevations, internal return faces, and missing flashings before locking measure.
               </p>
             </div>
             {completenessReport && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {completenessReport.blockersCount > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-rose-950/60 text-rose-200 border-rose-500/50">
+                  <span className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-danger-tint text-danger border-danger/30">
                     {completenessReport.blockersCount} Blocker{completenessReport.blockersCount === 1 ? '' : 's'}
                   </span>
                 )}
                 {completenessReport.warningsCount > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-amber-950/50 text-amber-300 border-amber-500/40">
+                  <span className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-warning-tint text-warning border-warning/30">
                     {completenessReport.warningsCount} Warning{completenessReport.warningsCount === 1 ? '' : 's'}
                   </span>
                 )}
                 {completenessReport.canLockMeasure && completenessReport.warningsCount === 0 && (
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-emerald-950/50 text-emerald-300 border-emerald-500/40">
+                  <span className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-success-tint text-success border-success/30">
                     Ready to Lock
                   </span>
                 )}
@@ -964,27 +964,27 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
 
           {wallSummary && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[11px] text-slate-400 font-bold uppercase">Wall Faces</div>
-                <div className="font-mono font-black text-white mt-0.5">
+              <div className="p-2.5 rounded-xl bg-paper border border-line">
+                <div className="text-[11px] text-muted font-bold uppercase">Wall Faces</div>
+                <div className="font-mono font-bold text-ink mt-0.5">
                   {wallSummary.detailedFacesCount}/{wallSummary.totalFaces} detailed
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[11px] text-slate-400 font-bold uppercase">Return Faces</div>
-                <div className="font-mono font-black text-amber-300 mt-0.5">
+              <div className="p-2.5 rounded-xl bg-paper border border-line">
+                <div className="text-[11px] text-muted font-bold uppercase">Return Faces</div>
+                <div className="font-mono font-bold text-warning mt-0.5">
                   {wallSummary.returnFacesCount} returns ({wallSummary.internalCornersCount} notch)
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[11px] text-slate-400 font-bold uppercase">Net Wall Area</div>
-                <div className="font-mono font-black text-emerald-400 mt-0.5">
+              <div className="p-2.5 rounded-xl bg-paper border border-line">
+                <div className="text-[11px] text-muted font-bold uppercase">Net Wall Area</div>
+                <div className="font-mono font-bold text-success mt-0.5">
                   {wallSummary.totalNetAreaM2.toFixed(1)} m²
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <div className="text-[11px] text-slate-400 font-bold uppercase">Openings</div>
-                <div className="font-mono font-black text-sky-300 mt-0.5">
+              <div className="p-2.5 rounded-xl bg-paper border border-line">
+                <div className="text-[11px] text-muted font-bold uppercase">Openings</div>
+                <div className="font-mono font-bold text-cobalt mt-0.5">
                   {wallSummary.totalOpeningsCount} ({wallSummary.totalOpeningsAreaM2.toFixed(1)} m²)
                 </div>
               </div>
@@ -998,34 +998,34 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   key={issue.id}
                   className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
                     issue.severity === 'blocker'
-                      ? 'bg-rose-950/35 border-rose-500/45'
-                      : 'bg-amber-950/30 border-amber-500/35'
+                      ? 'bg-danger-tint border-danger/30'
+                      : 'bg-warning-tint border-warning/30'
                   }`}
                 >
                   <div className="min-w-0">
                     <div
                       className={`font-bold flex items-center gap-1.5 ${
-                        issue.severity === 'blocker' ? 'text-rose-200' : 'text-amber-200'
+                        issue.severity === 'blocker' ? 'text-danger' : 'text-warning'
                       }`}
                     >
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold uppercase ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${
                           issue.severity === 'blocker'
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-warning-tint text-warning border border-warning/30'
                         }`}
                       >
                         {issue.severity}
                       </span>
                       <span>{issue.title}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400">{issue.detail}</div>
+                    <div className="text-[11px] text-muted">{issue.detail}</div>
                   </div>
                   {!measureLocked && onJumpToCompletenessIssue && (
                     <button
                       type="button"
                       onClick={() => onJumpToCompletenessIssue(issue)}
-                      className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold cursor-pointer shrink-0"
+                      className="px-3 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0"
                     >
                       Jump to Fix
                     </button>

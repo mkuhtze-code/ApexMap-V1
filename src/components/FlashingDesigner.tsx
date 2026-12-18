@@ -99,10 +99,6 @@ interface Props {
     defaultName?: string;
   };
   onAssignProfile?: (profile: FlashingProfile) => void;
-  suiteNav?: {
-    onGoAssign?: () => void;
-    onGoWorkshop?: (profileId?: string | null) => void;
-  };
   embedded?: boolean;
 }
 
@@ -254,7 +250,6 @@ export const FlashingDesigner: React.FC<Props> = ({
   onAddOrderLine,
   assignmentContext,
   onAssignProfile,
-  suiteNav,
   embedded = false
 }) => {
   const anyProj = project as Project & { flashingProfiles?: FlashingProfile[] };
@@ -1736,37 +1731,37 @@ export const FlashingDesigner: React.FC<Props> = ({
 
     if (viewMode === 'blank') {
       return (
-        <div className="w-full h-full relative overflow-auto bg-[#070b12] flex flex-col items-center justify-center p-3 sm:p-6">
+        <div className="w-full h-full relative overflow-auto bg-paper flex flex-col items-center justify-center p-3 sm:p-6">
           {unfoldedBlank.legSpans.length === 0 ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               Select a template or add legs to view the unfolded sheet blank.
             </p>
           ) : (
-            <div className="w-full max-w-4xl bg-[#0b101d] border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5 shadow-2xl">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
+            <div className="w-full max-w-4xl bg-surface border border-line rounded-xl p-4 sm:p-6 space-y-5 shadow-none">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
                 <div>
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                  <div className="text-xs font-mono uppercase tracking-wider text-success font-bold">
                     Unfolded Flat Pattern · Workshop Slit &amp; Backgauge Sheet
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-white mt-0.5">
+                  <h3 className="text-sm sm:text-base font-bold text-ink mt-0.5">
                     {profileName || 'Custom Architectural Profile'} · {activeMaterialSpec.name} ({activeMaterialSpec.thicknessMm}mm)
                   </h3>
-                  <div className="text-[11px] font-mono text-slate-300 mt-1 tabular-nums">
+                  <div className="text-[11px] font-mono text-ink-2 mt-1 tabular-nums">
                     Run: {pieceCount} pcs × {pieceLengthLm.toFixed(2)} m ({Math.round(pieceLengthLm * 1000)} mm stick) ={' '}
-                    <strong className="text-white">
+                    <strong className="text-ink">
                       {(Math.round(pieceCount * pieceLengthLm * 100) / 100).toFixed(2)} lm
                     </strong>
                   </div>
                 </div>
                 <div className="text-right font-mono text-xs tabular-nums space-y-0.5">
-                  <div className="text-emerald-400 font-bold">
+                  <div className="text-success font-bold">
                     {unfoldedBlank.isTapered
                       ? `Tapered Blank: ${unfoldedBlank.startBlankWidthMm}mm → ${unfoldedBlank.endBlankWidthMm}mm (Max ${unfoldedBlank.totalBlankWidthMm}mm)`
                       : `Developed Blank: ${unfoldedBlank.totalBlankWidthMm} mm`}
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-muted">
                     Recommended Slit: {unfoldedBlank.recommendedSlitWidthMm} mm · Paint:{' '}
-                    <span className="text-red-400 font-bold">
+                    <span className="text-danger font-bold">
                       {unfoldedBlank.paintSide === 'inside' ? 'INSIDE UP (Flip for Brake)' : 'OUTSIDE UP'}
                     </span>
                   </div>
@@ -1952,9 +1947,9 @@ export const FlashingDesigner: React.FC<Props> = ({
 
               {/* Bend Sequence Quick Strip (Ordered by Recommended Brake Fold Sequence) */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                <div className="text-xs font-mono uppercase tracking-wider text-muted">
                   Recommended Brake Folding Order:{' '}
-                  <span className="text-sky-300 font-bold">
+                  <span className="text-cobalt font-bold">
                     {engineeringSummary?.optimalFoldSequence.map((s) => `#${s}`).join(' -> ')}
                   </span>
                 </div>
@@ -1964,24 +1959,24 @@ export const FlashingDesigner: React.FC<Props> = ({
                     .map((st) => (
                       <div
                         key={st.stepNumber}
-                        className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-0.5"
+                        className="p-2.5 rounded-xl bg-surface border border-line space-y-0.5"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-bold text-white">
+                          <span className="font-bold text-ink">
                             Fold {st.recommendedFoldOrder}{' '}
-                            <span className="text-slate-400 text-[10px]">(#{st.stepNumber})</span>
+                            <span className="text-muted text-xs">(#{st.stepNumber})</span>
                           </span>
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                               st.bendDirection === 'UP'
-                                ? 'bg-sky-950 text-sky-300'
-                                : 'bg-amber-950 text-amber-300'
+                                ? 'bg-cobalt text-cobalt'
+                                : 'bg-warning-tint text-warning'
                             }`}
                           >
                             {st.bendDirection} {st.bendAngleDeg}°
                           </span>
                         </div>
-                        <div className="text-slate-400 text-[10px]">
+                        <div className="text-muted text-xs">
                           Stop:{' '}
                           {st.endStopPositionMm !== undefined && st.endStopPositionMm !== st.stopPositionMm
                             ? `${st.stopPositionMm}/${st.endStopPositionMm}mm`
@@ -2122,16 +2117,16 @@ export const FlashingDesigner: React.FC<Props> = ({
     <div
       className={
         embedded
-          ? 'flex-1 min-h-0 w-full h-full bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden rounded-xl border border-slate-800'
-          : 'fixed inset-0 z-[90] bg-slate-950 text-white flex flex-col select-none font-sans overflow-hidden'
+          ? 'flex-1 min-h-0 w-full h-full bg-paper text-ink flex flex-col select-none font-sans overflow-hidden rounded-xl border border-line'
+          : 'fixed inset-0 z-[90] bg-ink/40 text-ink flex flex-col select-none font-sans overflow-hidden'
       }
     >
       {/* STREAMLINED FIELD-FIRST HEADER */}
-      <header className="min-h-12 border-b border-slate-800 bg-slate-950 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+      <header className="min-h-12 border-b border-line bg-paper px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
           <button
             onClick={onClose}
-            className="min-h-9 min-w-9 flex items-center justify-center -ml-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
+            className="min-h-11 md:min-h-9 min-w-11 md:min-w-9 flex items-center justify-center -ml-1 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer shrink-0"
             title="Return to workshop"
             aria-label="Return to workshop"
           >
@@ -2139,7 +2134,7 @@ export const FlashingDesigner: React.FC<Props> = ({
           </button>
 
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="hidden sm:inline font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+            <span className="hidden sm:inline font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-raised text-ink-2 shrink-0">
               {project.projectNumber}
             </span>
             <input
@@ -2156,13 +2151,13 @@ export const FlashingDesigner: React.FC<Props> = ({
                 }
               }}
               placeholder="Flashing Profile Name"
-              className="bg-transparent font-bold text-xs sm:text-sm text-white placeholder-slate-500 outline-none min-w-0 w-full sm:w-48 border-b border-transparent focus:border-sky-500 px-1 py-0.5"
+              className="bg-transparent font-bold text-xs sm:text-sm text-ink placeholder:text-muted outline-none min-w-0 w-full sm:w-48 border-b border-transparent focus:border-cobalt px-1 py-0.5"
             />
           </div>
         </div>
 
         {/* Mode & View Switcher: Field (default) / 3D Fold / Flat Blank / Advanced Draw */}
-        <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 bg-slate-900 border border-slate-800 p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold">
+        <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 bg-surface border border-line p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold">
           <button
             onClick={() => {
               drawBackupRef.current = null;
@@ -2171,8 +2166,8 @@ export const FlashingDesigner: React.FC<Props> = ({
             }}
             className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               mode === 'field' && viewMode === 'profile'
-                ? 'bg-white text-slate-950 font-bold shadow-xs'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-white text-ink font-bold shadow-none'
+                : 'text-muted hover:text-ink'
             }`}
           >
             Field 2D
@@ -2184,8 +2179,8 @@ export const FlashingDesigner: React.FC<Props> = ({
             }}
             className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === '3d'
-                ? 'bg-sky-500 text-slate-950 font-bold shadow-xs'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-cobalt text-white font-bold shadow-none'
+                : 'text-muted hover:text-ink'
             }`}
           >
             3D Fold
@@ -2197,8 +2192,8 @@ export const FlashingDesigner: React.FC<Props> = ({
             }}
             className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === 'blank'
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-xs'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-cobalt text-white font-bold shadow-none'
+                : 'text-muted hover:text-ink'
             }`}
           >
             Flat Blank
@@ -2218,47 +2213,21 @@ export const FlashingDesigner: React.FC<Props> = ({
             }}
             className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === 'profile' && mode === 'draw'
-                ? 'bg-sky-500 text-slate-950 font-bold shadow-xs'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-cobalt text-white font-bold shadow-none'
+                : 'text-muted hover:text-ink'
             }`}
           >
             Advanced Draw
           </button>
         </div>
 
-        {/* Right Tools + Assign -> Design -> Workshop Mode Switch */}
+        {/* Right tools */}
         <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
-          {suiteNav && (
-            <div className="hidden lg:flex items-center bg-slate-900 border border-slate-800 p-0.5 rounded-lg text-[11px] font-semibold mr-1">
-              {suiteNav.onGoAssign && (
-                <button
-                  type="button"
-                  onClick={suiteNav.onGoAssign}
-                  className="px-2 py-1 rounded text-slate-400 hover:text-white cursor-pointer transition-colors"
-                >
-                  Assign
-                </button>
-              )}
-              <span className="px-2 py-1 rounded bg-slate-800 text-sky-300 font-bold">
-                Design
-              </span>
-              {suiteNav.onGoWorkshop && (
-                <button
-                  type="button"
-                  onClick={() => suiteNav.onGoWorkshop?.(selected?.id || selectedId)}
-                  className="px-2 py-1 rounded text-slate-400 hover:text-white cursor-pointer transition-colors"
-                >
-                  Workshop
-                </button>
-              )}
-            </div>
-          )}
-
           {assignmentContext && onAssignProfile && (
             <button
               onClick={handleCommitAndAssign}
               disabled={points.length < 2 && workingSegments.length === 0}
-              className="min-h-9 flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold rounded-lg transition-colors cursor-pointer shadow-md bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white whitespace-nowrap"
+              className="min-h-11 md:min-h-9 flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-none bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white whitespace-nowrap"
               title={`Save & assign to ${assignmentContext.lineLabel}`}
             >
               <Check className="w-3.5 h-3.5 shrink-0" />
@@ -2270,7 +2239,7 @@ export const FlashingDesigner: React.FC<Props> = ({
 
           <button
             onClick={() => setShowPresetsModal(true)}
-            className="min-h-9 flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-11 md:min-h-9 flex items-center gap-1 px-2.5 py-1.5 bg-surface hover:bg-raised border border-line text-cobalt text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             title="Browse all E2/AS1 Presets"
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -2279,17 +2248,17 @@ export const FlashingDesigner: React.FC<Props> = ({
 
           <button
             onClick={() => setShowSavedSheet(true)}
-            className="min-h-9 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer tabular-nums whitespace-nowrap"
+            className="min-h-11 md:min-h-9 px-2.5 py-1.5 bg-raised hover:bg-sunken text-ink text-xs font-semibold rounded-lg transition-colors cursor-pointer tabular-nums whitespace-nowrap"
           >
             {profiles.length} Saved
           </button>
 
           <button
             onClick={() => setShowInspector(!showInspector)}
-            className={`min-h-9 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 md:min-h-9 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               showInspector
-                ? 'bg-sky-950 border-sky-700 text-sky-200'
-                : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                ? 'bg-cobalt border-cobalt text-cobalt'
+                : 'bg-surface border-line text-ink-2 hover:text-ink'
             }`}
             title="Shop / Advanced CAD Tools, Ends & Brake Checks"
             aria-label="Shop / Advanced CAD Tools"
@@ -2302,8 +2271,8 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* TOAST NOTICE */}
       {notice && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-sky-500/60 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-surface border border-line-strong text-ink text-xs font-semibold px-4 py-2 rounded-xl shadow-none flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-cobalt shrink-0" />
           <span>{notice}</span>
         </div>
       )}
@@ -2321,13 +2290,13 @@ export const FlashingDesigner: React.FC<Props> = ({
         ) : isMobile ? (
           <>
             {/* Mobile Canvas Hero: expands to dominate screen height above bottom sheet */}
-            <div className="flex-1 min-h-[220px] relative overflow-hidden border-b border-slate-800">
+            <div className="flex-1 min-h-[220px] relative overflow-hidden border-b border-line">
               {renderViewport()}
             </div>
 
             {/* Mobile Draggable/Collapsible Leg Bottom Sheet */}
             <div
-              className={`shrink-0 bg-slate-950 border-t border-slate-800 flex flex-col overflow-hidden transition-[height] duration-200 pb-[env(safe-area-inset-bottom)] ${
+              className={`shrink-0 bg-paper border-t border-line flex flex-col overflow-hidden transition-[height] duration-200 pb-[env(safe-area-inset-bottom)] ${
                 mobileSheetState === 'peek'
                   ? 'h-[112px]'
                   : mobileSheetState === 'half'
@@ -2343,29 +2312,29 @@ export const FlashingDesigner: React.FC<Props> = ({
                     prev === 'peek' ? 'half' : prev === 'half' ? 'full' : 'peek'
                   )
                 }
-                className="min-h-[44px] px-3 py-1.5 border-b border-slate-800/80 bg-[#0b101d] flex items-center justify-between gap-2 cursor-pointer shrink-0"
+                className="min-h-[44px] px-3 py-1.5 border-b border-line bg-surface flex items-center justify-between gap-2 cursor-pointer shrink-0"
                 aria-label="Toggle leg sheet height"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-xs font-bold text-white tabular-nums">
+                  <span className="font-mono text-xs font-bold text-ink tabular-nums">
                     {workingSegments.length} legs
                   </span>
                   {selectedSegIndex !== null && workingSegments[selectedSegIndex] && (
-                    <span className="font-mono text-xs font-bold text-sky-400 truncate tabular-nums">
+                    <span className="font-mono text-xs font-bold text-cobalt truncate tabular-nums">
                       · L{selectedSegIndex + 1}:{' '}
                       {Math.round(getSegmentStartWidthMm(workingSegments[selectedSegIndex]))}mm
                     </span>
                   )}
-                  <span className="font-mono text-[11px] text-emerald-400 font-bold tabular-nums">
+                  <span className="font-mono text-[11px] text-success font-bold tabular-nums">
                     · {developedBlankWidth}mm blank
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <div className="w-8 h-1 rounded-full bg-slate-600" />
+                  <div className="w-8 h-1 rounded-full bg-sunken" />
                   {mobileSheetState === 'full' ? (
-                    <ChevronDown className="w-4 h-4 text-slate-300" />
+                    <ChevronDown className="w-4 h-4 text-ink-2" />
                   ) : (
-                    <ChevronUp className="w-4 h-4 text-slate-300" />
+                    <ChevronUp className="w-4 h-4 text-ink-2" />
                   )}
                 </div>
               </button>
@@ -2383,8 +2352,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                         }}
                         className={`min-h-10 px-2.5 rounded-lg font-mono text-xs font-bold tabular-nums shrink-0 cursor-pointer border ${
                           selectedSegIndex === idx
-                            ? 'bg-sky-600 border-sky-400 text-white'
-                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                            ? 'bg-cobalt border-cobalt text-white'
+                            : 'bg-surface border-line text-ink-2'
                         }`}
                       >
                         L{idx + 1} {Math.round(getSegmentStartWidthMm(s))}
@@ -2395,7 +2364,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                     type="button"
                     onClick={handleSaveAndAddOrder}
                     disabled={workingSegments.length === 0 || points.length < 2}
-                    className="min-h-10 px-3 rounded-lg bg-emerald-600 text-white font-bold text-xs shrink-0 cursor-pointer"
+                    className="min-h-10 px-3 rounded-lg bg-cobalt text-white font-bold text-xs shrink-0 cursor-pointer"
                   >
                     {assignmentContext ? 'Assign' : 'Save'}
                   </button>
@@ -2470,7 +2439,7 @@ export const FlashingDesigner: React.FC<Props> = ({
         ) : (
           <>
             {/* Desktop: Compact Field Leg List Sidebar Side-by-Side with Maximised Live Viewport */}
-            <div className="w-[320px] xl:w-[350px] border-r border-slate-800 shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
+            <div className="w-[320px] xl:w-[350px] border-r border-line shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
               <FieldLegListPanel
                 activeTemplateId={activeTemplateId}
                 segments={workingSegments}
@@ -2543,7 +2512,7 @@ export const FlashingDesigner: React.FC<Props> = ({
         {isMobile && showInspector && (
           <div
             onClick={() => setShowInspector(false)}
-            className="fixed inset-0 bg-black/55 z-20"
+            className="fixed inset-0 bg-ink/40 z-20"
             aria-hidden="true"
           />
         )}
@@ -2553,32 +2522,32 @@ export const FlashingDesigner: React.FC<Props> = ({
           <aside
             className={
               isMobile
-                ? 'fixed inset-x-0 bottom-0 max-h-[75dvh] rounded-t-3xl border-t border-slate-700 bg-slate-950 flex flex-col overflow-hidden z-30 shadow-2xl pb-[env(safe-area-inset-bottom)]'
-                : 'w-84 border-l border-slate-800 bg-slate-950 flex flex-col shrink-0 overflow-hidden z-20'
+                ? 'fixed inset-x-0 bottom-0 max-h-[75dvh] rounded-t-3xl border-t border-line bg-paper flex flex-col overflow-hidden z-30 shadow-none pb-[env(safe-area-inset-bottom)]'
+                : 'w-84 border-l border-line bg-paper flex flex-col shrink-0 overflow-hidden z-20'
             }
           >
             {isMobile && (
               <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-                <div className="w-10 h-1.5 rounded-full bg-slate-700" />
+                <div className="w-10 h-1.5 rounded-full bg-sunken" />
               </div>
             )}
 
-            <div className="px-3.5 py-2.5 border-b border-slate-800 space-y-2 shrink-0">
+            <div className="px-3.5 py-2.5 border-b border-line space-y-2 shrink-0">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
+                <span className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 text-cobalt" />
                   Shop / Advanced
                 </span>
                 <button
                   onClick={() => setShowInspector(false)}
-                  className="min-h-8 min-w-8 flex items-center justify-center text-slate-400 hover:text-white rounded-lg cursor-pointer"
+                  className="min-h-8 min-w-11 md:min-w-8 flex items-center justify-center text-muted hover:text-ink rounded-lg cursor-pointer"
                   aria-label="Close Shop Drawer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px] font-semibold">
+              <div className="grid grid-cols-3 gap-1 bg-surface p-0.5 rounded-lg border border-line text-[11px] font-semibold">
                 {(
                   [
                     { id: 'geometry', label: 'CAD Tools' },
@@ -2592,8 +2561,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                     onClick={() => setInspectorTab(t.id)}
                     className={`py-1 rounded-md cursor-pointer transition-colors ${
                       inspectorTab === t.id
-                        ? 'bg-slate-800 text-white font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-raised text-ink font-bold'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {t.label}
@@ -2606,8 +2575,8 @@ export const FlashingDesigner: React.FC<Props> = ({
               {inspectorTab === 'geometry' && (
                 <>
                   {/* Shop CAD Actions: Snap, Undo, Mirror, Reverse */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5 text-xs">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                  <div className="bg-surface border border-line rounded-xl p-3 space-y-2.5 text-xs">
+                    <span className="text-xs font-bold text-muted uppercase tracking-wide block">
                       Profile Actions &amp; Snap
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -2615,40 +2584,40 @@ export const FlashingDesigner: React.FC<Props> = ({
                         type="button"
                         onClick={handleUndo}
                         disabled={undoPointsStack.length === 0}
-                        className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken disabled:opacity-40 text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" /> Undo
                       </button>
                       <button
                         type="button"
                         onClick={flipProfile}
-                        className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <FlipHorizontal className="w-3.5 h-3.5" /> Mirror
                       </button>
                       <button
                         type="button"
                         onClick={reverseProfileDirection}
-                        className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" /> Reverse
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-800">
-                      <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                    <div className="flex items-center justify-between pt-1 border-t border-line">
+                      <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-ink-2">
                         <input
                           type="checkbox"
                           checked={snapToGrid}
                           onChange={(e) => setSnapToGrid(e.target.checked)}
-                          className="accent-sky-500 w-3.5 h-3.5"
+                          className="accent-cobalt w-3.5 h-3.5"
                         />
                         <span>Snap Grid ({Math.round(gridStep)}mm)</span>
                       </label>
                       <select
                         value={snapAngleMode}
                         onChange={(e) => setSnapAngleMode(e.target.value as SnapAngleMode)}
-                        className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200 outline-none"
+                        className="bg-paper border border-line rounded px-2 py-1 text-[11px] text-ink outline-none"
                       >
                         <option value="free">Free Angle</option>
                         <option value="angle45">45° Snap</option>
@@ -2659,20 +2628,20 @@ export const FlashingDesigner: React.FC<Props> = ({
 
                   {/* Selected Leg Shop Detail */}
                   {activeSegment && selectedSegIndex !== null ? (
-                    <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-3">
+                    <div className="bg-surface border border-line rounded-xl p-3 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-cobalt text-cobalt border border-cobalt">
                             LEG {selectedSegIndex + 1} OF {segments.length}
                           </span>
-                          <span className="text-[10px] font-mono font-semibold text-amber-300 truncate">
+                          <span className="text-xs font-mono font-semibold text-warning truncate">
                             {formatSegmentKindShort(activeSegment.kind)}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={handleFitSelected}
-                          className="text-[11px] font-semibold text-sky-400 hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
+                          className="text-[11px] font-semibold text-cobalt hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
                         >
                           Focus <ArrowRight className="w-3 h-3" />
                         </button>
@@ -2682,15 +2651,15 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={handleSplitSelectedEdge}
-                          className="py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          className="py-1.5 px-2 bg-raised hover:bg-sunken text-ink rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                         >
-                          <Scissors className="w-3 h-3 text-sky-400" />
+                          <Scissors className="w-3 h-3 text-cobalt" />
                           Split Leg
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteEdgeAt(selectedSegIndex)}
-                          className="py-1.5 px-2 bg-slate-800 hover:bg-rose-950 text-rose-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          className="py-1.5 px-2 bg-raised hover:bg-danger-tint text-danger rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                           Delete Leg
@@ -2701,28 +2670,28 @@ export const FlashingDesigner: React.FC<Props> = ({
 
                   {/* Quick Summary Strip */}
                   {engineeringSummary && (
-                    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs font-mono tabular-nums">
-                      <div className="flex justify-between text-slate-300">
+                    <div className="bg-surface border border-line rounded-xl p-3 space-y-1.5 text-xs font-mono tabular-nums">
+                      <div className="flex justify-between text-ink-2">
                         <span>Nominal Leg Sum:</span>
-                        <strong className="text-white">{engineeringSummary.nominalSumMm} mm</strong>
+                        <strong className="text-ink">{engineeringSummary.nominalSumMm} mm</strong>
                       </div>
-                      <div className="flex justify-between text-slate-300">
+                      <div className="flex justify-between text-ink-2">
                         <span>Bend Deduction:</span>
-                        <strong className="text-amber-400">
+                        <strong className="text-warning">
                           -{engineeringSummary.totalBendDeductionMm} mm
                         </strong>
                       </div>
-                      <div className="flex justify-between text-slate-300">
+                      <div className="flex justify-between text-ink-2">
                         <span>Developed Blank:</span>
-                        <strong className="text-emerald-400">
+                        <strong className="text-success">
                           {engineeringSummary.isTapered
                             ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm}mm`
                             : `${engineeringSummary.developedBlankWidthMm} mm`}
                         </strong>
                       </div>
-                      <div className="flex justify-between text-slate-300">
+                      <div className="flex justify-between text-ink-2">
                         <span>Girth Tier / Slit:</span>
-                        <strong className="text-sky-400">
+                        <strong className="text-cobalt">
                           {engineeringSummary.girthTier} ({engineeringSummary.recommendedSlitWidthMm}mm)
                         </strong>
                       </div>
@@ -2734,13 +2703,13 @@ export const FlashingDesigner: React.FC<Props> = ({
               {inspectorTab === 'spec' && (
                 <div className="space-y-3 text-xs">
                   {/* End Treatments & Mitres */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                  <div className="bg-surface border border-line rounded-xl p-3 space-y-2.5">
+                    <span className="text-xs font-bold text-muted uppercase tracking-wide block">
                       End Treatments (Mitre / Stop-End)
                     </span>
                     <div className="space-y-2">
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-1">
+                        <label className="text-xs text-muted block mb-1">
                           Start / Left End
                         </label>
                         <select
@@ -2757,7 +2726,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                               endTreatments: { left: nextLeft, right: rightEnd }
                             });
                           }}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none"
+                          className="w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
                         >
                           {END_TREATMENT_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
@@ -2768,7 +2737,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                       </div>
 
                       <div>
-                        <label className="text-[10px] text-slate-400 block mb-1">
+                        <label className="text-xs text-muted block mb-1">
                           Finish / Right End
                         </label>
                         <select
@@ -2785,7 +2754,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                               endTreatments: { left: leftEnd, right: nextRight }
                             });
                           }}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none"
+                          className="w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
                         >
                           {END_TREATMENT_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
@@ -2798,8 +2767,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                   </div>
 
                   {/* Library Scope */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
+                  <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
+                    <span className="text-xs font-bold text-muted uppercase tracking-wide block">
                       Library Ownership
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -2814,8 +2783,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                         }}
                         className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           libraryScope === 'job'
-                            ? 'bg-sky-600 text-white'
-                            : 'bg-slate-800 text-slate-300'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-raised text-ink-2'
                         }`}
                       >
                         This Job Only
@@ -2828,8 +2797,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                         }}
                         className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           libraryScope === 'company'
-                            ? 'bg-sky-600 text-white'
-                            : 'bg-slate-800 text-slate-300'
+                            ? 'bg-cobalt text-white'
+                            : 'bg-raised text-ink-2'
                         }`}
                       >
                         Company Library
@@ -2844,8 +2813,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                   {validationReport && (
                     <div className="space-y-2">
                       {validationReport.isValid && !validationReport.hasWarnings ? (
-                        <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-700/50 text-emerald-200 flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <div className="p-2.5 rounded-xl bg-success-tint border border-success/30 text-success flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                           <span className="text-[11px] font-semibold">
                             Passes NZ brake press limits ({activeMaterialSpec.thicknessMm}mm gauge).
                           </span>
@@ -2856,15 +2825,15 @@ export const FlashingDesigner: React.FC<Props> = ({
                             key={issue.id}
                             className={`p-2.5 rounded-xl border space-y-1 ${
                               issue.severity === 'error'
-                                ? 'bg-rose-950/50 border-rose-700/60 text-rose-200'
-                                : 'bg-amber-950/40 border-amber-700/50 text-amber-200'
+                                ? 'bg-danger-tint border-danger/30 text-danger'
+                                : 'bg-warning-tint border-warning/30 text-warning'
                             }`}
                           >
                             <div className="flex items-start gap-1.5 font-bold text-[11px]">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                               <span>{issue.message}</span>
                             </div>
-                            <p className="text-[10px] opacity-85 pl-5">{issue.remedy}</p>
+                            <p className="text-xs opacity-85 pl-5">{issue.remedy}</p>
                           </div>
                         ))
                       )}
@@ -2872,24 +2841,24 @@ export const FlashingDesigner: React.FC<Props> = ({
                   )}
 
                   {/* Step-by-Step Bend Schedule */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2">
+                  <div className="bg-surface border border-line rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                      <span className="text-xs font-bold text-muted uppercase tracking-wide">
                         Bend Sequence ({engineeringSummary?.bendSteps.length || 0} folds)
                       </span>
-                      <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                      <span className="text-xs font-mono text-muted tabular-nums">
                         K={activeMaterialSpec.kFactor} · R={activeMaterialSpec.defaultInsideRadiusMm}mm
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[10px] font-semibold">
+                    <div className="grid grid-cols-2 gap-1 bg-paper p-0.5 rounded-lg border border-line text-xs font-semibold">
                       <button
                         type="button"
                         onClick={() => setBendSortMode('recommended')}
                         className={`py-1 rounded cursor-pointer transition-colors ${
                           bendSortMode === 'recommended'
-                            ? 'bg-sky-600 text-white font-bold'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-cobalt text-white font-bold'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Recommended Seq
@@ -2899,8 +2868,8 @@ export const FlashingDesigner: React.FC<Props> = ({
                         onClick={() => setBendSortMode('draw')}
                         className={`py-1 rounded cursor-pointer transition-colors ${
                           bendSortMode === 'draw'
-                            ? 'bg-slate-800 text-white font-bold'
-                            : 'text-slate-400 hover:text-slate-200'
+                            ? 'bg-raised text-ink font-bold'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         Draw Order (L1..N)
@@ -2922,26 +2891,26 @@ export const FlashingDesigner: React.FC<Props> = ({
                                 setSelectedBendIndex(step.legIndex);
                                 setSelectedSegIndex(step.legIndex);
                               }}
-                              className="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-600 cursor-pointer transition-colors space-y-0.5 font-mono text-[11px] tabular-nums"
+                              className="p-2 rounded-lg bg-paper border border-line hover:border-cobalt cursor-pointer transition-colors space-y-0.5 font-mono text-[11px] tabular-nums"
                             >
                               <div className="flex items-center justify-between">
-                                <span className="font-bold text-white">
+                                <span className="font-bold text-ink">
                                   {bendSortMode === 'recommended'
                                     ? `Fold ${step.recommendedFoldOrder} (#${step.stepNumber}) `
                                     : `#${step.stepNumber} `}
                                   {step.foldType}
                                 </span>
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                                     step.bendDirection === 'UP'
-                                      ? 'bg-sky-900 text-sky-200'
-                                      : 'bg-amber-900 text-amber-200'
+                                      ? 'bg-cobalt text-cobalt'
+                                      : 'bg-warning-tint text-warning'
                                   }`}
                                 >
                                   {step.bendDirection} {step.bendAngleDeg}°
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                              <div className="flex items-center justify-between text-xs text-muted">
                                 <span>
                                   Stop:{' '}
                                   {step.endStopPositionMm !== undefined &&
@@ -2957,7 +2926,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                           ))}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-500">No folds on this profile yet.</p>
+                      <p className="text-[11px] text-muted">No folds on this profile yet.</p>
                     )}
                   </div>
                 </div>
@@ -2969,15 +2938,15 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* NZBC E2/AS1 ARCHITECTURAL PRESETS MODAL */}
       {showPresetsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
-          <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-2xl w-full max-h-[85vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
+          <div className="bg-surface rounded-xl border border-line max-w-2xl w-full max-h-[85vh] overflow-y-auto p-4 space-y-3 shadow-none">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-sky-400" />
+                <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-cobalt" />
                   NZBC E2/AS1 &amp; Flashing Presets ({filteredPresets.length})
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-muted mt-0.5">
                   Pre-engineered profiles with true bend deductions, hem reliefs, and end details.
                 </p>
               </div>
@@ -2985,7 +2954,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 <select
                   value={presetCategoryFilter}
                   onChange={(e) => setPresetCategoryFilter(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold text-white outline-none"
+                  className="bg-paper border border-line rounded-lg px-2.5 py-1 text-xs font-semibold text-ink outline-none"
                 >
                   <option value="all">All Categories</option>
                   <option value="Apron & Abutment">Apron &amp; Abutment</option>
@@ -2997,7 +2966,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 </select>
                 <button
                   onClick={() => setShowPresetsModal(false)}
-                  className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                  className="text-muted hover:text-ink p-1 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -3017,20 +2986,20 @@ export const FlashingDesigner: React.FC<Props> = ({
                   <button
                     key={preset.id}
                     onClick={() => handleLoadPreset(preset)}
-                    className="p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 hover:border-sky-500 text-left transition-all space-y-1.5 cursor-pointer group"
+                    className="p-3 rounded-xl bg-raised hover:bg-raised border border-line hover:border-cobalt text-left transition-all space-y-1.5 cursor-pointer group"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors">
+                      <span className="text-xs font-bold text-ink group-hover:text-cobalt transition-colors">
                         {preset.name}
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-900 text-sky-300 font-mono shrink-0">
+                      <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-cobalt text-cobalt font-mono shrink-0">
                         {preset.girthTier || '301-450mm'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 line-clamp-2">
+                    <p className="text-[11px] text-muted line-clamp-2">
                       {preset.description}
                     </p>
-                    <div className="text-[10px] text-slate-300 font-mono tabular-nums pt-0.5">
+                    <div className="text-xs text-ink-2 font-mono tabular-nums pt-0.5">
                       Blank {blank}mm · {(preset.segments || []).length} legs · {mat.thicknessMm}mm
                     </div>
                   </button>
@@ -3043,21 +3012,21 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* SAVED PROFILES SHEET */}
       {showSavedSheet && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
-          <div className="bg-slate-900 rounded-2xl border border-slate-700 max-w-md w-full max-h-[80vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="text-sm font-bold text-white">Saved Project Profiles</span>
+        <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
+          <div className="bg-surface rounded-xl border border-line max-w-md w-full max-h-[80vh] overflow-y-auto p-4 space-y-3 shadow-none">
+            <div className="flex items-center justify-between border-b border-line pb-2">
+              <span className="text-sm font-bold text-ink">Saved Project Profiles</span>
               <button
                 onClick={() => setShowSavedSheet(false)}
-                className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                className="text-muted hover:text-ink p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <ul className="divide-y divide-slate-800">
+            <ul className="divide-y divide-line">
               {profiles.length === 0 ? (
-                <li className="py-8 text-center text-xs text-slate-500">
+                <li className="py-8 text-center text-xs text-muted">
                   No saved profiles yet.
                 </li>
               ) : (
@@ -3068,10 +3037,10 @@ export const FlashingDesigner: React.FC<Props> = ({
                         setSelectedId(p.id);
                         setShowSavedSheet(false);
                       }}
-                      className="w-full text-left py-2.5 px-2 hover:bg-slate-800/60 rounded-lg transition-colors cursor-pointer"
+                      className="w-full text-left py-2.5 px-2 hover:bg-raised rounded-lg transition-colors cursor-pointer"
                     >
-                      <div className="text-xs font-bold text-white">{p.name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5 tabular-nums">
+                      <div className="text-xs font-bold text-ink">{p.name}</div>
+                      <div className="text-xs text-muted font-mono mt-0.5 tabular-nums">
                         {p.segments.length} legs · Blank {p.developedBlankWidthMm || p.developedLengthMm || 0}mm ·{' '}
                         {p.girthTier || 'Standard'}
                       </div>

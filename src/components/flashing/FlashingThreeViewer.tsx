@@ -1198,14 +1198,14 @@ export const FlashingThreeViewer: React.FC<Props> = ({
 
   if (points.length < 2) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#080d18] text-slate-400 text-xs">
+      <div className="w-full h-full flex items-center justify-center bg-raised text-muted text-xs">
         Sketch at least 2 legs or load a preset to inspect the 3D folded sheet.
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full relative bg-[#080d18] overflow-hidden select-none">
+    <div className="w-full h-full relative bg-raised overflow-hidden select-none">
       {!useFallback ? (
         <div ref={hostRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
       ) : (
@@ -1330,22 +1330,22 @@ export const FlashingThreeViewer: React.FC<Props> = ({
               );
             })()}
           </svg>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className="text-[11px] font-mono text-muted">
             Workshop preview · {colorName} ({normalizedPaintSide} finish){isTapered ? ' · Tapered' : ''}
           </span>
         </div>
       )}
 
-      {/* Compact Flat Instrument HUD (Zero backdrop-blur over WebGL) */}
-      <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto bg-[#0b101d] border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] shadow-lg flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <div className="flex items-center gap-1.5 font-bold text-white">
+      {/* Compact Flat Instrument HUD (Zero  over WebGL) */}
+      <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto bg-surface border border-line rounded-xl px-2.5 py-1.5 text-[11px] shadow-none flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <div className="flex items-center gap-1.5 font-bold text-ink">
           <span
-            className="w-3 h-3 rounded-xs border border-slate-400/70 shrink-0"
+            className="w-3 h-3 rounded-xs border border-line-strong shrink-0"
             style={{ backgroundColor: colorsteelHex }}
             title={`Weather paint: ${colorName}`}
           />
           <span
-            className="w-3 h-3 rounded-xs border border-slate-500/70 shrink-0 bg-[#dbe3ee]"
+            className="w-3 h-3 rounded-xs border border-line-strong shrink-0 bg-surface"
             title="Bare Galv / Zincalume reverse"
           />
           <span className="whitespace-nowrap">
@@ -1353,9 +1353,9 @@ export const FlashingThreeViewer: React.FC<Props> = ({
           </span>
         </div>
 
-        <span className="hidden sm:inline text-slate-600">·</span>
+        <span className="hidden sm:inline text-muted">·</span>
 
-        <span className="text-[10px] font-mono text-slate-300 tabular-nums whitespace-nowrap">
+        <span className="text-xs font-mono text-ink-2 tabular-nums whitespace-nowrap">
           {thicknessMm.toFixed(2)}mm ·{' '}
           {isTapered && startBlankWidthMm && endBlankWidthMm
             ? `Taper ${Math.round(startBlankWidthMm)}→${Math.round(endBlankWidthMm)}mm`
@@ -1363,7 +1363,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         </span>
 
         {selectedSegIndex !== null && (
-          <span className="text-[10px] font-mono font-bold text-sky-400 tabular-nums whitespace-nowrap">
+          <span className="text-xs font-mono font-bold text-cobalt tabular-nums whitespace-nowrap">
             · L{selectedSegIndex + 1} Selected
           </span>
         )}
@@ -1372,7 +1372,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleToggleProjection}
-            className="px-2 py-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 text-sky-300 text-[10px] font-mono font-bold cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 rounded-md border border-line bg-surface hover:bg-raised text-cobalt text-xs font-mono font-bold cursor-pointer whitespace-nowrap"
             title="Toggle Orthographic vs Perspective camera"
           >
             {projection === 'ortho' ? 'Ortho' : 'Persp'}
@@ -1380,10 +1380,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowPaintOverlay((v) => !v)}
-            className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+            className={`px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
               showPaintOverlay
-                ? 'bg-red-950/90 border-red-500/70 text-red-200'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                ? 'bg-danger-tint border-danger/30 text-danger'
+                : 'bg-raised border-line text-ink-2 hover:text-ink'
             }`}
             title="Toggle translucent red paint-side trace"
           >
@@ -1392,10 +1392,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowContextRef((v) => !v)}
-            className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+            className={`px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
               showContextRef
-                ? 'bg-sky-950/80 border-sky-700 text-sky-200'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                ? 'bg-cobalt-tint border-cobalt text-cobalt'
+                : 'bg-raised border-line text-ink-2 hover:text-ink'
             }`}
             title="Toggle architectural wall and roof deck reference"
           >
@@ -1405,7 +1405,7 @@ export const FlashingThreeViewer: React.FC<Props> = ({
       </div>
 
       {/* Camera Preset Strip */}
-      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.25rem)] overflow-x-auto flex items-center gap-1 bg-[#0b101d] border border-slate-800 p-1 rounded-xl shadow-lg">
+      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.25rem)] overflow-x-auto flex items-center gap-1 bg-surface border border-line p-1 rounded-xl shadow-none">
         {(
           [
             { id: 'iso', label: 'Isometric' },
@@ -1420,8 +1420,8 @@ export const FlashingThreeViewer: React.FC<Props> = ({
             onClick={() => handleSelectPreset(item.id)}
             className={`min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
               preset === item.id
-                ? 'bg-sky-500 text-slate-950 font-bold'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-cobalt text-white font-bold'
+                : 'text-ink-2 hover:bg-raised hover:text-ink'
             }`}
           >
             {item.label}

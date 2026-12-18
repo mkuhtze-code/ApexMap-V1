@@ -19,6 +19,9 @@ import { ActiveToolId } from '../../utils/jobStages';
 import { RoofPlane } from '../../types/exactRoofing';
 import { deriveJobProgress, formatCompactMoney, getColorsteelSwatch } from './JobEntity';
 import { readProjectRoofPlanes } from '../../utils/roofModelState';
+import { Button, EmptyState, IconButton, StatusChip } from '../../ui/primitives';
+import { UI_ELEVATION, UI_FOCUS_RING } from '../../ui/tokens';
+import type { UiStatusTone } from '../../ui/tokens';
 
 interface Props {
   pulse: OperationPulse;
@@ -64,8 +67,7 @@ const STAGE_ORDER: { id: JobWorkflowStage; label: string }[] = [
   { id: 'completed', label: 'Completed' }
 ];
 
-const FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7] focus-visible:ring-offset-2 focus-visible:ring-offset-paper';
+const FOCUS = UI_FOCUS_RING;
 
 const TONE_CLASS: Record<'danger' | 'warning' | 'muted', string> = {
   danger: 'text-danger',
@@ -135,16 +137,10 @@ function jobStateReason(signal: JobSignal): { text: string; tone: 'danger' | 'wa
   return { text: reasonFromNextAction(signal.nextAction.code), tone: 'muted' };
 }
 
-function severityDot(signal: JobSignal): string {
-  if (signal.severity === 'blocked') return 'bg-danger';
-  if (signal.severity === 'attention') return 'bg-warning';
-  return 'bg-success';
-}
-
-function severityText(signal: JobSignal): string {
-  if (signal.severity === 'blocked') return 'text-danger';
-  if (signal.severity === 'attention') return 'text-warning';
-  return 'text-success';
+function severityTone(signal: JobSignal): UiStatusTone {
+  if (signal.severity === 'blocked') return 'blocked';
+  if (signal.severity === 'attention') return 'due';
+  return 'done';
 }
 
 const RoofPlanThumb: React.FC<{
@@ -268,7 +264,7 @@ const PlanTile: React.FC<{
           onOpen();
         }
       }}
-      className={`group flex cursor-pointer flex-col overflow-hidden rounded-md border bg-surface transition-colors ${FOCUS} ${
+      className={`group flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-surface transition-colors ${FOCUS} ${
         isActive
           ? 'border-cobalt ring-1 ring-cobalt/25'
           : 'border-line hover:border-line-strong'
@@ -279,38 +275,34 @@ const PlanTile: React.FC<{
           <RoofPlanThumb planes={roofPlanes} swatchHex={swatch.hex} />
         </div>
         <div className="absolute left-2 top-2 flex items-center gap-1.5">
-          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${severityDot(signal)}`} />
-          <span className={`text-[11px] font-medium ${severityText(signal)}`}>
-            {signal.severityLabel}
-          </span>
+          <StatusChip tone={severityTone(signal)}>{signal.severityLabel}</StatusChip>
         </div>
-        <span className="absolute right-2 top-2 font-mono text-[11px] tabular-nums text-muted">
+        <span className="absolute right-2 top-2 font-mono text-xs tabular-nums text-muted">
           {progress}%
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col p-3">
+      <div className="flex flex-1 flex-col p-3 md:p-4">
         <div className="flex items-start justify-between gap-2">
-          <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
-            {signal.stageLabel}
-          </span>
-          <span className="shrink-0 font-mono text-[13px] font-semibold tabular-nums text-ink">
+          <span className="truncate text-xs font-medium text-muted">{signal.stageLabel}</span>
+          <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-ink">
             {formatCompactMoney(signal.contractValueNZD)}
           </span>
         </div>
         <h3 className="mt-1.5 truncate text-sm font-semibold text-ink">{streetOf(signal)}</h3>
         <p className="mt-0.5 truncate text-xs text-muted">{signal.clientName || 'No client'}</p>
-        <p className="mt-1 truncate font-mono text-[11px] tabular-nums text-muted">
+        <p className="mt-1 truncate font-mono text-xs tabular-nums text-muted">
           {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
         </p>
-        <p className={`mt-2 truncate text-[11px] ${TONE_CLASS[reason.tone]}`}>{reason.text}</p>
+        <p className={`mt-2 truncate text-xs ${TONE_CLASS[reason.tone]}`}>{reason.text}</p>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="truncate text-[11px] text-muted">
+          <span className="truncate text-xs text-muted">
             {signal.deliveryLabel || 'Delivery unset'}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={(event) => {
               event.stopPropagation();
               if (isComplete) {
@@ -319,13 +311,13 @@ const PlanTile: React.FC<{
                 onAction();
               }
             }}
-            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded border border-cobalt/40 bg-surface px-2.5 text-[11px] font-semibold text-cobalt transition-colors hover:bg-cobalt-tint ${FOCUS}`}
+            className="border-cobalt/40 text-cobalt hover:bg-cobalt-tint"
           >
             <span className="max-w-[150px] truncate">
               {isComplete ? 'Open job' : signal.nextAction.label}
             </span>
             <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
-          </button>
+          </Button>
         </div>
       </div>
     </article>
@@ -479,21 +471,17 @@ export const OpsField: React.FC<Props> = ({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
-      <div className="mx-auto w-full max-w-[1680px] px-4 pb-16 pt-6 sm:px-6">
+      <div className="mx-auto w-full max-w-[1680px] px-3 pb-16 pt-4 sm:px-4 sm:pt-5 lg:px-6">
         <header>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-ink">Field</h1>
+                <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">Field</h1>
                 {onOpenBusiness && (
-                  <button
-                    type="button"
-                    onClick={onOpenBusiness}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded border border-line bg-surface px-2 text-[11px] font-semibold text-ink-2 hover:text-ink cursor-pointer"
-                  >
-                    <BarChart3 className="h-3.5 w-3.5" />
+                  <Button variant="secondary" size="sm" onClick={onOpenBusiness}>
+                    <BarChart3 aria-hidden="true" className="h-3.5 w-3.5" />
                     <span>Business</span>
-                  </button>
+                  </Button>
                 )}
               </div>
               <p className="mt-1 font-mono text-xs tabular-nums text-muted">
@@ -507,7 +495,7 @@ export const OpsField: React.FC<Props> = ({
               <div className="relative min-w-[200px] flex-1 sm:max-w-[300px]">
                 <Search
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                 />
                 <input
                   type="text"
@@ -515,14 +503,14 @@ export const OpsField: React.FC<Props> = ({
                   onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder="Search address, job #, client..."
                   aria-label="Search jobs"
-                  className={`h-9 w-full rounded border border-line bg-surface pl-8 pr-8 text-xs text-ink placeholder:text-muted hover:border-line-strong focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-cobalt/15`}
+                  className="h-11 w-full rounded-md border border-line-strong bg-surface pl-8 pr-10 text-sm text-ink placeholder:text-muted transition-colors focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-brand/30 md:h-10"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Clear search"
-                    className={`absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-raised hover:text-ink ${FOCUS}`}
+                    className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink ${FOCUS}`}
                   >
                     <X aria-hidden="true" className="h-3.5 w-3.5" />
                   </button>
@@ -530,19 +518,19 @@ export const OpsField: React.FC<Props> = ({
               </div>
 
               <div className="relative" ref={probesRef}>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setProbesOpen((open) => !open)}
                   aria-expanded={probesOpen}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink ${FOCUS}`}
                 >
                   <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>Lists</span>
-                </button>
+                </Button>
 
                 {probesOpen && (
-                  <div className="absolute right-0 z-40 mt-1.5 w-60 overflow-hidden rounded-md border border-line bg-surface p-1 shadow-lg">
-                    <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  <div className={`absolute right-0 z-40 mt-1.5 w-64 overflow-hidden rounded-lg border border-line bg-surface p-1 ${UI_ELEVATION.overlay}`}>
+                    <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                       Secondary lists
                     </div>
                     {probeOptions.map((option) => {
@@ -555,14 +543,14 @@ export const OpsField: React.FC<Props> = ({
                             setProbesOpen(false);
                             onOpenProbe(option.id);
                           }}
-                          className={`flex w-full items-start gap-2.5 rounded px-2 py-2 text-left transition-colors hover:bg-raised ${FOCUS}`}
+                          className={`flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-raised ${FOCUS}`}
                         >
                           <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
                           <span className="min-w-0">
                             <span className="block text-xs font-semibold text-ink">
                               {option.label}
                             </span>
-                            <span className="block text-[11px] text-muted">{option.detail}</span>
+                            <span className="block text-xs text-muted">{option.detail}</span>
                           </span>
                         </button>
                       );
@@ -572,21 +560,17 @@ export const OpsField: React.FC<Props> = ({
               </div>
 
               {canCreateJob && (
-                <button
-                  type="button"
-                  onClick={onQuickNewJob}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded bg-cobalt px-3 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover ${FOCUS}`}
-                >
+                <Button variant="primary" size="sm" onClick={onQuickNewJob}>
                   <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>New job</span>
-                </button>
+                </Button>
               )}
             </div>
           </div>
 
           <nav
             aria-label="Job filters"
-            className="mt-4 flex items-center gap-1.5 overflow-x-auto pb-1"
+            className="mt-4 flex items-center gap-4 overflow-x-auto border-b border-line"
           >
             {FILTER_OPTIONS.map((option) => {
               const active = filter === option.id;
@@ -596,16 +580,16 @@ export const OpsField: React.FC<Props> = ({
                   type="button"
                   onClick={() => setFilter(option.id)}
                   aria-pressed={active}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded border px-2.5 text-xs font-medium transition-colors ${FOCUS} ${
+                  className={`relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 px-0.5 text-sm font-medium transition-colors ${FOCUS} ${
                     active
-                      ? 'border-ink bg-ink text-white'
-                      : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+                      ? 'font-semibold text-cobalt after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-cobalt'
+                      : 'text-ink-2 hover:text-ink'
                   }`}
                 >
                   <span>{option.label}</span>
                   <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-white/70' : 'text-muted'
+                    className={`font-mono text-xs tabular-nums ${
+                      active ? 'text-cobalt' : 'text-muted'
                     }`}
                   >
                     {fieldModel.filterCounts[option.id]}
@@ -616,13 +600,13 @@ export const OpsField: React.FC<Props> = ({
           </nav>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2.5">
-            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted">
               Stages
             </span>
             <button
               type="button"
               onClick={() => setStageFilter('all')}
-              className={`rounded-sm px-1.5 py-0.5 text-[11px] transition-colors ${FOCUS} ${
+              className={`rounded px-2 py-1 text-xs transition-colors ${FOCUS} ${
                 stageFilter === 'all'
                   ? 'bg-cobalt-tint font-semibold text-cobalt'
                   : 'text-muted hover:bg-raised hover:text-ink'
@@ -635,7 +619,7 @@ export const OpsField: React.FC<Props> = ({
                 key={stage.id}
                 type="button"
                 onClick={() => setStageFilter(stageFilter === stage.id ? 'all' : stage.id)}
-                className={`rounded-sm px-1.5 py-0.5 text-[11px] transition-colors ${FOCUS} ${
+                className={`rounded px-2 py-1 text-xs transition-colors ${FOCUS} ${
                   stageFilter === stage.id
                     ? 'bg-cobalt-tint font-semibold text-cobalt'
                     : 'text-muted hover:bg-raised hover:text-ink'
@@ -650,60 +634,63 @@ export const OpsField: React.FC<Props> = ({
 
         <section aria-label="Next moves" className="mt-7">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
               Next moves
             </h2>
-            <span className="text-[11px] text-muted">Ranked by urgency, then value</span>
+            <span className="text-xs text-muted">Ranked by urgency, then value</span>
           </div>
 
           {nextMoves.length === 0 ? (
-            <p className="mt-2 rounded-md border border-line bg-surface px-4 py-3 text-sm text-muted">
+            <p className="mt-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
               Nothing needs a move today.
             </p>
           ) : (
-            <div className="mt-2 divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+            <div className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
               {nextMoves.map((signal, index) => {
                 const reason = jobStateReason(signal);
                 return (
                   <div
                     key={signal.jobId}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5"
+                    className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-4"
                   >
-                    <span className="w-4 shrink-0 font-mono text-[11px] tabular-nums text-muted">
-                      {index + 1}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onFocusJob(signal)}
-                      className={`min-w-0 flex-1 text-left ${FOCUS}`}
-                    >
-                      <span className="block truncate text-sm font-semibold text-ink">
-                        {streetOf(signal)}
+                    <div className="flex min-w-0 items-start gap-3 sm:flex-1">
+                      <span className="w-4 shrink-0 pt-0.5 font-mono text-xs tabular-nums text-muted">
+                        {index + 1}
                       </span>
-                      <span className={`block truncate text-xs ${TONE_CLASS[reason.tone]}`}>
-                        {reason.text}
+                      <button
+                        type="button"
+                        onClick={() => onFocusJob(signal)}
+                        className={`min-w-0 flex-1 text-left ${FOCUS}`}
+                      >
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          {streetOf(signal)}
+                        </span>
+                        <span className={`block truncate text-xs ${TONE_CLASS[reason.tone]}`}>
+                          {reason.text}
+                        </span>
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2 pl-7 sm:shrink-0 sm:pl-0">
+                      <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 sm:block">
+                        {formatCompactMoney(signal.contractValueNZD)}
                       </span>
-                    </button>
-                    <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 sm:block">
-                      {formatCompactMoney(signal.contractValueNZD)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAction(signal)}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded border border-cobalt/40 bg-surface px-2.5 text-[11px] font-semibold text-cobalt transition-colors hover:bg-cobalt-tint ${FOCUS}`}
-                    >
-                      <span>{signal.nextAction.label}</span>
-                      <ArrowRight aria-hidden="true" className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDismissed((prev) => [...prev, signal.jobId])}
-                      aria-label="Not now"
-                      title="Not now"
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-raised hover:text-ink ${FOCUS}`}
-                    >
-                      <X aria-hidden="true" className="h-3.5 w-3.5" />
-                    </button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleQuickAction(signal)}
+                        className="min-w-0 flex-1 justify-between border-cobalt/40 text-cobalt hover:bg-cobalt-tint sm:flex-none"
+                      >
+                        <span className="truncate">{signal.nextAction.label}</span>
+                        <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      </Button>
+                      <IconButton
+                        label="Not now"
+                        size="sm"
+                        onClick={() => setDismissed((prev) => [...prev, signal.jobId])}
+                      >
+                        <X aria-hidden="true" className="h-3.5 w-3.5" />
+                      </IconButton>
+                    </div>
                   </div>
                 );
               })}
@@ -718,11 +705,11 @@ export const OpsField: React.FC<Props> = ({
                 {stageFilter === 'all'
                   ? 'All jobs'
                   : STAGE_ORDER.find((stage) => stage.id === stageFilter)?.label || 'Jobs'}
-                <span className="ml-2 font-mono text-[11px] font-normal tabular-nums text-muted">
+                <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted">
                   {visibleJobs.length}
                 </span>
               </h2>
-              <span className="font-mono text-[11px] tabular-nums text-muted">
+              <span className="font-mono text-xs tabular-nums text-muted">
                 {formatCompactMoney(visibleTotal)}
               </span>
             </div>
@@ -746,13 +733,13 @@ export const OpsField: React.FC<Props> = ({
               <div className="flex items-end justify-between gap-3 border-b border-line pb-2">
                 <h2 className="text-sm font-semibold text-ink">
                   {filter === 'leads' ? 'Enquiries' : 'Open enquiries'}
-                  <span className="ml-2 font-mono text-[11px] font-normal tabular-nums text-muted">
+                  <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted">
                     {leadsToShow.length}
                   </span>
                 </h2>
               </div>
 
-              <div className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
+              <div className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
                 {leadsToShow.map((leadSignal) => {
                   const rawLead = leadsById.get(leadSignal.leadId);
                   return (
@@ -786,7 +773,7 @@ export const OpsField: React.FC<Props> = ({
                           ? formatCompactMoney(rawLead.estimatedValueNZD)
                           : '—'}
                       </span>
-                      <span className="hidden shrink-0 text-[11px] font-semibold text-cobalt sm:block">
+                      <span className="hidden shrink-0 text-xs font-semibold text-cobalt sm:block">
                         {leadSignal.nextAction.label}
                       </span>
                       <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-cobalt" />
@@ -798,21 +785,17 @@ export const OpsField: React.FC<Props> = ({
           )}
 
           {!hasResults && (
-            <div className="rounded-md border border-line bg-surface px-4 py-10 text-center">
-              <p className="text-sm font-semibold text-ink">
-                {searchQuery ? `No jobs match "${searchQuery}".` : 'No jobs in this filter.'}
-              </p>
-              <p className="mt-1 text-xs text-muted">Clear the search or show all jobs.</p>
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className={`mt-3 inline-flex h-8 items-center rounded border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised ${FOCUS}`}
-                >
-                  Show all jobs
-                </button>
-              )}
-            </div>
+            <EmptyState
+              title={searchQuery ? `No jobs match "${searchQuery}".` : 'No jobs in this filter.'}
+              description="Clear the search or show all jobs."
+              action={
+                hasActiveFilter ? (
+                  <Button variant="secondary" size="sm" onClick={resetFilters}>
+                    Show all jobs
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
         </div>
       </div>

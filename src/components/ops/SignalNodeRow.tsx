@@ -1,31 +1,26 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { JobSignalSeverity } from '../../ops/signals';
-import {
-  BENCH_BORDERS,
-  BENCH_FOCUS_RING,
-  BENCH_SURFACES,
-  BENCH_TEXT
-} from '../../ui/tokens';
+import { UI_FOCUS_RING } from '../../ui/tokens';
 
 export const SEVERITY_STYLE_MAP: Record<
   JobSignalSeverity,
   { dotClass: string; textClass: string; borderClass: string }
 > = {
   blocked: {
-    dotClass: 'bg-rose-500',
-    textClass: 'text-rose-300',
-    borderClass: 'border-rose-500/45'
+    dotClass: 'bg-danger',
+    textClass: 'text-danger',
+    borderClass: 'border-danger/30'
   },
   attention: {
-    dotClass: 'bg-amber-400',
-    textClass: 'text-amber-300',
-    borderClass: 'border-amber-500/40'
+    dotClass: 'bg-warning',
+    textClass: 'text-warning',
+    borderClass: 'border-warning/30'
   },
   healthy: {
-    dotClass: 'bg-emerald-400',
-    textClass: 'text-emerald-300',
-    borderClass: BENCH_BORDERS.hairline
+    dotClass: 'bg-success',
+    textClass: 'text-success',
+    borderClass: 'border-line'
   }
 };
 
@@ -43,11 +38,8 @@ export const SignalSeverityMark: React.FC<{
 }> = ({ severity, label }) => {
   const style = SEVERITY_STYLE_MAP[severity];
   return (
-    <span className="inline-flex items-center gap-1.5 font-semibold shrink-0">
-      <span
-        aria-hidden="true"
-        className={`w-1.5 h-1.5 rounded-[2px] ${style.dotClass}`}
-      />
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold">
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dotClass}`} />
       <span className={style.textClass}>{label}</span>
     </span>
   );
@@ -98,70 +90,63 @@ export const SignalNodeRow: React.FC<SignalNodeRowProps> = ({
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={handleKeyDown}
-      className={`w-full min-h-[56px] sm:min-h-[48px] px-3 sm:px-4 py-2.5 text-left flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 transition-colors cursor-pointer ${BENCH_FOCUS_RING} ${
-        isFocused
-          ? 'bg-sky-950/35 hover:bg-sky-950/50'
-          : 'hover:bg-slate-800/65'
+      className={`flex w-full min-h-[56px] cursor-pointer flex-col gap-2 px-3 py-2.5 text-left transition-colors sm:min-h-[48px] sm:px-4 md:flex-row md:items-center md:justify-between md:gap-4 ${UI_FOCUS_RING} ${
+        isFocused ? 'bg-cobalt-tint/60 hover:bg-cobalt-tint' : 'hover:bg-raised'
       }`}
     >
-      {/* Primary Identity + Unboxed Telemetry */}
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex flex-wrap items-baseline justify-between md:justify-start gap-x-2 gap-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-            <span className="text-[13px] sm:text-sm font-semibold text-white truncate max-w-full">
-              {title}
-            </span>
+        <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 md:justify-start">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="max-w-full truncate text-sm font-semibold text-ink">{title}</span>
             {code && (
-              <span className={`text-xs ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted} shrink-0`}>
-                {code}
-              </span>
+              <span className="shrink-0 font-mono text-xs tabular-nums text-muted">{code}</span>
             )}
             {subtitle && (
-              <span className={`hidden sm:inline text-xs ${BENCH_TEXT.muted} truncate`}>
-                · {subtitle}
-              </span>
+              <span className="hidden truncate text-xs text-muted sm:inline">· {subtitle}</span>
             )}
           </div>
           {valueText && (
-            <span className={`md:hidden text-xs font-semibold text-slate-200 ${BENCH_TEXT.numeric} shrink-0`}>
+            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-ink-2 md:hidden">
               {valueText}
             </span>
           )}
         </div>
 
-        <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs ${BENCH_TEXT.secondary}`}>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-2">
           <SignalSeverityMark severity={severity} label={severityLabel} />
 
           {stageLabel && (
             <>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="text-slate-200">{stageLabel}</span>
+              <span aria-hidden="true" className="text-line-strong">
+                ·
+              </span>
+              <span className="text-ink-2">{stageLabel}</span>
             </>
           )}
 
           {metaItems.map((item) => {
             const toneClass =
               item.tone === 'danger'
-                ? 'text-rose-300 font-semibold'
+                ? 'font-semibold text-danger'
                 : item.tone === 'accent'
-                ? 'text-sky-300 font-medium'
+                ? 'font-medium text-cobalt'
                 : item.tone === 'positive'
-                ? 'text-emerald-300'
+                ? 'text-success'
                 : item.tone === 'muted'
-                ? BENCH_TEXT.muted
-                : BENCH_TEXT.secondary;
+                ? 'text-muted'
+                : 'text-ink-2';
 
             return (
               <React.Fragment key={item.key}>
                 <span
                   aria-hidden="true"
-                  className={`${item.hiddenOnMobile ? 'hidden lg:inline ' : ''}text-slate-600`}
+                  className={`${item.hiddenOnMobile ? 'hidden lg:inline ' : ''}text-line-strong`}
                 >
                   ·
                 </span>
                 <span
                   className={`${item.hiddenOnMobile ? 'hidden lg:inline ' : ''}${
-                    item.mono ? BENCH_TEXT.numeric : ''
+                    item.mono ? 'font-mono tabular-nums' : ''
                   } ${toneClass}`}
                 >
                   {item.text}
@@ -172,8 +157,10 @@ export const SignalNodeRow: React.FC<SignalNodeRowProps> = ({
 
           {valueText && (
             <>
-              <span aria-hidden="true" className="hidden md:inline text-slate-600">·</span>
-              <span className={`hidden md:inline ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted}`}>
+              <span aria-hidden="true" className="hidden text-line-strong md:inline">
+                ·
+              </span>
+              <span className="hidden font-mono tabular-nums text-muted md:inline">
                 {valueText}
               </span>
             </>
@@ -181,10 +168,9 @@ export const SignalNodeRow: React.FC<SignalNodeRowProps> = ({
         </div>
       </div>
 
-      {/* Trailing Controls + Single-Line Next Action */}
       {(trailingControls || actionLabel) && (
         <div
-          className="flex flex-wrap items-center justify-between md:justify-end gap-1.5 sm:gap-2 shrink-0 pt-0.5 md:pt-0"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 pt-0.5 sm:gap-2 md:justify-end md:pt-0"
           onClick={(e) => {
             if (e.target !== e.currentTarget) {
               // Individual controls stop propagation explicitly as needed
@@ -201,15 +187,15 @@ export const SignalNodeRow: React.FC<SignalNodeRowProps> = ({
                   e.stopPropagation();
                   onAction();
                 }}
-                className={`min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-sky-600/20 border ${BENCH_BORDERS.hairline} hover:border-sky-500/50 text-xs font-semibold text-sky-300 hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${BENCH_FOCUS_RING}`}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-cobalt transition-colors hover:border-cobalt/50 hover:bg-raised md:min-h-[32px] ${UI_FOCUS_RING}`}
               >
                 <span>{actionLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
             ) : (
-              <span className="text-xs font-semibold text-sky-300 inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-cobalt">
                 <span>{actionLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </span>
             ))}
         </div>
@@ -259,14 +245,14 @@ export const SignalNodeCard: React.FC<SignalNodeCardProps> = ({
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={handleKeyDown}
-      className={`rounded-xl p-2.5 border transition-colors cursor-pointer space-y-1.5 ${BENCH_FOCUS_RING} ${
+      className={`cursor-pointer space-y-1.5 rounded-lg border p-3 transition-colors ${UI_FOCUS_RING} ${
         isSelected
-          ? `bg-sky-950/35 ${BENCH_BORDERS.active}`
-          : `${BENCH_SURFACES.elevated} ${BENCH_BORDERS.hairline} hover:border-slate-600`
+          ? 'border-cobalt bg-cobalt-tint/60'
+          : 'border-line bg-surface hover:border-line-strong'
       }`}
     >
-      <div className={`flex items-center justify-between gap-2 text-[11px] ${BENCH_TEXT.numeric} ${BENCH_TEXT.muted}`}>
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2 font-mono text-xs tabular-nums text-muted">
+        <div className="flex min-w-0 items-center gap-2">
           <SignalSeverityMark severity={severity} label={severityLabel} />
           {code && <span className="truncate">{code}</span>}
         </div>
@@ -274,20 +260,14 @@ export const SignalNodeCard: React.FC<SignalNodeCardProps> = ({
       </div>
 
       <div className="min-w-0">
-        <div className="text-xs font-semibold text-white truncate">{title}</div>
-        {subtitle && (
-          <div className={`text-[11px] ${BENCH_TEXT.muted} truncate`}>{subtitle}</div>
-        )}
+        <div className="truncate text-sm font-semibold text-ink">{title}</div>
+        {subtitle && <div className="truncate text-xs text-muted">{subtitle}</div>}
       </div>
 
-      {metaText && (
-        <div className={`text-[11px] ${BENCH_TEXT.secondary} truncate`}>
-          {metaText}
-        </div>
-      )}
+      {metaText && <div className="truncate text-xs text-ink-2">{metaText}</div>}
 
-      <div className={`pt-1.5 border-t ${BENCH_BORDERS.subtle} flex items-center justify-between gap-2`}>
-        <span className={`text-xs font-semibold text-slate-100 ${BENCH_TEXT.numeric}`}>
+      <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+        <span className="font-mono text-sm font-semibold tabular-nums text-ink">
           {valueText || '—'}
         </span>
         <div className="flex items-center gap-1">{footerControls}</div>
@@ -301,13 +281,13 @@ export const LensEmptyState: React.FC<{
   actionLabel?: string;
   onAction?: () => void;
 }> = ({ message, actionLabel, onAction }) => (
-  <div className={`${BENCH_SURFACES.surface} border ${BENCH_BORDERS.hairline} rounded-xl px-4 py-6 flex flex-wrap items-center justify-between gap-2 text-xs ${BENCH_TEXT.secondary}`}>
+  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-6 text-[13px] leading-[18px] text-ink-2">
     <span>{message}</span>
     {actionLabel && onAction && (
       <button
         type="button"
         onClick={onAction}
-        className={`min-h-[44px] sm:min-h-[30px] px-3 rounded-lg ${BENCH_SURFACES.elevated} hover:bg-slate-800 border ${BENCH_BORDERS.hairline} text-sky-300 font-semibold cursor-pointer ${BENCH_FOCUS_RING}`}
+        className={`min-h-[44px] cursor-pointer rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-cobalt hover:bg-raised sm:min-h-[36px] ${UI_FOCUS_RING}`}
       >
         {actionLabel}
       </button>

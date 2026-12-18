@@ -312,12 +312,14 @@ function makePlane(pitchDeg = 8) {
 {
   const pulse = buildOperationPulseFromProjects(INITIAL_PROJECTS, INITIAL_QUOTES);
   assert.equal(pulse.totals.jobs, INITIAL_PROJECTS.length);
-  assert.ok(pulse.totals.inMotion >= 2, 'Expected seeded in-progress projects to be inMotion');
-  assert.ok(pulse.buckets.commercial.length >= 1, 'Expected commercial quotes/quoting bucket');
-  const completedSignal = pulse.signals.find((s) => s.status === 'completed');
-  assert.ok(completedSignal, 'Expected completed project fixture');
-  assert.equal(completedSignal.severity, 'healthy');
-  assert.equal(completedSignal.nextAction.code, 'open_site');
+  assert.equal(pulse.totals.jobs, 2, 'Seed holds the real job and the one demo job');
+  assert.ok(pulse.totals.inMotion >= 1, 'Expected the real in-progress job to be inMotion');
+  const realSignal = pulse.signals.find((s) => s.title === 'Matakana Coastal Ridge Residence');
+  assert.ok(realSignal, 'Expected the real job signal');
+  assert.equal(realSignal.status, 'in_progress');
+  const demoSignal = pulse.signals.find((s) => s.title.startsWith('Wall Render Demo'));
+  assert.ok(demoSignal, 'Expected the one demo job signal');
+  assert.equal(pulse.signals.length, 2, 'No removed sample job creates a signal');
 }
 
 // 8. LeadSignal linking & deterministic severity

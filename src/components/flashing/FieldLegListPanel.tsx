@@ -333,7 +333,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   const totalRunLm = Math.round(Math.max(1, pieceCount) * Math.max(0.2, pieceLengthLm) * 100) / 100;
 
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-slate-100">
+    <div className="flex flex-col h-full bg-paper text-ink">
       <div className="flex-1 overflow-y-auto px-2.5 sm:px-3 py-2 space-y-2">
         {/* 1. COMPACT QUICK TEMPLATES STRIP */}
         <section className="space-y-1">
@@ -341,18 +341,18 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             <button
               type="button"
               onClick={() => setTemplatesExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-ink-2 hover:text-ink cursor-pointer"
             >
               <span>Templates</span>
               {!templatesExpanded && (
-                <span className="text-sky-400 font-semibold normal-case tracking-normal">
+                <span className="text-cobalt font-semibold normal-case tracking-normal">
                   ({activeTemplateShort})
                 </span>
               )}
               {templatesExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronUp className="w-3.5 h-3.5 text-muted" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-muted" />
               )}
             </button>
 
@@ -360,16 +360,16 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
               <button
                 type="button"
                 onClick={onOpenAllTemplates}
-                className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 cursor-pointer whitespace-nowrap"
+                className="text-[11px] font-semibold text-cobalt hover:text-cobalt cursor-pointer whitespace-nowrap"
               >
                 All Presets
               </button>
               <button
                 type="button"
                 onClick={onSwitchToDraw}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2 hover:text-ink cursor-pointer whitespace-nowrap"
               >
-                <PenTool className="w-3 h-3 text-slate-400" />
+                <PenTool className="w-3 h-3 text-muted" />
                 <span>Draw</span>
               </button>
             </div>
@@ -386,8 +386,8 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                     onClick={() => onSelectTemplate(preset)}
                     className={`shrink-0 h-9 px-2.5 rounded-lg border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       isCurrent
-                        ? 'bg-sky-950/90 border-sky-400 text-white'
-                        : 'bg-slate-900 border-slate-800 hover:border-slate-600 text-slate-200'
+                        ? 'bg-cobalt-tint border-cobalt text-ink'
+                        : 'bg-surface border-line hover:border-line text-ink'
                     }`}
                   >
                     <svg viewBox="0 0 24 16" className="w-5 h-3.5 shrink-0" aria-hidden="true">
@@ -409,13 +409,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
         </section>
 
         {/* 2. COMPACT FIELD SPEC STRIP (PAINT TOGGLE CHIPS, MATERIAL, COLOUR, RUN) */}
-        <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-2 sm:p-2.5 space-y-2">
+        <section className="rounded-xl border border-line bg-surface p-2 sm:p-2.5 space-y-2">
           {/* Compact Paint Side Segmented Chips */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 whitespace-nowrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-ink-2 whitespace-nowrap">
               Paint Face
             </span>
-            <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
+            <div className="inline-flex items-center bg-paper border border-line rounded-lg p-0.5 gap-0.5">
               {(['outside', 'inside'] as const).map((side) => {
                 const active = normalizedPaint === side;
                 return (
@@ -423,15 +423,15 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                     key={side}
                     type="button"
                     onClick={() => onChangePaintSide(side)}
-                    className={`min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-cobalt text-white shadow-none'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-xs shrink-0 ${
-                        active ? 'bg-white' : 'bg-red-500/65'
+                        active ? 'bg-white' : 'bg-danger-tint'
                       }`}
                       aria-hidden="true"
                     />
@@ -445,13 +445,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
           {/* Coil Material + Colour */}
           <div className="grid grid-cols-2 gap-1.5">
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted block mb-0.5">
                 Gauge / Spec
               </label>
               <select
                 value={materialKey}
                 onChange={(e) => onChangeMaterialKey(e.target.value)}
-                className="w-full min-h-9 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-white outline-none focus:border-sky-500"
+                className="w-full min-h-11 md:min-h-9 bg-paper border border-line rounded-lg px-2 py-1 text-xs font-semibold text-ink outline-none focus:border-cobalt"
               >
                 {Object.values(STANDARD_SHEET_MATERIALS).map((mat) => (
                   <option key={mat.id} value={mat.id}>
@@ -462,18 +462,18 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted block mb-0.5">
                 Colour
               </label>
               <div className="relative flex items-center">
                 <span
-                  className="w-3 h-3 rounded-sm border border-white/30 absolute left-2 pointer-events-none"
+                  className="w-3 h-3 rounded-sm border border-line absolute left-2 pointer-events-none"
                   style={{ backgroundColor: paintHex }}
                 />
                 <select
                   value={colorName}
                   onChange={(e) => onChangeColorName(e.target.value)}
-                  className="w-full min-h-9 bg-slate-950 border border-slate-700 rounded-lg pl-7 pr-2 py-1 text-xs font-semibold text-white outline-none focus:border-sky-500"
+                  className="w-full min-h-11 md:min-h-9 bg-paper border border-line rounded-lg pl-7 pr-2 py-1 text-xs font-semibold text-ink outline-none focus:border-cobalt"
                 >
                   {COLORSTEEL_SWATCHES.map((c) => (
                     <option key={c} value={c}>
@@ -491,7 +491,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
           {/* Run Length & Quantity */}
           <div className="grid grid-cols-3 gap-1.5 items-end">
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted block mb-0.5">
                 Sticks
               </label>
               <input
@@ -504,11 +504,11 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                   const val = parseInt(e.target.value, 10);
                   onChangePieceCount(Number.isFinite(val) && val >= 1 ? val : 1);
                 }}
-                className="w-full min-h-9 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                className="w-full min-h-11 md:min-h-9 bg-paper border border-line focus:border-cobalt rounded-lg px-2 py-1 font-mono text-sm font-bold text-ink tabular-nums outline-none"
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted block mb-0.5">
                 Len (m)
               </label>
               <input
@@ -524,28 +524,28 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                     onChangePieceLengthLm(val);
                   }
                 }}
-                className="w-full min-h-9 bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                className="w-full min-h-11 md:min-h-9 bg-paper border border-line focus:border-cobalt rounded-lg px-2 py-1 font-mono text-sm font-bold text-ink tabular-nums outline-none"
               />
             </div>
-            <div className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 min-h-9 flex flex-col justify-center">
-              <span className="text-[9px] text-slate-400 leading-none uppercase">Run</span>
-              <span className="font-mono text-xs font-bold text-emerald-400 tabular-nums mt-0.5 whitespace-nowrap">
+            <div className="bg-paper border border-line rounded-lg px-2 py-1 min-h-11 md:min-h-9 flex flex-col justify-center">
+              <span className="text-xs text-muted leading-none uppercase">Run</span>
+              <span className="font-mono text-xs font-bold text-success tabular-nums mt-0.5 whitespace-nowrap">
                 {totalRunLm.toFixed(2)} lm
               </span>
             </div>
           </div>
 
           {engineeringSummary && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800 text-[11px] font-mono tabular-nums">
-              <span className="text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-line text-[11px] font-mono tabular-nums">
+              <span className="text-ink-2">
                 Blank:{' '}
-                <strong className="text-emerald-400">
+                <strong className="text-success">
                   {engineeringSummary.isTapered
                     ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm}mm`
                     : `${engineeringSummary.developedBlankWidthMm}mm`}
                 </strong>
               </span>
-              <span className="text-slate-400">
+              <span className="text-muted">
                 Slit {engineeringSummary.recommendedSlitWidthMm}mm · {engineeringSummary.girthTier}
               </span>
             </div>
@@ -555,13 +555,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
         {/* 3. ORDERED LEG LIST (ANCHORED KINEMATICS) */}
         <section className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted">
               Legs &amp; Bends ({segments.length})
             </h2>
             <button
               type="button"
               onClick={onOpenShopAdvanced}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 hover:text-sky-300 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2 hover:text-cobalt cursor-pointer whitespace-nowrap"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span>Shop / Advanced</span>
@@ -590,14 +590,14 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                 onClick={() => onSelectSegment(idx)}
                 className={`rounded-xl border p-2 sm:p-2.5 space-y-2 transition-colors ${
                   isSelected
-                    ? 'bg-slate-900 border-sky-500/80 ring-1 ring-sky-500/40'
-                    : 'bg-slate-900/65 border-slate-800 hover:border-slate-700'
+                    ? 'bg-surface border-line-strong ring-1 ring-brand'
+                    : 'bg-surface border-line hover:border-line'
                 }`}
               >
                 {/* Leg Card Top Row */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-mono text-xs font-extrabold text-white px-1.5 py-0.5 rounded bg-slate-800 tabular-nums">
+                    <span className="font-mono text-xs font-bold text-ink px-1.5 py-0.5 rounded bg-raised tabular-nums">
                       L{idx + 1}
                     </span>
                     <select
@@ -605,7 +605,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => onChangeLegKind(idx, e.target.value as FlashingSegmentKind)}
                       aria-label={`Leg ${idx + 1} type`}
-                      className="min-h-8 bg-slate-950 border border-slate-700 rounded-lg px-2 py-0.5 text-xs font-semibold text-slate-100 outline-none focus:border-sky-500 cursor-pointer"
+                      className="min-h-11 md:min-h-8 bg-paper border border-line rounded-lg px-2 py-0.5 text-xs font-semibold text-ink outline-none focus:border-cobalt cursor-pointer"
                     >
                       {FIELD_LEG_KINDS.map((k) => (
                         <option key={k.value} value={k.value}>
@@ -622,10 +622,10 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                         e.stopPropagation();
                         handleEnableTaper(idx, seg, !tapered);
                       }}
-                      className={`min-h-8 px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                      className={`min-h-11 md:min-h-8 px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
                         tapered
-                          ? 'bg-amber-600/90 border-amber-400 text-white'
-                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white'
+                          ? 'bg-cobalt-tint border-cobalt text-cobalt'
+                          : 'bg-paper border-line text-ink-2 hover:text-ink'
                       }`}
                       title="Toggle start/end taper on this leg"
                     >
@@ -638,10 +638,10 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                         e.stopPropagation();
                         onToggleLegLock(idx);
                       }}
-                      className={`min-h-8 min-w-8 flex items-center justify-center rounded-lg border cursor-pointer transition-colors ${
+                      className={`min-h-11 md:min-h-8 min-w-11 md:min-w-8 flex items-center justify-center rounded-lg border cursor-pointer transition-colors ${
                         isLocked
-                          ? 'bg-amber-950/90 border-amber-500/80 text-amber-300'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                          : 'bg-paper border-line text-muted hover:text-ink'
                       }`}
                       title={isLocked ? 'Unlock leg length' : 'Lock leg length against accidental edit'}
                       aria-label={isLocked ? `Unlock leg ${idx + 1}` : `Lock leg ${idx + 1}`}
@@ -656,7 +656,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                           e.stopPropagation();
                           onDeleteLeg(idx);
                         }}
-                        className="min-h-8 min-w-8 flex items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-700 cursor-pointer transition-colors"
+                        className="min-h-11 md:min-h-8 min-w-11 md:min-w-8 flex items-center justify-center rounded-lg border border-line bg-paper text-muted hover:text-danger hover:border-danger cursor-pointer transition-colors"
                         title={`Delete leg ${idx + 1}`}
                         aria-label={`Delete leg ${idx + 1}`}
                       >
@@ -685,13 +685,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                           }
                         }}
                         aria-label={`Leg ${idx + 1} width in mm`}
-                        className={`w-full min-h-10 bg-slate-950 border rounded-lg pl-3 pr-11 py-1.5 font-mono text-base font-bold tabular-nums outline-none ${
+                        className={`w-full min-h-10 bg-paper border rounded-lg pl-3 pr-11 py-1.5 font-mono text-base font-bold tabular-nums outline-none ${
                           isLocked
-                            ? 'border-amber-800/60 text-amber-200/70 cursor-not-allowed'
-                            : 'border-slate-700 focus:border-sky-400 text-white'
+                            ? 'border-warning/30 text-warning cursor-not-allowed'
+                            : 'border-line focus:border-cobalt text-ink'
                         }`}
                       />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400 pointer-events-none">
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-muted pointer-events-none">
                         {isLocked ? 'Locked' : 'mm'}
                       </span>
                     </div>
@@ -700,7 +700,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                   <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] font-bold text-slate-400 block mb-0.5">
+                        <label className="text-xs font-bold text-muted block mb-0.5">
                           Start Width (mm)
                         </label>
                         <input
@@ -709,17 +709,17 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                           disabled={isLocked}
                           value={draft.startText}
                           onChange={(e) => handleTaperInputChange(idx, seg, 'start', e.target.value)}
-                          className={`w-full min-h-10 bg-slate-950 border rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums outline-none ${
+                          className={`w-full min-h-10 bg-paper border rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums outline-none ${
                             draft.error
-                              ? 'border-rose-500 text-rose-200'
+                              ? 'border-danger text-danger'
                               : isLocked
-                              ? 'border-amber-800/60 text-amber-200/70 cursor-not-allowed'
-                              : 'border-slate-700 focus:border-amber-400 text-white'
+                              ? 'border-warning/30 text-warning cursor-not-allowed'
+                              : 'border-line focus:border-warning text-ink'
                           }`}
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] font-bold text-slate-400 block mb-0.5">
+                        <label className="text-xs font-bold text-muted block mb-0.5">
                           End Width (mm)
                         </label>
                         <input
@@ -728,18 +728,18 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                           disabled={isLocked}
                           value={draft.endText}
                           onChange={(e) => handleTaperInputChange(idx, seg, 'end', e.target.value)}
-                          className={`w-full min-h-10 bg-slate-950 border rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums outline-none ${
+                          className={`w-full min-h-10 bg-paper border rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums outline-none ${
                             draft.error
-                              ? 'border-rose-500 text-rose-200'
+                              ? 'border-danger text-danger'
                               : isLocked
-                              ? 'border-amber-800/60 text-amber-200/70 cursor-not-allowed'
-                              : 'border-slate-700 focus:border-amber-400 text-white'
+                              ? 'border-warning/30 text-warning cursor-not-allowed'
+                              : 'border-line focus:border-warning text-ink'
                           }`}
                         />
                       </div>
                     </div>
                     {draft.error && (
-                      <p className="text-[11px] font-semibold text-rose-400 flex items-center gap-1">
+                      <p className="text-[11px] font-semibold text-danger flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>{draft.error}</span>
                       </p>
@@ -751,20 +751,20 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                 {hasBendAfter && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="pt-1.5 border-t border-slate-800/80 space-y-1.5"
+                    className="pt-1.5 border-t border-line space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted">
                         Bend {idx + 1} (After L{idx + 1})
                       </span>
 
                       <button
                         type="button"
                         onClick={() => onFlipBendDirection(idx)}
-                        className={`min-h-7 px-2 py-0.5 rounded-md border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                        className={`min-h-11 md:min-h-11 md:min-h-8 px-2 py-0.5 rounded-md border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                           bendDir === 'UP'
-                            ? 'bg-sky-950/80 border-sky-700 text-sky-200'
-                            : 'bg-amber-950/80 border-amber-700 text-amber-200'
+                            ? 'bg-cobalt-tint border-cobalt text-cobalt'
+                            : 'bg-raised border-line-strong text-ink-2'
                         }`}
                         title="Flip fold turn direction (UP / DOWN)"
                       >
@@ -788,9 +788,9 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                             }
                           }}
                           aria-label={`Bend ${idx + 1} interior angle in degrees`}
-                          className="w-full min-h-9 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg pl-2 pr-5 py-1 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                          className="w-full min-h-11 md:min-h-9 bg-paper border border-line focus:border-warning rounded-lg pl-2 pr-5 py-1 font-mono text-sm font-bold text-ink tabular-nums outline-none"
                         />
-                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400 pointer-events-none">
+                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-xs font-mono text-muted pointer-events-none">
                           °
                         </span>
                       </div>
@@ -803,10 +803,10 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                               key={preset.label}
                               type="button"
                               onClick={() => onChangeBendAngle(idx, preset.angleDeg, preset.kind)}
-                              className={`min-h-9 px-2 py-1 rounded-lg font-mono text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                              className={`min-h-11 md:min-h-9 px-2 py-1 rounded-lg font-mono text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
                                 isCurrentAngle
-                                  ? 'bg-amber-500 text-slate-950'
-                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                                  ? 'bg-cobalt text-white'
+                                  : 'bg-raised hover:bg-sunken text-ink'
                               }`}
                             >
                               {preset.label}
@@ -824,7 +824,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
           <button
             type="button"
             onClick={onAddLeg}
-            className="w-full min-h-10 rounded-xl border border-dashed border-slate-700 hover:border-sky-500 bg-slate-900/40 hover:bg-slate-900 text-sky-300 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="w-full min-h-10 rounded-xl border border-dashed border-line hover:border-cobalt bg-surface hover:bg-raised text-cobalt font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Add Leg</span>
@@ -835,21 +835,21 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
         {validationReport && (
           <div>
             {!validationReport.isValid ? (
-              <div className="p-2 rounded-xl bg-rose-950/60 border border-rose-700/70 text-rose-200 text-[11px] flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <div className="p-2 rounded-xl bg-danger-tint border border-danger/30 text-danger text-[11px] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold">{validationReport.errors[0]?.message}</div>
                   <div className="opacity-85 mt-0.5">{validationReport.errors[0]?.remedy}</div>
                 </div>
               </div>
             ) : validationReport.hasWarnings ? (
-              <div className="p-2 rounded-xl bg-amber-950/50 border border-amber-700/60 text-amber-200 text-[11px] flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="p-2 rounded-xl bg-warning-tint border border-warning/30 text-warning text-[11px] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                 <span>{validationReport.warnings[0]?.message}</span>
               </div>
             ) : (
-              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-950/35 border border-emerald-800/50 text-emerald-300 text-[11px] flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <div className="px-2.5 py-1.5 rounded-xl bg-success-tint border border-success/30 text-success text-[11px] flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
                 <span>Passes NZ folder limits ({engineeringSummary?.materialSpec.thicknessMm ?? 0.55}mm).</span>
               </div>
             )}
@@ -859,7 +859,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
 
       {/* 4. SLEEK PERSISTENT BOTTOM ACTION BAR */}
       <div
-        className={`border-t border-slate-800 bg-slate-950 px-2.5 sm:px-3 py-2 shrink-0 flex items-center gap-2 ${
+        className={`border-t border-line bg-paper px-2.5 sm:px-3 py-2 shrink-0 flex items-center gap-2 ${
           isMobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''
         }`}
       >
@@ -868,7 +868,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             type="button"
             onClick={onSaveProfileOnly}
             disabled={!canSubmit || hasTaperValidationErrors}
-            className="min-h-10 px-3 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-slate-200 font-bold text-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            className="min-h-10 px-3 py-2 rounded-xl border border-line bg-surface hover:bg-raised disabled:opacity-45 text-ink font-bold text-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
             title="Save profile to project library without adding an order line"
           >
             Save Library
@@ -879,7 +879,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
           type="button"
           onClick={onPrimarySubmit}
           disabled={!canSubmit || hasTaperValidationErrors}
-          className="flex-1 min-h-10 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md cursor-pointer transition-colors whitespace-nowrap"
+          className="flex-1 min-h-12 md:min-h-10 px-3.5 py-2 rounded-xl bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-none cursor-pointer transition-colors whitespace-nowrap"
         >
           {assignmentContext ? (
             <>

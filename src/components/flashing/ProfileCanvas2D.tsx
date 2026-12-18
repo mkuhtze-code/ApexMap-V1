@@ -174,7 +174,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full relative overflow-hidden bg-[#070b12] touch-none ${
+      className={`w-full h-full relative overflow-hidden bg-paper touch-none ${
         mode === 'draw' ? 'cursor-crosshair' : 'cursor-default'
       }`}
     >
@@ -182,24 +182,24 @@ export const ProfileCanvas2D: React.FC<Props> = ({
       {mode === 'draw' && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 bg-[#0b101d]/95 border border-sky-500/50 rounded-xl px-2.5 py-2 shadow-xl"
+          className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 bg-surface border border-line-strong rounded-xl px-2.5 py-2 shadow-none"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono font-bold text-sky-300 tabular-nums">
+            <span className="text-xs font-mono font-bold text-cobalt tabular-nums">
               DRAW · {Math.max(0, points.length - 1)} {points.length === 2 ? 'leg' : 'legs'}
             </span>
 
-            <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+            <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-ink-2">
               <input
                 type="checkbox"
                 checked={snapToGrid}
                 onChange={(e) => onChangeSnapToGrid(e.target.checked)}
-                className="accent-sky-500 w-3.5 h-3.5"
+                className="accent-cobalt w-3.5 h-3.5"
               />
               <span>Grid ({Math.round(gridStep)}mm)</span>
             </label>
 
-            <div className="flex items-center gap-0.5 bg-slate-950 border border-slate-800 rounded-md p-0.5">
+            <div className="flex items-center gap-0.5 bg-paper border border-line rounded-md p-0.5">
               {(
                 [
                   { id: 'free', label: 'Free' },
@@ -213,8 +213,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   onClick={() => onChangeSnapAngleMode(opt.id)}
                   className={`min-h-8 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                     snapAngleMode === opt.id
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cobalt text-white'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   {opt.label}
@@ -228,7 +228,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onUndoDrawPoint}
-                className="min-h-9 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-9 px-2.5 py-1 rounded-lg bg-raised hover:bg-sunken text-ink text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Undo2 className="w-3.5 h-3.5" />
                 <span>Undo Pt</span>
@@ -240,8 +240,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               onClick={onCommitDrawToField}
               className={`min-h-9 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                 points.length >= 2
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  ? 'bg-cobalt hover:bg-cobalt-hover text-white'
+                  : 'bg-raised text-muted cursor-not-allowed'
               }`}
             >
               <Check className="w-3.5 h-3.5" />
@@ -250,7 +250,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <button
               type="button"
               onClick={onCancelOrClearDraw}
-              className="min-h-9 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="min-h-9 px-2.5 py-1 rounded-lg bg-surface hover:bg-raised border border-line text-ink-2 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               {canCancelDrawRestore ? 'Cancel' : 'Clear'}
             </button>
@@ -262,11 +262,11 @@ export const ProfileCanvas2D: React.FC<Props> = ({
       {mode !== 'draw' && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-[#0b101d]/95 border border-slate-700/80 rounded-lg p-0.5 shadow-lg"
+          className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-surface border border-line rounded-lg p-0.5 shadow-none"
           role="group"
           aria-label="Workshop Drawing Scale"
         >
-          <span className="hidden sm:inline px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="hidden sm:inline px-1.5 font-mono text-xs font-bold uppercase tracking-wider text-muted">
             Scale
           </span>
           {SCALE_OPTIONS.map((opt) => {
@@ -281,8 +281,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   isMobile ? 'min-h-9 min-w-[38px] px-2' : 'min-h-7 px-2'
                 } rounded text-[11px] font-mono font-bold tabular-nums cursor-pointer transition-colors ${
                   active
-                    ? 'bg-sky-500 text-slate-950 shadow-2xs'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    ? 'bg-cobalt text-white shadow-none'
+                    : 'text-ink-2 hover:text-ink hover:bg-raised'
                 }`}
               >
                 {opt.label}
@@ -294,7 +294,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
 
       {/* TAPER DUAL-END LEGEND BADGE */}
       {isTapered && mode !== 'draw' && (
-        <div className="absolute top-2.5 left-2.5 z-20 pointer-events-none bg-slate-950/90 border border-amber-500/60 px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono text-amber-300">
+        <div className="absolute top-2.5 left-2.5 z-20 pointer-events-none bg-paper border border-warning/30 px-2.5 py-1 rounded-lg text-xs sm:text-[11px] font-mono text-warning">
           Tapered: Solid = Start · Dashed = Far End
         </div>
       )}
@@ -318,7 +318,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <path
               d={`M ${gridStep} 0 L 0 0 0 ${gridStep}`}
               fill="none"
-              stroke="#172033"
+              stroke="#DED9CF"
               strokeWidth={0.5 * modelUnitsPerScreenPixel}
             />
           </pattern>
@@ -331,13 +331,13 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <path
               d={`M ${gridStep * 5} 0 L 0 0 0 ${gridStep * 5}`}
               fill="none"
-              stroke="#23324d"
+              stroke="#BDB6A8"
               strokeWidth={1.0 * modelUnitsPerScreenPixel}
             />
           </pattern>
         </defs>
 
-        <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="#070b12" />
+        <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="#F5F2EC" />
         <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-minor)" />
         <rect x={viewBox.x} y={viewBox.y} width={viewBox.w} height={viewBox.h} fill="url(#tech-grid-major)" />
 
@@ -345,7 +345,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           <path
             d={liveDrawSegment.path}
             fill="none"
-            stroke="#38bdf8"
+            stroke="#0369A1"
             strokeWidth={2.5 * modelUnitsPerScreenPixel}
             strokeDasharray={`${6 * modelUnitsPerScreenPixel} ${4 * modelUnitsPerScreenPixel}`}
           />
@@ -364,7 +364,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   y1={sv.y}
                   x2={ev.x}
                   y2={ev.y}
-                  stroke="#f59e0b"
+                  stroke="#B54708"
                   strokeWidth={1.1 * modelUnitsPerScreenPixel}
                   strokeDasharray={`${3 * modelUnitsPerScreenPixel} ${3 * modelUnitsPerScreenPixel}`}
                   opacity={0.55}
@@ -374,7 +374,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <path
               d={endDisplayGeometry.displayPath}
               fill="none"
-              stroke="#f59e0b"
+              stroke="#B54708"
               strokeWidth={2.4 * modelUnitsPerScreenPixel}
               strokeDasharray={`${6 * modelUnitsPerScreenPixel} ${4 * modelUnitsPerScreenPixel}`}
               strokeLinecap="round"
@@ -390,7 +390,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <path
               d={paintedFacePath}
               fill="none"
-              stroke="#ef4444"
+              stroke="#0369A1"
               strokeWidth={5.5 * modelUnitsPerScreenPixel}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -399,7 +399,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             <path
               d={paintedFacePath}
               fill="none"
-              stroke="#ef4444"
+              stroke="#0369A1"
               strokeWidth={2.5 * modelUnitsPerScreenPixel}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -412,14 +412,14 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   y1={paintedFaceData.labelPt.y}
                   x2={paintedFaceData.targetPt.x}
                   y2={paintedFaceData.targetPt.y}
-                  stroke="#ef4444"
+                  stroke="#0369A1"
                   strokeWidth={1.3 * modelUnitsPerScreenPixel}
                 />
                 <circle
                   cx={paintedFaceData.targetPt.x}
                   cy={paintedFaceData.targetPt.y}
                   r={2.8 * modelUnitsPerScreenPixel}
-                  fill="#ef4444"
+                  fill="#0369A1"
                 />
                 <g
                   transform={`translate(${paintedFaceData.labelPt.x} ${paintedFaceData.labelPt.y}) scale(${modelUnitsPerScreenPixel})`}
@@ -430,16 +430,16 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     width="48"
                     height="17"
                     rx="4"
-                    fill="#991b1b"
-                    stroke="#ef4444"
+                    fill="#E8F1F9"
+                    stroke="#0369A1"
                     strokeWidth="1.2"
                   />
                   <text
                     x="0"
                     y="3"
                     textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="8.5"
+                    fill="#0369A1"
+                    fontSize="9.5"
                     fontWeight="bold"
                     fontFamily="ui-monospace, monospace"
                   >
@@ -456,7 +456,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           <path
             d={profilePath}
             fill="none"
-            stroke="#e2e8f0"
+            stroke="#3D434A"
             strokeWidth={3.4 * modelUnitsPerScreenPixel}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -469,7 +469,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             key={`crush-${glyph.bendIndex}`}
             d={glyph.loopPath}
             fill="none"
-            stroke={glyph.isClosedCrush ? '#fbbf24' : '#38bdf8'}
+            stroke={glyph.isClosedCrush ? '#B54708' : '#0369A1'}
             strokeWidth={3.8 * modelUnitsPerScreenPixel}
             strokeLinecap="round"
             pointerEvents="none"
@@ -484,7 +484,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
               x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
               y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
-              stroke="#38bdf8"
+              stroke="#0369A1"
               strokeWidth={9 * modelUnitsPerScreenPixel}
               strokeLinecap="round"
               opacity={0.28}
@@ -494,7 +494,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               y1={displayGeometry.displaySegments[selectedSegIndex].p1.y}
               x2={displayGeometry.displaySegments[selectedSegIndex].p2.x}
               y2={displayGeometry.displaySegments[selectedSegIndex].p2.y}
-              stroke="#38bdf8"
+              stroke="#0369A1"
               strokeWidth={4.5 * modelUnitsPerScreenPixel}
               strokeLinecap="round"
             />
@@ -512,15 +512,15 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               width={Math.max(44, String(liveDrawSegment.lengthMm).length * 7.5 + 20)}
               height="19"
               rx="5"
-              fill="#0c4a6e"
-              stroke="#38bdf8"
+              fill="#E8F1F9"
+              stroke="#0369A1"
               strokeWidth="1.2"
             />
             <text
               x="0"
               y="3.5"
               textAnchor="middle"
-              fill="#ffffff"
+              fill="#0369A1"
               fontSize="10.5"
               fontFamily="ui-monospace, monospace"
               fontWeight="bold"
@@ -567,7 +567,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     y1={dim.witness1Start.y}
                     x2={dim.witness1End.x}
                     y2={dim.witness1End.y}
-                    stroke={isSelected ? '#38bdf8' : '#475569'}
+                    stroke={isSelected ? '#0369A1' : '#5A6270'}
                     strokeWidth={0.9 * u}
                   />
                   <line
@@ -575,7 +575,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     y1={dim.witness2Start.y}
                     x2={dim.witness2End.x}
                     y2={dim.witness2End.y}
-                    stroke={isSelected ? '#38bdf8' : '#475569'}
+                    stroke={isSelected ? '#0369A1' : '#5A6270'}
                     strokeWidth={0.9 * u}
                   />
                   <line
@@ -583,7 +583,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     y1={dim.dimP1.y}
                     x2={dim.dimP2.x}
                     y2={dim.dimP2.y}
-                    stroke={isSelected ? '#38bdf8' : '#475569'}
+                    stroke={isSelected ? '#0369A1' : '#5A6270'}
                     strokeWidth={0.9 * u}
                   />
                 </g>
@@ -591,7 +591,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               {dim.arrowLeaderPath && (
                 <path
                   d={dim.arrowLeaderPath}
-                  stroke={isSelected || isEditingThis ? '#38bdf8' : '#475569'}
+                  stroke={isSelected || isEditingThis ? '#0369A1' : '#5A6270'}
                   strokeWidth={1 * u}
                   strokeDasharray={`${2 * u} ${2 * u}`}
                   fill="none"
@@ -617,28 +617,28 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     isEditingThis
                       ? '#0369a1'
                       : isSelected
-                      ? '#0284c7'
+                      ? '#0369A1'
                       : isSegTapered
-                      ? '#78350f'
-                      : '#0b0f19'
+                      ? '#FFFAEB'
+                      : '#FFFFFF'
                   }
                   stroke={
                     isEditingThis
                       ? '#ffffff'
                       : isSelected
-                      ? '#7dd3fc'
+                      ? '#0369A1'
                       : isSegTapered
-                      ? '#f59e0b'
-                      : '#475569'
+                      ? '#B54708'
+                      : '#5A6270'
                   }
                   strokeWidth={isEditingThis ? '1.6' : '1.2'}
-                  className="transition-colors group-hover:stroke-sky-400"
+                  className="transition-colors group-hover:stroke-cobalt"
                 />
                 <text
                   x="0"
                   y="3.5"
                   textAnchor="middle"
-                  fill="#ffffff"
+                  fill={isEditingThis || isSelected ? '#FFFFFF' : isSegTapered ? '#B54708' : '#16181B'}
                   fontSize="10.5"
                   fontFamily="ui-monospace, monospace"
                   fontWeight="bold"
@@ -657,8 +657,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           if (!bend.visible && !isSelected) return null;
 
           const isCrush = bend.interiorAngleDeg <= 2;
-          const arcColor = isSelected ? '#38bdf8' : isCrush ? '#fbbf24' : '#64748b';
-          const textColor = isSelected ? '#ffffff' : isCrush ? '#fde68a' : '#cbd5e1';
+          const arcColor = isSelected ? '#0369A1' : isCrush ? '#B54708' : '#3D434A';
+          const textColor = isSelected ? '#ffffff' : isCrush ? '#B54708' : '#3D434A';
           const u = modelUnitsPerScreenPixel;
           const bendLabel = isCrush ? 'CRUSH 0°' : `${bend.interiorAngleDeg}°`;
           const bw = isCrush ? 56 : 34;
@@ -687,8 +687,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   width={bw}
                   height="16"
                   rx="3.5"
-                  fill={isSelected ? '#b45309' : isCrush ? '#451a03' : '#0b0f19'}
-                  stroke={isSelected ? '#fbbf24' : isCrush ? '#f59e0b' : '#334155'}
+                  fill={isSelected ? '#0369A1' : isCrush ? '#FFFAEB' : '#FFFFFF'}
+                  stroke={isSelected ? '#0369A1' : isCrush ? '#B54708' : '#BDB6A8'}
                   strokeWidth="1.1"
                 />
                 <text
@@ -721,8 +721,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                 cx={pt.x}
                 cy={pt.y}
                 r={isSelected ? 5 * u : 3.5 * u}
-                fill={isSelected ? '#38bdf8' : '#0f172a'}
-                stroke={isSelected ? '#ffffff' : '#64748b'}
+                fill={isSelected ? '#0369A1' : '#FFFFFF'}
+                stroke={isSelected ? '#ffffff' : '#3D434A'}
                 strokeWidth={1.5 * u}
                 className="hover:scale-125 transition-transform cursor-grab active:cursor-grabbing"
               />
@@ -734,7 +734,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             x={viewBox.x + viewBox.w / 2}
             y={viewBox.y + viewBox.h / 2}
             textAnchor="middle"
-            fill="#94a3b8"
+            fill="#5A6270"
             fontSize={13 * modelUnitsPerScreenPixel}
             fontFamily="system-ui, sans-serif"
           >
@@ -753,16 +753,16 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             top: `${inlineLengthOverlay.topPx}px`,
             transform: 'translate(-50%, -100%) translateY(-14px)'
           }}
-          className="absolute z-40 w-56 rounded-xl bg-[#0b101d] border border-sky-500/70 shadow-2xl p-2.5 space-y-2"
+          className="absolute z-40 w-56 rounded-xl bg-surface border border-line-strong shadow-none p-2.5 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-cobalt">
               Leg {inlineLengthOverlay.segIndex + 1} Width
             </span>
             <button
               type="button"
               onClick={onCloseInlineLengthOverlay}
-              className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+              className="text-muted hover:text-ink p-0.5 rounded cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -786,16 +786,16 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     onCloseInlineLengthOverlay();
                   }
                 }}
-                className="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                className="w-full bg-paper border border-line focus:border-cobalt rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-ink tabular-nums outline-none"
               />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono text-muted font-bold pointer-events-none">
                 mm
               </span>
             </div>
             <button
               type="button"
               onClick={onCloseInlineLengthOverlay}
-              className="p-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0"
+              className="p-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white cursor-pointer shrink-0"
             >
               <Check className="w-4 h-4" />
             </button>
@@ -807,14 +807,14 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                 key={step}
                 type="button"
                 onClick={() => onStepInlineLength(step)}
-                className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold tabular-nums cursor-pointer"
+                className="py-1 rounded bg-raised hover:bg-sunken text-ink font-mono text-xs font-bold tabular-nums cursor-pointer"
               >
                 {step > 0 ? `+${step}` : step}
               </button>
             ))}
           </div>
 
-          <div className="pt-1 border-t border-slate-800/80 grid grid-cols-4 gap-1">
+          <div className="pt-1 border-t border-line grid grid-cols-4 gap-1">
             {(
               [
                 { value: 'leg', label: 'Leg' },
@@ -829,10 +829,10 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                   key={k.value}
                   type="button"
                   onClick={() => onChangeSegmentKind(inlineLengthOverlay.segIndex, k.value)}
-                  className={`py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                  className={`py-1 rounded text-xs font-bold cursor-pointer transition-colors ${
                     isCur
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                      ? 'bg-cobalt text-white'
+                      : 'bg-raised hover:bg-sunken text-ink-2'
                   }`}
                 >
                   {k.label}
@@ -853,16 +853,16 @@ export const ProfileCanvas2D: React.FC<Props> = ({
             top: `${inlineBendOverlay.topPx}px`,
             transform: 'translate(-50%, -100%) translateY(-14px)'
           }}
-          className="absolute z-40 w-52 rounded-xl bg-[#0b101d] border border-amber-500/70 shadow-2xl p-2.5 space-y-2"
+          className="absolute z-40 w-52 rounded-xl bg-surface border border-warning/30 shadow-none p-2.5 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-warning">
               Bend {inlineBendOverlay.bendIndex + 1} Angle
             </span>
             <button
               type="button"
               onClick={onCloseInlineBendOverlay}
-              className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+              className="text-muted hover:text-ink p-0.5 rounded cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -883,16 +883,16 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                     onCloseInlineBendOverlay();
                   }
                 }}
-                className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-white tabular-nums outline-none"
+                className="w-full bg-paper border border-line focus:border-warning rounded-lg pl-2.5 pr-8 py-1.5 font-mono text-sm font-bold text-ink tabular-nums outline-none"
               />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 font-bold pointer-events-none">
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono text-muted font-bold pointer-events-none">
                 deg
               </span>
             </div>
             <button
               type="button"
               onClick={onCloseInlineBendOverlay}
-              className="p-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white cursor-pointer shrink-0"
+              className="p-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white cursor-pointer shrink-0"
             >
               <Check className="w-4 h-4" />
             </button>
@@ -904,7 +904,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                 key={ang}
                 type="button"
                 onClick={() => onSelectInlineBendPreset(ang)}
-                className="py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[10px] font-bold cursor-pointer"
+                className="py-1 rounded bg-raised hover:bg-sunken text-ink font-mono text-xs font-bold cursor-pointer"
               >
                 {ang === 0 ? 'Hem' : `${ang}°`}
               </button>
@@ -916,20 +916,20 @@ export const ProfileCanvas2D: React.FC<Props> = ({
       {/* CALIBRATED SCALE BAR HUD (BOTTOM-LEFT) */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2.5 left-2.5 z-20 pointer-events-none bg-[#0b101d]/90 border border-slate-800 px-2.5 py-1.5 rounded-lg shadow-lg flex flex-col gap-1"
+        className="absolute bottom-2.5 left-2.5 z-20 pointer-events-none bg-surface border border-line px-2.5 py-1.5 rounded-lg shadow-none flex flex-col gap-1"
       >
-        <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
-          <span className="font-bold text-slate-100">{scaleBar.label}</span>
-          <span className={scaleBar.isCalibratedFixed ? 'text-sky-400 font-bold' : 'text-slate-400'}>
+        <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+          <span className="font-bold text-ink">{scaleBar.label}</span>
+          <span className={scaleBar.isCalibratedFixed ? 'text-cobalt font-bold' : 'text-muted'}>
             {scaleBar.ratioLabel}
           </span>
         </div>
         <div
-          className="relative h-1.5 border-x border-b border-sky-400"
+          className="relative h-1.5 border-x border-b border-cobalt"
           style={{ width: `${clampedBarWidthPx}px` }}
         >
           <div
-            className="absolute left-1/2 top-0 bottom-0 w-px bg-sky-500/50"
+            className="absolute left-1/2 top-0 bottom-0 w-px bg-cobalt-tint"
             aria-hidden="true"
           />
         </div>
@@ -938,38 +938,38 @@ export const ProfileCanvas2D: React.FC<Props> = ({
       {/* FLOATING VIEWPORT ZOOM / FIT HUD (BOTTOM-RIGHT) */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-slate-900/95 border border-slate-800 p-1 rounded-xl shadow-xl"
+        className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-surface border border-line p-1 rounded-xl shadow-none"
       >
         <button
           type="button"
           onClick={() => onZoom(1.25)}
-          className="p-1.5 sm:p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 sm:p-2 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer"
           title="Zoom Out (−)"
           aria-label="Zoom Out"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
 
-        <span className="font-mono text-[11px] font-bold text-slate-200 px-1 min-w-9 text-center tabular-nums">
+        <span className="font-mono text-[11px] font-bold text-ink px-1 min-w-9 text-center tabular-nums">
           {zoomPercent}%
         </span>
 
         <button
           type="button"
           onClick={() => onZoom(0.8)}
-          className="p-1.5 sm:p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 sm:p-2 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer"
           title="Zoom In (+)"
           aria-label="Zoom In"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
 
-        <div className="h-4 w-px bg-slate-800 mx-0.5" />
+        <div className="h-4 w-px bg-raised mx-0.5" />
 
         <button
           type="button"
           onClick={onFitToProfile}
-          className="p-1.5 sm:p-2 text-sky-400 hover:text-sky-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 sm:p-2 text-cobalt hover:text-cobalt hover:bg-raised rounded-lg transition-colors cursor-pointer"
           title="Fit Entire Profile (F key)"
           aria-label="Fit Profile"
         >
@@ -979,7 +979,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         <button
           type="button"
           onClick={onResetView}
-          className="p-1.5 sm:p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 sm:p-2 text-muted hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer"
           title="Reset View"
           aria-label="Reset View"
         >

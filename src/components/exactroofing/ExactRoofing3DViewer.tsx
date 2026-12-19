@@ -1635,7 +1635,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold">Source sheets</span>
-            <span className="text-[10px] text-muted">Hatched = reused</span>
+            <span className="text-xs text-muted">Hatched = reused</span>
           </div>
           {(!offcutPlan || offcutPlan.sheets.length === 0) && (
             <div className="mt-1 text-muted">No offcut plan yet. Run the take-off first.</div>
@@ -1677,7 +1677,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 ))
             )}
           </div>
-          <div className="mt-1.5 text-[10px] text-muted">
+          <div className="mt-1.5 text-xs text-muted">
             Select a roof face or wall face to highlight its sheet, face and wall face.
           </div>
         </div>

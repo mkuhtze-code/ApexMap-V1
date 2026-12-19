@@ -55,6 +55,13 @@ import {
   syncPlanesWithEaveHeightConstraints
 } from './exactRoofingEngine';
 import { buildOrderPack, buildRoofBillOfMaterials } from './exactRoofingBomBridge';
+import type { OffcutConfig } from '../types/offcutPlan';
+import {
+  buildRoofOffcutLayout,
+  hasOffcutEngineGeometry,
+  markOffcutFallback
+} from './offcutPlan/roofAdapter';
+import { getCachedOffcutConfig } from './offcutPlan/settings';
 import { assignStandardFlashings } from './flashingRules';
 import { evaluateTakeoffCompleteness } from './takeoffCompleteness';
 
@@ -1280,6 +1287,11 @@ export function ensureLayout(
     defaultPitchDeg?: number;
     preserveUserDeleted?: boolean;
     maxInflationRatio?: number;
+    /** Optional override for the shared offcut engine settings. */
+    offcutConfig?: OffcutConfig;
+    offcutProfileKey?: string;
+    offcutMaterialKey?: string;
+    offcutGaugeKey?: string;
   }
 ): {
   state: RoofPipelineState;
@@ -1319,13 +1331,44 @@ export function ensureLayout(
     };
   }
 
-  const layout = generateCuttingLayout(cleanPlanes, params.sheetSpec, {
+  const sheetOrderMode: SheetOrderMode = params.sheetOrderMode ?? 'practical';
+  const baseLayout = generateCuttingLayout(cleanPlanes, params.sheetSpec, {
     startPlaneId: params.startPlaneId,
     startEdgeId: params.startEdgeId,
     assets: params.assets,
     pitchBreaks: params.pitchBreaks,
-    sheetOrderMode: params.sheetOrderMode ?? 'practical'
+    sheetOrderMode
   });
+
+  // Shared offcut engine: the only sheet assignment path when it is on.
+  const offcutConfig = params.offcutConfig ?? getCachedOffcutConfig();
+  let layout: LayoutResult;
+  if (!offcutConfig.enabled) {
+    layout = markOffcutFallback(
+      baseLayout,
+      'Offcut engine is switched off in Company settings. Showing today\'s layout.'
+    );
+  } else if (!hasOffcutEngineGeometry(baseLayout, cleanPlanes)) {
+    layout = markOffcutFallback(
+      baseLayout,
+      'Offcut engine skipped: the layout has no face geometry to pack. Showing today\'s layout.'
+    );
+  } else {
+    try {
+      layout = buildRoofOffcutLayout(baseLayout, cleanPlanes, params.sheetSpec, {
+        sheetOrderMode,
+        config: offcutConfig,
+        profileKey: params.offcutProfileKey,
+        materialKey: params.offcutMaterialKey,
+        gaugeKey: params.offcutGaugeKey
+      });
+    } catch (err) {
+      layout = markOffcutFallback(
+        baseLayout,
+        `Offcut engine could not pack this roof (${err instanceof Error ? err.message : 'unknown error'}). Showing today's layout.`
+      );
+    }
+  }
 
   return {
     state: {

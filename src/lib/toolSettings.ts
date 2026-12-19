@@ -1,5 +1,7 @@
 import type { CompanySettings } from './companySettings';
 import type { CommercialSettings } from './commercial';
+import type { OffcutConfig } from '../types/offcutPlan';
+import { DEFAULT_OFFCUT_CONFIG, normalizeOffcutConfig, validateOffcutConfig } from '../utils/offcutPlan/config';
 
 /**
  * Per-tool defaults stored inside the existing company_settings JSONB row.
@@ -33,6 +35,8 @@ export interface ToolSettings {
     variationPrefix: string;
     variationNext: number;
   };
+  /** Shared offcut sheet plan settings (roof, walls and flat stock). */
+  offcut: OffcutConfig;
 }
 
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
@@ -62,7 +66,8 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
     invoiceNext: 1000,
     variationPrefix: 'VO-',
     variationNext: 1000
-  }
+  },
+  offcut: DEFAULT_OFFCUT_CONFIG
 };
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -101,6 +106,7 @@ export function normalizeToolSettings(input?: unknown): ToolSettings {
   const ordering = (raw.ordering || {}) as Partial<ToolSettings['ordering']>;
   const crm = (raw.crm || {}) as Partial<ToolSettings['crm']>;
   const numbering = (raw.numbering || {}) as Partial<ToolSettings['numbering']>;
+  const offcut = raw.offcut;
 
   return {
     quoting: {
@@ -181,7 +187,8 @@ export function normalizeToolSettings(input?: unknown): ToolSettings {
           999999
         )
       )
-    }
+    },
+    offcut: normalizeOffcutConfig(offcut)
   };
 }
 
@@ -295,5 +302,6 @@ export function validateToolSettings(tools: ToolSettings): string[] {
   if (!Number.isFinite(tools.numbering.variationNext) || tools.numbering.variationNext < 1) {
     errors.push('Next variation number must be 1 or higher.');
   }
+  errors.push(...validateOffcutConfig(tools.offcut));
   return errors;
 }

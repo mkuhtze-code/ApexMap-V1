@@ -1,0 +1,374 @@
+/**
+ * Roof adapter for the shared offcut plan engine.
+ *
+ * Geometry and the cut list still come from exactRoofingEngine. This adapter
+ * takes each required piece from the generated layout and re-assigns where it
+ * is cut from, using the shared pool. It returns a LayoutResult with the same
+ * shape, plus an offcutPlan summary for the screens.
+ */
+
+import type {
+  CutPiece,
+  LayoutResult,
+  ParentSheet,
+  RoofPlane,
+  SheetOrderMode,
+  SheetSpec
+} from '../../types/exactRoofing';
+import type { OffcutConfig, OffcutPlanSummary } from '../../types/offcutPlan';
+import {
+  OFFCUT_ENGINE_VERSION,
+  buildFaceColumnPiece,
+  newSheetPiece,
+  pieceExtent,
+  planOffcuts,
+  type OffcutNeedInput,
+  type PiecePoly
+} from './engine';
+import {
+  OFFCUT_FLASHING_NOTICE,
+  OFFCUT_PLAN_LIMITS,
+  resolveProfileRule
+} from './config';
+
+export interface RoofOffcutAdapterOptions {
+  sheetOrderMode: SheetOrderMode;
+  config: OffcutConfig;
+  profileKey?: string;
+  materialKey?: string;
+  gaugeKey?: string;
+}
+
+function rectPiece(lengthMm: number, widthMm: number): PiecePoly {
+  return newSheetPiece(lengthMm, widthMm);
+}
+
+function pieceFromLayout(
+  basePoly: RoofPlane['developedPolygon'],
+  colIndex: number,
+  coverWidthMm: number,
+  pieceWidthMm: number,
+  pieceLengthMm: number,
+  overhangMm: number,
+  underlapSide: 'left' | 'right'
+): PiecePoly {
+  if (basePoly && basePoly.length >= 3 && pieceWidthMm > 1) {
+    const derived = buildFaceColumnPiece(
+      basePoly.map((p) => ({ x: p.x, y: p.y })),
+      colIndex,
+      coverWidthMm,
+      pieceWidthMm,
+      overhangMm,
+      underlapSide
+    );
+    const ext = pieceExtent(derived);
+    // Use the true clipped shape only when it agrees with the cut list length.
+    if (Math.abs(ext - pieceLengthMm) <= Math.max(60, pieceLengthMm * 0.06)) {
+      return derived;
+    }
+  }
+  return rectPiece(pieceLengthMm, pieceWidthMm);
+}
+
+export function hasOffcutEngineGeometry(base: LayoutResult, planes: RoofPlane[]): boolean {
+  if (!base.pieces || base.pieces.length === 0) return false;
+  const ids = new Set((base.effectivePlanes && base.effectivePlanes.length > 0 ? base.effectivePlanes : planes).map((p) => p.id));
+  return base.pieces.every((pc) => ids.has(pc.targetPlaneId));
+}
+
+export function buildRoofOffcutLayout(
+  base: LayoutResult,
+  planes: RoofPlane[],
+  sheetSpec: SheetSpec,
+  options: RoofOffcutAdapterOptions
+): LayoutResult {
+  const coverWidthMm = Math.round((sheetSpec.coverWidth || 0.762) * 1000);
+  const maxLengthMm = Math.round((sheetSpec.maxLength || 6) * 1000);
+  const effectivePlanes =
+    base.effectivePlanes && base.effectivePlanes.length > 0 ? base.effectivePlanes : planes;
+  const planeById = new Map<string, RoofPlane>();
+  effectivePlanes.forEach((p) => planeById.set(p.id, p));
+  const sectionByPlane = new Map(base.sections.map((s) => [s.planeId, s]));
+  const profileKey = options.profileKey || 'corrugate_762';
+  const rule = resolveProfileRule(options.config, profileKey);
+  const overhangMm = options.config.overhangMm;
+  const stockLengthsMm = rule.stockLengthsMm || [];
+  const symmetric = rule.symmetric === true;
+
+  const needs: OffcutNeedInput[] = [];
+  const templateByNeed = new Map<string, CutPiece>();
+  const planeOrder = new Map<string, number>();
+  effectivePlanes.forEach((p, i) => planeOrder.set(p.id, i));
+
+  const piecesByPlane = new Map<string, CutPiece[]>();
+  base.pieces.forEach((pc) => {
+    const list = piecesByPlane.get(pc.targetPlaneId) || [];
+    list.push(pc);
+    piecesByPlane.set(pc.targetPlaneId, list);
+  });
+
+  base.pieces.forEach((pc, idx) => {
+    const plane = planeById.get(pc.targetPlaneId);
+    if (!plane) return;
+    const colIndex = pc.colIndex && pc.colIndex > 0 ? Math.floor(pc.colIndex) : idx + 1;
+    const pieceWidthMm = Math.max(1, Math.round((pc.width || sheetSpec.coverWidth || 0.762) * 1000));
+    const pieceLengthMm = Math.max(1, Math.round((pc.length || 0) * 1000));
+    const underlapSide = plane.underlapSide === 'right' ? 'right' : 'left';
+    const direction = underlapSide === 'right' ? 'RTL' : 'LTR';
+    const poly = pieceFromLayout(
+      plane.developedPolygon,
+      colIndex,
+      coverWidthMm,
+      pieceWidthMm,
+      pieceLengthMm,
+      overhangMm,
+      underlapSide
+    );
+    const needId = `${plane.code || plane.id}-${colIndex}-${idx}`;
+    const section = sectionByPlane.get(plane.id);
+    const faceName = section?.name || plane.name || plane.code || plane.id;
+    const faceCode = section?.code || plane.code || plane.id;
+    // Material, gauge and profile must match. Direction and lap edge are checked
+    // by the rib edges in the polygon fit (and by the turn rule for symmetric sheets).
+    const poolKey = [
+      options.materialKey || 'default-material',
+      options.gaugeKey || 'default-gauge',
+      profileKey
+    ].join('|');
+    needs.push({
+      id: needId,
+      faceId: plane.id,
+      faceCode,
+      faceName,
+      faceColor: section?.color || plane.color || '#2563eb',
+      faceSequence: section?.sequenceIndex ?? planeOrder.get(plane.id) ?? 0,
+      colIndex,
+      polygon: poly,
+      drawing: poly,
+      direction,
+      poolKey,
+      groupKey: `${plane.levelId || 'level'}|${Math.round((plane.slopeLength || 0) * 1000)}`,
+      template: undefined
+    });
+    templateByNeed.set(needId, pc);
+  });
+
+  const result = planOffcuts(needs, {
+    coverWidthMm,
+    maxLengthMm,
+    sheetOrderMode: options.sheetOrderMode,
+    config: options.config,
+    profileKey: options.profileKey,
+    materialKey: options.materialKey,
+    stockLengthsMm,
+    symmetric,
+    practicalStepMm: 10
+  });
+
+  // ---- project to LayoutResult ----
+  const parents: ParentSheet[] = [];
+  const cutPieces: CutPiece[] = [];
+  const placedByParent = new Map<string, typeof result.pieces>();
+  result.pieces.forEach((p) => {
+    const list = placedByParent.get(p.parentSheetId) || [];
+    list.push(p);
+    placedByParent.set(p.parentSheetId, list);
+  });
+
+  for (const sh of result.sheets) {
+    const placedList = placedByParent.get(sh.id) || [];
+    const parentPieces: CutPiece[] = placedList.map((p) => {
+      const template = templateByNeed.get(p.need.id);
+      const plane = planeById.get(p.need.faceId);
+      const orientation: CutPiece['orientation'] = p.rotated ? 'flipped180' : 'normal';
+      const cp: CutPiece = {
+        id: `pc-${p.need.id}`,
+        parentSheetId: sh.id,
+        length: +(p.lengthMm / 1000).toFixed(3),
+        width: +(p.widthMm / 1000).toFixed(3),
+        cutFrom: +(p.cutFromMm / 1000).toFixed(3),
+        orientation,
+        targetPlaneId: p.need.faceId,
+        placement: {
+          origin: { x: +(p.cutFromMm / 1000).toFixed(3), y: 0 },
+          rotation: p.rotated ? 180 : 0,
+          flipped: p.rotated
+        },
+        underlapSide: plane?.underlapSide || 'left',
+        facetName: p.need.faceName,
+        colIndex: p.need.colIndex,
+        minV: template?.minV,
+        maxV: template?.maxV,
+        splitFromAssetId: template?.splitFromAssetId,
+        note: p.note
+      };
+      cutPieces.push(cp);
+      return cp;
+    });
+    const remainingArea = Math.max(0, sh.orderedAreaMm2 - sh.usedAreaMm2);
+    parents.push({
+      id: sh.id,
+      sheetNumber: sh.sheetNumber,
+      length: +(sh.lengthMm / 1000).toFixed(3),
+      color: sh.color,
+      pieces: parentPieces,
+      remaining: +(remainingArea / Math.max(1, sh.widthMm) / 1000).toFixed(3),
+      utilization: sh.orderedAreaMm2 > 0 ? +(sh.usedAreaMm2 / sh.orderedAreaMm2).toFixed(4) : 0
+    });
+  }
+  parents.sort((a, b) => a.sheetNumber - b.sheetNumber);
+
+  const pieceCountByPlane = new Map<string, number>();
+  const reusedByPlane = new Map<string, number>();
+  cutPieces.forEach((pc) => {
+    pieceCountByPlane.set(pc.targetPlaneId, (pieceCountByPlane.get(pc.targetPlaneId) || 0) + 1);
+    if (pc.orientation === 'flipped180') {
+      reusedByPlane.set(pc.targetPlaneId, (reusedByPlane.get(pc.targetPlaneId) || 0) + 1);
+    }
+  });
+  // Pieces placed from a kept offcut without a rotation are still reuse.
+  const reusedIds = new Set(result.pieces.filter((p) => p.fromOffcut).map((p) => p.need.id));
+  const reusedCountByPlane = new Map<string, number>();
+  result.pieces.forEach((p) => {
+    if (reusedIds.has(p.need.id)) {
+      reusedCountByPlane.set(p.need.faceId, (reusedCountByPlane.get(p.need.faceId) || 0) + 1);
+    }
+  });
+  const keptByPlane = new Map<string, number>();
+  result.offcuts.forEach((o) => {
+    if (o.outcome !== 'scrap') {
+      keptByPlane.set(o.faceCode, (keptByPlane.get(o.faceCode) || 0) + 1);
+    }
+  });
+
+  const sections = base.sections.map((s) => ({
+    ...s,
+    sheetCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
+    offcutsReused: reusedCountByPlane.get(s.planeId) ?? 0,
+    offcutsProduced: keptByPlane.get(s.code) ?? s.offcutsProduced ?? 0,
+    pairingNote:
+      (reusedCountByPlane.get(s.planeId) ?? 0) > 0
+        ? `Shared pool: ${reusedCountByPlane.get(s.planeId)} reused offcuts from any matching face`
+        : s.pairingNote
+  }));
+
+  const totalOrderedMetres = +(result.totalOrderedMm / 1000).toFixed(3);
+  const totalOrderedArea = +result.sheets
+    .reduce((sum, sh) => sum + (sh.lengthMm * sh.widthMm) / 1_000_000, 0)
+    .toFixed(3);
+  const roofArea = +(result.roofAreaMm2 / 1_000_000).toFixed(3);
+  const wastePercent =
+    totalOrderedArea > 0 ? +(((totalOrderedArea - roofArea) / totalOrderedArea) * 100).toFixed(1) : 0;
+  const savedMetres = +(result.pieces.reduce((sum, p) => {
+    // One sheet per piece when no offcut reuse is allowed.
+    const own = Math.ceil(pieceExtent(p.need.polygon) / 10) * 10;
+    return sum + own;
+  }, 0) / 1000 - totalOrderedMetres).toFixed(3);
+  const savedSafe = Math.max(0, savedMetres);
+  const oldRate =
+    base.savedMetres > 0 && base.dollarValueSavedNZD > 0
+      ? base.dollarValueSavedNZD / base.savedMetres
+      : 21.5;
+  const totalOffcutsReused = result.reusedPieceCount;
+
+  const placementMap = effectivePlanes.map((plane) => {
+    const list = result.pieces
+      .filter((p) => p.need.faceId === plane.id)
+      .map((p) => {
+        const sh = result.sheets.find((s) => s.id === p.parentSheetId);
+        return {
+          pieceId: `pc-${p.need.id}`,
+          parentId: p.parentSheetId,
+          parentSheetNumber: p.parentSheetNumber,
+          length: +(p.lengthMm / 1000).toFixed(3),
+          isOffcut: p.fromOffcut,
+          orientation: (p.rotated ? 'flipped180' : 'normal') as CutPiece['orientation'],
+          note: p.note,
+          color: sh?.color || '#2563eb'
+        };
+      });
+    return {
+      planeId: plane.id,
+      planeName: plane.name,
+      pieces: list
+    };
+  });
+
+  const offcutPlan: OffcutPlanSummary = {
+    mode: 'engine',
+    engineVersion: OFFCUT_ENGINE_VERSION,
+    sheetOrderMode: options.sheetOrderMode,
+    sheetsUsed: result.sheets.length,
+    sheetsWithoutReuse: base.parents.length,
+    sheetsSaved: base.parents.length - result.sheets.length,
+    wastePercent,
+    roofAreaM2: roofArea,
+    orderedAreaM2: totalOrderedArea,
+    reusedPieceCount: result.reusedPieceCount,
+    keptOffcutCount: result.keptOffcutCount,
+    scrapCount: result.scrapCount,
+    sheets: result.sheets,
+    offcuts: result.offcuts,
+    balance: result.balance,
+    sheetColorByFace: result.sheets.reduce((acc, sh) => {
+      sh.pieces.forEach((pc) => {
+        if (pc.faceId) acc[pc.faceId] = sh.color;
+      });
+      return acc;
+    }, {} as Record<string, string>),
+    flashingNotice: OFFCUT_FLASHING_NOTICE,
+    limits: [...OFFCUT_PLAN_LIMITS, ...result.warnings]
+  };
+
+  const merged: LayoutResult = {
+    ...base,
+    sheetOrderMode: options.sheetOrderMode,
+    parents,
+    pieces: cutPieces,
+    sections,
+    wastePercent,
+    totalOrderedArea,
+    totalRoofArea: roofArea,
+    totalOrderedMetres,
+    totalOffcutsReused,
+    savedMetres: savedSafe,
+    dollarValueSavedNZD: +(savedSafe * oldRate).toFixed(2),
+    placementMap,
+    offcutPlan
+  };
+  return merged;
+}
+
+/** A fallback layout carries a plain marker so the screens can show it. */
+export function markOffcutFallback(base: LayoutResult, reason: string): LayoutResult {
+  const summary: OffcutPlanSummary = {
+    mode: 'fallback',
+    fallbackReason: reason,
+    engineVersion: OFFCUT_ENGINE_VERSION,
+    sheetOrderMode: base.sheetOrderMode || 'practical',
+    sheetsUsed: base.parents.length,
+    sheetsWithoutReuse: base.parents.length,
+    sheetsSaved: 0,
+    wastePercent: base.wastePercent,
+    roofAreaM2: base.totalRoofArea,
+    orderedAreaM2: base.totalOrderedArea,
+    reusedPieceCount: base.totalOffcutsReused,
+    keptOffcutCount: 0,
+    scrapCount: 0,
+    sheets: [],
+    offcuts: [],
+    balance: {
+      orderedAreaMm2: 0,
+      usedAreaMm2: 0,
+      keptAreaMm2: 0,
+      scrapAreaMm2: 0,
+      kerfAreaMm2: 0,
+      ok: true,
+      driftMm2: 0
+    },
+    sheetColorByFace: {},
+    flashingNotice: OFFCUT_FLASHING_NOTICE,
+    limits: [...OFFCUT_PLAN_LIMITS]
+  };
+  return { ...base, offcutPlan: summary };
+}

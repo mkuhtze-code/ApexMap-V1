@@ -35,6 +35,7 @@ import {
   X
 } from 'lucide-react';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
+import { OffcutPlanPanel } from './OffcutPlanPanel';
 
 interface Props {
   layout: LayoutResult;
@@ -2937,6 +2938,9 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
           </div>
         </div>
       )}
+      <div className="p-2">
+        <OffcutPlanPanel layout={layout} compact />
+      </div>
     </>
   );
 };

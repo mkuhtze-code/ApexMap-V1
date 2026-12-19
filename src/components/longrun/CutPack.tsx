@@ -27,6 +27,9 @@ import {
   Th
 } from '../../ui/primitives';
 import { StatusChip } from '../../ui/primitives';
+import { OffcutPlanPanel } from '../exactroofing/OffcutPlanPanel';
+import type { OffcutPlanSummary } from '../../types/offcutPlan';
+import type { LayoutResult } from '../../types/exactRoofing';
 import {
   Check,
   Copy,
@@ -45,6 +48,8 @@ interface Props {
   profileKey: LongRunProfileKey;
   gauge: string;
   colorName: string;
+  /** Shared offcut plan for the job, when one is saved for this job. */
+  offcutPlan?: OffcutPlanSummary | null;
 }
 
 const SHEET_CYCLE: LongRunSheetItem['status'][] = [
@@ -85,7 +90,8 @@ export const CutPack: React.FC<Props> = ({
   onUpdateFlashings,
   profileKey,
   gauge,
-  colorName
+  colorName,
+  offcutPlan
 }) => {
   const [activeView, setActiveView] = useState<'sheets' | 'flashings'>('sheets');
   const [selectedFacetId, setSelectedFacetId] = useState<string>('all');
@@ -244,6 +250,11 @@ export const CutPack: React.FC<Props> = ({
   return (
     <Card padded={false} className="overflow-visible">
       <div className="p-3 md:p-4">
+        {offcutPlan ? (
+          <div className="mb-3">
+            <OffcutPlanPanel layout={{ offcutPlan } as LayoutResult} compact />
+          </div>
+        ) : null}
         <CardHeader
           className="mb-3"
           title="Cut pack"

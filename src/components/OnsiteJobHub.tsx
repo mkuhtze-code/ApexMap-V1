@@ -1234,6 +1234,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
           profileKey={longRunProfileKey}
           gauge={longRunGauge}
           colorName={longRunColor}
+          offcutPlan={(selectedProject as any)?.roofPlanModel?.layout?.offcutPlan ?? null}
         />
       )}
 

@@ -3,7 +3,7 @@ import { WallCladdingType } from '../../../types/exactRoofing';
 
 export type Roof3DProfileKey = 'corrugate' | 'trapezoidal' | 'standing_seam';
 
-export type Roof3DShadingMode = 'studio_finish' | 'facet_zones' | 'wireframe';
+export type Roof3DShadingMode = 'studio_finish' | 'facet_zones' | 'sheet_sources' | 'wireframe';
 
 export type Roof3DLightingMode = 'day' | 'overcast' | 'dusk' | 'night';
 

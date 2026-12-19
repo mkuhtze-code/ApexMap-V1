@@ -1355,13 +1355,22 @@ export function ensureLayout(
     );
   } else {
     try {
-      layout = buildRoofOffcutLayout(baseLayout, cleanPlanes, params.sheetSpec, {
+      const engineLayout = buildRoofOffcutLayout(baseLayout, cleanPlanes, params.sheetSpec, {
         sheetOrderMode,
         config: offcutConfig,
         profileKey: params.offcutProfileKey,
         materialKey: params.offcutMaterialKey,
         gaugeKey: params.offcutGaugeKey
       });
+      // Hard rule: never buy more sheets than today's layout in this mode.
+      if (engineLayout.parents.length > baseLayout.parents.length) {
+        layout = markOffcutFallback(
+          baseLayout,
+          `Offcut engine needed ${engineLayout.parents.length} sheets against today's ${baseLayout.parents.length} in ${sheetOrderMode} mode. Showing today's layout.`
+        );
+      } else {
+        layout = engineLayout;
+      }
     } catch (err) {
       layout = markOffcutFallback(
         baseLayout,

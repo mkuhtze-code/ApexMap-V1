@@ -486,38 +486,50 @@ export function chooseSheetLength(
  */
 export function shortestNestLength(
   N: PiecePoly,
-  later: Array<{ need: OffcutNeedInput; poly: PiecePoly }>,
+  later: Array<{ need: OffcutNeedInput; poly: PiecePoly; ownSheetLen?: number }>,
   W: number,
   maxLen: number,
   opts: OffcutPlanOptions,
-  startLen: number
-): { lengthMm: number; saving: number; laterIndex: number } | null {
+  startLen: number,
+  candidateLengths?: number[]
+): { lengthMm: number; saving: number; laterIndex: number; pack: 'lo' | 'hi' } | null {
   const base = Math.ceil(startLen / 10) * 10;
-  let best: { lengthMm: number; saving: number; laterIndex: number } | null = null;
+  let best: { lengthMm: number; saving: number; laterIndex: number; pack: 'lo' | 'hi' } | null = null;
+  const minLen = Math.max(base, Math.ceil(pieceExtent(N) / 10) * 10);
+  const candidates: number[] = candidateLengths
+    ? Array.from(new Set(candidateLengths.map((n) => Math.round(n))))
+        .filter((n) => n >= minLen - TOL && n <= maxLen + TOL)
+        .sort((a, b) => a - b)
+    : (() => {
+        const out: number[] = [];
+        for (let L = minLen; L <= maxLen; L += 10) out.push(L);
+        return out;
+      })();
   for (let li = 0; li < later.length; li++) {
     const M = later[li].poly;
-    const laterOwn = roundNeedLength(pieceExtent(M), opts);
-    // Try lengths from just above base up to maxLen in 10 mm steps.
-    for (let L = Math.max(base, Math.ceil(pieceExtent(N) / 10) * 10); L <= maxLen; L += 10) {
+    const laterOwn = later[li].ownSheetLen ?? roundNeedLength(pieceExtent(M), opts);
+    for (const L of candidates) {
       const O = newSheetPiece(L, W);
-      const f = fitPiece(N, O);
-      if (!f) continue;
-      const rems = cutPiece(N, O, f, opts.config.kerfMm, W);
-      let fits = false;
-      for (const R of rems) {
-        if (pieceMaxThickness(R) < Math.min(opts.config.minKeepMm, pieceExtent(M)) - TOL) continue;
-        const tries: PiecePoly[] = [M];
-        if (opts.symmetric) tries.push(rot180(M, W));
-        for (const T of tries) {
-          if (fitPiece(T, R)) {
-            fits = true;
-            break;
-          }
+      const f0 = fitPiece(N, O);
+      if (!f0) continue;
+      let found: { pack: 'lo' | 'hi' } | null = null;
+      for (const pack of ['lo', 'hi'] as const) {
+        const f = { ...f0, dv: pack === 'hi' ? f0.hi : f0.lo };
+        const rems = cutPiece(N, O, f, opts.config.kerfMm, W);
+        // A fit in either the remnant or its 180 degree turn.
+        const fitsAny = rems.some((R) => {
+          if (pieceMaxThickness(R) < Math.min(opts.config.minKeepMm, pieceExtent(M)) - TOL) return false;
+          const variants: PiecePoly[] = [R];
+          if (opts.symmetric) variants.push(rot180(R, W));
+          return variants.some((V) => fitPiece(M, V) !== null);
+        });
+        if (fitsAny) {
+          found = { pack };
+          break;
         }
-        if (fits) break;
       }
-      if (fits) {
-        const added = L - base;
+      if (found) {
+        const added = L - Math.max(startLen, 0);
         const saving = laterOwn - added;
         if (
           saving > 1 &&
@@ -525,7 +537,7 @@ export function shortestNestLength(
             saving > best.saving + 1e-6 ||
             (Math.abs(saving - best.saving) <= 1e-6 && L < best.lengthMm))
         ) {
-          best = { lengthMm: L, saving, laterIndex: li };
+          best = { lengthMm: L, saving, laterIndex: li, pack: found.pack };
         }
         break;
       }
@@ -824,24 +836,34 @@ export function planOffcuts(
       continue;
     }
 
-    // 2. Open a new sheet.
+    // 2. Open a new sheet. Pick the length from the cut list: fewest sheets
+    // first, then least bought length, then simplest cuts.
     const laterExtents = order.slice(oi + 1).map((n) => pieceExtent(n.polygon));
     const practicalLength = practicalLengthByGroup.get(need.groupKey || 'all');
     const chosen = chooseSheetLength(needExt, opts, laterExtents, practicalLength);
     let L = chosen.lengthMm;
-    if (
-      opts.sheetOrderMode === 'optimized' &&
-      stockSet.length === 0 &&
-      !chosen.lookaheadWith
-    ) {
-      // Try a longer formed sheet only when a later piece fits in the remnant
-      // and the plan buys less length and fewer sheets.
-      const laterNeeds = order
-        .slice(oi + 1)
-        .map((n) => ({ need: n, poly: n.polygon }))
-        .filter((x) => pieceExtent(x.poly) <= maxLen + TOL);
-      const nest = shortestNestLength(N, laterNeeds, W, maxLen, opts, L);
-      if (nest && nest.lengthMm > L) L = nest.lengthMm;
+    let pack: 'lo' | 'hi' = 'lo';
+    const laterNeeds = order
+      .slice(oi + 1)
+      .map((n) => ({
+        need: n,
+        poly: n.polygon,
+        ownSheetLen:
+          opts.sheetOrderMode === 'practical'
+            ? practicalLengthByGroup.get(n.groupKey || 'all') ?? roundNeedLength(pieceExtent(n.polygon), opts)
+            : roundNeedLength(pieceExtent(n.polygon), opts)
+      }))
+      .filter((x) => pieceExtent(x.poly) <= maxLen + TOL);
+    const candidateLengths =
+      stockSet.length > 0
+        ? stockSet
+        : opts.sheetOrderMode === 'practical'
+        ? Array.from(practicalLengthByGroup.values())
+        : undefined;
+    const nest = shortestNestLength(N, laterNeeds, W, maxLen, opts, L, candidateLengths);
+    if (nest && nest.lengthMm >= L - TOL) {
+      L = Math.max(L, nest.lengthMm);
+      pack = nest.pack;
     }
     if (needExt > L + TOL) {
       warnings.push(
@@ -852,12 +874,13 @@ export function planOffcuts(
     const id = `parent-sheet-${sheetNumber}`;
     const color = sheetColor(sheetNumber);
     const O = newSheetPiece(L, W);
-    const f = fitPiece(N, O);
-    if (!f) {
+    const f0 = fitPiece(N, O);
+    if (!f0) {
       throw new Error(
         `Offcut engine: piece ${need.id} (${Math.round(N.u1 - N.u0)} x ${Math.round(needExt)} mm) does not fit a ${L} x ${W} mm sheet.`
       );
     }
+    const f = { ...f0, dv: pack === 'hi' ? f0.hi : f0.lo };
     const remnants = cutPiece(N, O, f, cfg.kerfMm, W);
     const sh: WorkingSheet = {
       id,
@@ -880,6 +903,7 @@ export function planOffcuts(
       color,
       polygonMm: sheetPoly.map((p) => ({ u: round1(p.u), v: round1(p.v) })),
       bbox: bboxOf(sheetPoly),
+      colIndex: need.colIndex,
       lengthMm: round1(pieceMaxThickness(N)),
       widthMm: round1(N.u1 - N.u0),
       fromOffcut: false,
@@ -943,6 +967,7 @@ export function planOffcuts(
       color: sheetColor(p.parentSheetNumber),
       polygonMm: p.polygonSheet.map((q) => ({ u: round1(q.u), v: round1(q.v) })),
       bbox: bboxOf(p.polygonSheet),
+      colIndex: p.need.colIndex,
       lengthMm: p.lengthMm,
       widthMm: p.widthMm,
       fromOffcut: p.fromOffcut,

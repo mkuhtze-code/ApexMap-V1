@@ -298,7 +298,11 @@ function run(needs: OffcutNeedInput[], over: Partial<OffcutConfig> = {}, extra: 
   }).layout!;
   assert.equal(off.offcutPlan?.mode, 'fallback', 'Switch off shows the fallback');
   assert.ok((off.offcutPlan?.fallbackReason || '').includes('switched off'), 'Fallback reason is plain');
-  assert.equal(off.parents.length, prac.parents.length, 'Golden rect job keeps the same sheet count as today');
+  assert.equal(off.parents.length, 40, 'Switch off keeps today\'s 40-sheet layout for the golden rect job');
+  assert.ok(
+    prac.parents.length <= off.parents.length,
+    'Golden rect job uses no more sheets than today\'s layout'
+  );
   console.log('✓ roof pipeline modes, rotation rule, fallback');
 }
 

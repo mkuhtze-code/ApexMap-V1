@@ -59,6 +59,9 @@ import {
   WALL_PROFILE_EVENT,
   resolveWallProfileForFacet
 } from '../../utils/wallProfileLibrary';
+import type { OffcutPlanSummary } from '../../types/offcutPlan';
+import type { SheetSourceOverlay } from './three/roofMeshBuilder';
+import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { BottomSheet } from '../../ui/primitives';
 import { UI_FOCUS_RING } from '../../ui/tokens';
@@ -90,6 +93,8 @@ interface Props {
   portalTitle?: string;
   /** Job name shown in the viewport title badge. */
   jobTitle?: string;
+  /** Shared offcut plan, used by the Sheets shading mode and legend. */
+  offcutPlan?: OffcutPlanSummary | null;
 }
 
 type CameraPreset = 'iso' | 'top' | 'north' | 'east' | 'south' | 'west';
@@ -277,7 +282,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   onSelectFlashingLine,
   portalMode = false,
   portalTitle,
-  jobTitle
+  jobTitle,
+  offcutPlan
 }) => {
   const [profileLibRev, setProfileLibRev] = useState(0);
   useEffect(() => {
@@ -289,6 +295,81 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   const mountRef = useRef<HTMLDivElement>(null);
 
   const [shadingMode, setShadingMode] = useState<Roof3DShadingMode>('studio_finish');
+  // Source-sheet overlay for the Sheets shading mode and its legend.
+  const wallSheetLayout = useMemo(() => {
+    if (shadingMode !== 'sheet_sources' || !wallPlan?.facets?.length) return null;
+    try {
+      return computeWallSheetLayout(wallPlan.facets);
+    } catch {
+      return null;
+    }
+    // profileLibRev re-reads profiles when they change.
+  }, [shadingMode, wallPlan, profileLibRev]);
+
+  const sheetSource: SheetSourceOverlay | null = useMemo(() => {
+    if (shadingMode !== 'sheet_sources') return null;
+    const roofFaceColor: Record<string, string> = { ...(offcutPlan?.sheetColorByFace || {}) };
+    const roofFaceReused: Record<string, boolean> = {};
+    const roofFaceBands: NonNullable<SheetSourceOverlay['roofFaceBands']> = {};
+    (offcutPlan?.sheets || []).forEach((sh) => {
+      sh.pieces.forEach((pc) => {
+        if (!roofFaceColor[pc.faceId]) roofFaceColor[pc.faceId] = sh.color;
+        if (pc.fromOffcut) roofFaceReused[pc.faceId] = true;
+        const list = roofFaceBands[pc.faceId] || [];
+        list.push({
+          colIndex: pc.colIndex || list.length + 1,
+          color: sh.color,
+          fromOffcut: pc.fromOffcut,
+          lengthMm: pc.lengthMm
+        });
+        roofFaceBands[pc.faceId] = list;
+      });
+    });
+    const wallFacetColor: Record<string, string> = {};
+    const wallFacetReused: Record<string, boolean> = {};
+    (wallSheetLayout?.faces || []).forEach((face) => {
+      const first = face.pieces.find((p) => p.sourceSheetColor);
+      if (first?.sourceSheetColor) wallFacetColor[face.faceId] = first.sourceSheetColor;
+      if (face.pieces.some((p) => p.isOffcut)) wallFacetReused[face.faceId] = true;
+    });
+    return {
+      roofFaceColor,
+      roofFaceReused,
+      roofFaceBands,
+      wallFacetColor,
+      wallFacetReused,
+      selectedSheetColor: null,
+      selectedSheetScope: null
+    };
+  }, [shadingMode, offcutPlan, wallSheetLayout]);
+
+  const selectedSheetColor = useMemo(() => {
+    if (!sheetSource) return null;
+    if (selectedPlaneId && sheetSource.roofFaceColor[selectedPlaneId]) {
+      return {
+        color: sheetSource.roofFaceColor[selectedPlaneId],
+        scope: 'roof' as const
+      };
+    }
+    if (selectedWallFacetId && sheetSource.wallFacetColor[selectedWallFacetId]) {
+      return {
+        color: sheetSource.wallFacetColor[selectedWallFacetId],
+        scope: 'wall' as const
+      };
+    }
+    return null;
+  }, [sheetSource, selectedPlaneId, selectedWallFacetId]);
+
+  // Highlight both the selected piece and every piece cut from its sheet.
+  const activeSheetSource: SheetSourceOverlay | null = useMemo(() => {
+    if (!sheetSource) return null;
+    return {
+      ...sheetSource,
+      selectedSheetColor: selectedSheetColor?.color || null,
+      selectedSheetScope: selectedSheetColor?.scope || null
+    };
+  }, [sheetSource, selectedSheetColor]);
+
   const [lightingMode, setLightingMode] = useState<Roof3DLightingMode>('day');
   const [envMode, setEnvMode] = useState<Roof3DEnvironmentMode>(() =>
     portalMode ? 'onsite' : 'studio'
@@ -1240,6 +1321,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       eaveHeightConflicts,
       wallFilterMode: activeWallFilter,
       shadingMode,
+      sheetSource: activeSheetSource,
       swatch: activeSwatch,
       profileKey,
       weathering: weatheringMode,
@@ -1289,6 +1371,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     eaveHeightConflicts,
     activeWallFilter,
     shadingMode,
+    activeSheetSource,
     activeSwatch,
     profileKey,
     weatheringMode,
@@ -1543,6 +1626,62 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Source-sheet legend: roof and wall pieces by parent sheet. */}
+      {shadingMode === 'sheet_sources' && (
+        <div
+          data-testid="sheet-source-legend"
+          className="absolute top-20 left-3 z-10 w-[min(17rem,calc(100%-5.5rem))] max-h-[38%] overflow-auto rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] text-ink shadow-none pointer-events-auto"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">Source sheets</span>
+            <span className="text-xs text-muted">Hatched = reused</span>
+          </div>
+          {(!offcutPlan || offcutPlan.sheets.length === 0) && (
+            <div className="mt-1 text-muted">No offcut plan yet. Run the take-off first.</div>
+          )}
+          {offcutPlan && offcutPlan.mode === 'fallback' && (
+            <div className="mt-1 text-warning">{offcutPlan.fallbackReason}</div>
+          )}
+          <div className="mt-1.5 space-y-0.5">
+            {(offcutPlan?.sheets || []).map((sh) => (
+              <div key={sh.id} className="flex items-center gap-1.5">
+                <span
+                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
+                  style={{ background: sh.color }}
+                />
+                <span className="font-mono tabular-nums">
+                  R{sh.sheetNumber} · {Math.round(sh.lengthMm)} mm
+                </span>
+                <span className="text-muted">
+                  {sh.pieces.length} pc
+                  {sh.pieces.some((p) => p.fromOffcut) ? ' · reused' : ''}
+                </span>
+              </div>
+            ))}
+            {(wallSheetLayout?.faces || []).map((face) =>
+              face.pieces
+                .filter((p) => p.sourceSheetColor)
+                .slice(0, 1)
+                .map((p) => (
+                  <div key={`w-${face.faceId}`} className="flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
+                      style={{ background: p.sourceSheetColor }}
+                    />
+                    <span className="font-mono tabular-nums">
+                      W{face.faceCode} · {Math.round(p.stockLengthMm)} mm
+                    </span>
+                    <span className="text-muted">wall</span>
+                  </div>
+                ))
+            )}
+          </div>
+          <div className="mt-1.5 text-xs text-muted">
+            Select a roof face or wall face to highlight its sheet, face and wall face.
+          </div>
+        </div>
+      )}
 
       {/* Top-Right Compass Rose */}
       <div
@@ -2010,6 +2149,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   [
                     { id: 'studio_finish', label: 'Shaded' },
                     { id: 'facet_zones', label: 'Faces' },
+                    { id: 'sheet_sources', label: 'Sheets' },
                     { id: 'wireframe', label: 'CAD' }
                   ] as const
                 ).map((mode) => (

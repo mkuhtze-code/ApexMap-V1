@@ -189,6 +189,40 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
     }));
   };
 
+  const updateToolOffcut = (
+    patch: Partial<CompanySettings['toolSettings']['offcut']>
+  ) => {
+    onChange((current) => ({
+      ...current,
+      toolSettings: {
+        ...current.toolSettings,
+        offcut: { ...current.toolSettings.offcut, ...patch }
+      }
+    }));
+  };
+
+  const updateOffcutProfile = (
+    key: string,
+    patch: Partial<CompanySettings['toolSettings']['offcut']['profiles'][string]>
+  ) => {
+    onChange((current) => {
+      const base = current.toolSettings.offcut.profiles[key] || {};
+      return {
+        ...current,
+        toolSettings: {
+          ...current.toolSettings,
+          offcut: {
+            ...current.toolSettings.offcut,
+            profiles: {
+              ...current.toolSettings.offcut.profiles,
+              [key]: { ...base, ...patch }
+            }
+          }
+        }
+      };
+    });
+  };
+
   const updateToolOrdering = (patch: Partial<CompanySettings['toolSettings']['ordering']>) => {
     onChange((current) => ({
       ...current,
@@ -397,6 +431,98 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             className={monoClass}
           />
         </FieldRow>
+        <SectionIntro>
+          Shared offcut plan. One pool serves roof faces, wall faces and flat stock. Flashings
+          never come from profiled roof offcuts. When the switch is off, the old sheet layout is
+          used and the screens show that it is active.
+        </SectionIntro>
+        <ToggleRow
+          label="Shared offcut engine"
+          help="On: the shared offcut engine picks every sheet. Off: today's layout is used and a fallback note shows on screen."
+          checked={tools.offcut.enabled}
+          onChange={(next) => updateToolOffcut({ enabled: next })}
+        />
+        <FieldRow label="Minimum keep length (mm)" help="Remnants shorter or narrower than this are scrap. Default 300 mm.">
+          <input
+            type="number"
+            min={0}
+            max={2000}
+            step={10}
+            value={tools.offcut.minKeepMm}
+            onChange={(event) => updateToolOffcut({ minKeepMm: Number(event.target.value) })}
+            className={monoClass}
+          />
+        </FieldRow>
+        <FieldRow label="Kerf per cut (mm)" help="Blade width lost on each cut. Default 3 mm.">
+          <input
+            type="number"
+            min={0}
+            max={30}
+            step={0.5}
+            value={tools.offcut.kerfMm}
+            onChange={(event) => updateToolOffcut({ kerfMm: Number(event.target.value) })}
+            className={monoClass}
+          />
+        </FieldRow>
+        <FieldRow label="End lap (mm)" help="Default sheet end lap used for offcut planning. Default 150 mm.">
+          <input
+            type="number"
+            min={0}
+            max={600}
+            step={10}
+            value={tools.offcut.endLapMm}
+            onChange={(event) => updateToolOffcut({ endLapMm: Number(event.target.value) })}
+            className={monoClass}
+          />
+        </FieldRow>
+        <FieldRow label="Eave overhang (mm)" help="Default eave overhang used for offcut planning. Default 50 mm.">
+          <input
+            type="number"
+            min={0}
+            max={300}
+            step={5}
+            value={tools.offcut.overhangMm}
+            onChange={(event) => updateToolOffcut({ overhangMm: Number(event.target.value) })}
+            className={monoClass}
+          />
+        </FieldRow>
+        {['corrugate_762', 'trapezoidal_5rib', 'standing_seam'].map((key) => {
+          const rule = tools.offcut.profiles[key] || {};
+          return (
+            <FieldRow
+              key={key}
+              label={`Stocked lengths for ${key} (mm, comma separated)`}
+              help="Leave blank to form each sheet to its cut length. A 180 degree turn is allowed only when the profile rule says the sheet may turn."
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  placeholder="Form to cut length"
+                  defaultValue={(rule.stockLengthsMm || []).join(', ')}
+                  onChange={(event) =>
+                    updateOffcutProfile(key, {
+                      stockLengthsMm: event.target.value
+                        .split(',')
+                        .map((v) => Math.round(Number(v.trim())))
+                        .filter((n) => Number.isFinite(n) && n >= 300)
+                    })
+                  }
+                  className={monoClass}
+                />
+                <label className="flex min-h-[44px] shrink-0 items-center gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={rule.symmetric === true}
+                    onChange={(event) =>
+                      updateOffcutProfile(key, { symmetric: event.target.checked })
+                    }
+                  />
+                  May turn 180°
+                </label>
+              </div>
+            </FieldRow>
+          );
+        })}
         <FieldRow
           label="Default profile"
           help="Sets the roof profile that new take-offs start with."

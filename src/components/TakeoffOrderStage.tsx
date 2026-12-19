@@ -57,6 +57,7 @@ import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
 import { orderInvoiceCostNZD } from '../utils/materialOrderCost';
 import { SupplierOrderInvoiceModal } from './SupplierOrderInvoiceModal';
+import { OffcutPlanPanel } from './exactroofing/OffcutPlanPanel';
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel';
 import {
   allocateServerNumber,
@@ -1041,6 +1042,8 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                 </section>
               </div>
             </div>
+
+            <OffcutPlanPanel layout={layout} compact />
 
             {(project.materialOrders || []).length > 0 ? (
               <section className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">

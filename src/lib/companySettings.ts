@@ -410,7 +410,16 @@ export function getDefaults(): CompanySettings {
         ...DEFAULT_TOOL_SETTINGS.crm,
         sources: [...DEFAULT_TOOL_SETTINGS.crm.sources]
       },
-      numbering: { ...DEFAULT_TOOL_SETTINGS.numbering }
+      numbering: { ...DEFAULT_TOOL_SETTINGS.numbering },
+      offcut: {
+        ...DEFAULT_TOOL_SETTINGS.offcut,
+        profiles: Object.fromEntries(
+          Object.entries(DEFAULT_TOOL_SETTINGS.offcut.profiles).map(([key, rule]) => [
+            key,
+            { ...rule, stockLengthsMm: [...(rule.stockLengthsMm || [])] }
+          ])
+        )
+      }
     }
   };
 }

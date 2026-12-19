@@ -347,6 +347,8 @@ export interface LayoutResult {
   startEdgeId?: string;
   installationSequence?: InstallationStep[];
   effectivePlanes?: RoofPlane[];
+  /** Shared offcut plan when the new engine is on, or a fallback note when it is off. */
+  offcutPlan?: import('./offcutPlan').OffcutPlanSummary;
   placementMap: {
     planeId: string;
     planeName: string;

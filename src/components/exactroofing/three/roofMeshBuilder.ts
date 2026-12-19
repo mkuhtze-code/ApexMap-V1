@@ -904,6 +904,22 @@ export function computeRoof3DBounds(
   return { minX, maxX, minY, maxY, midX, midY, midZ, maxZ, span };
 }
 
+export interface SheetSourceOverlay {
+  roofFaceColor: Record<string, string>;
+  roofFaceReused: Record<string, boolean>;
+  /** Per-face piece bands (column and sheet colour) for roof faces. */
+  roofFaceBands?: Record<
+    string,
+    Array<{ colIndex: number; color: string; fromOffcut: boolean; lengthMm: number }>
+  >;
+  wallFacetColor: Record<string, string>;
+  wallFacetReused: Record<string, boolean>;
+  /** Colour of the sheet selected through a face or a wall face. */
+  selectedSheetColor?: string | null;
+  /** Which family the selected sheet belongs to (roof or wall). */
+  selectedSheetScope?: 'roof' | 'wall' | null;
+}
+
 export function buildRoofSceneGroup(params: {
   outline: RoofOutline;
   skeleton: SkeletonLine[];
@@ -921,6 +937,8 @@ export function buildRoofSceneGroup(params: {
   eaveHeightConflicts?: EaveHeightConstraintConflict[];
   wallFilterMode?: WallFilterMode;
   shadingMode: Roof3DShadingMode;
+  /** Source-sheet view data: per-face sheet colour and reused flags. */
+  sheetSource?: SheetSourceOverlay | null;
   swatch: ColorsteelSwatch;
   profileKey?: Roof3DProfileKey;
   weathering?: Roof3DWeatheringMode;
@@ -948,6 +966,7 @@ export function buildRoofSceneGroup(params: {
     eaveHeightConflicts = [],
     wallFilterMode = 'all',
     shadingMode,
+    sheetSource,
     swatch,
     profileKey = 'trapezoidal',
     weathering = 'new',
@@ -1285,13 +1304,26 @@ export function buildRoofSceneGroup(params: {
     );
     trackGeo(slabGeom);
 
+    const isSheetView = shadingMode === 'sheet_sources' && Boolean(sheetSource);
     const selectTargetId = plane.parentPlaneId || plane.id;
-    const isSelected = Boolean(
+    const directSelected = Boolean(
       selectedPlaneId && (selectedPlaneId === plane.id || selectedPlaneId === selectTargetId)
     );
+    const faceSheetColor = isSheetView ? sheetSource?.roofFaceColor[plane.id] : undefined;
+    const sharesSelectedSheet = Boolean(
+      isSheetView &&
+        sheetSource?.selectedSheetScope !== 'wall' &&
+        sheetSource?.selectedSheetColor &&
+        faceSheetColor &&
+        faceSheetColor === sheetSource.selectedSheetColor
+    );
+    const isSelected = directSelected;
 
-    const faceColor =
-      shadingMode === 'facet_zones' ? plane.color || '#3b82f6' : swatch.hex;
+    const faceColor = isSheetView
+      ? faceSheetColor || '#64748b'
+      : shadingMode === 'facet_zones'
+      ? plane.color || '#3b82f6'
+      : swatch.hex;
 
     const isStudio = shadingMode === 'studio_finish';
     const isWeathered = weathering === 'weathered';
@@ -1309,10 +1341,101 @@ export function buildRoofSceneGroup(params: {
       0.85
     );
 
+    // Source-sheet view: paint piece columns in their sheet colour on an
+    // existing slab UV map. Reused pieces get a hatched overlay so they look
+    // different from new pieces. Mesh geometry is not changed.
+    let sheetMap: THREE.CanvasTexture | null = null;
+    if (isSheetView && faceSheetColor) {
+      const bands = sheetSource?.roofFaceBands?.[plane.id] || [];
+      const cols = bands.reduce((m, b) => Math.max(m, b.colIndex || 0), 0) || 1;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(64, cols * 32);
+      canvas.height = 256;
+      const g2 = canvas.getContext('2d');
+      if (g2) {
+        g2.fillStyle = faceSheetColor;
+        g2.fillRect(0, 0, canvas.width, canvas.height);
+        const byCol = new Map<number, typeof bands>();
+        bands.forEach((b) => {
+          const col = Math.max(1, b.colIndex || 1);
+          const list = byCol.get(col) || [];
+          list.push(b);
+          byCol.set(col, list);
+        });
+        for (let c = 1; c <= cols; c++) {
+          const list = (byCol.get(c) || []).slice().sort((a, b) => b.lengthMm - a.lengthMm);
+          const x0 = ((c - 1) / cols) * canvas.width;
+          const x1 = (c / cols) * canvas.width;
+          if (list.length === 0) continue;
+          const total = list.reduce((s, b) => s + Math.max(1, b.lengthMm), 0) || 1;
+          let y = 0;
+          list.forEach((b) => {
+            const h = Math.max(8, (Math.max(1, b.lengthMm) / total) * canvas.height);
+            g2.fillStyle = b.color || faceSheetColor;
+            g2.fillRect(x0 + 1, y, x1 - x0 - 2, h - 1);
+            if (b.fromOffcut) {
+              // Reused piece: light diagonal hatch.
+              g2.save();
+              g2.beginPath();
+              g2.rect(x0 + 1, y, x1 - x0 - 2, h - 1);
+              g2.clip();
+              g2.strokeStyle = 'rgba(255,255,255,0.55)';
+              g2.lineWidth = 2;
+              for (let d = -h; d < x1 - x0 + h; d += 7) {
+                g2.beginPath();
+                g2.moveTo(x0 + d, y + h);
+                g2.lineTo(x0 + d + h, y);
+                g2.stroke();
+              }
+              g2.restore();
+            }
+            g2.strokeStyle = 'rgba(15,23,42,0.35)';
+            g2.lineWidth = 1;
+            g2.strokeRect(x0 + 1, y + 0.5, x1 - x0 - 2, h - 1);
+            y += h;
+          });
+        }
+      }
+      sheetMap = new THREE.CanvasTexture(canvas);
+      sheetMap.colorSpace = THREE.SRGBColorSpace;
+      sheetMap.needsUpdate = true;
+      sheetMap.wrapS = THREE.ClampToEdgeWrapping;
+      sheetMap.wrapT = THREE.ClampToEdgeWrapping;
+      // The slab UVs are in metres; normalise them into the 0..1 texture.
+      const uvAttr = slabGeom.attributes.uv;
+      let uMin = Infinity;
+      let uMax = -Infinity;
+      let vMin = Infinity;
+      let vMax = -Infinity;
+      if (uvAttr) {
+        for (let i = 0; i < uvAttr.count; i++) {
+          const uu = uvAttr.getX(i);
+          const vv = uvAttr.getY(i);
+          if (uu < uMin) uMin = uu;
+          if (uu > uMax) uMax = uu;
+          if (vv < vMin) vMin = vv;
+          if (vv > vMax) vMax = vv;
+        }
+        const du = Math.max(1e-4, uMax - uMin);
+        const dv = Math.max(1e-4, vMax - vMin);
+        for (let i = 0; i < uvAttr.count; i++) {
+          uvAttr.setXY(i, (uvAttr.getX(i) - uMin) / du, (uvAttr.getY(i) - vMin) / dv);
+        }
+        uvAttr.needsUpdate = true;
+      }
+    }
+
+    const highlightHex = directSelected
+      ? '#0284c7'
+      : sharesSelectedSheet
+      ? '#d97706'
+      : '#000000';
+    const highlightInt = directSelected ? 0.32 : sharesSelectedSheet ? 0.34 : 0;
+
     const slabMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(faceColor),
-        map: isStudio ? textures?.map || null : null,
+        color: sheetMap ? new THREE.Color('#ffffff') : new THREE.Color(faceColor),
+        map: sheetMap ? sheetMap : isStudio ? textures?.map || null : null,
         metalness: isStudio ? swatch.metalness : 0.22,
         roughness: slabRoughness,
         clearcoat: slabClearcoat,
@@ -1326,8 +1449,8 @@ export function buildRoofSceneGroup(params: {
         aoMap: textures?.aoMap || null,
         aoMapIntensity: textures?.aoMap ? (isStudio ? 0.72 : 0.35) : 0,
         envMapIntensity: isStudio ? (isWeathered ? 1.05 : 1.32) : 0.9,
-        emissive: isSelected ? new THREE.Color('#0284c7') : new THREE.Color('#000000'),
-        emissiveIntensity: isSelected ? 0.32 : 0,
+        emissive: new THREE.Color(highlightHex),
+        emissiveIntensity: highlightInt,
         wireframe: isWireframe
       })
     );
@@ -1337,8 +1460,8 @@ export function buildRoofSceneGroup(params: {
     slabMesh.receiveShadow = true;
     slabMesh.userData = {
       planeId: selectTargetId,
-      baseEmissiveHex: isSelected ? '#0284c7' : '#000000',
-      baseEmissiveIntensity: isSelected ? 0.32 : 0
+      baseEmissiveHex: highlightHex,
+      baseEmissiveIntensity: highlightInt
     };
     rootGroup.add(slabMesh);
     selectableMeshes.push(slabMesh);
@@ -1348,10 +1471,12 @@ export function buildRoofSceneGroup(params: {
     planeMeshById.set(selectTargetId, existingList);
 
     // Subtle architectural edges highlight (selected highlight or wireframe edges)
-    if (isSelected || isWireframe) {
+    if (isSelected || sharesSelectedSheet || isWireframe) {
       const edgesGeo = trackGeo(new THREE.EdgesGeometry(slabGeom, 24));
       const edgeLineMat = isSelected
         ? trackMat(new THREE.LineBasicMaterial({ color: '#38bdf8' }))
+        : sharesSelectedSheet
+        ? trackMat(new THREE.LineBasicMaterial({ color: '#f59e0b' }))
         : cadEdgeMaterial;
       rootGroup.add(new THREE.LineSegments(edgesGeo, edgeLineMat));
     }
@@ -1949,6 +2074,7 @@ export function buildRoofSceneGroup(params: {
         selectedWallFacetId,
         wallFilterMode,
         shadingMode,
+        sheetSource,
         showSheetSeams,
         wallTextures,
         glassMat: wallGlassMat,

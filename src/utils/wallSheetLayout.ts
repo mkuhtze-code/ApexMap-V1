@@ -382,7 +382,9 @@ export function computeWallSheetLayout(
         lengthM,
         stockLengthMm: placed.fromOffcut ? Math.round(placed.lengthMm) : Math.ceil(lengthM * 1000),
         isOffcut: placed.fromOffcut,
-        offcutFromFaceCode: placed.fromOffcut ? sourceFace : undefined
+        offcutFromFaceCode: placed.fromOffcut ? sourceFace : undefined,
+        sourceSheetNumber: placed.parentSheetNumber,
+        sourceSheetColor: sheet?.color
       });
     });
 

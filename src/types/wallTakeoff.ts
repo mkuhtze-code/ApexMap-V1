@@ -21,6 +21,10 @@ export interface WallLayoutPiece {
   stockLengthMm: number;
   isOffcut: boolean;
   offcutFromFaceCode?: string;
+  /** Source parent sheet number in the shared pool. */
+  sourceSheetNumber?: number;
+  /** Source parent sheet colour, used by the 3D sheet view. */
+  sourceSheetColor?: string;
 }
 
 export interface WallSheetOrderLine {

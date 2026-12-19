@@ -6634,6 +6634,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               onSelectFlashingLine={(lineId) => {
                 if (!isReadOnlyGeometry && lineId) setActiveFlashingLineId(lineId);
               }}
+              offcutPlan={layoutResult?.offcutPlan || null}
             />
           )}
 
@@ -8967,6 +8968,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 onSelectFlashingLine={(lineId) => {
                   if (!isReadOnlyGeometry && lineId) setActiveFlashingLineId(lineId);
                 }}
+                offcutPlan={layoutResult?.offcutPlan || null}
               />
             )}
 

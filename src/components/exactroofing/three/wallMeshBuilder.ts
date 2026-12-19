@@ -353,6 +353,7 @@ export function buildWallPlan3DGroup(params: {
   selectedWallFacetId?: string | null;
   wallFilterMode?: WallFilterMode;
   shadingMode: Roof3DShadingMode;
+  sheetSource?: import('./roofMeshBuilder').SheetSourceOverlay | null;
   showSheetSeams?: boolean;
   wallTextures: WallCladdingTextureSet;
   glassMat: THREE.MeshPhysicalMaterial;
@@ -367,6 +368,7 @@ export function buildWallPlan3DGroup(params: {
     selectedWallFacetId,
     wallFilterMode = 'all',
     shadingMode,
+    sheetSource,
     showSheetSeams = true,
     wallTextures,
     glassMat,
@@ -555,7 +557,18 @@ export function buildWallPlan3DGroup(params: {
     );
     facetGroup.rotation.y = rotY;
 
-    const isSelected = Boolean(selectedWallFacetId && selectedWallFacetId === facet.id);
+    const isSheetView = shadingMode === 'sheet_sources' && Boolean(sheetSource);
+    const directSelected = Boolean(selectedWallFacetId && selectedWallFacetId === facet.id);
+    const facetSheetColor = isSheetView ? sheetSource?.wallFacetColor[facet.id] : undefined;
+    const facetSheetReused = Boolean(isSheetView && sheetSource?.wallFacetReused[facet.id]);
+    const sharesSelectedSheet = Boolean(
+      isSheetView &&
+        sheetSource?.selectedSheetScope !== 'roof' &&
+        sheetSource?.selectedSheetColor &&
+        facetSheetColor &&
+        facetSheetColor === sheetSource.selectedSheetColor
+    );
+    const isSelected = directSelected;
     const isUndetailed = isWallFacetUndetailed(facet);
     const isReturn = returnFacetIdSet.has(facet.id) || facet.kind === 'return';
     const isParapet = facet.kind === 'parapet';
@@ -652,11 +665,14 @@ export function buildWallPlan3DGroup(params: {
       });
 
       const finish = profileFinishMaterial(wallProfile);
-      const useProfileFinish = shadingMode !== 'facet_zones' && reg.claddingType !== 'none';
+      const useProfileFinish =
+        shadingMode !== 'facet_zones' && shadingMode !== 'sheet_sources' && reg.claddingType !== 'none';
       const isDetailedFinish = !isWireframe && !isDimmedByFilter && reg.claddingType !== 'none';
       const vis = getCladdingVisualProps(reg.claddingType, shadingMode, wallTextures);
       const baseEmissiveHex = isSelected
         ? '#0284c7'
+        : sharesSelectedSheet
+        ? '#d97706'
         : isHighlightedByFilter
         ? wallFilterMode === 'undetailed'
           ? '#d97706'
@@ -668,12 +684,23 @@ export function buildWallPlan3DGroup(params: {
           ? '#14b8a6'
           : '#0ea5e9'
         : '#000000';
-      const baseEmissiveIntensity = isSelected ? 0.34 : isHighlightedByFilter ? 0.28 : 0;
+      const baseEmissiveIntensity = isSelected
+        ? 0.34
+        : sharesSelectedSheet
+        ? 0.32
+        : isHighlightedByFilter
+        ? 0.28
+        : 0;
+      const sheetWallColor = facetSheetColor
+        ? facetSheetReused
+          ? new THREE.Color(facetSheetColor).offsetHSL(0, -0.18, 0.14)
+          : new THREE.Color(facetSheetColor)
+        : null;
 
       const wallMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color(useProfileFinish ? finish.color : vis.color),
-          map: vis.map,
+          color: sheetWallColor || new THREE.Color(useProfileFinish ? finish.color : vis.color),
+          map: sheetWallColor ? null : vis.map,
           roughness: useProfileFinish ? finish.roughness : vis.roughness,
           metalness: useProfileFinish ? finish.metalness : vis.metalness,
           normalMap: vis.normalMap,
@@ -756,12 +783,14 @@ export function buildWallPlan3DGroup(params: {
           facetGroup.add(backingMesh);
         }
 
-        if (isSelected || isHighlightedByFilter || isWireframe) {
+        if (isSelected || sharesSelectedSheet || isHighlightedByFilter || isWireframe) {
           const edgesGeo = trackGeo(new THREE.EdgesGeometry(wallGeo, 25));
           const edgeMat = trackMat(
             new THREE.LineBasicMaterial({
               color: isSelected
                 ? '#38bdf8'
+                : sharesSelectedSheet
+                ? '#f59e0b'
                 : isHighlightedByFilter
                 ? '#fbbf24'
                 : '#7dd3fc',

@@ -153,17 +153,66 @@ export function buildRoofOffcutLayout(
     templateByNeed.set(needId, pc);
   });
 
-  const result = planOffcuts(needs, {
+  const baseOptions = {
     coverWidthMm,
     maxLengthMm,
-    sheetOrderMode: options.sheetOrderMode,
     config: options.config,
     profileKey: options.profileKey,
     materialKey: options.materialKey,
     stockLengthsMm,
     symmetric,
     practicalStepMm: 10
-  });
+  };
+  // Build a small set of deterministic length strategies from the cut list
+  // (formed per level/slope, one formed length for the job, and exact lengths).
+  // Keep the plan with the fewest sheets first, then the least bought length,
+  // then the fewest distinct sheet lengths (simplest site cuts).
+  const flattened = needs.map((n) => ({ ...n, groupKey: 'roof' }));
+  const strategies: Array<{ needs: OffcutNeedInput[]; mode: SheetOrderMode }> = [
+    { needs, mode: 'practical' },
+    { needs: flattened, mode: 'practical' }
+  ];
+  if (options.sheetOrderMode === 'optimized') {
+    strategies.push({ needs: flattened, mode: 'optimized' });
+  } else {
+    strategies.push({ needs: flattened, mode: 'optimized' });
+  }
+  const seen = new Set<string>();
+  let result: ReturnType<typeof planOffcuts> | null = null;
+  let bestScore: [number, number, number] | null = null;
+  for (const strat of strategies) {
+    const mode = strat.mode;
+    const groupSig = strat.needs === needs ? 'grouped' : 'flat';
+    const key = `${mode}|${groupSig}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let candidate: ReturnType<typeof planOffcuts>;
+    try {
+      candidate = planOffcuts(strat.needs, { ...baseOptions, sheetOrderMode: mode });
+    } catch {
+      continue;
+    }
+    const distinctLengths = new Set(candidate.sheets.map((s) => s.lengthMm)).size;
+    const score: [number, number, number] = [
+      candidate.sheets.length,
+      candidate.totalOrderedMm,
+      distinctLengths
+    ];
+    const better =
+      !bestScore ||
+      score[0] < bestScore[0] ||
+      (score[0] === bestScore[0] && score[1] < bestScore[1] - 0.5) ||
+      (score[0] === bestScore[0] &&
+        Math.abs(score[1] - bestScore[1]) <= 0.5 &&
+        score[2] < bestScore[2]);
+    if (better && candidate.balance.ok) {
+      result = candidate;
+      bestScore = score;
+    }
+  }
+  if (!result) {
+    result = planOffcuts(needs, { ...baseOptions, sheetOrderMode: options.sheetOrderMode });
+  }
 
   // ---- project to LayoutResult ----
   const parents: ParentSheet[] = [];

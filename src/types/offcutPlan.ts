@@ -50,6 +50,8 @@ export interface OffcutPlanPieceDrawing {
   color: string;
   polygonMm: OffcutPlanPointMm[];
   bbox: OffcutPlanRect;
+  /** Column index of the piece on its face, when known. */
+  colIndex?: number;
   lengthMm: number;
   widthMm: number;
   fromOffcut: boolean;

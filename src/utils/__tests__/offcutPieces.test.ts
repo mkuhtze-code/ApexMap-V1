@@ -20,21 +20,14 @@ const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 
 const CONFIG = normalizeOffcutConfig(DEFAULT_OFFCUT_CONFIG) as OffcutConfig;
 const preset = getMultiLevelPreset('rectangle_14x10', 22.5);
-const probe = generateCuttingLayout(preset.planes, {
-  coverWidth: 0.762,
-  maxLength: 6.0,
-  endLap: 0.15,
-  overhang: 0.05
-});
-const installOrderIds = [...probe.sections]
-  .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
-  .map((s) => s.planeId);
-const OWNER_CODES = ['2A', '1D', '4C', '3B'];
-assert.equal(installOrderIds.length, 4, 'Matakana roof must have four faces');
-const planes: RoofPlane[] = preset.planes.map((p) => ({
+// Owner codes stay fixed to the same physical faces.
+// 1D South 14m, 4C East 10m, 3B North 14m, 2A West 10m.
+const OWNER_CODES = ['1D', '4C', '3B', '2A'];
+const planes: RoofPlane[] = preset.planes.map((p, i) => ({
   ...p,
-  code: OWNER_CODES[installOrderIds.indexOf(p.id)] ?? p.code
+  code: OWNER_CODES[i] ?? p.code
 }));
+assert.equal(planes.length, 4, 'Matakana roof must have four faces');
 
 function pointInPolygon(pt: Point2D, poly: Point2D[]): boolean {
   let inside = false;
@@ -249,69 +242,75 @@ for (const maxLength of [6.0, 5.8]) {
   );
   const result = checkPlan(`${maxLength}m engine`, plan, planes);
   assert.ok(
-    result.reused.some((s) => s.label === '2A hip offcuts → 1D'),
-    `${maxLength}m: 2A -> 1D hip offcut block must be one section`
+    result.reused.some((s) => s.label === '1D hip offcuts → 4C'),
+    `${maxLength}m: 1D -> 4C hip offcut block must be one section`
   );
   assert.ok(
-    result.reused.some((s) => s.label === '2A first-hip offcuts → 3B'),
-    `${maxLength}m: 2A first hip -> 3B hip offcut block must be one section`
+    result.reused.some((s) => s.label === '1D first-hip offcuts → 2A'),
+    `${maxLength}m: 1D first hip -> 2A hip offcut block must be one section`
   );
   console.log(
     `  ${maxLength}m engine: ${plan.sheetsUsed} sheets, ${result.sections.length} sections (${result.mothers.length} mother, ${result.reused.length} offcut blocks, ${result.spares.length} spare blocks)`
   );
 }
 
-// The actual saved 88 Matakana 38-sheet plan snapshot (owner face order
-// 2A -> 1D -> 4C -> 3B). It predates the new stored sections, so this proves
-// the same engine grouping still works on the owner's saved plan.
+// The 88 Matakana plan snapshot, regenerated for the owner rule: start on the
+// longest face, lay one way only, and keep offcuts down to 300 mm.
+// Old snapshot: start 2A (10m), 38 sheets, 26 reused, 9 kept, 27 scrap, 13 blocks, 7 lengths.
+// New snapshot: start 1D (14m), 38 sheets, 26 reused, 5 kept, 28 scrap, 14 blocks, 4 lengths.
 {
   const plan = JSON.parse(readFileSync(path.join(root, 'src/utils/__tests__/fixtures/matakana88OffcutPlan.json'), 'utf8')) as OffcutPlanSummary;
   assert.equal(plan.sheetsUsed, 38, 'Matakana snapshot must be the 38-sheet job');
   assert.deepEqual(
     (plan.installSequence || []).map((s) => s.faceCode),
-    OWNER_CODES,
-    'Matakana snapshot install order must be 2A -> 1D -> 4C -> 3B'
+    ['1D', '4C', '3B', '2A'],
+    'Matakana snapshot install order must start on longest face 1D then 4C, 3B, 2A'
+  );
+  assert.equal(plan.priority, 'offcuts_first', 'Matakana snapshot must default to offcuts first');
+  assert.ok(
+    (plan.installSequence || []).every((s) => s.layDirection === 'LTR'),
+    'Matakana snapshot must lay every face one way (LTR)'
   );
   const result = checkPlan('Matakana snapshot', plan);
-  assert.equal(result.sections.length, 13, 'Matakana snapshot must group into 13 blocks');
+  assert.equal(result.sections.length, 14, 'Matakana snapshot must group into 14 blocks');
   assert.equal(result.mothers.length, 4, 'Matakana snapshot must have 4 mother blocks');
-  assert.equal(result.reused.length, 5, 'Matakana snapshot must have 5 reused offcut blocks');
+  assert.equal(result.reused.length, 6, 'Matakana snapshot must have 6 reused offcut blocks');
   assert.equal(result.spares.length, 4, 'Matakana snapshot must have 4 spare blocks');
   assert.equal(result.reused.reduce((sum, s) => sum + s.pieceCount, 0), 26);
-  assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 9);
+  assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 5);
   assert.deepEqual(
     result.mothers.map((s) => [s.sourceFaceCode, s.motherColor]),
     [
-      ['2A', '#9333ea'],
       ['1D', '#2563eb'],
       ['4C', '#16a34a'],
-      ['3B', '#ea580c']
+      ['3B', '#ea580c'],
+      ['2A', '#9333ea']
     ],
     'Matakana mother colours must stay stable and different'
   );
   const example = result.reused.find(
-    (s) => s.label === '2A hip offcuts → 1D' && s.sourceHipRole === 'exit'
+    (s) => s.label === '1D hip offcuts → 4C' && s.sourceHipRole === 'exit'
   );
-  assert.ok(example, '2A hip offcuts -> 1D must be one block');
-  assert.equal(example!.pieceCount, 6, '2A hip offcut block must have 6 pieces');
-  assert.equal(example!.rowStart, 14, '2A hip offcut block must start at row 14 on 1D');
-  assert.equal(example!.rowEnd, 19, '2A hip offcut block must end at row 19 on 1D');
-  assert.equal(example!.destinationFaceCode, '1D');
-  assert.equal(example!.motherColor, '#9333ea', '2A hip offcut block must use the 2A colour');
+  assert.ok(example, '1D hip offcuts -> 4C must be one block');
+  assert.equal(example!.pieceCount, 6, '1D hip offcut block must have 6 pieces');
+  assert.equal(example!.rowStart, 8, '1D hip offcut block must start at row 8 on 4C');
+  assert.equal(example!.rowEnd, 13, '1D hip offcut block must end at row 13 on 4C');
+  assert.equal(example!.destinationFaceCode, '4C');
+  assert.equal(example!.motherColor, '#2563eb', '1D hip offcut block must use the 1D colour');
   assert.equal(example!.sourceSheetNumbers.length, 6, 'block must record its 6 source sheets');
 
-  const firstHip = result.reused.find((s) => s.label === '2A first-hip offcuts → 3B');
-  assert.ok(firstHip, '2A first hip offcuts -> 3B must be one block');
-  assert.equal(firstHip!.pieceCount, 7);
-  assert.equal(Math.round(firstHip!.maxLengthMm), 5462, 'real longest piece comes from engine data');
-  assert.equal(firstHip!.motherColor, '#9333ea');
+  const firstHip = result.reused.find((s) => s.label === '1D first-hip offcuts → 2A');
+  assert.ok(firstHip, '1D first hip offcuts -> 2A must be one block');
+  assert.equal(firstHip!.pieceCount, 6);
+  assert.equal(Math.round(firstHip!.maxLengthMm), 4999, 'real longest piece comes from engine data');
+  assert.equal(firstHip!.motherColor, '#2563eb');
   assert.equal(firstHip!.rowStart, 1);
-  assert.equal(firstHip!.rowEnd, 7);
+  assert.equal(firstHip!.rowEnd, 6);
   console.log(
     `  Matakana snapshot: ${result.sections.length} blocks (${result.mothers.length} mother, ${result.reused.length} offcut blocks, ${result.spares.length} spare blocks)`
   );
   console.log(
-    `  example: 2A hip offcuts → 1D, ${example!.pieceCount} pieces, ${Math.round(
+    `  example: 1D hip offcuts → 4C, ${example!.pieceCount} pieces, ${Math.round(
       example!.maxLengthMm
     )} mm, rows ${example!.rowStart}–${example!.rowEnd}, colour ${example!.motherColor}`
   );

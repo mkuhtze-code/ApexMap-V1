@@ -67,6 +67,7 @@ function run(needs: OffcutNeedInput[], over: Partial<OffcutConfig> = {}, extra: 
 {
   const cfg = normalizeOffcutConfig(undefined);
   assert.equal(cfg.enabled, true, 'Engine must default to on');
+  assert.equal(cfg.priority, 'offcuts_first', 'Default priority is offcuts first');
   assert.equal(cfg.minKeepMm, 300, 'Default minimum keep length is 300 mm');
   assert.equal(cfg.kerfMm, 3, 'Default kerf is 3 mm');
   assert.equal(cfg.endLapMm, 150, 'Default end lap is 150 mm');

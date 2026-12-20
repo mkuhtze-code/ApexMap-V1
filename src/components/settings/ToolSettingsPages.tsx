@@ -442,7 +442,25 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           checked={tools.offcut.enabled}
           onChange={(next) => updateToolOffcut({ enabled: next })}
         />
-        <FieldRow label="Minimum keep length (mm)" help="Remnants shorter or narrower than this are scrap. Default 300 mm.">
+        <FieldRow
+          label="Offcut priority"
+          help="Offcuts first reuses an offcut before cutting a new sheet. Site first lets access, weather, wind or the start face override that order for one job. The plan records the reason."
+        >
+          <select
+            value={tools.offcut.priority}
+            onChange={(event) =>
+              updateToolOffcut({ priority: event.target.value as 'offcuts_first' | 'site_first' })
+            }
+            className={inputClass}
+          >
+            <option value="offcuts_first">Offcuts first (default)</option>
+            <option value="site_first">Site first</option>
+          </select>
+        </FieldRow>
+        <FieldRow
+          label="Minimum keep length (mm)"
+          help="Remnants shorter or narrower than this are scrap. Applies to every sheet length. Default 300 mm."
+        >
           <input
             type="number"
             min={0}

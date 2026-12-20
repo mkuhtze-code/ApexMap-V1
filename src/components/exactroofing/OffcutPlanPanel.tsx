@@ -65,7 +65,8 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
           <h2 className="text-sm font-semibold leading-5 text-ink">Shared offcut plan</h2>
           <p className="text-xs text-muted">
             Roof faces, wall faces and flat stock share one offcut pool. Mode:{' '}
-            {plan.sheetOrderMode === 'practical' ? 'Practical cuts' : 'Optimized cuts'}.
+            {plan.sheetOrderMode === 'practical' ? 'Practical cuts' : 'Optimized cuts'}. Priority:{' '}
+            {plan.priority === 'site_first' ? 'Site first' : 'Offcuts first'}.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-xs">
@@ -84,6 +85,26 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
           </span>
         </div>
       </div>
+
+      {plan.overrideReason || plan.startReason ? (
+        <div
+          className="rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2"
+          data-testid="offcut-priority-note"
+        >
+          {plan.overrideReason ? (
+            <p>
+              <span className="font-semibold text-ink">Site override: </span>
+              {plan.overrideReason}
+            </p>
+          ) : null}
+          {plan.startReason && plan.startReason !== plan.overrideReason ? (
+            <p>
+              <span className="font-semibold text-ink">Start face reason: </span>
+              {plan.startReason}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {plan.installSequence && plan.installSequence.length > 0 ? (
         <div

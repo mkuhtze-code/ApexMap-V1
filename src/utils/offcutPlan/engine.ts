@@ -953,9 +953,9 @@ export function planOffcuts(
     const needExt = pieceExtent(N);
     const needArea = pieceArea(N);
 
-    // 1. Try the smallest fitting kept remnant that matches material/gauge/dir/lap.
-    // A remnant left by the partner hip on the neighbouring face is taken first,
-    // so the hip chain holds: 2A exit offcut -> 1D entry hip -> 4C entry hip.
+    // 1. Offcuts first: try a fitting kept remnant before cutting a new sheet.
+    // A remnant left by the partner hip on the neighbouring face is reserved
+    // so the opposite-hip chain holds. The site can still change the face order.
     const partnerFaceId = partnerFaceFor(need);
     const pairedNeedId = pairOfNeed.get(need.id);
     const pairedEarlierId =

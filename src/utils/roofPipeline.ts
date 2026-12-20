@@ -55,7 +55,7 @@ import {
   syncPlanesWithEaveHeightConstraints
 } from './exactRoofingEngine';
 import { buildOrderPack, buildRoofBillOfMaterials } from './exactRoofingBomBridge';
-import type { OffcutConfig } from '../types/offcutPlan';
+import type { OffcutConfig, OffcutSiteOverride } from '../types/offcutPlan';
 import {
   buildRoofOffcutLayout,
   hasOffcutEngineGeometry,
@@ -1289,6 +1289,8 @@ export function ensureLayout(
     maxInflationRatio?: number;
     /** Optional override for the shared offcut engine settings. */
     offcutConfig?: OffcutConfig;
+    /** Per-job site choice: start, access, weather, wind or priority. */
+    siteOverride?: OffcutSiteOverride;
     offcutProfileKey?: string;
     offcutMaterialKey?: string;
     offcutGaugeKey?: string;
@@ -1335,6 +1337,7 @@ export function ensureLayout(
   const baseLayout = generateCuttingLayout(cleanPlanes, params.sheetSpec, {
     startPlaneId: params.startPlaneId,
     startEdgeId: params.startEdgeId,
+    siteOverride: params.siteOverride,
     assets: params.assets,
     pitchBreaks: params.pitchBreaks,
     sheetOrderMode
@@ -1358,6 +1361,7 @@ export function ensureLayout(
       const engineLayout = buildRoofOffcutLayout(baseLayout, cleanPlanes, params.sheetSpec, {
         sheetOrderMode,
         config: offcutConfig,
+        siteOverride: params.siteOverride,
         profileKey: params.offcutProfileKey,
         materialKey: params.offcutMaterialKey,
         gaugeKey: params.offcutGaugeKey

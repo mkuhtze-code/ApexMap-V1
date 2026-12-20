@@ -8,6 +8,11 @@ import { buildPresetPipelineState } from './roofPipeline';
  */
 const ROOF_STATE_PREFIX = 'archtech_exact_roofing_state_v1';
 
+/** Per-job storage key for the Measure screen working model. */
+export function getProjectRoofStorageKey(projectId?: string): string {
+  return projectId ? `${ROOF_STATE_PREFIX}:${projectId}` : ROOF_STATE_PREFIX;
+}
+
 function hasUsablePlanes(planes: unknown): planes is RoofPlane[] {
   return (
     Array.isArray(planes) &&
@@ -22,7 +27,7 @@ function hasUsablePlanes(planes: unknown): planes is RoofPlane[] {
 function readStoredPlanes(projectId: string): RoofPlane[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(`${ROOF_STATE_PREFIX}:${projectId}`);
+    const raw = localStorage.getItem(getProjectRoofStorageKey(projectId));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as { planes?: RoofPlane[] };
     return hasUsablePlanes(parsed?.planes) ? parsed.planes : [];

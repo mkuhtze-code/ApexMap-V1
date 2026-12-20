@@ -39,3 +39,13 @@ export function resolveOffcutPriority(
     reason: reason || 'Site conditions override the default offcuts-first order.'
   };
 }
+
+/** Pick one job's saved site override without carrying another job's choice across. */
+export function resolveJobSiteOverride(input: {
+  snapshotOverride?: OffcutSiteOverride;
+  storedOverride?: OffcutSiteOverride;
+  projectOverride?: OffcutSiteOverride;
+}): OffcutSiteOverride | undefined {
+  const override = input.snapshotOverride ?? input.storedOverride ?? input.projectOverride;
+  return override ? { ...override } : undefined;
+}

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { inspectorDrawerVariants } from '../../ui/motion';
 import { ActivityLogItem, CoilMaterial, FlashingProfile, Project, Quote, RoofingProfile } from '../../types/crm';
+import type { OffcutSiteOverride } from '../../types/offcutPlan';
 import {
   EdgeType,
   Point2D,
@@ -126,6 +127,9 @@ import {
   syncWallPlanWithRoof
 } from '../../utils/wallCladdingEngine';
 import { evaluateTakeoffCompleteness } from '../../utils/takeoffCompleteness';
+import { offcutProfileKeyForFamily } from '../../utils/offcutPlan/config';
+import { getCachedOffcutConfig, resolveJobSiteOverride } from '../../utils/offcutPlan/settings';
+import { getProjectRoofStorageKey } from '../../utils/roofModelState';
 import {
   extractAssignmentFlashingSpecs,
   getDefaultMitreNotes,
@@ -265,8 +269,6 @@ interface Props {
   isHostActive?: boolean;
 }
 
-const STORAGE_KEY = 'archtech_exact_roofing_state_v1';
-
 interface SavedRoofState {
   selectedPreset: RoofOutlinePresetKey;
   outline: RoofOutline;
@@ -275,6 +277,7 @@ interface SavedRoofState {
   levels?: RoofLevel[];
   activeLevelId?: string;
   startPlaneId: string | null;
+  siteOverride?: OffcutSiteOverride;
   assets?: RoofAsset[];
   pitchBreaks?: PitchBreakLine[];
   flashingAssignments?: RoofFlashingAssignment[];
@@ -333,10 +336,6 @@ function normalizeLevelsFromState(
       skeleton: skeleton.map((s) => ({ ...s, levelId: s.levelId ?? 'level-1' }))
     }
   ];
-}
-
-function getProjectStorageKey(projectId?: string): string {
-  return projectId ? `${STORAGE_KEY}:${projectId}` : STORAGE_KEY;
 }
 
 function buildFreshStarterRoofState(defaultPitchDeg = 22.5): SavedRoofState {
@@ -421,7 +420,7 @@ function getInitialRoofState(
   clearedAt?: string
 ): SavedRoofState {
   try {
-    const raw = localStorage.getItem(getProjectStorageKey(projectId));
+    const raw = localStorage.getItem(getProjectRoofStorageKey(projectId));
     if (raw) {
       const parsed = JSON.parse(raw) as SavedRoofState;
       if (parsed && parsed.outline && Array.isArray(parsed.planes)) {
@@ -691,6 +690,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
   // Start Edge / Plane ID for natural laying installation sequence
   const [startPlaneId, setStartPlaneId] = useState<string | null>(initialState.startPlaneId);
+  const [siteOverride, setSiteOverride] = useState<OffcutSiteOverride | undefined>(() =>
+    resolveJobSiteOverride({
+      snapshotOverride:
+        activeQuote?.roofPlanModel?.siteOverride || project?.roofPlanModel?.siteOverride,
+      storedOverride: initialState.siteOverride,
+      projectOverride: project?.siteOverride
+    })
+  );
 
   // 4. Sheet Specification State
   const [sheetSpec] = useState<SheetSpec>({
@@ -836,6 +843,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
       setSkeleton(targetLvl?.skeleton || snap.skeleton || []);
       setPlanes(snap.planes);
       setStartPlaneId(snap.startPlaneId || null);
+      setSiteOverride(
+        resolveJobSiteOverride({
+          snapshotOverride: snap.siteOverride,
+          projectOverride: project?.siteOverride
+        })
+      );
       setAssets(Array.isArray(snap.assets) ? snap.assets : []);
       setPitchBreaks(Array.isArray(snap.pitchBreaks) ? snap.pitchBreaks : []);
       setFlashingAssignments(Array.isArray(snap.flashingAssignments) ? snap.flashingAssignments : []);
@@ -913,6 +926,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
       setSkeleton(targetLvl?.skeleton || fresh.skeleton || []);
       setPlanes(fresh.planes);
       setStartPlaneId(fresh.startPlaneId || null);
+      setSiteOverride(
+        resolveJobSiteOverride({
+          storedOverride: fresh.siteOverride,
+          projectOverride: project?.siteOverride
+        })
+      );
       setAssets(Array.isArray(fresh.assets) ? fresh.assets : []);
       setPitchBreaks(Array.isArray(fresh.pitchBreaks) ? fresh.pitchBreaks : []);
       setFlashingAssignments(Array.isArray(fresh.flashingAssignments) ? fresh.flashingAssignments : []);
@@ -998,6 +1017,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         levels,
         activeLevelId,
         startPlaneId,
+        siteOverride,
         assets,
         pitchBreaks,
         flashingAssignments,
@@ -1020,7 +1040,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         envelopeSnapshot,
         envelopeHistory
       };
-      localStorage.setItem(getProjectStorageKey(project?.id), JSON.stringify(payload));
+      localStorage.setItem(getProjectRoofStorageKey(project?.id), JSON.stringify(payload));
     } catch {
       // ignore quota error
     }
@@ -1035,6 +1055,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     levels,
     activeLevelId,
     startPlaneId,
+    siteOverride,
     assets,
     pitchBreaks,
     flashingAssignments,
@@ -1121,6 +1142,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
       sheetSpec,
       sheetOrderMode,
       startPlaneId,
+      siteOverride,
+      offcutConfig: getCachedOffcutConfig(),
+      offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
       outOfScopeLineIds,
       outOfScopeKinds,
       flashingContext: flashingRuleContext,
@@ -1275,6 +1299,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
       } else if (patch.op === 'set_start_plane' && patch.targetId) {
         nextStartPlaneId = patch.targetId;
         setStartPlaneId(patch.targetId);
+        setSiteOverride((prev) => ({
+          ...(prev || {}),
+          startFaceId: patch.targetId!,
+          reason: prev?.reason || 'Start face chosen manually for site conditions.'
+        }));
         appliedCount++;
       } else if (
         patch.op === 'set_edge_mode' &&
@@ -1486,6 +1515,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
       const ensured = ensureLayout(pipe, {
         sheetSpec,
         startPlaneId: startPlaneId || undefined,
+        siteOverride,
+        offcutConfig: getCachedOffcutConfig(),
+        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks,
         sheetOrderMode,
@@ -1495,11 +1527,27 @@ export const ExactRoofingHub: React.FC<Props> = ({
     } else if (planes.length === 0) {
       setLayoutResult(null);
     }
-  }, [levels, planes, isFacesDirty, sheetSpec, startPlaneId, assets, pitchBreaks, sheetOrderMode]);
+  }, [
+    levels,
+    planes,
+    isFacesDirty,
+    sheetSpec,
+    startPlaneId,
+    siteOverride,
+    roofProfileFamily,
+    assets,
+    pitchBreaks,
+    sheetOrderMode
+  ]);
 
   const handleSetStartPlane = (planeId: string) => {
     if (isReadOnlyGeometry) return;
     setStartPlaneId(planeId);
+    setSiteOverride((prev) => ({
+      ...(prev || {}),
+      startFaceId: planeId,
+      reason: prev?.reason || 'Start face chosen manually for site conditions.'
+    }));
     const target = planes.find((p) => p.id === planeId);
     triggerNotice(`★ Start Edge: ${target?.name || 'Section ' + target?.code}`);
   };
@@ -2554,7 +2602,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
     if (project?.id) {
       try {
-        localStorage.removeItem(getProjectStorageKey(project.id));
+        localStorage.removeItem(getProjectRoofStorageKey(project.id));
       } catch {
         // ignore storage failure
       }
@@ -3598,6 +3646,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setSelectedPlaneIds((prev) => prev.filter((id) => !idSet.has(id)));
     if (startPlaneId && idSet.has(startPlaneId)) {
       setStartPlaneId(null);
+      setSiteOverride(undefined);
     }
     triggerNotice(
       planeIds.length === 1
@@ -3725,6 +3774,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       setSelectedPlaneIds((prev) => prev.filter((id) => rebuiltIdSet.has(id)));
       if (startPlaneId && !rebuiltIdSet.has(startPlaneId)) {
         setStartPlaneId(null);
+        setSiteOverride(undefined);
       }
       if (res.state.planes.length === 0) {
         triggerNotice('Classify at least 1 edge as Eave to build roof faces');
@@ -4268,6 +4318,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         sheetSpec,
         sheetOrderMode,
         startPlaneId: startPlaneId || undefined,
+        siteOverride,
+        offcutConfig: getCachedOffcutConfig(),
+        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks,
         defaultPitchDeg: configuredDefaultPitchDeg,
@@ -4425,10 +4478,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
         sheetSpec,
         currentLayout: layoutResult,
         startPlaneId: startPlaneId || undefined,
+        siteOverride,
+        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks
       }),
-    [levels, planes, sheetSpec, startPlaneId, assets, pitchBreaks, layoutResult]
+    [
+      levels,
+      planes,
+      sheetSpec,
+      startPlaneId,
+      siteOverride,
+      roofProfileFamily,
+      assets,
+      pitchBreaks,
+      layoutResult
+    ]
   );
 
   // Computed BOM & Site Roofing Packs strictly via RoofPipeline
@@ -4450,6 +4515,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
           sheetOrderMode,
           comparisonSummary: sheetOrderComparison,
           startPlaneId: startPlaneId || undefined,
+          siteOverride,
+          offcutConfig: getCachedOffcutConfig(),
+          offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
           assets,
           pitchBreaks,
           assignments: flashingAssignments,
@@ -4462,6 +4530,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       layoutResult,
       sheetSpec,
       startPlaneId,
+      siteOverride,
+      roofProfileFamily,
       flashingAssignments,
       assignableLines,
       assets,
@@ -4734,6 +4804,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     levels,
     activeLevelId,
     startPlaneId,
+    siteOverride,
     assets,
     pitchBreaks,
     flashingAssignments,
@@ -4845,6 +4916,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         defaultPitchDeg: configuredDefaultPitchDeg,
         preserveUserDeleted: true,
         startPlaneId: startPlaneId || undefined,
+        siteOverride,
+        offcutConfig: getCachedOffcutConfig(),
+        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks,
         wallPlan,

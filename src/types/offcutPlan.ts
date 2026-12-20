@@ -5,6 +5,12 @@
 
 export type OffcutDirection = 'LTR' | 'RTL';
 
+/** Profile lay rule: hidden fixing must start at the first sheet; long-run may back-lay. */
+export type OffcutLayRule = 'hidden_fixing' | 'long_run';
+
+/** A requested way to start a face. */
+export type OffcutLayAttempt = 'first_sheet' | 'mid_face' | 'back_lay';
+
 /** Offcuts-first is the default. Site-first lets access, weather, wind or the start face win for one job. */
 export type OffcutPriority = 'offcuts_first' | 'site_first';
 
@@ -14,6 +20,10 @@ export interface OffcutSiteOverride {
   priority?: OffcutPriority;
   /** Start face chosen for this job. */
   startFaceId?: string;
+  /** Start face code, used when saved plane ids change on a rerun. */
+  startFaceCode?: string;
+  /** Start face name text, used as a fallback when the code is not set. */
+  startFaceName?: string;
   /** Where sheets can reach the roof safely, for example "west scaffold". */
   accessSide?: string;
   /** Weather reason for the site choice. */
@@ -28,6 +38,8 @@ export interface OffcutSiteOverride {
 export type OffcutHipRole = 'entry' | 'exit' | 'body';
 
 export interface OffcutProfileRule {
+  /** Lay rule for this profile. Hidden fixing starts at the first sheet; long-run may back-lay. */
+  layRule?: OffcutLayRule;
   /** True when a remnant may be turned 180 degrees (for example corrugate). */
   symmetric?: boolean;
   /** Stock lengths this profile is bought or formed in. Empty = form to cut length. */
@@ -169,6 +181,12 @@ export interface OffcutPlanInstallStep {
   layDirection: 'LTR' | 'RTL';
   /** Plain name of the side where laying starts. */
   startSide: 'left' | 'right';
+  /** Profile lay rule used for this face. */
+  layRule?: OffcutLayRule;
+  /** True when this face must start at the first sheet on one end. */
+  startAtFirstSheet?: boolean;
+  /** True when back-lay from a full sheet part way along is allowed. */
+  backLayAllowed?: boolean;
   pieceCount: number;
   /** Face that supplies the offcuts for this face's first hip, when known. */
   entryHipFrom?: string;
@@ -265,6 +283,14 @@ export interface OffcutPlanSummary {
   overrideReason?: string;
   /** Plain reason when the start face is not the longest face. */
   startReason?: string;
+  /** Profile key used for the lay rule. */
+  profileKey?: string;
+  /** Profile lay rule used for this plan. */
+  layRule?: OffcutLayRule;
+  /** Plain reason for the profile lay rule. */
+  layRuleReason?: string;
+  /** Warnings when a requested lay attempt is refused. */
+  layWarnings?: string[];
   sheetsUsed: number;
   sheetsWithoutReuse: number;
   sheetsSaved: number;

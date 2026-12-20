@@ -18,6 +18,7 @@ import type {
 import type {
   OffcutConfig,
   OffcutHipRole,
+  OffcutLayAttempt,
   OffcutPlanChainLink,
   OffcutPlanInstallStep,
   OffcutPlanSummary,
@@ -37,7 +38,9 @@ import {
 import {
   OFFCUT_FLASHING_NOTICE,
   OFFCUT_PLAN_LIMITS,
-  resolveProfileRule
+  describeLayRule,
+  resolveProfileRule,
+  validateLayAttempt
 } from './config';
 import { buildOffcutSections } from './offcutSections';
 import { resolveOffcutPriority } from './settings';
@@ -51,6 +54,8 @@ export interface RoofOffcutAdapterOptions {
   gaugeKey?: string;
   /** Per-job site choice. It can override the default offcuts-first order. */
   siteOverride?: OffcutSiteOverride;
+  /** Requested lay start, used to flag or refuse mid-face starts and back-lay. */
+  layAttempt?: OffcutLayAttempt;
 }
 
 function rectPiece(lengthMm: number, widthMm: number): PiecePoly {
@@ -105,6 +110,10 @@ export function buildRoofOffcutLayout(
   const sectionByPlane = new Map(base.sections.map((s) => [s.planeId, s]));
   const profileKey = options.profileKey || 'corrugate_762';
   const rule = resolveProfileRule(options.config, profileKey);
+  const layRule = rule.layRule === 'hidden_fixing' ? 'hidden_fixing' : 'long_run';
+  const layRuleReason = describeLayRule(layRule, profileKey);
+  const layCheck = validateLayAttempt(layRule, options.layAttempt, profileKey);
+  const layWarnings = layCheck.warning ? [layCheck.warning] : [];
   const overhangMm = options.config.overhangMm;
   const stockLengthsMm = rule.stockLengthsMm || [];
   const symmetric = rule.symmetric === true;
@@ -531,12 +540,16 @@ export function buildRoofOffcutLayout(
     const exitLink = chainLinks.find(
       (l) => l.sourceFaceId === s.planeId && l.sourceHipRole === 'exit' && l.targetHipRole === 'entry'
     );
+    const layNote =
+      layRule === 'hidden_fixing'
+        ? `Start at the first sheet on one end. Lay one direction ${dirLabel} across the face. The first sheet sets the line for the whole face.`
+        : `Back-lay from a full sheet part way along is allowed. Lay one direction ${dirLabel} across the face.`;
     const note =
       idx === 0
-        ? `Start face. Lay ${dirLabel} across the face.${
+        ? `Start face. ${layNote}${
             exitLink ? ` Exit hip offcuts → ${exitLink.targetFaceCode} opposite hip.` : ''
           }`
-        : `Lay ${dirLabel} across the face.${
+        : `${layNote}${
             entryLink ? ` ${entryLink.sourceFaceCode} offcuts go to the opposite hip.` : ''
           }${
             exitLink ? ` Exit hip offcuts → ${exitLink.targetFaceCode} opposite hip.` : ''
@@ -549,6 +562,9 @@ export function buildRoofOffcutLayout(
       color: s.color,
       layDirection,
       startSide: layDirection === 'LTR' ? 'left' : 'right',
+      layRule,
+      startAtFirstSheet: layRule === 'hidden_fixing',
+      backLayAllowed: layRule === 'long_run',
       pieceCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
       entryHipFrom: entryLink?.sourceFaceCode,
       exitHipTo: exitLink?.targetFaceCode,
@@ -563,6 +579,10 @@ export function buildRoofOffcutLayout(
     priority: priorityInfo.priority,
     overrideReason,
     startReason,
+    profileKey,
+    layRule,
+    layRuleReason,
+    layWarnings,
     sheetsUsed: result.sheets.length,
     sheetsWithoutReuse: base.parents.length,
     sheetsSaved: base.parents.length - result.sheets.length,
@@ -585,7 +605,7 @@ export function buildRoofOffcutLayout(
       return acc;
     }, {} as Record<string, string>),
     flashingNotice: OFFCUT_FLASHING_NOTICE,
-    limits: [...OFFCUT_PLAN_LIMITS, ...result.warnings],
+    limits: [...OFFCUT_PLAN_LIMITS, ...layWarnings, ...result.warnings],
     installSequence,
     chainLinks,
     offcutSections: [],

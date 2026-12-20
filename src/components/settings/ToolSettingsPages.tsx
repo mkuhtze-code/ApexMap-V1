@@ -509,34 +509,53 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           return (
             <FieldRow
               key={key}
-              label={`Stocked lengths for ${key} (mm, comma separated)`}
-              help="Leave blank to form each sheet to its cut length. A 180 degree turn is allowed only when the profile rule says the sheet may turn."
+              label={`Profile rule for ${key}`}
+              help="Hidden fixing (for example tray profiles) must start at the first sheet on one end and lay one direction; mid-face starts and back-lay are refused. Long-run may back-lay from a full sheet part way along. Leave stocked lengths blank to form each sheet to its cut length."
             >
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  placeholder="Form to cut length"
-                  defaultValue={(rule.stockLengthsMm || []).join(', ')}
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    placeholder="Stocked lengths (mm), or blank to form to cut length"
+                    defaultValue={(rule.stockLengthsMm || []).join(', ')}
+                    onChange={(event) =>
+                      updateOffcutProfile(key, {
+                        stockLengthsMm: event.target.value
+                          .split(',')
+                          .map((v) => Math.round(Number(v.trim())))
+                          .filter((n) => Number.isFinite(n) && n >= 300)
+                      })
+                    }
+                    className={monoClass}
+                  />
+                  <label className="flex min-h-[44px] shrink-0 items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={rule.symmetric === true}
+                      onChange={(event) =>
+                        updateOffcutProfile(key, { symmetric: event.target.checked })
+                      }
+                    />
+                    May turn 180°
+                  </label>
+                </div>
+                <select
+                  aria-label={`Lay rule for ${key}`}
+                  value={rule.layRule || (key === 'standing_seam' ? 'hidden_fixing' : 'long_run')}
                   onChange={(event) =>
                     updateOffcutProfile(key, {
-                      stockLengthsMm: event.target.value
-                        .split(',')
-                        .map((v) => Math.round(Number(v.trim())))
-                        .filter((n) => Number.isFinite(n) && n >= 300)
+                      layRule: event.target.value as 'hidden_fixing' | 'long_run'
                     })
                   }
-                  className={monoClass}
-                />
-                <label className="flex min-h-[44px] shrink-0 items-center gap-2 text-xs text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={rule.symmetric === true}
-                    onChange={(event) =>
-                      updateOffcutProfile(key, { symmetric: event.target.checked })
-                    }
-                  />
-                  May turn 180°
-                </label>
+                  className={inputClass}
+                >
+                  <option value="hidden_fixing">
+                    Hidden fixing — start at first sheet, one direction, no back-lay
+                  </option>
+                  <option value="long_run">
+                    Long-run — back-lay from a full sheet is allowed
+                  </option>
+                </select>
               </div>
             </FieldRow>
           );

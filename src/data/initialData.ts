@@ -13,6 +13,14 @@ import {
 } from '../types/crm';
 import { SAMPLE_PROJECT_PLANS } from './sampleArchitecturalPlans';
 import { WALL_DEMO_MODEL } from './wallDemoModel';
+import type { OffcutSiteOverride } from '../types/offcutPlan';
+
+export const MATAKANA_SITE_OVERRIDE: OffcutSiteOverride = {
+  startFaceCode: '2A',
+  startFaceName: 'West',
+  reason:
+    'You always want to start with a full sheet. This gives you the best case for starting square and you can set up for the raking better.'
+};
 
 export const INITIAL_LEADS: Lead[] = [
   {
@@ -68,6 +76,7 @@ export const INITIAL_PROJECTS: Project[] = [
     clientAccountActivated: true,
     clientPortalToken: 'sec_tok_proj1_matakana_vance',
     currentAcceptedQuoteId: 'quote-01-v2',
+    siteOverride: MATAKANA_SITE_OVERRIDE,
     visibilitySettings: {
       photos: true,
       deliveryDate: true,

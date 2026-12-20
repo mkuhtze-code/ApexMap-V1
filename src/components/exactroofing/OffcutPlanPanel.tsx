@@ -14,6 +14,9 @@ function SheetDrawing({ sheet }: { sheet: OffcutPlanSheet }) {
   const vbW = sheet.widthMm + pad * 2;
   const vbH = sheet.lengthMm + pad * 2;
   const pct = sheet.orderedAreaMm2 > 0 ? (sheet.usedAreaMm2 / sheet.orderedAreaMm2) * 100 : 0;
+  const chainLabels = Array.from(
+    new Set(sheet.pieces.map((pc) => pc.chainLabel).filter((v): v is string => Boolean(v)))
+  );
   return (
     <figure className="rounded-lg border border-line bg-surface p-2">
       <figcaption className="mb-1 flex items-baseline justify-between gap-2 text-xs">
@@ -22,6 +25,16 @@ function SheetDrawing({ sheet }: { sheet: OffcutPlanSheet }) {
           {sheet.lengthMm} x {sheet.widthMm} mm · {pct.toFixed(0)}% used
         </span>
       </figcaption>
+      {chainLabels.length > 0 ? (
+        <p className="mb-1 flex flex-wrap items-center gap-1 text-xs font-medium leading-4 text-ink">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2 w-2 shrink-0 rounded-sm"
+            style={{ backgroundColor: '#d97706' }}
+          />
+          <span>{chainLabels.join(' · ')}</span>
+        </p>
+      ) : null}
       <svg
         viewBox={`0 0 ${vbW} ${vbH}`}
         className="h-auto w-full max-h-72 rounded border border-line bg-raised"
@@ -50,8 +63,8 @@ function SheetDrawing({ sheet }: { sheet: OffcutPlanSheet }) {
                     points={pts}
                     fill={isScrap ? '#cbd5e1' : pc.color}
                     fillOpacity={isScrap ? 0.55 : 0.82}
-                    stroke={pc.fromOffcut ? '#0f172a' : '#ffffff'}
-                    strokeWidth={pc.fromOffcut ? 6 : 3}
+                    stroke={pc.chainLabel ? '#d97706' : pc.fromOffcut ? '#0f172a' : '#ffffff'}
+                    strokeWidth={pc.chainLabel ? 10 : pc.fromOffcut ? 6 : 3}
                     strokeDasharray={pc.fromOffcut ? '18 10' : undefined}
                   />
                   {!isScrap && pc.bbox.heightMm > 150 && (
@@ -173,6 +186,63 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
           </span>
         </div>
       </div>
+
+      {plan.installSequence && plan.installSequence.length > 0 ? (
+        <div
+          className="rounded-md border border-line bg-raised p-2.5 text-xs"
+          data-testid="offcut-install-sequence"
+        >
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+            Install sequence
+          </h3>
+          <ol className="space-y-1">
+            {plan.installSequence.map((step) => (
+              <li key={step.faceId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-mono text-muted">{step.sequence}.</span>
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-2.5 rounded-sm"
+                    style={{ backgroundColor: step.color }}
+                  />
+                  <span className="font-semibold text-ink">{step.faceCode}</span>
+                  <span className="font-mono text-ink-2">
+                    {step.layDirection === 'LTR' ? 'L→R' : 'R→L'}
+                  </span>
+                </span>
+                <span className="text-ink-2">{step.note}</span>
+              </li>
+            ))}
+          </ol>
+          {plan.chainLinks && plan.chainLinks.length > 0 ? (
+            <div className="mt-2 border-t border-line pt-2">
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                Offcut chain
+              </h4>
+              <ul className="space-y-1">
+                {plan.chainLinks.map((link, i) => {
+                  const sheets = Array.from(
+                    new Set(link.pieces.map((p) => p.sourceSheetNumber))
+                  );
+                  return (
+                    <li
+                      key={`${link.sourceFaceId}-${link.targetFaceId}-${link.sourceHipRole}-${i}`}
+                      className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"
+                    >
+                      <span className="font-medium text-ink">{link.label}</span>
+                      <span className="font-mono text-muted">
+                        {link.pieceCount} pcs · sheets{' '}
+                        {sheets.slice(0, 6).map((n) => `S${n}`).join(', ')}
+                        {sheets.length > 6 ? ` +${sheets.length - 6}` : ''}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2">
         <span className="font-semibold text-ink">Flashings: </span>

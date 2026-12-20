@@ -15,12 +15,20 @@ import type {
   SheetOrderMode,
   SheetSpec
 } from '../../types/exactRoofing';
-import type { OffcutConfig, OffcutPlanSummary } from '../../types/offcutPlan';
+import type {
+  OffcutConfig,
+  OffcutHipRole,
+  OffcutPlanChainLink,
+  OffcutPlanInstallStep,
+  OffcutPlanSummary
+} from '../../types/offcutPlan';
 import {
   OFFCUT_ENGINE_VERSION,
   buildFaceColumnPiece,
   newSheetPiece,
   pieceExtent,
+  pieceMaxThickness,
+  pieceMinThickness,
   planOffcuts,
   type OffcutNeedInput,
   type PiecePoly
@@ -107,6 +115,38 @@ export function buildRoofOffcutLayout(
     piecesByPlane.set(pc.targetPlaneId, list);
   });
 
+  // Lay direction shown on screen: columns flow from the entry hip to the exit
+  // hip. Entry corner comes from the install sequence that the layout already
+  // uses, so the plan walks faces the same way a roofer lays them.
+  const pointDist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(b.x - a.x, b.y - a.y);
+  const entryAtU0ByPlane = new Map<string, boolean>();
+  const coverWidthM = sheetSpec.coverWidth || 0.762;
+  effectivePlanes.forEach((p) => {
+    const p0 = p.planPolygon?.[0];
+    const p1 = p.planPolygon?.[1];
+    const sec = sectionByPlane.get(p.id);
+    let entryAtU0 = true;
+    if (sec?.entryCorner && p0 && p1) {
+      entryAtU0 = pointDist(sec.entryCorner, p0) <= pointDist(sec.entryCorner, p1);
+    }
+    entryAtU0ByPlane.set(p.id, entryAtU0);
+    void coverWidthM;
+  });
+
+  const layDirectionByPlane = new Map<string, 'LTR' | 'RTL'>();
+  const midUByPlane = new Map<string, number>();
+  const entryAtU0Final = new Map<string, boolean>();
+  effectivePlanes.forEach((p) => {
+    const entryAtU0 = entryAtU0ByPlane.get(p.id) ?? true;
+    entryAtU0Final.set(p.id, entryAtU0);
+    layDirectionByPlane.set(p.id, entryAtU0 ? 'LTR' : 'RTL');
+    const xs = (p.developedPolygon || []).map((q) => q.x);
+    if (xs.length > 0) {
+      midUByPlane.set(p.id, (Math.min(...xs) + Math.max(...xs)) / 2);
+    }
+  });
+
   base.pieces.forEach((pc, idx) => {
     const plane = planeById.get(pc.targetPlaneId);
     if (!plane) return;
@@ -128,6 +168,17 @@ export function buildRoofOffcutLayout(
     const section = sectionByPlane.get(plane.id);
     const faceName = section?.name || plane.name || plane.code || plane.id;
     const faceCode = section?.code || plane.code || plane.id;
+    // Hip side: a tapered piece on the entry half is the entry hip; on the exit
+    // half it is the exit hip. A square piece is face body.
+    const taper = pieceMaxThickness(poly) - pieceMinThickness(poly);
+    const isRake = taper > 60;
+    const xs = (plane.developedPolygon || []).map((q) => q.x);
+    const uMinFace = xs.length > 0 ? Math.min(...xs) : 0;
+    const uMidPiece = uMinFace + (colIndex - 0.5) * coverWidthM;
+    const midU = midUByPlane.get(plane.id) ?? uMidPiece;
+    const entryAtU0 = entryAtU0Final.get(plane.id) ?? true;
+    const onEntryHalf = entryAtU0 ? uMidPiece <= midU : uMidPiece > midU;
+    const hipRole: OffcutHipRole = !isRake ? 'body' : onEntryHalf ? 'entry' : 'exit';
     // Material, gauge and profile must match. Direction and lap edge are checked
     // by the rib edges in the polygon fit (and by the turn rule for symmetric sheets).
     const poolKey = [
@@ -148,9 +199,34 @@ export function buildRoofOffcutLayout(
       direction,
       poolKey,
       groupKey: `${plane.levelId || 'level'}|${Math.round((plane.slopeLength || 0) * 1000)}`,
+      hipRole,
       template: undefined
     });
     templateByNeed.set(needId, pc);
+  });
+
+  // Install order across the roof: face sequence first, then columns in the shown
+  // lay direction. This replaces the old longest-piece-first work order.
+  const faceOrder: string[] = [];
+  const faceSeq = new Map<string, number>();
+  needs.forEach((n) => {
+    if (!faceSeq.has(n.faceId)) {
+      faceOrder.push(n.faceId);
+      faceSeq.set(n.faceId, n.faceSequence);
+    }
+  });
+  faceOrder.sort((a, b) => (faceSeq.get(a) ?? 0) - (faceSeq.get(b) ?? 0));
+  let installCounter = 0;
+  faceOrder.forEach((fid) => {
+    const dir = layDirectionByPlane.get(fid) ?? 'LTR';
+    const list = needs
+      .filter((n) => n.faceId === fid)
+      .sort((a, b) =>
+        dir === 'LTR' ? a.colIndex - b.colIndex : b.colIndex - a.colIndex || a.id.localeCompare(b.id)
+      );
+    list.forEach((n) => {
+      n.installOrder = installCounter++;
+    });
   });
 
   const baseOptions = {
@@ -290,16 +366,87 @@ export function buildRoofOffcutLayout(
     }
   });
 
-  const sections = base.sections.map((s) => ({
-    ...s,
-    sheetCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
-    offcutsReused: reusedCountByPlane.get(s.planeId) ?? 0,
-    offcutsProduced: keptByPlane.get(s.code) ?? s.offcutsProduced ?? 0,
-    pairingNote:
-      (reusedCountByPlane.get(s.planeId) ?? 0) > 0
-        ? `Shared pool: ${reusedCountByPlane.get(s.planeId)} reused offcuts from any matching face`
-        : s.pairingNote
-  }));
+  // Hip chain: every offcut carried across a shared hip to the opposite face.
+  const codeByFace = new Map(base.sections.map((s) => [s.planeId, s.code]));
+  const nameByFace = new Map(base.sections.map((s) => [s.planeId, s.name]));
+  const seqByFace = new Map(base.sections.map((s) => [s.planeId, s.sequenceIndex ?? 0]));
+  const chainMap = new Map<string, OffcutPlanChainLink>();
+  for (const p of result.pieces) {
+    if (!p.fromOffcut || !p.chainLabel || !p.sourceFaceId || !p.sourceHipRole || !p.need.hipRole) continue;
+    if (
+      p.sourceHipRole === 'body' ||
+      p.need.hipRole === 'body' ||
+      p.sourceFaceId === p.need.faceId ||
+      p.sourceHipRole === p.need.hipRole
+    ) {
+      continue;
+    }
+    const srcCode = p.sourceFaceCode || codeByFace.get(p.sourceFaceId) || p.sourceFaceId;
+    const tgtCode = p.need.faceCode;
+    const label = p.chainLabel;
+    const key = `${p.sourceFaceId}|${p.need.faceId}|${p.sourceHipRole}|${p.need.hipRole}`;
+    let link = chainMap.get(key);
+    if (!link) {
+      link = {
+        sourceFaceId: p.sourceFaceId,
+        sourceFaceCode: srcCode,
+        sourceFaceName: nameByFace.get(p.sourceFaceId) || srcCode,
+        targetFaceId: p.need.faceId,
+        targetFaceCode: tgtCode,
+        targetFaceName: p.need.faceName,
+        sourceHipRole: p.sourceHipRole as 'entry' | 'exit',
+        targetHipRole: p.need.hipRole as 'entry' | 'exit',
+        pieceCount: 0,
+        reusedCount: 0,
+        pieces: [],
+        label
+      };
+      chainMap.set(key, link);
+    }
+    link.pieceCount += 1;
+    link.reusedCount += 1;
+    link.pieces.push({
+      sourceColumn: p.sourceColIndex ?? 0,
+      sourceHipRole: p.sourceHipRole,
+      targetColumn: p.need.colIndex,
+      targetHipRole: p.need.hipRole,
+      sourceSheetNumber: p.parentSheetNumber,
+      targetSheetNumber: p.parentSheetNumber,
+      lengthMm: p.lengthMm,
+      rotated: p.rotated,
+      label
+    });
+  }
+  const chainLinks = [...chainMap.values()].sort(
+    (a, b) =>
+      (seqByFace.get(a.sourceFaceId) ?? 0) - (seqByFace.get(b.sourceFaceId) ?? 0) ||
+      (seqByFace.get(a.targetFaceId) ?? 0) - (seqByFace.get(b.targetFaceId) ?? 0) ||
+      a.sourceFaceCode.localeCompare(b.sourceFaceCode)
+  );
+
+  const sections = base.sections.map((s) => {
+    const outLink = chainLinks.find(
+      (l) => l.sourceFaceId === s.planeId && l.sourceHipRole === 'exit' && l.targetHipRole === 'entry'
+    );
+    const inLink = chainLinks.find(
+      (l) => l.targetFaceId === s.planeId && l.targetHipRole === 'entry' && l.sourceHipRole === 'exit'
+    );
+    const pairingNote =
+      outLink && inLink
+        ? `Starts on its first hip (${inLink.sourceFaceCode} offcuts) · exit hip offcuts → ${outLink.targetFaceCode} opposite hip`
+        : outLink
+        ? `Hip offcuts carry to ${outLink.targetFaceCode} opposite hip`
+        : inLink
+        ? `Installs ${inLink.sourceFaceCode} offcuts on its first hip`
+        : s.pairingNote;
+    return {
+      ...s,
+      sheetCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
+      offcutsReused: reusedCountByPlane.get(s.planeId) ?? 0,
+      offcutsProduced: keptByPlane.get(s.code) ?? s.offcutsProduced ?? 0,
+      pairingNote
+    };
+  });
 
   const totalOrderedMetres = +(result.totalOrderedMm / 1000).toFixed(3);
   const totalOrderedArea = +result.sheets
@@ -343,6 +490,42 @@ export function buildRoofOffcutLayout(
     };
   });
 
+  const orderedSections = [...base.sections].sort(
+    (a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
+  );
+  const installSequence: OffcutPlanInstallStep[] = orderedSections.map((s, idx) => {
+    const entryAtU0 = entryAtU0Final.get(s.planeId) ?? true;
+    const entryLink = chainLinks.find(
+      (l) => l.targetFaceId === s.planeId && l.targetHipRole === 'entry' && l.sourceHipRole === 'exit'
+    );
+    const exitLink = chainLinks.find(
+      (l) => l.sourceFaceId === s.planeId && l.sourceHipRole === 'exit' && l.targetHipRole === 'entry'
+    );
+    const note =
+      idx === 0
+        ? `Start face. Lay in the shown direction.${
+            exitLink ? ` Exit hip offcuts → ${exitLink.targetFaceCode} opposite hip.` : ''
+          }`
+        : `${
+            entryLink ? `Starts on its first hip with ${entryLink.sourceFaceCode} offcuts` : 'Starts on its first hip'
+          }, then lays to its exit hip${
+            exitLink ? ` (offcuts → ${exitLink.targetFaceCode} opposite hip)` : ''
+          }.`;
+    return {
+      sequence: idx + 1,
+      faceId: s.planeId,
+      faceCode: s.code,
+      faceName: s.name,
+      color: s.color,
+      layDirection: entryAtU0 ? 'LTR' : 'RTL',
+      startSide: entryAtU0 ? 'left' : 'right',
+      pieceCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
+      entryHipFrom: entryLink?.sourceFaceCode,
+      exitHipTo: exitLink?.targetFaceCode,
+      note
+    };
+  });
+
   const offcutPlan: OffcutPlanSummary = {
     mode: 'engine',
     engineVersion: OFFCUT_ENGINE_VERSION,
@@ -366,7 +549,10 @@ export function buildRoofOffcutLayout(
       return acc;
     }, {} as Record<string, string>),
     flashingNotice: OFFCUT_FLASHING_NOTICE,
-    limits: [...OFFCUT_PLAN_LIMITS, ...result.warnings]
+    limits: [...OFFCUT_PLAN_LIMITS, ...result.warnings],
+    installSequence,
+    chainLinks,
+    startFaceCode: orderedSections[0]?.code
   };
 
   const merged: LayoutResult = {
@@ -417,7 +603,9 @@ export function markOffcutFallback(base: LayoutResult, reason: string): LayoutRe
     },
     sheetColorByFace: {},
     flashingNotice: OFFCUT_FLASHING_NOTICE,
-    limits: [...OFFCUT_PLAN_LIMITS]
+    limits: [...OFFCUT_PLAN_LIMITS],
+    installSequence: [],
+    chainLinks: []
   };
   return { ...base, offcutPlan: summary };
 }

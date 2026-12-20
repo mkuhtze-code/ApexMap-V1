@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import type { LayoutResult } from '../../types/exactRoofing';
 import type { OffcutPlanOffcut, OffcutPlanSheet } from '../../types/offcutPlan';
+import { buildOffcutPieceViews } from '../../utils/offcutPlan/offcutPieces';
+import { OffcutPieceList } from './OffcutPieceList';
 
 interface Props {
   layout: LayoutResult | null | undefined;
@@ -129,10 +131,12 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
   const plan = layout?.offcutPlan;
   const [showAllSheets, setShowAllSheets] = useState(false);
   const [showAllOffcuts, setShowAllOffcuts] = useState(false);
+  const [showAllPieces, setShowAllPieces] = useState(false);
 
   const kept = useMemo(() => (plan?.offcuts || []).filter((o) => o.outcome === 'kept'), [plan]);
   const reused = useMemo(() => (plan?.offcuts || []).filter((o) => o.outcome === 'reused'), [plan]);
   const scrap = useMemo(() => (plan?.offcuts || []).filter((o) => o.outcome === 'scrap'), [plan]);
+  const pieceViews = useMemo(() => buildOffcutPieceViews(plan), [plan]);
 
   if (!layout || !plan) return null;
 
@@ -243,6 +247,35 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
           ) : null}
         </div>
       ) : null}
+
+      <div data-testid="offcut-pieces-section">
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Offcut pieces ({pieceViews.length})
+          </h3>
+          <span className="font-mono text-xs text-ink-2">
+            {reused.length} reused · {kept.length} kept spare
+          </span>
+        </div>
+        <p className="mb-2 text-xs text-muted">
+          Real pieces from the cut plan. Shape is drawn to scale. Reused pieces show the sheet they
+          came from and the face and row where they are used. Spares are kept and not used on this
+          roof.
+        </p>
+        <OffcutPieceList
+          pieces={compact && !showAllPieces ? pieceViews.slice(0, 8) : pieceViews}
+          compact={compact}
+        />
+        {pieceViews.length > 8 ? (
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-ink underline underline-offset-2"
+            onClick={() => setShowAllPieces((v) => !v)}
+          >
+            {showAllPieces ? 'Show fewer pieces' : `Show all ${pieceViews.length} offcut pieces in roof order`}
+          </button>
+        ) : null}
+      </div>
 
       <div className="rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2">
         <span className="font-semibold text-ink">Flashings: </span>

@@ -6,6 +6,8 @@ export const OFFCUT_FLASHING_NOTICE =
 export const OFFCUT_PLAN_LIMITS = [
   'Sheets are formed to the cut length unless stocked lengths are set for the profile.',
   'Offcuts are reused before new sheets by default. A per-job site override can change the start face, access side, weather or wind; the plan records the reason.',
+  'Minimum keep size applies to both length and width (default 300 mm). Shorter or narrower pieces are scrap.',
+  'A kept offcut is used on the next face first. If not needed there, reuse later in the same plan counts as same-day reuse. Unused pieces at or above the minimum size stay as spares. The plan does not model calendar days.',
   'Hip offcuts carry to the opposite hip on the next face in install order when the profile and pitch match.',
   'Kept offcuts reuse only within the same material, gauge, profile, direction and lap edge.',
   'The plan is deterministic. It is a practical nested plan, not a proven global optimum.'

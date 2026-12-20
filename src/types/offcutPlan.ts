@@ -41,7 +41,7 @@ export interface OffcutConfig {
   enabled: boolean;
   /** Priority order for sheet picks. Default is offcuts first. */
   priority: OffcutPriority;
-  /** Smallest remnant kept for reuse (mm). Applies to every sheet length. Default 300 mm. */
+  /** Smallest remnant kept for reuse (mm) in both length and width. Default 300 mm. */
   minKeepMm: number;
   /** Saw or shear kerf per cut (mm). */
   kerfMm: number;
@@ -93,9 +93,18 @@ export interface OffcutPlanPieceDrawing {
 
 export type OffcutOutcome = 'kept' | 'reused' | 'scrap';
 
+/** Why an offcut was kept, or that it was scrapped below the minimum size. */
+export type OffcutKeepDecision = 'next_face' | 'same_day' | 'spare' | 'scrap';
+
 export interface OffcutPlanOffcut {
   id: string;
   outcome: OffcutOutcome;
+  /** Explicit keep decision for the plan. Scrap pieces say 'scrap'. */
+  keepDecision?: OffcutKeepDecision;
+  /** Plain reason for the keep decision. */
+  keepReason?: string;
+  /** Where a spare is held, for example "Face 3B (exit hip)". */
+  heldAt?: string;
   sourceSheetId: string;
   sourceSheetNumber: number;
   faceCode: string;
@@ -231,6 +240,15 @@ export interface OffcutPlanSection {
   maxWidthMm?: number;
   totalLengthMm: number;
   offcutIds: string[];
+  /** Why the pieces in this block were kept. */
+  keepDecision?: OffcutKeepDecision;
+  /** Individual sizes of kept spares, so each spare shows its own length and width. */
+  sparePieces?: Array<{
+    id: string;
+    lengthMm: number;
+    widthMm: number;
+    heldAt?: string;
+  }>;
   /** Real destination block outline on the plan, in metres. */
   planPolygon?: Array<{ x: number; y: number }>;
 }
@@ -254,7 +272,14 @@ export interface OffcutPlanSummary {
   roofAreaM2: number;
   orderedAreaM2: number;
   reusedPieceCount: number;
+  /** Kept pieces that are not used on this roof (spares). */
   keptOffcutCount: number;
+  /** Offcuts kept for the next face in the install chain. */
+  keptForNextFaceCount?: number;
+  /** Offcuts kept for same-day reuse, not on the next face. */
+  keptForSameDayCount?: number;
+  /** Offcuts held as spares. */
+  keptSpareCount?: number;
   scrapCount: number;
   sheets: OffcutPlanSheet[];
   offcuts: OffcutPlanOffcut[];

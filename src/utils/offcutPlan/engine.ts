@@ -116,6 +116,9 @@ export interface OffcutPlanResult {
   totalUsedAreaMm2: number;
   roofAreaMm2: number;
   keptOffcutCount: number;
+  keptForNextFaceCount: number;
+  keptForSameDayCount: number;
+  keptSpareCount: number;
   reusedPieceCount: number;
   scrapCount: number;
   warnings: string[];
@@ -447,8 +450,10 @@ function round1(n: number): number {
 }
 
 function isUsable(p: PiecePoly, cfg: OffcutConfig): boolean {
-  const w = p.u1 - p.u0;
-  return w >= cfg.minKeepMm - TOL && pieceMaxThickness(p) >= cfg.minKeepMm - TOL;
+  const widthMm = p.u1 - p.u0;
+  const lengthMm = pieceMaxThickness(p);
+  // The editable keep limit applies to both dimensions.
+  return widthMm >= cfg.minKeepMm - TOL && lengthMm >= cfg.minKeepMm - TOL;
 }
 
 function roundNeedLength(
@@ -723,8 +728,8 @@ export function planOffcuts(
           sourceHipRole: hipRole,
           sourceColIndex: need.colIndex,
           reason: fromPool
-            ? `Kept from reused offcut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, above keep length)`
-            : `Kept above cut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, above keep length)`
+            ? `Kept from reused offcut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, at or above the ${cfg.minKeepMm} mm minimum)`
+            : `Kept above cut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, at or above the ${cfg.minKeepMm} mm minimum)`
         };
         offcuts.push(of);
         pool.push({
@@ -744,8 +749,8 @@ export function planOffcuts(
       } else {
         const why =
           widthMm < cfg.minKeepMm - TOL
-            ? `Scrap: strip is ${Math.round(widthMm)} mm wide, under the ${cfg.minKeepMm} mm keep length`
-            : `Scrap: remnant is ${Math.round(lengthMm)} mm long, under the ${cfg.minKeepMm} mm keep length`;
+            ? `Scrap: piece is ${Math.round(widthMm)} mm wide, under the ${cfg.minKeepMm} mm minimum width`
+            : `Scrap: piece is ${Math.round(lengthMm)} mm long, under the ${cfg.minKeepMm} mm minimum length`;
         const of: OffcutPlanOffcut = {
           id: `offcut-${nextOffcutId++}`,
           outcome: 'scrap',
@@ -1259,6 +1264,44 @@ export function planOffcuts(
     recordRemnants(remnants, IDENT, id, sheetNumber, need.poolKey, need, false);
   }
 
+  // 2b. Make each keep decision explicit. Next face in install order wins;
+  // any other reuse later in this plan counts as same-day reuse.
+  for (const o of offcuts) {
+    if (o.outcome === 'scrap') {
+      o.keepDecision = 'scrap';
+      o.keepReason = o.reason;
+      continue;
+    }
+    if (o.outcome === 'reused') {
+      const sourceIdx = faceIndexById.get(o.sourceFaceId || '');
+      const nextFaceId = sourceIdx === undefined ? undefined : faceIds[sourceIdx + 1];
+      const target = o.usedOnFaceCode || 'the next face';
+      if (nextFaceId && o.usedOnFaceId === nextFaceId) {
+        o.keepDecision = 'next_face';
+        o.keepReason = `Kept for the next face (${target})`;
+      } else {
+        o.keepDecision = 'same_day';
+        o.keepReason =
+          o.sourceFaceId && o.usedOnFaceId === o.sourceFaceId
+            ? `Kept for same-day reuse on the same face (${target})`
+            : `Kept for same-day reuse on ${target} (not the next face)`;
+      }
+      delete o.heldAt;
+      continue;
+    }
+    const hip =
+      o.sourceHipRole === 'entry'
+        ? ' (first hip)'
+        : o.sourceHipRole === 'exit'
+        ? ' (exit hip)'
+        : '';
+    o.keepDecision = 'spare';
+    o.heldAt = `Face ${o.faceCode}${hip}`;
+    o.keepReason = `Held as spare on ${o.heldAt} · ${Math.round(o.lengthMm)} × ${Math.round(
+      o.widthMm
+    )} mm · not used on this roof`;
+  }
+
   // 3. Sheets, drawings, balance.
   const sheets: OffcutPlanSheet[] = [];
   const sheetList = [...working.values()].sort((a, b) => a.sheetNumber - b.sheetNumber);
@@ -1340,6 +1383,9 @@ export function planOffcuts(
   const sheetsWithoutReuse = needs.length; // one sheet per column if no reuse
   const reusedPieceCount = placed.filter((p) => p.fromOffcut).length;
   const keptOffcutCount = offcuts.filter((o) => o.outcome === 'kept').length;
+  const keptForNextFaceCount = offcuts.filter((o) => o.keepDecision === 'next_face').length;
+  const keptForSameDayCount = offcuts.filter((o) => o.keepDecision === 'same_day').length;
+  const keptSpareCount = offcuts.filter((o) => o.keepDecision === 'spare').length;
   const scrapCount = offcuts.filter((o) => o.outcome === 'scrap').length;
 
   return {
@@ -1353,6 +1399,9 @@ export function planOffcuts(
     totalUsedAreaMm2: usedAreaMm2,
     roofAreaMm2,
     keptOffcutCount,
+    keptForNextFaceCount,
+    keptForSameDayCount,
+    keptSpareCount,
     reusedPieceCount,
     scrapCount,
     warnings

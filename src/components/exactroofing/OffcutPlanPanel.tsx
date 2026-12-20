@@ -81,10 +81,18 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
             {plan.reusedPieceCount} offcuts reused
           </span>
           <span className="rounded-full border border-line bg-raised px-2.5 py-1 font-mono text-ink">
-            {plan.keptOffcutCount} kept · {plan.scrapCount} scrap
+            {plan.keptSpareCount ?? plan.keptOffcutCount} spares · {plan.scrapCount} scrap
           </span>
         </div>
       </div>
+
+      {plan.keptForNextFaceCount != null || plan.keptForSameDayCount != null ? (
+        <p className="text-xs text-muted" data-testid="offcut-keep-summary">
+          Keep decisions: {plan.keptForNextFaceCount ?? 0} for next face ·{' '}
+          {plan.keptForSameDayCount ?? 0} for same-day reuse ·{' '}
+          {plan.keptSpareCount ?? plan.keptOffcutCount} held as spares.
+        </p>
+      ) : null}
 
       {plan.overrideReason || plan.startReason ? (
         <div
@@ -168,7 +176,8 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
         <p className="mb-2 text-xs text-muted">
           One block per section, in roof order. Each block uses its mother colour. The mother block
           and the offcut blocks cut from it share one colour; the next face&apos;s new sheets get the
-          next colour. Sizes show the piece count and the longest piece.
+          next colour. Sizes show the piece count and the longest piece; spares show each length ×
+          width.
         </p>
         <OffcutSectionList sections={shownSections} compact={compact} />
         {sections.length > 8 ? (

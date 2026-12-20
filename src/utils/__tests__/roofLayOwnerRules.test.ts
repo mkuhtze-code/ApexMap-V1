@@ -137,7 +137,7 @@ function runEngine(
   assert.equal(
     normalizeOffcutConfig({ minKeepMm: 450 }).minKeepMm,
     450,
-    'Minimum keep length is editable'
+    'Minimum keep size is editable'
   );
 
   const stockNeeds = [
@@ -153,7 +153,7 @@ function runEngine(
   assert.equal(kept.sheets.length, 3, 'Each stock length opens one sheet');
   assert.equal(kept.keptOffcutCount, 3, '300 mm keep must apply to all three stock lengths');
   assert.ok(
-    kept.offcuts.every((o) => o.outcome === 'kept' && /above keep length/i.test(o.reason)),
+    kept.offcuts.every((o) => o.outcome === 'kept' && /at or above the 300 mm minimum/i.test(o.reason)),
     'A 307 mm remnant on each stock length must be kept'
   );
 

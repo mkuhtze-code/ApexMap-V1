@@ -13,6 +13,7 @@
 import type { RoofPlane } from '../../types/exactRoofing';
 import { clipPolygonByXRange, developedToPlanPoint } from '../exactRoofingEngine';
 import type {
+  OffcutKeepDecision,
   OffcutPlanPointMm,
   OffcutPlanSection,
   OffcutPlanSummary,
@@ -194,6 +195,13 @@ function buildDerivedSections(
     offcutIds: string[];
     reusedCount: number;
     spareCount: number;
+    keepDecision?: OffcutKeepDecision;
+    sparePieces: Array<{
+      id: string;
+      lengthMm: number;
+      widthMm: number;
+      heldAt?: string;
+    }>;
   }
 
   const accs = new Map<string, Acc>();
@@ -201,7 +209,15 @@ function buildDerivedSections(
     key: string,
     init: Omit<
       Acc,
-      'key' | 'rows' | 'lengths' | 'widths' | 'sheetNumbers' | 'offcutIds' | 'reusedCount' | 'spareCount'
+      | 'key'
+      | 'rows'
+      | 'lengths'
+      | 'widths'
+      | 'sheetNumbers'
+      | 'offcutIds'
+      | 'reusedCount'
+      | 'spareCount'
+      | 'sparePieces'
     >
   ): Acc => {
     let acc = accs.get(key);
@@ -215,7 +231,8 @@ function buildDerivedSections(
         sheetNumbers: [],
         offcutIds: [],
         reusedCount: 0,
-        spareCount: 0
+        spareCount: 0,
+        sparePieces: []
       };
       accs.set(key, acc);
     }
@@ -298,6 +315,7 @@ function buildDerivedSections(
         destinationHipRole: destHipRole
       });
       acc.reusedCount += 1;
+      if (!acc.keepDecision && o.keepDecision) acc.keepDecision = o.keepDecision;
       acc.offcutIds.push(o.id);
       acc.sheetNumbers.push(o.sourceSheetNumber);
       if (destRow && destRow >= 1) acc.rows.push(destRow);
@@ -318,10 +336,17 @@ function buildDerivedSections(
         sourceHipRole
       });
       acc.spareCount += 1;
+      acc.keepDecision = 'spare';
       acc.offcutIds.push(o.id);
       acc.sheetNumbers.push(o.sourceSheetNumber);
       acc.lengths.push(o.lengthMm);
       acc.widths.push(o.widthMm);
+      acc.sparePieces.push({
+        id: o.id,
+        lengthMm: o.lengthMm,
+        widthMm: o.widthMm,
+        heldAt: o.heldAt
+      });
     }
   }
 
@@ -355,7 +380,9 @@ function buildDerivedSections(
       minLengthMm: acc.lengths.length ? Math.min(...acc.lengths) : undefined,
       maxWidthMm: acc.widths.length ? Math.max(...acc.widths) : undefined,
       totalLengthMm: acc.lengths.reduce((sum, n) => sum + n, 0),
-      offcutIds: acc.offcutIds
+      offcutIds: acc.offcutIds,
+      keepDecision: acc.keepDecision,
+      sparePieces: acc.sparePieces.length ? acc.sparePieces : undefined
     });
   }
 
@@ -446,6 +473,15 @@ export function offcutSectionSizeText(section: OffcutPlanSection): string {
       section.maxLengthMm
     )} mm`;
   }
+  if (section.kind === 'spare') {
+    const sizes = (section.sparePieces || []).map(
+      (p) => `${roundMm(p.lengthMm)} × ${roundMm(p.widthMm)} mm`
+    );
+    if (sizes.length > 0) return `${pieces} · ${sizes.join(', ')}`;
+    const length = roundMm(section.maxLengthMm);
+    const width = roundMm(section.maxWidthMm || 0);
+    return `${pieces} · ${width > 0 ? `${length} × ${width} mm` : `${length} mm`}`;
+  }
   return `${pieces} · ${roundMm(section.maxLengthMm)} mm`;
 }
 
@@ -469,7 +505,8 @@ export function offcutSectionDetailText(section: OffcutPlanSection): string {
         : section.sourceHipRole === 'exit'
         ? 'exit hip'
         : 'face body';
-    return `Cut on Face ${section.sourceFaceCode || '?'} (${hip}) · not used on this roof`;
+    const held = section.sparePieces?.[0]?.heldAt || `Face ${section.sourceFaceCode || '?'} (${hip})`;
+    return `Held on ${held} · kept as spare · not used on this roof`;
   }
   const rows = offcutSectionRowsText(section);
   const cutHip =
@@ -478,7 +515,13 @@ export function offcutSectionDetailText(section: OffcutPlanSection): string {
       : section.sourceHipRole === 'exit'
       ? 'exit hip'
       : 'face run';
-  return `${rows} · cut on Face ${section.sourceFaceCode || '?'} (${cutHip})`;
+  const keepText =
+    section.keepDecision === 'next_face'
+      ? ' · kept for next face'
+      : section.keepDecision === 'same_day'
+      ? ' · kept for same-day reuse'
+      : '';
+  return `${rows} · cut on Face ${section.sourceFaceCode || '?'} (${cutHip})${keepText}`;
 }
 
 /** Small block polygon in mm-like coordinates for a section card preview. */

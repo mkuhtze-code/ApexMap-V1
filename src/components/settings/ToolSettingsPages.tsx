@@ -458,8 +458,8 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
           </select>
         </FieldRow>
         <FieldRow
-          label="Minimum keep length (mm)"
-          help="Remnants shorter or narrower than this are scrap. Applies to every sheet length. Default 300 mm."
+          label="Minimum keep size (mm)"
+          help="Pieces shorter or narrower than this are scrap. Applies to both length and width on every sheet length. Default 300 mm."
         >
           <input
             type="number"

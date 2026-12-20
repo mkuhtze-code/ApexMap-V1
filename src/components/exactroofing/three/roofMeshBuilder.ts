@@ -907,10 +907,17 @@ export function computeRoof3DBounds(
 export interface SheetSourceOverlay {
   roofFaceColor: Record<string, string>;
   roofFaceReused: Record<string, boolean>;
-  /** Per-face piece bands (column and sheet colour) for roof faces. */
+  /** Per-face section blocks (column range colour) for roof faces. */
   roofFaceBands?: Record<
     string,
-    Array<{ colIndex: number; color: string; fromOffcut: boolean; lengthMm: number }>
+    Array<{
+      colIndex: number;
+      color: string;
+      fromOffcut: boolean;
+      lengthMm: number;
+      /** Paint the full column height for a destination row-range block. */
+      fullHeight?: boolean;
+    }>
   >;
   wallFacetColor: Record<string, string>;
   wallFacetReused: Record<string, boolean>;
@@ -1362,11 +1369,38 @@ export function buildRoofSceneGroup(params: {
           list.push(b);
           byCol.set(col, list);
         });
+        const hatchBlock = (x: number, y: number, w: number, h: number) => {
+          g2.save();
+          g2.beginPath();
+          g2.rect(x, y, w, h);
+          g2.clip();
+          g2.strokeStyle = 'rgba(255,255,255,0.55)';
+          g2.lineWidth = 2;
+          for (let d = -h; d < w + h; d += 7) {
+            g2.beginPath();
+            g2.moveTo(x + d, y + h);
+            g2.lineTo(x + d + h, y);
+            g2.stroke();
+          }
+          g2.restore();
+        };
         for (let c = 1; c <= cols; c++) {
           const list = (byCol.get(c) || []).slice().sort((a, b) => b.lengthMm - a.lengthMm);
           const x0 = ((c - 1) / cols) * canvas.width;
           const x1 = (c / cols) * canvas.width;
           if (list.length === 0) continue;
+          const full = list.find((b) => b.fullHeight);
+          if (full) {
+            // Section block: one mother colour across the whole destination column.
+            const w = x1 - x0 - 2;
+            g2.fillStyle = full.color || faceSheetColor;
+            g2.fillRect(x0 + 1, 0, w, canvas.height - 1);
+            if (full.fromOffcut) hatchBlock(x0 + 1, 0, w, canvas.height - 1);
+            g2.strokeStyle = 'rgba(15,23,42,0.35)';
+            g2.lineWidth = 1;
+            g2.strokeRect(x0 + 1, 0.5, w, canvas.height - 1);
+            continue;
+          }
           const total = list.reduce((s, b) => s + Math.max(1, b.lengthMm), 0) || 1;
           let y = 0;
           list.forEach((b) => {
@@ -1374,20 +1408,7 @@ export function buildRoofSceneGroup(params: {
             g2.fillStyle = b.color || faceSheetColor;
             g2.fillRect(x0 + 1, y, x1 - x0 - 2, h - 1);
             if (b.fromOffcut) {
-              // Reused piece: light diagonal hatch.
-              g2.save();
-              g2.beginPath();
-              g2.rect(x0 + 1, y, x1 - x0 - 2, h - 1);
-              g2.clip();
-              g2.strokeStyle = 'rgba(255,255,255,0.55)';
-              g2.lineWidth = 2;
-              for (let d = -h; d < x1 - x0 + h; d += 7) {
-                g2.beginPath();
-                g2.moveTo(x0 + d, y + h);
-                g2.lineTo(x0 + d + h, y);
-                g2.stroke();
-              }
-              g2.restore();
+              hatchBlock(x0 + 1, y, x1 - x0 - 2, h - 1);
             }
             g2.strokeStyle = 'rgba(15,23,42,0.35)';
             g2.lineWidth = 1;

@@ -38,6 +38,7 @@ import {
   OFFCUT_PLAN_LIMITS,
   resolveProfileRule
 } from './config';
+import { buildOffcutSections } from './offcutSections';
 
 export interface RoofOffcutAdapterOptions {
   sheetOrderMode: SheetOrderMode;
@@ -552,8 +553,13 @@ export function buildRoofOffcutLayout(
     limits: [...OFFCUT_PLAN_LIMITS, ...result.warnings],
     installSequence,
     chainLinks,
+    offcutSections: [],
     startFaceCode: orderedSections[0]?.code
   };
+  offcutPlan.offcutSections = buildOffcutSections(offcutPlan, {
+    planes: effectivePlanes,
+    coverWidthMm
+  });
 
   const merged: LayoutResult = {
     ...base,
@@ -605,7 +611,8 @@ export function markOffcutFallback(base: LayoutResult, reason: string): LayoutRe
     flashingNotice: OFFCUT_FLASHING_NOTICE,
     limits: [...OFFCUT_PLAN_LIMITS],
     installSequence: [],
-    chainLinks: []
+    chainLinks: [],
+    offcutSections: []
   };
   return { ...base, offcutPlan: summary };
 }

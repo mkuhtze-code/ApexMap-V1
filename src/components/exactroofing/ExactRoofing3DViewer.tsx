@@ -60,8 +60,8 @@ import {
   resolveWallProfileForFacet
 } from '../../utils/wallProfileLibrary';
 import type { OffcutPlanSummary } from '../../types/offcutPlan';
-import { buildOffcutPieceViews } from '../../utils/offcutPlan/offcutPieces';
-import { OffcutPieceList } from './OffcutPieceList';
+import { buildOffcutSections } from '../../utils/offcutPlan/offcutSections';
+import { OffcutSectionList } from './OffcutSectionList';
 import type { SheetSourceOverlay } from './three/roofMeshBuilder';
 import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
@@ -298,7 +298,10 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
   const [shadingMode, setShadingMode] = useState<Roof3DShadingMode>('studio_finish');
   const [showAllSourceOffcuts, setShowAllSourceOffcuts] = useState(false);
-  const sourceOffcutViews = useMemo(() => buildOffcutPieceViews(offcutPlan), [offcutPlan]);
+  const sourceOffcutSections = useMemo(
+    () => buildOffcutSections(offcutPlan, { planes }),
+    [offcutPlan, planes]
+  );
   // Source-sheet overlay for the Sheets shading mode and its legend.
   const wallSheetLayout = useMemo(() => {
     if (shadingMode !== 'sheet_sources' || !wallPlan?.facets?.length) return null;
@@ -312,23 +315,56 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
 
   const sheetSource: SheetSourceOverlay | null = useMemo(() => {
     if (shadingMode !== 'sheet_sources') return null;
-    const roofFaceColor: Record<string, string> = { ...(offcutPlan?.sheetColorByFace || {}) };
+    const roofFaceColor: Record<string, string> = sourceOffcutSections.length
+      ? {}
+      : { ...(offcutPlan?.sheetColorByFace || {}) };
     const roofFaceReused: Record<string, boolean> = {};
     const roofFaceBands: NonNullable<SheetSourceOverlay['roofFaceBands']> = {};
-    (offcutPlan?.sheets || []).forEach((sh) => {
-      sh.pieces.forEach((pc) => {
-        if (!roofFaceColor[pc.faceId]) roofFaceColor[pc.faceId] = sh.color;
-        if (pc.fromOffcut) roofFaceReused[pc.faceId] = true;
-        const list = roofFaceBands[pc.faceId] || [];
-        list.push({
-          colIndex: pc.colIndex || list.length + 1,
-          color: sh.color,
-          fromOffcut: pc.fromOffcut,
-          lengthMm: pc.lengthMm
+    if (sourceOffcutSections.length > 0) {
+      for (const section of sourceOffcutSections) {
+        if (section.kind === 'mother' && section.destinationFaceId) {
+          roofFaceColor[section.destinationFaceId] = section.motherColor;
+        }
+      }
+      for (const section of sourceOffcutSections) {
+        if (section.kind === 'mother' || section.kind === 'spare' || !section.destinationFaceId) {
+          continue;
+        }
+        if (!roofFaceColor[section.destinationFaceId]) {
+          roofFaceColor[section.destinationFaceId] = section.motherColor;
+        }
+        roofFaceReused[section.destinationFaceId] = true;
+        if (section.rowStart == null || section.rowEnd == null) continue;
+        const list = roofFaceBands[section.destinationFaceId] || [];
+        const rowA = Math.max(1, Math.min(section.rowStart, section.rowEnd));
+        const rowB = Math.max(section.rowStart, section.rowEnd);
+        for (let col = rowA; col <= rowB; col++) {
+          list.push({
+            colIndex: col,
+            color: section.motherColor,
+            fromOffcut: true,
+            lengthMm: section.maxLengthMm,
+            fullHeight: true
+          });
+        }
+        roofFaceBands[section.destinationFaceId] = list;
+      }
+    } else {
+      (offcutPlan?.sheets || []).forEach((sh) => {
+        sh.pieces.forEach((pc) => {
+          if (!roofFaceColor[pc.faceId]) roofFaceColor[pc.faceId] = sh.color;
+          if (pc.fromOffcut) roofFaceReused[pc.faceId] = true;
+          const list = roofFaceBands[pc.faceId] || [];
+          list.push({
+            colIndex: pc.colIndex || list.length + 1,
+            color: sh.color,
+            fromOffcut: pc.fromOffcut,
+            lengthMm: pc.lengthMm
+          });
+          roofFaceBands[pc.faceId] = list;
         });
-        roofFaceBands[pc.faceId] = list;
       });
-    });
+    }
     const wallFacetColor: Record<string, string> = {};
     const wallFacetReused: Record<string, boolean> = {};
     (wallSheetLayout?.faces || []).forEach((face) => {
@@ -345,7 +381,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       selectedSheetColor: null,
       selectedSheetScope: null
     };
-  }, [shadingMode, offcutPlan, wallSheetLayout]);
+  }, [shadingMode, offcutPlan, sourceOffcutSections, wallSheetLayout]);
 
   const selectedSheetColor = useMemo(() => {
     if (!sheetSource) return null;
@@ -1638,8 +1674,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           className="absolute top-20 left-3 z-10 w-[min(22rem,calc(100%-5.5rem))] max-h-[52%] overflow-auto rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] text-ink shadow-none pointer-events-auto"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold">Source sheets</span>
-            <span className="text-xs text-muted">Hatched = reused</span>
+            <span className="font-semibold">Mother colour sections</span>
+            <span className="text-xs text-muted">Hatched = offcut block</span>
           </div>
           {(!offcutPlan || offcutPlan.sheets.length === 0) && (
             <div className="mt-1 text-muted">No offcut plan yet. Run the take-off first.</div>
@@ -1647,72 +1683,66 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           {offcutPlan && offcutPlan.mode === 'fallback' && (
             <div className="mt-1 text-warning">{offcutPlan.fallbackReason}</div>
           )}
-          {sourceOffcutViews.length > 0 ? (
-            <div className="mt-2 border-t border-line pt-2" data-testid="sheet-source-offcuts">
+          {sourceOffcutSections.length > 0 ? (
+            <div className="mt-2 border-t border-line pt-2" data-testid="sheet-source-sections">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold">Offcut pieces ({sourceOffcutViews.length})</span>
+                <span className="font-semibold">Sections ({sourceOffcutSections.length})</span>
                 <span className="text-xs text-muted">
-                  {sourceOffcutViews.filter((v) => v.reused).length} reused
+                  {sourceOffcutSections.filter((s) => s.kind === 'mother').length} mother ·{' '}
+                  {sourceOffcutSections.filter((s) => s.kind !== 'mother' && s.kind !== 'spare').length}{' '}
+                  moved
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-muted">
-                Real cut pieces, shape to scale. Reused pieces show their sheet and roof face.
+                Each block uses its mother colour. The next face&apos;s new sheets get the next
+                colour. Shapes match the real destination row range.
               </p>
               <div className="mt-1.5">
-                <OffcutPieceList
-                  pieces={showAllSourceOffcuts ? sourceOffcutViews : sourceOffcutViews.slice(0, 6)}
+                <OffcutSectionList
+                  sections={
+                    showAllSourceOffcuts
+                      ? sourceOffcutSections
+                      : sourceOffcutSections.slice(0, 6)
+                  }
                   compact
                 />
               </div>
-              {sourceOffcutViews.length > 6 ? (
+              {sourceOffcutSections.length > 6 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllSourceOffcuts((v) => !v)}
                   className="mt-1.5 min-h-11 text-xs font-semibold text-cobalt underline underline-offset-2 md:min-h-8"
                 >
                   {showAllSourceOffcuts
-                    ? 'Show fewer offcut pieces'
-                    : `Show all ${sourceOffcutViews.length} offcut pieces in roof order`}
+                    ? 'Show fewer sections'
+                    : `Show all ${sourceOffcutSections.length} sections in roof order`}
                 </button>
               ) : null}
             </div>
           ) : null}
-          <div className="mt-1.5 space-y-0.5">
-            {(offcutPlan?.sheets || []).map((sh) => (
-              <div key={sh.id} className="flex items-center gap-1.5">
-                <span
-                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
-                  style={{ background: sh.color }}
-                />
-                <span className="font-mono tabular-nums">
-                  R{sh.sheetNumber} · {Math.round(sh.lengthMm)} mm
-                </span>
-                <span className="text-muted">
-                  {sh.pieces.length} pc
-                  {sh.pieces.some((p) => p.fromOffcut) ? ' · reused' : ''}
-                </span>
-              </div>
-            ))}
-            {(wallSheetLayout?.faces || []).map((face) =>
-              face.pieces
-                .filter((p) => p.sourceSheetColor)
-                .slice(0, 1)
-                .map((p) => (
-                  <div key={`w-${face.faceId}`} className="flex items-center gap-1.5">
-                    <span
-                      className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
-                      style={{ background: p.sourceSheetColor }}
-                    />
-                    <span className="font-mono tabular-nums">
-                      W{face.faceCode} · {Math.round(p.stockLengthMm)} mm
-                    </span>
-                    <span className="text-muted">wall</span>
-                  </div>
-                ))
-            )}
-          </div>
+          {(wallSheetLayout?.faces || []).length > 0 ? (
+            <div className="mt-1.5 space-y-0.5">
+              {(wallSheetLayout?.faces || []).map((face) =>
+                face.pieces
+                  .filter((p) => p.sourceSheetColor)
+                  .slice(0, 1)
+                  .map((p) => (
+                    <div key={`w-${face.faceId}`} className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
+                        style={{ background: p.sourceSheetColor }}
+                      />
+                      <span className="font-mono tabular-nums">
+                        W{face.faceCode} · {Math.round(p.stockLengthMm)} mm
+                      </span>
+                      <span className="text-muted">wall</span>
+                    </div>
+                  ))
+              )}
+            </div>
+          ) : null}
           <div className="mt-1.5 text-xs text-muted">
-            Select a roof face or wall face to highlight its sheet, face and wall face.
+            Select a roof face or wall face to highlight its mother colour section.
           </div>
         </div>
       )}

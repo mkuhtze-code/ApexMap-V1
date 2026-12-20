@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -36,10 +36,12 @@ import {
 import {
   buildCalmStageGuidance,
   CalmStageActionItem,
-  DeterministicRoofPatch,
-  runDeterministicRoofAudit
+  DeterministicRoofAuditReport,
+  DeterministicRoofPatch
 } from '../../utils/exactRoofingAiBridge';
 import { dist } from '../../utils/exactRoofingEngine';
+import { requestDeterministicRoofAudit } from '../../utils/roofComputeClient';
+import { getCachedOffcutConfig } from '../../utils/offcutPlan/settings';
 
 interface SuggestedAction {
   type: 'select_plane' | 'open_flashings' | 'open_bom' | 'open_bom_quote' | 'open_audit' | 'none';
@@ -169,10 +171,19 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
   const [scanResult, setScanResult] = useState<VisionScanResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Real-time local deterministic self-audit (zero latency)
-  const deterministicAudit = useMemo(
-    () =>
-      runDeterministicRoofAudit({
+  // Deterministic self-audit runs in the roof worker only while the drawer is open.
+  const [deterministicAudit, setDeterministicAudit] = useState<DeterministicRoofAuditReport | null>(null);
+  const [auditLoading, setAuditLoading] = useState<boolean>(false);
+  useEffect(() => {
+    if (!isOpen) {
+      setAuditLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAuditLoading(true);
+    setDeterministicAudit(null);
+    const timer = window.setTimeout(() => {
+      void requestDeterministicRoofAudit({
         planes,
         levels,
         layout,
@@ -183,21 +194,35 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
         pitchBreaks,
         profileName,
         windZone,
-        prevailingWind: 'SW'
-      }),
-    [
-      planes,
-      levels,
-      layout,
-      sheetSpec,
-      assignableLines,
-      flashingAssignments,
-      assets,
-      pitchBreaks,
-      profileName,
-      windZone
-    ]
-  );
+        prevailingWind: 'SW',
+        offcutConfig: getCachedOffcutConfig()
+      })
+        .then((report) => {
+          if (cancelled) return;
+          setDeterministicAudit(report);
+          setAuditLoading(false);
+        })
+        .catch(() => {
+          if (!cancelled) setAuditLoading(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    isOpen,
+    planes,
+    levels,
+    layout,
+    sheetSpec,
+    assignableLines,
+    flashingAssignments,
+    assets,
+    pitchBreaks,
+    profileName,
+    windZone
+  ]);
 
   const stageGuidance = useMemo(
     () =>
@@ -236,7 +261,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
     typeof window !== 'undefined' &&
     Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-  const activePatches = (aiProposedPatches ?? deterministicAudit.recommendedPatches).filter(
+  const activePatches = (aiProposedPatches ?? deterministicAudit?.recommendedPatches ?? []).filter(
     (p) => !appliedPatchIds.has(p.id)
   );
 
@@ -318,8 +343,8 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 savedMetres: layout.savedMetres
               }
             : {},
-          deterministicFindings: deterministicAudit.findings,
-          deterministicPatches: deterministicAudit.recommendedPatches
+          deterministicFindings: deterministicAudit?.findings ?? [],
+          deterministicPatches: deterministicAudit?.recommendedPatches ?? []
         })
       });
       const data = await res.json();
@@ -674,8 +699,9 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 <span className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-sky-400" />
                   <span>
-                    Engine Check ({deterministicAudit.overallScore}/100 · {activePatches.length} patch
-                    {activePatches.length === 1 ? '' : 'es'})
+                    {auditLoading && !deterministicAudit
+                      ? 'Engine Check (checking…)'
+                      : `Engine Check (${deterministicAudit?.overallScore ?? '—'}/100 · ${activePatches.length} patch${activePatches.length === 1 ? '' : 'es'})`}
                   </span>
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400" />
@@ -759,8 +785,9 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
 
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-[11px] text-slate-400">
-                    {deterministicAudit.findings.filter((f) => f.severity === 'pass').length}/
-                    {deterministicAudit.findings.length} checks passing
+                    {auditLoading && !deterministicAudit
+                      ? 'Running engine checks…'
+                      : `${deterministicAudit?.findings.filter((f) => f.severity === 'pass').length ?? 0}/${deterministicAudit?.findings.length ?? 0} checks passing`}
                   </span>
                   <button
                     type="button"

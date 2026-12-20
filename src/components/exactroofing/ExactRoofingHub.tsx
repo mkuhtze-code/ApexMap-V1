@@ -93,14 +93,12 @@ import {
   buildOrderPackViaPipeline,
   buildPresetPipelineState,
   checkRoofAreaSanity,
-  computeSheetOrderComparisonViaPipeline,
   computeTruthfulRoofAreaM2,
   createRoofLevelWithSkeleton,
   createRoofPipelineState,
   deletePlanesViaPipeline,
   ensureBom,
   ensureFaces,
-  ensureLayout,
   ensureSkeleton,
   runRoofPipelineBuildAsync,
   runTakeoffPlaybook,
@@ -129,6 +127,12 @@ import {
 import { evaluateTakeoffCompleteness } from '../../utils/takeoffCompleteness';
 import { offcutProfileKeyForFamily } from '../../utils/offcutPlan/config';
 import { getCachedOffcutConfig, resolveJobSiteOverride } from '../../utils/offcutPlan/settings';
+import {
+  requestDeterministicRoofAudit,
+  requestRoofLayout,
+  requestSheetOrderComparison
+} from '../../utils/roofComputeClient';
+import type { RoofLayoutResult } from '../../utils/roofComputeTasks';
 import { getProjectRoofStorageKey } from '../../utils/roofModelState';
 import {
   extractAssignmentFlashingSpecs,
@@ -145,8 +149,7 @@ import {
   buildAutoFlashingAssignments,
   DeterministicRoofAuditReport,
   DeterministicRoofPatch,
-  normalizeAndVerifyAiRoofOutline,
-  runDeterministicRoofAudit
+  normalizeAndVerifyAiRoofOutline
 } from '../../utils/exactRoofingAiBridge';
 import { ExactRoofingCanvas } from './ExactRoofingCanvas';
 import { MeasureToolbar } from './MeasureToolbar';
@@ -214,7 +217,8 @@ import {
   Undo2,
   PanelLeft,
   AlertTriangle,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from 'lucide-react';
 
 export type ExactRoofingHubTab =
@@ -783,6 +787,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
     key: number;
   } | null>(null);
   const [layoutResult, setLayoutResult] = useState<LayoutResult | null>(null);
+  const layoutResultRef = useRef<LayoutResult | null>(null);
+  layoutResultRef.current = layoutResult;
+  const layoutStaleRef = useRef(true);
+  const layoutSeqRef = useRef(0);
+  const layoutTimerRef = useRef<number | null>(null);
+  const [layoutComputing, setLayoutComputing] = useState(false);
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const [sheetOrderComparison, setSheetOrderComparison] = useState<
+    SheetOrderComparisonSummary | undefined
+  >(undefined);
+  const comparisonSeqRef = useRef(0);
+  const [auditComputing, setAuditComputing] = useState(false);
+  const [deterministicAuditReport, setDeterministicAuditReport] = useState<
+    DeterministicRoofAuditReport | undefined
+  >(undefined);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isTakeoffRunning, setIsTakeoffRunning] = useState(false);
+  const auditSeqRef = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingAutoLinesConfirm, setPendingAutoLinesConfirm] = useState<{
     targetIds: string[];
@@ -815,12 +837,50 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const lastHydratedKeyRef = useRef<string>('');
   const skipNextPersistenceRef = useRef(false);
   const lastEmittedModelUpdatedAtRef = useRef<string | undefined>(undefined);
+  const roofPersistTimerRef = useRef<number | null>(null);
+  const pendingRoofPersistRef = useRef<{ key: string; payload: SavedRoofState } | null>(null);
+  const flushRoofPersistRef = useRef<() => void>(() => undefined);
+  flushRoofPersistRef.current = () => {
+    if (roofPersistTimerRef.current !== null) {
+      window.clearTimeout(roofPersistTimerRef.current);
+      roofPersistTimerRef.current = null;
+    }
+    const pending = pendingRoofPersistRef.current;
+    pendingRoofPersistRef.current = null;
+    if (!pending) return;
+    try {
+      localStorage.setItem(pending.key, JSON.stringify(pending.payload));
+    } catch {
+      // ignore quota error
+    }
+  };
+  useEffect(() => {
+    const flushOnHide = () => flushRoofPersistRef.current();
+    window.addEventListener('pagehide', flushOnHide);
+    window.addEventListener('beforeunload', flushOnHide);
+    return () => {
+      window.removeEventListener('pagehide', flushOnHide);
+      window.removeEventListener('beforeunload', flushOnHide);
+      flushRoofPersistRef.current();
+    };
+  }, []);
   useEffect(() => {
     const entityKey = `${project?.id || 'none'}::${activeQuote?.id || 'none'}`;
     if (lastHydratedKeyRef.current === entityKey) return;
     lastHydratedKeyRef.current = entityKey;
     // Do not save the previous job's state under the new job's storage key.
     skipNextPersistenceRef.current = true;
+    layoutStaleRef.current = true;
+    layoutSeqRef.current += 1;
+    comparisonSeqRef.current += 1;
+    auditSeqRef.current += 1;
+    setLayoutResult(null);
+    layoutResultRef.current = null;
+    setLayoutComputing(false);
+    setLayoutError(null);
+    setSheetOrderComparison(undefined);
+    setDeterministicAuditReport(undefined);
+    setAuditComputing(false);
     clearMultiSelections();
     resetUndoHistory();
 
@@ -1040,7 +1100,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
         envelopeSnapshot,
         envelopeHistory
       };
-      localStorage.setItem(getProjectRoofStorageKey(project?.id), JSON.stringify(payload));
+      const storageKey = getProjectRoofStorageKey(project?.id);
+      const previousPending = pendingRoofPersistRef.current;
+      if (previousPending && previousPending.key !== storageKey) {
+        flushRoofPersistRef.current();
+      }
+      pendingRoofPersistRef.current = { key: storageKey, payload };
+      if (roofPersistTimerRef.current !== null) {
+        window.clearTimeout(roofPersistTimerRef.current);
+      }
+      roofPersistTimerRef.current = window.setTimeout(() => {
+        roofPersistTimerRef.current = null;
+        flushRoofPersistRef.current();
+      }, 450);
     } catch {
       // ignore quota error
     }
@@ -1156,7 +1228,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       windZone: windZoneCode,
       resetUnpinnedToLevelDefault: params.resetUnpinnedToLevelDefault,
       isFacesDirty: params.isFacesDirty,
-      skipLayout: params.skipLayout,
+      skipLayout: params.skipLayout ?? true,
       skipBom: params.skipBom ?? true,
       measureLocked
     });
@@ -1174,7 +1246,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (params.wallPlan !== undefined || wallPlan !== null) {
       setWallPlan(res.wallPlan);
     }
-    setLayoutResult(params.isFacesDirty ? null : res.layout);
+    setLayoutResult(null);
+    layoutResultRef.current = null;
+    layoutStaleRef.current = true;
     setRecomputeSeq((s) => s + 1);
     return res;
   };
@@ -1448,7 +1522,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         planes: accPlanes,
         flashingAssignments: accAssignments,
         isFacesDirty: nextFacesDirty,
-        skipLayout: nextFacesDirty
+        skipLayout: true
       });
       if (nextStartPlaneId !== startPlaneId) {
         setStartPlaneId(nextStartPlaneId);
@@ -1504,29 +1578,101 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
   };
 
-  // Recompute layout whenever roof areas, specs, assets, pitch breaks, start edge, or ordering mode change via RoofPipeline
-  useEffect(() => {
-    if (planes.length > 0 && !isFacesDirty) {
-      const pipe = createRoofPipelineState({
-        levels,
-        planes,
-        dirty: { faces: false, layout: true }
-      });
-      const ensured = ensureLayout(pipe, {
-        sheetSpec,
-        startPlaneId: startPlaneId || undefined,
-        siteOverride,
-        offcutConfig: getCachedOffcutConfig(),
-        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
-        assets,
-        pitchBreaks,
-        sheetOrderMode,
-        strictDirtyCheck: true
-      });
-      setLayoutResult(ensured.layout);
-    } else if (planes.length === 0) {
-      setLayoutResult(null);
+  const latestLayoutInputsRef = useRef<{
+    levels: RoofLevel[];
+    planes: RoofPlane[];
+    sheetSpec: SheetSpec;
+    sheetOrderMode: SheetOrderMode;
+    startPlaneId?: string;
+    siteOverride?: OffcutSiteOverride;
+    offcutProfileKey: string;
+    assets: RoofAsset[];
+    pitchBreaks: PitchBreakLine[];
+    defaultPitchDeg: number;
+  } | null>(null);
+  latestLayoutInputsRef.current = {
+    levels,
+    planes,
+    sheetSpec,
+    sheetOrderMode,
+    startPlaneId: startPlaneId || undefined,
+    siteOverride,
+    offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
+    assets,
+    pitchBreaks,
+    defaultPitchDeg: configuredDefaultPitchDeg
+  };
+
+  const clearLayoutTimer = () => {
+    if (layoutTimerRef.current !== null) {
+      window.clearTimeout(layoutTimerRef.current);
+      layoutTimerRef.current = null;
     }
+  };
+
+  const runLayoutNow = async (options?: {
+    allowFaceRebuild?: boolean;
+  }): Promise<RoofLayoutResult | null> => {
+    const inputs = latestLayoutInputsRef.current;
+    if (!inputs) return null;
+    clearLayoutTimer();
+    const seq = ++layoutSeqRef.current;
+    layoutStaleRef.current = true;
+    setLayoutComputing(true);
+    setLayoutError(null);
+    try {
+      const res = await requestRoofLayout({
+        ...inputs,
+        offcutConfig: getCachedOffcutConfig(),
+        preserveUserDeleted: true,
+        allowFaceRebuild: Boolean(options?.allowFaceRebuild)
+      });
+      if (seq !== layoutSeqRef.current) return null;
+      layoutStaleRef.current = false;
+      setLayoutComputing(false);
+      setLayoutError(null);
+      setLayoutResult(res.layout);
+      layoutResultRef.current = res.layout;
+      return res;
+    } catch (err) {
+      if (seq !== layoutSeqRef.current) return null;
+      setLayoutComputing(false);
+      setLayoutError(err instanceof Error ? err.message : 'Unable to build sheet plan');
+      throw err;
+    }
+  };
+
+  const ensureFreshLayout = async (): Promise<LayoutResult | null> => {
+    const inputs = latestLayoutInputsRef.current;
+    if (!inputs || inputs.planes.length === 0) return null;
+    if (!layoutStaleRef.current && layoutResultRef.current) {
+      return layoutResultRef.current;
+    }
+    const res = await runLayoutNow();
+    return res?.layout ?? layoutResultRef.current;
+  };
+
+  // Recompute layout off the main thread whenever roof areas, specs, assets, pitch breaks, start edge, or ordering mode change.
+  useEffect(() => {
+    clearLayoutTimer();
+    layoutSeqRef.current += 1;
+    layoutStaleRef.current = true;
+    if (planes.length === 0 || isFacesDirty) {
+      setLayoutComputing(false);
+      setLayoutError(null);
+      setLayoutResult(null);
+      layoutResultRef.current = null;
+      return;
+    }
+    setLayoutComputing(true);
+    layoutTimerRef.current = window.setTimeout(() => {
+      layoutTimerRef.current = null;
+      void runLayoutNow().catch(() => undefined);
+    }, 150);
+    return () => {
+      clearLayoutTimer();
+      layoutSeqRef.current += 1;
+    };
   }, [
     levels,
     planes,
@@ -2108,7 +2254,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       levels: nextLevels,
       planes,
       isFacesDirty,
-      skipLayout: isFacesDirty
+      skipLayout: true
     });
     if (updates.eaveSetbackM !== undefined) {
       triggerNotice(`✓ Eave setback set to ${updates.eaveSetbackM.toFixed(2)}m`);
@@ -4027,7 +4173,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       levels: nextLevels,
       planes,
       isFacesDirty,
-      skipLayout: isFacesDirty
+      skipLayout: true
     });
     triggerNotice(
       updates.eaveSetbackM !== undefined
@@ -4297,8 +4443,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     );
   };
 
-  // Generate Layout Button (via single RoofPipeline CPU ensureLayout)
-  const handleGenerateLayoutClick = () => {
+  // Generate Layout Button — computes the plan in the roof worker with a visible loading state.
+  const handleGenerateLayoutClick = async () => {
     if (isReadOnlyGeometry) {
       setActiveTab('layout_results');
       return;
@@ -4308,41 +4454,29 @@ export const ExactRoofingHub: React.FC<Props> = ({
       return;
     }
     try {
-      const pipelineState = createRoofPipelineState({
-        levels,
-        planes,
-        layout: layoutResult,
-        dirty: { faces: planes.length === 0 }
-      });
-      const ensured = ensureLayout(pipelineState, {
-        sheetSpec,
-        sheetOrderMode,
-        startPlaneId: startPlaneId || undefined,
-        siteOverride,
-        offcutConfig: getCachedOffcutConfig(),
-        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
-        assets,
-        pitchBreaks,
-        defaultPitchDeg: configuredDefaultPitchDeg,
-        preserveUserDeleted: true
-      });
-      if (ensured.state.planes.length === 0 || !ensured.layout) {
+      const res = await runLayoutNow({ allowFaceRebuild: planes.length === 0 });
+      if (!res || !res.layout) {
         triggerNotice('Draw outline & set pitch first');
         return;
       }
-      setIsFacesDirty(false);
-      commitRecomputedGeometry({
-        levels: ensured.state.levels,
-        planes: ensured.state.planes,
-        isFacesDirty: false
-      });
-      setLayoutResult(ensured.layout);
+      if (res.levels && res.planes) {
+        if (res.planes.length === 0) {
+          triggerNotice('Draw outline & set pitch first');
+          return;
+        }
+        setIsFacesDirty(false);
+        commitRecomputedGeometry({
+          levels: res.levels,
+          planes: res.planes,
+          isFacesDirty: false
+        });
+      }
       setActiveTab('layout_results');
-      if (!ensured.areaSanity.ok && ensured.areaSanity.warning) {
-        triggerNotice(ensured.areaSanity.warning);
+      if (!res.areaSanity.ok && res.areaSanity.warning) {
+        triggerNotice(res.areaSanity.warning);
       } else {
         triggerNotice(
-          `✓ ${ensured.layout.parents.length} sheets · ${ensured.layout.totalOrderedMetres.toFixed(1)}m ordered (${ensured.layout.totalOffcutsReused} offcuts saved ${ensured.layout.savedMetres}m)`
+          `✓ ${res.layout.parents.length} sheets · ${res.layout.totalOrderedMetres.toFixed(1)}m ordered (${res.layout.totalOffcutsReused} offcuts saved ${res.layout.savedMetres}m)`
         );
       }
     } catch (err) {
@@ -4470,33 +4604,57 @@ export const ExactRoofingHub: React.FC<Props> = ({
     ]
   );
 
-  const sheetOrderComparison = useMemo<SheetOrderComparisonSummary | undefined>(
-    () =>
-      computeSheetOrderComparisonViaPipeline({
+  // Practical vs Optimized comparison runs off the main thread only on screens that show it.
+  useEffect(() => {
+    const needed =
+      activeTab === 'layout_results' || activeTab === 'measure_check' || isOrderModalOpen;
+    comparisonSeqRef.current += 1;
+    const seq = comparisonSeqRef.current;
+    if (!needed || !layoutResult || planes.length === 0 || isFacesDirty) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void requestSheetOrderComparison({
         levels,
         planes,
         sheetSpec,
         currentLayout: layoutResult,
         startPlaneId: startPlaneId || undefined,
         siteOverride,
+        offcutConfig: getCachedOffcutConfig(),
         offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks
-      }),
-    [
-      levels,
-      planes,
-      sheetSpec,
-      startPlaneId,
-      siteOverride,
-      roofProfileFamily,
-      assets,
-      pitchBreaks,
-      layoutResult
-    ]
-  );
+      })
+        .then((summary) => {
+          if (cancelled || seq !== comparisonSeqRef.current) return;
+          setSheetOrderComparison(summary);
+        })
+        .catch(() => undefined);
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      comparisonSeqRef.current += 1;
+    };
+  }, [
+    activeTab,
+    isOrderModalOpen,
+    layoutResult,
+    levels,
+    planes,
+    isFacesDirty,
+    sheetSpec,
+    startPlaneId,
+    siteOverride,
+    roofProfileFamily,
+    assets,
+    pitchBreaks
+  ]);
 
-  // Computed BOM & Site Roofing Packs strictly via RoofPipeline
+  // Computed BOM & Site Roofing Packs strictly via RoofPipeline. Never block on layout here;
+  // the worker updates layoutResult and this cheap BOM rebuild follows.
   const roofBom = useMemo(
     () =>
       ensureBom(
@@ -4506,7 +4664,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           layout: layoutResult,
           dirty: {
             faces: false,
-            layout: !layoutResult && planes.length > 0,
+            layout: false,
             bom: true
           }
         }),
@@ -4521,7 +4679,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
           assets,
           pitchBreaks,
           assignments: flashingAssignments,
-          assignableLines
+          assignableLines,
+          skipLayout: true
         }
       ).bom,
     [
@@ -4606,21 +4765,71 @@ export const ExactRoofingHub: React.FC<Props> = ({
     ruleSetRevision
   ]);
 
-  const deterministicAuditReport = useMemo<DeterministicRoofAuditReport>(
-    () =>
-      runDeterministicRoofAudit({
+  // Deterministic audit simulates every start-face layout, so run it in the worker and
+  // only while the Measure check screen is visible.
+  useEffect(() => {
+    auditSeqRef.current += 1;
+    const seq = auditSeqRef.current;
+    if (
+      activeTab !== 'measure_check' ||
+      planes.length === 0 ||
+      isFacesDirty ||
+      !layoutResult
+    ) {
+      setAuditComputing(false);
+      setDeterministicAuditReport(undefined);
+      return;
+    }
+    let cancelled = false;
+    setAuditComputing(true);
+    const timer = window.setTimeout(() => {
+      void requestDeterministicRoofAudit({
         planes,
         levels,
         layout: layoutResult,
         sheetSpec,
         assignableLines,
         flashingAssignments,
+        assets,
+        pitchBreaks,
         profileName: project?.profile || 'TRS Corrugate 0.55mm',
         windZone: project?.windZone || 'High',
-        prevailingWind: 'SW'
-      }),
-    [planes, levels, layoutResult, sheetSpec, assignableLines, flashingAssignments, project?.profile, project?.windZone]
-  );
+        prevailingWind: 'SW',
+        offcutConfig: getCachedOffcutConfig(),
+        offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
+        siteOverride
+      })
+        .then((report) => {
+          if (cancelled || seq !== auditSeqRef.current) return;
+          setDeterministicAuditReport(report);
+          setAuditComputing(false);
+        })
+        .catch(() => {
+          if (cancelled || seq !== auditSeqRef.current) return;
+          setAuditComputing(false);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      auditSeqRef.current += 1;
+    };
+  }, [
+    activeTab,
+    planes,
+    levels,
+    layoutResult,
+    sheetSpec,
+    assignableLines,
+    flashingAssignments,
+    assets,
+    pitchBreaks,
+    isFacesDirty,
+    project?.profile,
+    project?.windZone,
+    roofProfileFamily,
+    siteOverride
+  ]);
 
   const isReadOnlyGeometry =
     lifecycleStage === 'installing' || (lifecycleStage === 'measuring' && measureLocked);
@@ -4889,7 +5098,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       flashingAssignments: staleFlashingReport.syncedAssignments,
       previousFlashingConflicts: staleFlashingReport.flashingConflicts,
       isFacesDirty,
-      skipLayout: isFacesDirty
+      skipLayout: true
     });
     const updatedCount =
       staleFlashingReport.staleItems.length +
@@ -4898,12 +5107,15 @@ export const ExactRoofingHub: React.FC<Props> = ({
     triggerNotice(`✓ Synced ${updatedCount} changed roof flashing edge${updatedCount === 1 ? '' : 's'}`);
   };
 
-  const handleRunTakeoffPlaybook = () => {
-    if (isReadOnlyGeometry) return;
+  const handleRunTakeoffPlaybook = async () => {
+    if (isReadOnlyGeometry || isTakeoffRunning) return;
     if (!levels.some((l) => l.outline.points.length >= 3)) {
       triggerNotice('Draw or load a roof outline first');
       return;
     }
+    setIsTakeoffRunning(true);
+    setPipelineBuildStatus({ label: 'Running roof takeoff…', pct: 45 });
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
     try {
       const pipeState = createRoofPipelineState({
         levels,
@@ -4967,11 +5179,14 @@ export const ExactRoofingHub: React.FC<Props> = ({
       );
       triggerNotice(
         `✓ Takeoff complete: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² · ${(
-          recomputed.layout?.totalOrderedMetres || 0
+          res.layout?.totalOrderedMetres || 0
         ).toFixed(1)}m sheets · ${flashingSticksCount} flashing sticks`
       );
     } catch (err) {
       triggerNotice(err instanceof Error ? err.message : 'Unable to run takeoff playbook');
+    } finally {
+      setIsTakeoffRunning(false);
+      setPipelineBuildStatus(null);
     }
   };
 
@@ -5022,24 +5237,65 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
   };
 
-  const handleSaveToProject = () => {
-    const snap = buildCurrentSnapshot();
-    persistSnapshotToProject(snap);
-    if (project?.id) {
-      void logProjectEvent({
-        projectId: project.id,
-        actorId: supabaseUser?.id || profile?.id,
-        actorName: profile?.full_name || activeMemberName,
-        type: 'model_saved',
-        title: `ExactRoofing model saved (${lifecycleStage})`,
-        details: {
-          lifecycle_stage: lifecycleStage,
-          roof_area_m2: snap.bom?.totalRoofAreaM2 ?? roofBom.totalRoofAreaM2,
-          plane_count: snap.planes?.length || planes.length
+  const handleSaveToProject = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const freshLayout = await ensureFreshLayout();
+      const layoutForSave = freshLayout ?? layoutResultRef.current;
+      if (planes.length > 0 && !layoutForSave) {
+        triggerNotice('Sheet plan is still building — try saving again in a moment');
+        return;
+      }
+      const freshBom = ensureBom(
+        createRoofPipelineState({
+          levels,
+          planes,
+          layout: layoutForSave,
+          dirty: { faces: false, layout: false, bom: true }
+        }),
+        {
+          sheetSpec,
+          sheetOrderMode,
+          comparisonSummary: sheetOrderComparison,
+          startPlaneId: startPlaneId || undefined,
+          siteOverride,
+          offcutConfig: getCachedOffcutConfig(),
+          offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
+          assets,
+          pitchBreaks,
+          assignments: flashingAssignments,
+          assignableLines,
+          skipLayout: true
         }
+      ).bom;
+      const snap = buildCurrentSnapshot({
+        layout: layoutForSave || undefined,
+        bom: freshBom
       });
+      persistSnapshotToProject(snap);
+      if (project?.id) {
+        void logProjectEvent({
+          projectId: project.id,
+          actorId: supabaseUser?.id || profile?.id,
+          actorName: profile?.full_name || activeMemberName,
+          type: 'model_saved',
+          title: `ExactRoofing model saved (${lifecycleStage})`,
+          details: {
+            lifecycle_stage: lifecycleStage,
+            roof_area_m2: snap.bom?.totalRoofAreaM2 ?? roofBom.totalRoofAreaM2,
+            plane_count: snap.planes?.length || planes.length
+          }
+        });
+      }
+      triggerNotice(
+        project ? `✓ Saved stage (${lifecycleStage}) & BOM to ${project.projectNumber}` : '✓ Saved roof plan'
+      );
+    } catch (err) {
+      triggerNotice(err instanceof Error ? err.message : 'Unable to save roof plan');
+    } finally {
+      setIsSaving(false);
     }
-    triggerNotice(project ? `✓ Saved stage (${lifecycleStage}) & BOM to ${project.projectNumber}` : '✓ Saved roof plan');
   };
 
   const handleConfirmLockMeasure = async () => {
@@ -5054,6 +5310,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     }
     const confirmedAt = new Date().toISOString();
     const confirmedBy = activeMemberName || 'Site Lead';
+    setPipelineBuildStatus({ label: 'Locking measure & building order pack…', pct: 65 });
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
     let stillDataUrl: string | null = null;
     try {
       const stillRes = await captureRoofStillDataUrl({ maxEdgePx: 1600, timeoutMs: 800 });
@@ -5061,27 +5319,56 @@ export const ExactRoofingHub: React.FC<Props> = ({
     } catch {
       stillDataUrl = null;
     }
+    let lockLayout: LayoutResult | null = null;
     try {
+      lockLayout = await ensureFreshLayout();
+      if (planes.length > 0 && !lockLayout) {
+        triggerNotice('Sheet plan is still building — try locking again in a moment');
+        return;
+      }
+      let lockComparison = sheetOrderComparison;
+      if (!lockComparison && lockLayout) {
+        try {
+          lockComparison = await requestSheetOrderComparison({
+            levels,
+            planes,
+            sheetSpec,
+            currentLayout: lockLayout,
+            startPlaneId: startPlaneId || undefined,
+            siteOverride,
+            offcutConfig: getCachedOffcutConfig(),
+            offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
+            assets,
+            pitchBreaks
+          });
+        } catch {
+          lockComparison = undefined;
+        }
+      }
       const pipeRes = ensureBom(
         createRoofPipelineState({
           levels,
           planes,
-          layout: layoutResult,
+          layout: lockLayout ?? layoutResult,
           dirty: {
             faces: false,
-            layout: !layoutResult && planes.length > 0,
+            layout: false,
             bom: true
           }
         }),
         {
           sheetSpec,
           sheetOrderMode,
-          comparisonSummary: sheetOrderComparison,
+          comparisonSummary: lockComparison,
           startPlaneId: startPlaneId || undefined,
+          siteOverride,
+          offcutConfig: getCachedOffcutConfig(),
+          offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
           assets,
           pitchBreaks,
           assignments: flashingAssignments,
           assignableLines,
+          skipLayout: true,
           strictDirtyCheck: true,
           strictAreaSanity: true,
           project,
@@ -5100,6 +5387,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       );
       if (pipeRes.state.layout && !layoutResult) {
         setLayoutResult(pipeRes.state.layout);
+        layoutResultRef.current = pipeRes.state.layout;
       }
       const emittedOrderPack = pipeRes.orderPack!;
       const frozenRulesSnap = appliedRulesSnapshot || effectiveRuleSet;
@@ -5166,6 +5454,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     } catch (err) {
       setIsMeasureLockGateOpen(true);
       triggerNotice(err instanceof Error ? err.message : 'Unable to lock measure');
+    } finally {
+      setPipelineBuildStatus(null);
     }
   };
 
@@ -5989,6 +6279,21 @@ export const ExactRoofingHub: React.FC<Props> = ({
             </button>
           </div>
         )}
+        {(layoutComputing || pipelineBuildStatus || isSaving || isTakeoffRunning || auditComputing) && (
+          <div className="fixed top-14 right-3 z-[84] inline-flex items-center gap-1.5 rounded-full bg-surface border border-line px-3 py-1.5 text-[11px] font-bold text-ink shadow-none pointer-events-none">
+            <Loader2 className="w-3.5 h-3.5 text-cobalt animate-spin" />
+            <span>
+              {pipelineBuildStatus?.label ||
+                (isSaving
+                  ? 'Saving roof plan…'
+                  : isTakeoffRunning
+                  ? 'Running takeoff…'
+                  : auditComputing
+                  ? 'Auditing engine…'
+                  : 'Building sheet plan…')}
+            </span>
+          </div>
+        )}
         {pendingAutoLinesConfirm && !isReadOnlyGeometry && (
           <div className="fixed top-14 left-3 right-3 z-[86] bg-surface border border-warning/30 text-ink px-3.5 py-2.5 rounded-xl text-xs flex flex-col gap-2 shadow-none">
             <div className="font-bold text-warning">
@@ -6117,10 +6422,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
                           handleSaveToProject();
                           setIsMobileHubMenuOpen(false);
                         }}
-                        className="min-h-[44px] px-2 rounded-xl bg-success-tint border border-success/30 text-success text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        disabled={isSaving}
+                        className="min-h-[44px] px-2 rounded-xl bg-success-tint border border-success/30 text-success text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>Save Stage</span>
+                        {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        <span>{isSaving ? 'Saving…' : 'Save Stage'}</span>
                       </button>
 
                       {embedded ? (
@@ -6769,6 +7075,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   sheetOrderComparison={sheetOrderComparison}
                 />
               </div>
+            ) : layoutComputing ? (
+              <div className="h-full flex items-center justify-center p-4">
+                <div className="bg-surface border border-line rounded-xl p-5 max-w-sm text-center space-y-2.5">
+                  <Loader2 className="w-7 h-7 text-cobalt mx-auto animate-spin" />
+                  <div className="text-sm font-bold text-ink">Building sheet plan…</div>
+                  <p className="text-xs text-muted">Calculating sheet cuts and offcut reuse for this roof.</p>
+                </div>
+              </div>
+            ) : layoutError ? (
+              <div className="h-full flex items-center justify-center p-4">
+                <div className="bg-surface border border-danger/30 rounded-xl p-5 max-w-sm text-center space-y-2.5">
+                  <AlertTriangle className="w-7 h-7 text-danger mx-auto" />
+                  <div className="text-sm font-bold text-ink">Could not build sheet plan</div>
+                  <p className="text-xs text-muted">{layoutError}</p>
+                </div>
+              </div>
             ) : (
               <div className="h-full flex items-center justify-center p-4">
                 <div className="bg-surface border border-line rounded-xl p-5 max-w-sm text-center space-y-2.5">
@@ -6794,6 +7116,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 completenessReport={completenessReport}
                 areaSanity={areaSanity}
                 auditReport={deterministicAuditReport}
+                auditComputing={auditComputing}
                 measureLocked={measureLocked}
                 sheetOrderMode={sheetOrderMode}
                 onChangeSheetOrderMode={handleChangeSheetOrderMode}
@@ -7992,6 +8315,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       completenessReport={completenessReport}
       areaSanity={areaSanity}
       auditReport={deterministicAuditReport}
+      auditComputing={auditComputing}
       measureLocked={measureLocked}
       sheetOrderMode={sheetOrderMode}
       onChangeSheetOrderMode={handleChangeSheetOrderMode}
@@ -8036,6 +8360,21 @@ export const ExactRoofingHub: React.FC<Props> = ({
           >
             ✕
           </button>
+        </div>
+      )}
+      {(layoutComputing || pipelineBuildStatus || isSaving || isTakeoffRunning || auditComputing) && (
+        <div className="fixed top-3 right-3 z-[88] inline-flex items-center gap-1.5 rounded-full bg-surface border border-line px-3 py-1.5 text-[11px] font-bold text-ink shadow-none pointer-events-none">
+          <Loader2 className="w-3.5 h-3.5 text-cobalt animate-spin" />
+          <span>
+            {pipelineBuildStatus?.label ||
+              (isSaving
+                ? 'Saving roof plan…'
+                : isTakeoffRunning
+                ? 'Running takeoff…'
+                : auditComputing
+                ? 'Auditing engine…'
+                : 'Building sheet plan…')}
+          </span>
         </div>
       )}
       {pendingAutoLinesConfirm && !isReadOnlyGeometry && (
@@ -8630,10 +8969,11 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
             <button
               onClick={handleSaveToProject}
-              className="p-2 rounded-xl bg-surface hover:bg-raised text-success border border-line text-xs font-bold transition-all cursor-pointer shrink-0"
-              title="Save Roof Model & Stage"
+              disabled={isSaving}
+              className="p-2 rounded-xl bg-surface hover:bg-raised text-success border border-line text-xs font-bold transition-all cursor-pointer shrink-0 disabled:opacity-60"
+              title={isSaving ? 'Saving Roof Model…' : 'Save Roof Model & Stage'}
             >
-              <Save className="w-4 h-4" />
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -9114,6 +9454,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   }
                   sheetOrderComparison={sheetOrderComparison}
                 />
+              ) : layoutComputing ? (
+                <div className="h-full flex items-center justify-center p-6">
+                  <div className="bg-surface border border-line rounded-xl p-6 max-w-md text-center space-y-2.5">
+                    <Loader2 className="w-8 h-8 text-cobalt mx-auto animate-spin" />
+                    <div className="text-base font-bold text-ink">Building sheet plan…</div>
+                    <p className="text-xs text-muted">
+                      Calculating sheet cuts and offcut reuse for this roof.
+                    </p>
+                  </div>
+                </div>
+              ) : layoutError ? (
+                <div className="h-full flex items-center justify-center p-6">
+                  <div className="bg-surface border border-danger/30 rounded-xl p-6 max-w-md text-center space-y-2.5">
+                    <AlertTriangle className="w-8 h-8 text-danger mx-auto" />
+                    <div className="text-base font-bold text-ink">Could not build sheet plan</div>
+                    <p className="text-xs text-muted">{layoutError}</p>
+                  </div>
+                </div>
               ) : (
                 <div className="h-full flex items-center justify-center p-6">
                   <div className="bg-surface border border-line rounded-xl p-6 max-w-md text-center space-y-2.5">
@@ -9357,18 +9715,18 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     )}
 
                     {/* Deterministic Audit Safe Patches */}
-                    {!measureLocked && deterministicAuditReport.recommendedPatches.length > 0 && (
+                    {!measureLocked && (deterministicAuditReport?.recommendedPatches.length ?? 0) > 0 && (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-mono uppercase tracking-wider text-cobalt font-bold">
-                            Safe System Fixes ({deterministicAuditReport.recommendedPatches.length})
+                            Safe System Fixes ({deterministicAuditReport!.recommendedPatches.length})
                           </span>
-                          {deterministicAuditReport.recommendedPatches.length > 1 && (
+                          {deterministicAuditReport!.recommendedPatches.length > 1 && (
                             <button
                               type="button"
                               onClick={() =>
                                 handleApplyDeterministicPatches(
-                                  deterministicAuditReport.recommendedPatches
+                                  deterministicAuditReport!.recommendedPatches
                                 )
                               }
                               className="px-2 py-0.5 rounded bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer"
@@ -9378,7 +9736,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                           )}
                         </div>
                         <div className="space-y-1.5">
-                          {deterministicAuditReport.recommendedPatches.map((patch) => (
+                          {deterministicAuditReport!.recommendedPatches.map((patch) => (
                             <div
                               key={patch.id}
                               className="p-2.5 rounded-xl bg-raised border border-line flex items-center justify-between gap-2"

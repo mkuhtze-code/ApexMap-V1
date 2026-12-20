@@ -7,6 +7,7 @@ import {
   Cloud,
   Compass,
   Layers,
+  Loader2,
   Moon,
   Rotate3d,
   RotateCcw,
@@ -436,7 +437,20 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   const [wallCheckMode, setWallCheckMode] = useState<boolean>(false);
   const [isCameraMenuOpen, setIsCameraMenuOpen] = useState<boolean>(false);
   const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset>('iso');
-  const [compassDeg, setCompassDeg] = useState<number>(-42);
+  const compassGRef = useRef<SVGGElement | null>(null);
+  const [isBuildingScene, setIsBuildingScene] = useState<boolean>(true);
+  const hasBuiltSceneRef = useRef(false);
+  const selectionOverlayRef = useRef<
+    Array<{ parent: THREE.Object3D; line: THREE.LineSegments }>
+  >([]);
+  const clearSelectionOverlay = () => {
+    selectionOverlayRef.current.forEach(({ parent, line }) => {
+      parent.remove(line);
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+    });
+    selectionOverlayRef.current = [];
+  };
   const [hoveredPlaneId, setHoveredPlaneId] = useState<string | null>(null);
   const [hoveredWallFacetId, setHoveredWallFacetId] = useState<string | null>(null);
   const [hoveredFlashingLineId, setHoveredFlashingLineId] = useState<string | null>(null);
@@ -605,6 +619,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     renderer.toneMappingExposure = initPreset.exposure;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.domElement.setAttribute('data-apex-canvas', '3d');
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -968,7 +984,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         camera.position.z - controls.target.z
       );
       const deg = Math.round((az * 180) / Math.PI);
-      setCompassDeg((prev) => (prev === deg ? prev : deg));
+      compassGRef.current?.setAttribute('transform', `rotate(${deg})`);
 
       if (camTransitionActive) {
         const camAlpha = 1 - Math.exp(-8.5 * dt);
@@ -985,6 +1001,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       }
 
       const stillLighting = lightingTransitionActive ? stepLightingTransition(dt) : false;
+      if (stillLighting) renderer.shadowMap.needsUpdate = true;
       const needsDampingTick = controls.enableDamping && controls.update();
 
       const tDraw0 = isSoftwareGl ? performance.now() : 0;
@@ -1268,6 +1285,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
+      clearSelectionOverlay();
       sceneCtxRef.current?.builtDispose?.();
       sceneCtxRef.current?.profileTextures?.dispose();
       wallTextures.dispose();
@@ -1328,72 +1346,87 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     );
   }, [profileKey, weatheringMode]);
 
-  // 5. Rebuild 3D Roof Scene Geometry cleanly whenever roof model / materials change
+  // 5. Rebuild 3D Roof Scene Geometry cleanly whenever roof model / materials change.
+  // Selection and hover are applied via lightweight material/outline effects below,
+  // so clicking a face, wall or flashing does not rebuild the whole scene.
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
 
-    if (!ctx.profileTextures) {
-      ctx.profileTextures = createProfileTextureSet(
+    const performBuild = () => {
+      if (!ctx.profileTextures) {
+        ctx.profileTextures = createProfileTextureSet(
+          profileKey,
+          ctx.renderer.capabilities.getMaxAnisotropy(),
+          weatheringMode
+        );
+      }
+
+      clearSelectionOverlay();
+      ctx.builtDispose?.();
+      ctx.roofContainer.clear();
+
+      const built = buildRoofSceneGroup({
+        outline,
+        skeleton,
+        planes,
+        levels,
+        assets,
+        pitchBreaks,
+        wallPlan,
+        selectedPlaneId: null,
+        selectedWallFacetId: null,
+        selectedFlashingLineId: null,
+        flashingAssignments,
+        flashingConflicts,
+        pitchConflicts,
+        eaveHeightConflicts,
+        wallFilterMode: activeWallFilter,
+        shadingMode,
+        sheetSource: activeSheetSource,
+        swatch: activeSwatch,
         profileKey,
-        ctx.renderer.capabilities.getMaxAnisotropy(),
-        weatheringMode
-      );
+        weathering: weatheringMode,
+        textures: ctx.profileTextures,
+        wallTextures: ctx.wallTextures,
+        showFlashings,
+        showWalls,
+        showSheetSeams,
+        isSoftwareGl: ctx.isSoftwareGl
+      });
+
+      ctx.roofContainer.add(built.rootGroup);
+      ctx.selectableMeshes = built.selectableMeshes;
+      ctx.planeMeshById = built.planeMeshById;
+      ctx.glazingMaterials = built.glazingMaterials;
+      ctx.syncGlazingToCurrentLighting(built.glazingMaterials);
+      ctx.builtDispose = built.dispose;
+
+      // Fit Ground Shadow & Light Shadow Frustum tightly to model span
+      const pad = Math.max(12, built.bounds.span * 1.45);
+      ctx.groundShadow.scale.set(pad * 1.15, pad * 1.15, 1);
+
+      const d = Math.max(10, built.bounds.span * 0.9);
+      ctx.keyLight.shadow.camera.left = -d;
+      ctx.keyLight.shadow.camera.right = d;
+      ctx.keyLight.shadow.camera.top = d;
+      ctx.keyLight.shadow.camera.bottom = -d;
+      ctx.keyLight.shadow.camera.near = 1;
+      ctx.keyLight.shadow.camera.far = Math.max(60, d * 5);
+      ctx.keyLight.shadow.camera.updateProjectionMatrix();
+      ctx.renderer.shadowMap.needsUpdate = true;
+
+      hasBuiltSceneRef.current = true;
+      setIsBuildingScene(false);
+      ctx.requestRender();
+    };
+
+    if (!hasBuiltSceneRef.current) {
+      setIsBuildingScene(true);
+      const frame = window.requestAnimationFrame(performBuild);
+      return () => window.cancelAnimationFrame(frame);
     }
-
-    ctx.builtDispose?.();
-    ctx.roofContainer.clear();
-
-    const built = buildRoofSceneGroup({
-      outline,
-      skeleton,
-      planes,
-      levels,
-      assets,
-      pitchBreaks,
-      wallPlan,
-      selectedPlaneId,
-      selectedWallFacetId,
-      selectedFlashingLineId,
-      flashingAssignments,
-      flashingConflicts,
-      pitchConflicts,
-      eaveHeightConflicts,
-      wallFilterMode: activeWallFilter,
-      shadingMode,
-      sheetSource: activeSheetSource,
-      swatch: activeSwatch,
-      profileKey,
-      weathering: weatheringMode,
-      textures: ctx.profileTextures,
-      wallTextures: ctx.wallTextures,
-      showFlashings,
-      showWalls,
-      showSheetSeams,
-      isSoftwareGl: ctx.isSoftwareGl
-    });
-
-    ctx.roofContainer.add(built.rootGroup);
-    ctx.selectableMeshes = built.selectableMeshes;
-    ctx.planeMeshById = built.planeMeshById;
-    ctx.glazingMaterials = built.glazingMaterials;
-    ctx.syncGlazingToCurrentLighting(built.glazingMaterials);
-    ctx.builtDispose = built.dispose;
-
-    // Fit Ground Shadow & Light Shadow Frustum tightly to model span
-    const pad = Math.max(12, built.bounds.span * 1.45);
-    ctx.groundShadow.scale.set(pad * 1.15, pad * 1.15, 1);
-
-    const d = Math.max(10, built.bounds.span * 0.9);
-    ctx.keyLight.shadow.camera.left = -d;
-    ctx.keyLight.shadow.camera.right = d;
-    ctx.keyLight.shadow.camera.top = d;
-    ctx.keyLight.shadow.camera.bottom = -d;
-    ctx.keyLight.shadow.camera.near = 1;
-    ctx.keyLight.shadow.camera.far = Math.max(60, d * 5);
-    ctx.keyLight.shadow.camera.updateProjectionMatrix();
-
-    ctx.requestRender();
+    performBuild();
   }, [
     outline,
     skeleton,
@@ -1402,9 +1435,6 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     assets,
     pitchBreaks,
     wallPlan,
-    selectedPlaneId,
-    selectedWallFacetId,
-    selectedFlashingLineId,
     flashingAssignments,
     flashingConflicts,
     pitchConflicts,
@@ -1441,6 +1471,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       -Math.sin(rad) * radius * 0.85
     );
     ctx.skyUniforms.uSunDir.value.copy(ctx.keyLight.position).normalize();
+    ctx.renderer.shadowMap.needsUpdate = true;
     ctx.requestRender();
 
     const timer = window.setTimeout(() => {
@@ -1452,29 +1483,95 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [sunAzimuthDeg, bounds.span, lightingMode, envMode]);
 
-  // 7. Lightweight Hover Highlight Lift (mutates material emissive without rebuilding meshes)
+  // 7. Lightweight Selection + Hover Highlight (mutates material emissive and adds
+  // an edge outline without rebuilding scene meshes).
   useEffect(() => {
     const ctx = sceneCtxRef.current;
     if (!ctx) return;
+    clearSelectionOverlay();
+    const selectedPlane = selectedPlaneId
+      ? planesRef.current.find((p) => p.id === selectedPlaneId) || null
+      : null;
+    const planeTargetId = selectedPlane
+      ? selectedPlane.parentPlaneId || selectedPlane.id
+      : selectedPlaneId;
     ctx.selectableMeshes.forEach((mesh) => {
       const mat = mesh.material as THREE.MeshStandardMaterial;
       if (!mat) return;
+      const ud = mesh.userData || {};
+      const isSelected =
+        Boolean(selectedFlashingLineId && ud.flashingLineId === selectedFlashingLineId) ||
+        Boolean(planeTargetId && ud.planeId === planeTargetId) ||
+        Boolean(selectedWallFacetId && ud.wallFacetId === selectedWallFacetId);
       const isHovered =
-        (hoveredFlashingLineId && mesh.userData?.flashingLineId === hoveredFlashingLineId) ||
-        (hoveredPlaneId && mesh.userData?.planeId === hoveredPlaneId) ||
-        (hoveredWallFacetId && mesh.userData?.wallFacetId === hoveredWallFacetId);
-      const baseHex = mesh.userData?.baseEmissiveHex || '#000000';
-      const baseInt = mesh.userData?.baseEmissiveIntensity || 0;
-      if (isHovered && baseInt === 0) {
-        mat.emissive.set(mesh.userData?.flashingLineId ? '#38bdf8' : '#1d4ed8');
-        mat.emissiveIntensity = mesh.userData?.flashingLineId ? 0.42 : 0.22;
+        Boolean(hoveredFlashingLineId && ud.flashingLineId === hoveredFlashingLineId) ||
+        Boolean(hoveredPlaneId && ud.planeId === hoveredPlaneId) ||
+        Boolean(hoveredWallFacetId && ud.wallFacetId === hoveredWallFacetId);
+      const baseHex = ud.baseEmissiveHex || '#000000';
+      const baseInt = ud.baseEmissiveIntensity || 0;
+      if (isSelected) {
+        mat.emissive.set('#0284c7');
+        mat.emissiveIntensity = ud.flashingLineId ? 0.62 : ud.planeId ? 0.32 : 0.34;
+      } else if (isHovered && baseInt === 0) {
+        mat.emissive.set(ud.flashingLineId ? '#38bdf8' : '#1d4ed8');
+        mat.emissiveIntensity = ud.flashingLineId ? 0.42 : 0.22;
       } else {
         mat.emissive.set(baseHex);
         mat.emissiveIntensity = baseInt;
       }
     });
+
+    const addOutline = (mesh: THREE.Mesh) => {
+      const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 26);
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: '#38bdf8',
+        depthTest: false,
+        transparent: true,
+        opacity: 0.95
+      });
+      const line = new THREE.LineSegments(edgesGeo, edgeMat);
+      line.renderOrder = 5;
+      mesh.add(line);
+      selectionOverlayRef.current.push({ parent: mesh, line });
+    };
+    if (planeTargetId) {
+      ctx.selectableMeshes
+        .filter((mesh) => mesh.userData?.planeId === planeTargetId)
+        .forEach(addOutline);
+    }
+    if (selectedWallFacetId) {
+      ctx.selectableMeshes
+        .filter((mesh) => mesh.userData?.wallFacetId === selectedWallFacetId)
+        .forEach(addOutline);
+    }
     ctx.requestRender();
-  }, [hoveredPlaneId, hoveredWallFacetId, hoveredFlashingLineId]);
+  }, [
+    selectedPlaneId,
+    selectedWallFacetId,
+    selectedFlashingLineId,
+    hoveredPlaneId,
+    hoveredWallFacetId,
+    hoveredFlashingLineId,
+    outline,
+    planes,
+    levels,
+    wallPlan,
+    flashingAssignments,
+    activeSheetSource,
+    activeWallFilter,
+    activeSwatch,
+    profileKey,
+    weatheringMode,
+    shadingMode,
+    showFlashings,
+    showWalls,
+    showSheetSeams,
+    assets,
+    pitchBreaks,
+    flashingConflicts,
+    pitchConflicts,
+    eaveHeightConflicts
+  ]);
 
   const hoveredPlane = useMemo(
     () => planes.find((p) => p.id === hoveredPlaneId) || null,
@@ -1553,6 +1650,13 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
     <div className="relative w-full h-full flex-1 min-w-0 min-h-[300px] rounded-xl overflow-hidden bg-graphite border border-line shadow-none select-none">
       {/* Dedicated Empty WebGL Canvas Container */}
       <div ref={mountRef} className="w-full h-full touch-none" />
+
+      {isBuildingScene && !webglError && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-graphite/80 text-ink pointer-events-none">
+          <Loader2 className="w-6 h-6 text-cobalt animate-spin" />
+          <span className="text-xs font-bold">Building 3D model…</span>
+        </div>
+      )}
 
       {/* Non-WebGL Graceful Fallback */}
       {webglError && (
@@ -1753,7 +1857,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         title="True North Orientation"
       >
         <svg viewBox="-24 -24 48 48" className="w-10 h-10">
-          <g transform={`rotate(${compassDeg})`}>
+          <g ref={compassGRef} transform="rotate(-42)">
             <polygon points="0,-18 4,-3 -4,-3" fill="#ef4444" />
             <polygon points="0,18 4,3 -4,3" fill="#64748b" />
             <circle r="2.2" fill="#f8fafc" />

@@ -29,6 +29,7 @@ import {
   SheetOrderMode,
   EaveHeightConstraintConflict
 } from '../types/exactRoofing';
+import type { OffcutSiteOverride } from '../types/offcutPlan';
 import {
   getPinnedEdgeHeightM,
   isEdgeEaveHeightPinned,
@@ -4945,31 +4946,45 @@ export function isMatchingEndSlopeSegment(planeA: RoofPlane, planeB: RoofPlane):
   return false;
 }
 
-// Orders planes around perimeter starting from start edge (longest straight eave / largest face by default or user override)
+/** The default start face is the longest face by eave/run length on the plan. */
+export function findLongestFacePlane(planes: RoofPlane[]): RoofPlane | undefined {
+  if (planes.length === 0) return undefined;
+  return [...planes].sort((a, b) => {
+    const lenA = a.planPolygon[1] ? dist(a.planPolygon[0], a.planPolygon[1]) : 0;
+    const lenB = b.planPolygon[1] ? dist(b.planPolygon[0], b.planPolygon[1]) : 0;
+    if (Math.abs(lenB - lenA) > 0.25) return lenB - lenA;
+    // A pitch break can split one long face into a smaller lower apron. Keep
+    // the original face order as the tie-break so the default start does not jump.
+    const codeCompare = (a.code || '').localeCompare(b.code || '');
+    if (codeCompare !== 0) return codeCompare;
+    return (b.area || 0) - (a.area || 0);
+  })[0];
+}
+
+// Orders planes around perimeter from the start face. The default start is the
+// longest face. A user/site start override stays allowed.
 export function orderPlanesInInstallationSequence(
   planes: RoofPlane[],
   startPlaneIdOrEdgeId?: string
 ): { orderedPlanes: RoofPlane[]; startPlaneId: string; startEdgeId: string } {
   if (planes.length === 0) return { orderedPlanes: [], startPlaneId: '', startEdgeId: '' };
 
-  // 1. Determine Start Plane (Explicit override -> existing flag -> largest face / longest eave)
+  // Work on copies so a one-off start override does not change the caller's
+  // planes or poison the next default run.
+  const workingPlanes = planes.map((p) => ({ ...p }));
+
+  // 1. Determine Start Plane (explicit override -> existing manual flag -> longest face)
   let startPlane: RoofPlane | undefined;
   if (startPlaneIdOrEdgeId) {
     startPlane =
-      planes.find((p) => p.id === startPlaneIdOrEdgeId) ||
-      planes.find((p) => p.eaveEdgeId === startPlaneIdOrEdgeId);
+      workingPlanes.find((p) => p.id === startPlaneIdOrEdgeId) ||
+      workingPlanes.find((p) => p.eaveEdgeId === startPlaneIdOrEdgeId);
   }
   if (!startPlane) {
-    startPlane = planes.find((p) => p.isStartEdge);
+    startPlane = workingPlanes.find((p) => p.isStartEdge);
   }
   if (!startPlane) {
-    const sorted = [...planes].sort((a, b) => {
-      const lenA = a.planPolygon[1] ? dist(a.planPolygon[0], a.planPolygon[1]) : 0;
-      const lenB = b.planPolygon[1] ? dist(b.planPolygon[0], b.planPolygon[1]) : 0;
-      if (Math.abs(lenB - lenA) > 0.25) return lenB - lenA;
-      return (b.area || 0) - (a.area || 0);
-    });
-    startPlane = sorted[0] || planes[0];
+    startPlane = findLongestFacePlane(workingPlanes) || workingPlanes[0];
   }
 
   // Helper to get eave endpoints of a plane
@@ -4983,7 +4998,7 @@ export function orderPlanesInInstallationSequence(
   // staying within each roof level / elevation tier before stepping to the next tier.
   const getLevelKey = (p: RoofPlane) => p.levelId || 'level-1';
   const result: RoofPlane[] = [startPlane];
-  const remaining = planes.filter((p) => p.id !== startPlane!.id);
+  const remaining = workingPlanes.filter((p) => p.id !== startPlane!.id);
 
   let current = startPlane;
   // Walk away from startPlane's p0 toward p1
@@ -5038,6 +5053,8 @@ export function generateCuttingLayout(
   options?: {
     startPlaneId?: string;
     startEdgeId?: string;
+    /** Per-job start, access, weather, wind or priority override. */
+    siteOverride?: OffcutSiteOverride;
     assets?: RoofAsset[];
     pitchBreaks?: PitchBreakLine[];
     sheetOrderMode?: SheetOrderMode;
@@ -5063,7 +5080,7 @@ export function generateCuttingLayout(
 
   const { orderedPlanes: orderedMain, startPlaneId, startEdgeId } = orderPlanesInInstallationSequence(
     mainPlanes.length > 0 ? mainPlanes : planes,
-    options?.startPlaneId || options?.startEdgeId
+    options?.siteOverride?.startFaceId || options?.startPlaneId || options?.startEdgeId
   );
 
   const extraPlanes = [...upperBreakPlanes, ...virtualAssetPlanes];
@@ -5090,8 +5107,10 @@ export function generateCuttingLayout(
       seqPos: number;
       entryCorner: Point2D;
       exitCorner: Point2D;
+      /** Hip chain role: the entry hip receives offcuts; the exit hip feeds the next face. */
       entryAtU0: boolean;
-      layDir: 1 | -1; // +1 = u increases entry->exit, -1 = u decreases entry->exit
+      /** One-way lay direction across the face. Every face lays in the same u direction. */
+      layDir: 1 | -1;
       uMin: number;
       uMax: number;
     }
@@ -5104,7 +5123,8 @@ export function generateCuttingLayout(
     const uMin = poly && poly.length > 0 ? Math.min(...poly.map((p) => p.x)) : 0;
     const uMax = poly && poly.length > 0 ? Math.max(...poly.map((p) => p.x)) : dist(p0, p1);
 
-    // Keep wrap-around neighbor lookup and parity strictly within this roof level's sub-ring
+    // Keep wrap-around neighbour lookup and opposite-hip chain roles within this roof level's sub-ring.
+    // These roles decide which hip offcuts feed which face. They do not set lay direction.
     const levelKey = plane.levelId || 'level-1';
     const levelPeers = orderedMain.filter((m) => (m.levelId || 'level-1') === levelKey);
     const localIdx = levelPeers.findIndex((m) => m.id === plane.id);
@@ -5142,10 +5162,12 @@ export function generateCuttingLayout(
 
     planeProgression.set(plane.id, {
       seqPos: k,
+      // Entry/exit are opposite-hip chain roles, not the first and last sheet laid.
       entryCorner: entryAtU0 ? p0 : p1,
       exitCorner: entryAtU0 ? p1 : p0,
       entryAtU0,
-      layDir: entryAtU0 ? 1 : -1,
+      // Owner rule: every face lays one way only. No parity flip between faces.
+      layDir: 1,
       uMin,
       uMax
     });
@@ -5169,7 +5191,7 @@ export function generateCuttingLayout(
           entryCorner: lowerProg.entryAtU0 ? p0 : p1,
           exitCorner: lowerProg.entryAtU0 ? p1 : p0,
           entryAtU0: lowerProg.entryAtU0,
-          layDir: lowerProg.layDir,
+          layDir: 1,
           uMin,
           uMax
         });
@@ -6684,6 +6706,7 @@ export function generateCuttingLayout(
       pairingNote,
       sequenceIndex: plane.sequenceIndex,
       isStartEdge: plane.isStartEdge,
+      layDirection: planeProgression.get(plane.id)?.layDir === -1 ? 'RTL' : 'LTR',
       entryCorner: planeProgression.get(plane.id)?.entryCorner,
       exitCorner: planeProgression.get(plane.id)?.exitCorner,
       eaveHeightM: plane.eaveHeightM ?? 2.7,
@@ -6842,16 +6865,11 @@ export function generateCuttingLayout(
   // Step 7: Build Installation Sequence Overview for UI Stepper
   const installationSequence: InstallationStep[] = orderedPlanes.map((p, idx) => {
     const eaveLen = p.planPolygon[1] ? dist(p.planPolygon[0], p.planPolygon[1]) : 10;
-    let description = '';
-    if (idx === 0) {
-      description = 'Start face (longest eave). Lay progressively into hip 1; offcuts carry to opposite hip (hip 2) on next face.';
-    } else if (idx % 2 === 1) {
-      const prevPlane = orderedPlanes[idx - 1];
-      description = `Installs ${prevPlane.code} offcuts on opposite hip, then lays new sheets back into shared hip.`;
-    } else {
-      const prevPlane = orderedPlanes[idx - 1];
-      description = `Starts on shared hip with ${prevPlane.code} offcuts and lays progressively into next corner hip.`;
-    }
+    const prevPlane = idx > 0 ? orderedPlanes[idx - 1] : undefined;
+    const description =
+      idx === 0
+        ? 'Start face (longest face). Lay across in one direction; exit hip offcuts carry to the opposite hip on the next face.'
+        : `Lay across in one direction. Reuse ${prevPlane?.code || 'previous face'} offcuts at the opposite hip; exit hip offcuts carry to the next face.`;
     return {
       sequenceIndex: idx + 1,
       stepNumber: idx + 1,

@@ -1,18 +1,22 @@
-import type { OffcutConfig, OffcutProfileRule } from '../../types/offcutPlan';
+import type { OffcutConfig, OffcutPriority, OffcutProfileRule } from '../../types/offcutPlan';
 
 export const OFFCUT_FLASHING_NOTICE =
   'Flashings cannot come from profiled roof offcuts. Use flat coil or flat sheet for flashing blanks.';
 
 export const OFFCUT_PLAN_LIMITS = [
   'Sheets are formed to the cut length unless stocked lengths are set for the profile.',
+  'Offcuts are reused before new sheets by default. A per-job site override can change the start face, access side, weather or wind; the plan records the reason.',
   'Hip offcuts carry to the opposite hip on the next face in install order when the profile and pitch match.',
   'Kept offcuts reuse only within the same material, gauge, profile, direction and lap edge.',
   'The plan is deterministic. It is a practical nested plan, not a proven global optimum.'
 ];
 
+export const OFFCUT_PRIORITY_DEFAULT: OffcutPriority = 'offcuts_first';
+
 /** Defaults used when the owner has not set a value in Company settings. */
 export const DEFAULT_OFFCUT_CONFIG: OffcutConfig = {
   enabled: true,
+  priority: OFFCUT_PRIORITY_DEFAULT,
   minKeepMm: 300,
   kerfMm: 3,
   endLapMm: 150,
@@ -69,8 +73,13 @@ export function normalizeOffcutConfig(raw?: unknown): OffcutConfig {
     const input = src.profiles && typeof src.profiles === 'object' ? (src.profiles as Record<string, unknown>)[key] : undefined;
     profiles[key] = cleanProfileRule(input, base);
   });
+  const priority: OffcutPriority =
+    src.priority === 'site_first' || src.priority === 'offcuts_first'
+      ? src.priority
+      : DEFAULT_OFFCUT_CONFIG.priority;
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_OFFCUT_CONFIG.enabled,
+    priority,
     minKeepMm: Math.round(clampNumber(src.minKeepMm, DEFAULT_OFFCUT_CONFIG.minKeepMm, 0, 2000)),
     kerfMm: Math.round(clampNumber(src.kerfMm, DEFAULT_OFFCUT_CONFIG.kerfMm, 0, 30) * 10) / 10,
     endLapMm: Math.round(clampNumber(src.endLapMm, DEFAULT_OFFCUT_CONFIG.endLapMm, 0, 600)),
@@ -81,6 +90,9 @@ export function normalizeOffcutConfig(raw?: unknown): OffcutConfig {
 
 export function validateOffcutConfig(config: OffcutConfig): string[] {
   const errors: string[] = [];
+  if (config.priority !== 'offcuts_first' && config.priority !== 'site_first') {
+    errors.push('Offcut priority must be offcuts_first or site_first.');
+  }
   if (!Number.isFinite(config.minKeepMm) || config.minKeepMm < 0 || config.minKeepMm > 2000) {
     errors.push('Offcut minimum keep length must be between 0 and 2000 mm.');
   }

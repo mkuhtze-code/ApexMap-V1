@@ -20,7 +20,8 @@ import type {
   OffcutHipRole,
   OffcutPlanChainLink,
   OffcutPlanInstallStep,
-  OffcutPlanSummary
+  OffcutPlanSummary,
+  OffcutSiteOverride
 } from '../../types/offcutPlan';
 import {
   OFFCUT_ENGINE_VERSION,
@@ -39,6 +40,8 @@ import {
   resolveProfileRule
 } from './config';
 import { buildOffcutSections } from './offcutSections';
+import { resolveOffcutPriority } from './settings';
+import { findLongestFacePlane } from '../exactRoofingEngine';
 
 export interface RoofOffcutAdapterOptions {
   sheetOrderMode: SheetOrderMode;
@@ -46,6 +49,8 @@ export interface RoofOffcutAdapterOptions {
   profileKey?: string;
   materialKey?: string;
   gaugeKey?: string;
+  /** Per-job site choice. It can override the default offcuts-first order. */
+  siteOverride?: OffcutSiteOverride;
 }
 
 function rectPiece(lengthMm: number, widthMm: number): PiecePoly {
@@ -141,7 +146,8 @@ export function buildRoofOffcutLayout(
   effectivePlanes.forEach((p) => {
     const entryAtU0 = entryAtU0ByPlane.get(p.id) ?? true;
     entryAtU0Final.set(p.id, entryAtU0);
-    layDirectionByPlane.set(p.id, entryAtU0 ? 'LTR' : 'RTL');
+    // Lay direction comes from the face layout, not from the opposite-hip chain roles.
+    layDirectionByPlane.set(p.id, sectionByPlane.get(p.id)?.layDirection ?? 'LTR');
     const xs = (p.developedPolygon || []).map((q) => q.x);
     if (xs.length > 0) {
       midUByPlane.set(p.id, (Math.min(...xs) + Math.max(...xs)) / 2);
@@ -197,7 +203,7 @@ export function buildRoofOffcutLayout(
       colIndex,
       polygon: poly,
       drawing: poly,
-      direction,
+      direction: layDirectionByPlane.get(plane.id) ?? direction,
       poolKey,
       groupKey: `${plane.levelId || 'level'}|${Math.round((plane.slopeLength || 0) * 1000)}`,
       hipRole,
@@ -230,6 +236,7 @@ export function buildRoofOffcutLayout(
     });
   });
 
+  const priorityInfo = resolveOffcutPriority(options.config, options.siteOverride);
   const baseOptions = {
     coverWidthMm,
     maxLengthMm,
@@ -494,8 +501,30 @@ export function buildRoofOffcutLayout(
   const orderedSections = [...base.sections].sort(
     (a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
   );
+  const defaultStart = findLongestFacePlane(effectivePlanes);
+  const actualStartId = orderedSections[0]?.planeId;
+  const startOverridden = Boolean(defaultStart && actualStartId && defaultStart.id !== actualStartId);
+  const suppliedReason = options.siteOverride?.reason?.trim();
+  const siteOverrideRequested = Boolean(
+    options.siteOverride &&
+      (options.siteOverride.priority === 'site_first' ||
+        options.siteOverride.startFaceId ||
+        options.siteOverride.accessSide ||
+        options.siteOverride.weather ||
+        options.siteOverride.wind)
+  );
+  const startReason = startOverridden
+    ? suppliedReason || `Start face ${orderedSections[0]?.code || ''} chosen for site conditions.`
+    : undefined;
+  const overrideReason =
+    priorityInfo.reason ||
+    (siteOverrideRequested || startOverridden
+      ? suppliedReason || 'Site conditions override the default offcuts-first order.'
+      : undefined);
   const installSequence: OffcutPlanInstallStep[] = orderedSections.map((s, idx) => {
     const entryAtU0 = entryAtU0Final.get(s.planeId) ?? true;
+    const layDirection = s.layDirection ?? (entryAtU0 ? 'LTR' : 'RTL');
+    const dirLabel = layDirection === 'LTR' ? 'L→R' : 'R→L';
     const entryLink = chainLinks.find(
       (l) => l.targetFaceId === s.planeId && l.targetHipRole === 'entry' && l.sourceHipRole === 'exit'
     );
@@ -504,22 +533,22 @@ export function buildRoofOffcutLayout(
     );
     const note =
       idx === 0
-        ? `Start face. Lay in the shown direction.${
+        ? `Start face. Lay ${dirLabel} across the face.${
             exitLink ? ` Exit hip offcuts → ${exitLink.targetFaceCode} opposite hip.` : ''
           }`
-        : `${
-            entryLink ? `Starts on its first hip with ${entryLink.sourceFaceCode} offcuts` : 'Starts on its first hip'
-          }, then lays to its exit hip${
-            exitLink ? ` (offcuts → ${exitLink.targetFaceCode} opposite hip)` : ''
-          }.`;
+        : `Lay ${dirLabel} across the face.${
+            entryLink ? ` ${entryLink.sourceFaceCode} offcuts go to the opposite hip.` : ''
+          }${
+            exitLink ? ` Exit hip offcuts → ${exitLink.targetFaceCode} opposite hip.` : ''
+          }`;
     return {
       sequence: idx + 1,
       faceId: s.planeId,
       faceCode: s.code,
       faceName: s.name,
       color: s.color,
-      layDirection: entryAtU0 ? 'LTR' : 'RTL',
-      startSide: entryAtU0 ? 'left' : 'right',
+      layDirection,
+      startSide: layDirection === 'LTR' ? 'left' : 'right',
       pieceCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
       entryHipFrom: entryLink?.sourceFaceCode,
       exitHipTo: exitLink?.targetFaceCode,
@@ -531,6 +560,9 @@ export function buildRoofOffcutLayout(
     mode: 'engine',
     engineVersion: OFFCUT_ENGINE_VERSION,
     sheetOrderMode: options.sheetOrderMode,
+    priority: priorityInfo.priority,
+    overrideReason,
+    startReason,
     sheetsUsed: result.sheets.length,
     sheetsWithoutReuse: base.parents.length,
     sheetsSaved: base.parents.length - result.sheets.length,

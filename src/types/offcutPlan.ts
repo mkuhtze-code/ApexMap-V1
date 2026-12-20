@@ -5,6 +5,25 @@
 
 export type OffcutDirection = 'LTR' | 'RTL';
 
+/** Offcuts-first is the default. Site-first lets access, weather, wind or the start face win for one job. */
+export type OffcutPriority = 'offcuts_first' | 'site_first';
+
+/** Per-job site choice that can override the default offcuts-first order. */
+export interface OffcutSiteOverride {
+  /** Site-first lets the chosen start, access, weather or wind override offcut order. */
+  priority?: OffcutPriority;
+  /** Start face chosen for this job. */
+  startFaceId?: string;
+  /** Where sheets can reach the roof safely, for example "west scaffold". */
+  accessSide?: string;
+  /** Weather reason for the site choice. */
+  weather?: string;
+  /** Wind reason for the site choice. */
+  wind?: string;
+  /** Plain reason for overriding the default order. Recorded on the plan. */
+  reason: string;
+}
+
 /** Which hip side of a face a piece sits on. Tapered hip pieces only. */
 export type OffcutHipRole = 'entry' | 'exit' | 'body';
 
@@ -20,7 +39,9 @@ export interface OffcutProfileRule {
 export interface OffcutConfig {
   /** Master switch. False keeps today's sheet assignment and shows a fallback note. */
   enabled: boolean;
-  /** Smallest remnant kept for reuse (mm). Smaller remnants are scrap. */
+  /** Priority order for sheet picks. Default is offcuts first. */
+  priority: OffcutPriority;
+  /** Smallest remnant kept for reuse (mm). Applies to every sheet length. Default 300 mm. */
   minKeepMm: number;
   /** Saw or shear kerf per cut (mm). */
   kerfMm: number;
@@ -220,6 +241,12 @@ export interface OffcutPlanSummary {
   fallbackReason?: string;
   engineVersion: string;
   sheetOrderMode: 'practical' | 'optimized';
+  /** Effective priority used for this plan. */
+  priority?: OffcutPriority;
+  /** Plain reason when site conditions override the default offcuts-first order. */
+  overrideReason?: string;
+  /** Plain reason when the start face is not the longest face. */
+  startReason?: string;
   sheetsUsed: number;
   sheetsWithoutReuse: number;
   sheetsSaved: number;

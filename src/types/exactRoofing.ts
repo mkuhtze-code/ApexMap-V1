@@ -306,6 +306,8 @@ export interface SectionSummary {
   pairingNote: string;
   sequenceIndex?: number;
   isStartEdge?: boolean;
+  /** One-way lay direction across this face. It is separate from the hip offcut chain. */
+  layDirection?: 'LTR' | 'RTL';
   entryCorner?: Point2D;
   exitCorner?: Point2D;
   eaveHeightM?: number;

@@ -232,6 +232,45 @@ export default function App() {
   // The company copy is loaded once per session before device edits are pushed up.
   const pricingHydrated = useRef(false);
 
+  // Large job/quote JSON writes are coalesced off the interaction path and flushed on exit.
+  const pendingAppStorageRef = useRef<Map<string, unknown>>(new Map());
+  const appStorageTimerRef = useRef<number | null>(null);
+  const flushAppStorageRef = useRef<() => void>(() => undefined);
+  flushAppStorageRef.current = () => {
+    if (appStorageTimerRef.current !== null) {
+      window.clearTimeout(appStorageTimerRef.current);
+      appStorageTimerRef.current = null;
+    }
+    pendingAppStorageRef.current.forEach((value, key) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch {
+        // ignore quota error
+      }
+    });
+    pendingAppStorageRef.current.clear();
+  };
+  const scheduleAppStorageWrite = (key: string, value: unknown) => {
+    pendingAppStorageRef.current.set(key, value);
+    if (appStorageTimerRef.current !== null) {
+      window.clearTimeout(appStorageTimerRef.current);
+    }
+    appStorageTimerRef.current = window.setTimeout(() => {
+      appStorageTimerRef.current = null;
+      flushAppStorageRef.current();
+    }, 400);
+  };
+  useEffect(() => {
+    const flushOnExit = () => flushAppStorageRef.current();
+    window.addEventListener('pagehide', flushOnExit);
+    window.addEventListener('beforeunload', flushOnExit);
+    return () => {
+      window.removeEventListener('pagehide', flushOnExit);
+      window.removeEventListener('beforeunload', flushOnExit);
+      flushAppStorageRef.current();
+    };
+  }, []);
+
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     const saved = localStorage.getItem('archtech_team_members');
     return saved ? JSON.parse(saved) : INITIAL_TEAM_MEMBERS;
@@ -877,7 +916,7 @@ export default function App() {
   }, [leads]);
 
   useEffect(() => {
-    localStorage.setItem('archtech_projects', JSON.stringify(projects));
+    scheduleAppStorageWrite('archtech_projects', projects);
   }, [projects]);
 
   // A queued job change has synced: replace the optimistic copy with the server copy.
@@ -914,7 +953,7 @@ export default function App() {
   }, [accessories]);
 
   useEffect(() => {
-    localStorage.setItem('archtech_quotes', JSON.stringify(quotes));
+    scheduleAppStorageWrite('archtech_quotes', quotes);
   }, [quotes]);
 
   useEffect(() => {

@@ -1415,6 +1415,7 @@ export function computeSheetOrderComparisonViaPipeline(params: {
   currentLayout?: LayoutResult | null;
   startPlaneId?: string;
   siteOverride?: OffcutSiteOverride;
+  offcutConfig?: OffcutConfig;
   offcutProfileKey?: string;
   layAttempt?: OffcutLayAttempt;
   assets?: RoofAsset[];
@@ -1436,6 +1437,7 @@ export function computeSheetOrderComparisonViaPipeline(params: {
           sheetSpec: params.sheetSpec,
           startPlaneId: params.startPlaneId,
           siteOverride: params.siteOverride,
+          offcutConfig: params.offcutConfig,
           offcutProfileKey: params.offcutProfileKey,
           layAttempt: params.layAttempt,
           assets: params.assets,
@@ -1451,6 +1453,7 @@ export function computeSheetOrderComparisonViaPipeline(params: {
           sheetSpec: params.sheetSpec,
           startPlaneId: params.startPlaneId,
           siteOverride: params.siteOverride,
+          offcutConfig: params.offcutConfig,
           offcutProfileKey: params.offcutProfileKey,
           layAttempt: params.layAttempt,
           assets: params.assets,
@@ -1493,6 +1496,8 @@ export function ensureBom(
     assignments?: RoofFlashingAssignment[];
     assignableLines?: AssignableRoofLine[];
     strictDirtyCheck?: boolean;
+    /** Build the BOM from an already-clean layout without recomputing it. */
+    skipLayout?: boolean;
     strictAreaSanity?: boolean;
     maxInflationRatio?: number;
     project?: Project | null;
@@ -1515,7 +1520,10 @@ export function ensureBom(
   areaSanity: RoofAreaSanityResult;
 } {
   let working = state;
-  if (working.dirty.faces || working.dirty.layout || (working.planes.length > 0 && !working.layout)) {
+  if (
+    !params.skipLayout &&
+    (working.dirty.faces || working.dirty.layout || (working.planes.length > 0 && !working.layout))
+  ) {
     const ensured = ensureLayout(working, {
       sheetSpec: params.sheetSpec,
       sheetOrderMode: params.sheetOrderMode,

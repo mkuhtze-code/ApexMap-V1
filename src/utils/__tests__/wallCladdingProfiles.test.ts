@@ -319,6 +319,22 @@ wallFacetGroups.forEach((fg, idx) => {
     const m = ch as THREE.Mesh;
     if (!m.isMesh) return;
     const isBox = (m.geometry as any).type === 'BoxGeometry';
+    if ((m as any).isInstancedMesh) {
+      const inst = m as THREE.InstancedMesh;
+      const d = (m.geometry as any).parameters.depth as number;
+      const matrix = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      for (let i = 0; i < inst.count; i += 1) {
+        inst.getMatrixAt(i, matrix);
+        matrix.decompose(pos, quat, scale);
+        const depth = d * scale.z;
+        lo = Math.min(lo, pos.z - depth / 2);
+        hi = Math.max(hi, pos.z + depth / 2);
+      }
+      return;
+    }
     let a: number;
     let b: number;
     if (isBox) {

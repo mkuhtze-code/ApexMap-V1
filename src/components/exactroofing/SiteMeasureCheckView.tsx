@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Loader2,
   Lock,
   PenTool,
   Ruler,
@@ -51,6 +52,7 @@ interface Props {
   completenessReport?: TakeoffCompletenessReport;
   areaSanity?: RoofAreaSanityResult;
   auditReport?: DeterministicRoofAuditReport;
+  auditComputing?: boolean;
   measureLocked: boolean;
   sheetOrderMode?: SheetOrderMode;
   onChangeSheetOrderMode?: (mode: SheetOrderMode) => void;
@@ -79,6 +81,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
   completenessReport,
   areaSanity,
   auditReport,
+  auditComputing = false,
   measureLocked,
   sheetOrderMode,
   onChangeSheetOrderMode,
@@ -150,6 +153,12 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             {measureLocked && (
               <span className="px-2 py-0.5 rounded-md bg-warning-tint text-warning border border-warning/30 text-[11px]">
                 LOCKED
+              </span>
+            )}
+            {auditComputing && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cobalt/10 text-cobalt border border-cobalt/30 text-[11px] font-semibold">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Auditing engine…
               </span>
             )}
           </div>

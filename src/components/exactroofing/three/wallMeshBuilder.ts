@@ -827,23 +827,51 @@ export function buildWallPlan3DGroup(params: {
           return trackGeo(new THREE.BoxGeometry(b.w, b.h, b.d));
         };
 
-        buildBattenBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach((b) => {
-          const battenMesh = new THREE.Mesh(buildDetailGeometry(b), battenMat);
-          if (!b.poly) battenMesh.position.set(b.x, b.y, b.z);
-          battenMesh.castShadow = true;
-          battenMesh.receiveShadow = true;
-          facetGroup.add(battenMesh);
-        });
-
-        buildCladdingDetailBoxes({ facet, region: reg, profile: wallProfile, assembly }).forEach(
-          (b) => {
-            const detailMesh = new THREE.Mesh(buildDetailGeometry(b), wallMat);
-            if (!b.poly) detailMesh.position.set(b.x, b.y, b.z);
-            detailMesh.castShadow = true;
-            detailMesh.receiveShadow = true;
-            detailMesh.userData = { wallFacetId: facet.id, baseEmissiveHex, baseEmissiveIntensity };
-            facetGroup.add(detailMesh);
+        const unitBoxGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
+        const addDetailBatch = (
+          boxes: Array<{ x: number; y: number; z: number; w: number; h: number; d: number; poly?: Array<{ u: number; v: number }> }>,
+          material: THREE.Material,
+          isDetail: boolean
+        ) => {
+          const simple = boxes.filter((b) => !b.poly);
+          if (simple.length > 0) {
+            const inst = new THREE.InstancedMesh(unitBoxGeo, material, simple.length);
+            const dummy = new THREE.Object3D();
+            simple.forEach((b, index) => {
+              dummy.position.set(b.x, b.y, b.z);
+              dummy.scale.set(b.w, b.h, b.d);
+              dummy.updateMatrix();
+              inst.setMatrixAt(index, dummy.matrix);
+            });
+            inst.instanceMatrix.needsUpdate = true;
+            inst.castShadow = true;
+            inst.receiveShadow = true;
+            if (isDetail) {
+              inst.userData = { wallFacetId: facet.id, baseEmissiveHex, baseEmissiveIntensity };
+            }
+            facetGroup.add(inst);
           }
+          boxes
+            .filter((b) => Boolean(b.poly))
+            .forEach((b) => {
+              const mesh = new THREE.Mesh(buildDetailGeometry(b), material);
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+              if (isDetail) {
+                mesh.userData = { wallFacetId: facet.id, baseEmissiveHex, baseEmissiveIntensity };
+              }
+              facetGroup.add(mesh);
+            });
+        };
+        addDetailBatch(
+          buildBattenBoxes({ facet, region: reg, profile: wallProfile, assembly }),
+          battenMat,
+          false
+        );
+        addDetailBatch(
+          buildCladdingDetailBoxes({ facet, region: reg, profile: wallProfile, assembly }),
+          wallMat,
+          true
         );
       }
 

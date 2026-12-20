@@ -1,4 +1,5 @@
 import { FlashingProfile } from '../types/crm';
+import type { OffcutConfig, OffcutSiteOverride } from '../types/offcutPlan';
 import {
   AssignableRoofLine,
   FaceRoofingPack,
@@ -319,6 +320,9 @@ export function runDeterministicRoofAudit(params: {
   profileName?: string;
   windZone?: string;
   prevailingWind?: string;
+  offcutConfig?: OffcutConfig;
+  offcutProfileKey?: string;
+  siteOverride?: OffcutSiteOverride;
 }): DeterministicRoofAuditReport {
   const {
     planes,
@@ -331,7 +335,10 @@ export function runDeterministicRoofAudit(params: {
     pitchBreaks = [],
     profileName = 'TRS Plumbdeck Trapezoidal 0.55mm',
     windZone = 'Very High',
-    prevailingWind = 'SW'
+    prevailingWind = 'SW',
+    offcutConfig,
+    offcutProfileKey,
+    siteOverride
   } = params;
 
   const minPitchRequired = getMinimumPitchForProfile(profileName);
@@ -438,6 +445,9 @@ export function runDeterministicRoofAudit(params: {
         {
           sheetSpec,
           startPlaneId: candidate.id,
+          siteOverride,
+          offcutConfig,
+          offcutProfileKey,
           assets,
           pitchBreaks,
           strictDirtyCheck: false

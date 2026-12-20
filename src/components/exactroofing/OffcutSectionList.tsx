@@ -58,9 +58,20 @@ export const OffcutSectionCard: React.FC<{
         KEPT SPARE
       </span>
     ) : (
-      <span className="rounded border border-warning/40 bg-warning-tint px-1.5 py-0.5 text-[11px] font-semibold leading-4 text-warning">
-        REUSED
-      </span>
+      <>
+        <span className="rounded border border-warning/40 bg-warning-tint px-1.5 py-0.5 text-[11px] font-semibold leading-4 text-warning">
+          REUSED
+        </span>
+        {section.keepDecision === 'next_face' ? (
+          <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-semibold leading-4 text-ink-2">
+            NEXT FACE
+          </span>
+        ) : section.keepDecision === 'same_day' ? (
+          <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[11px] font-semibold leading-4 text-ink-2">
+            SAME DAY
+          </span>
+        ) : null}
+      </>
     );
   const sizeText = offcutSectionSizeText(section);
   const detail = offcutSectionDetailText(section);

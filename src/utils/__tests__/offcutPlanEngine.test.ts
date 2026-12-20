@@ -206,7 +206,7 @@ function run(needs: OffcutNeedInput[], over: Partial<OffcutConfig> = {}, extra: 
   assert.ok(res.offcuts[0].reason.includes('Scrap'), 'Scrap reason is plain');
   const b = rectNeed('b', 'faceA', 3500);
   const res2 = run([b], { minKeepMm: 300 }, { stockLengthsMm: [5000] });
-  assert.equal(res2.keptOffcutCount, 1, 'Remnant above keep length is kept');
+  assert.equal(res2.keptOffcutCount, 1, 'Remnant above the minimum keep size is kept');
   assert.ok(res2.offcuts[0].reason.includes('Kept'), 'Kept reason is plain');
   console.log('✓ keep length threshold + reasons');
 }

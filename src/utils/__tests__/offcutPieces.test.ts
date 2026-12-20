@@ -257,7 +257,8 @@ for (const maxLength of [6.0, 5.8]) {
 // The 88 Matakana plan snapshot, regenerated for the owner rule: start on the
 // longest face, lay one way only, and keep offcuts down to 300 mm.
 // Old snapshot: start 2A (10m), 38 sheets, 26 reused, 9 kept, 27 scrap, 13 blocks, 7 lengths.
-// New snapshot: start 1D (14m), 38 sheets, 26 reused, 5 kept, 28 scrap, 14 blocks, 4 lengths.
+// New snapshot: start 1D (14m), 38 sheets, 26 reused, 5 kept spares, 28 scrap, 14 blocks, 4 lengths.
+// Keep decisions: 19 next face, 7 same-day reuse, 5 held spares.
 {
   const plan = JSON.parse(readFileSync(path.join(root, 'src/utils/__tests__/fixtures/matakana88OffcutPlan.json'), 'utf8')) as OffcutPlanSummary;
   assert.equal(plan.sheetsUsed, 38, 'Matakana snapshot must be the 38-sheet job');
@@ -267,6 +268,9 @@ for (const maxLength of [6.0, 5.8]) {
     'Matakana snapshot install order must start on longest face 1D then 4C, 3B, 2A'
   );
   assert.equal(plan.priority, 'offcuts_first', 'Matakana snapshot must default to offcuts first');
+  assert.equal(plan.keptForNextFaceCount, 19, 'Matakana snapshot must keep 19 pieces for next face');
+  assert.equal(plan.keptForSameDayCount, 7, 'Matakana snapshot must keep 7 pieces for same-day reuse');
+  assert.equal(plan.keptSpareCount, 5, 'Matakana snapshot must hold 5 spares');
   assert.ok(
     (plan.installSequence || []).every((s) => s.layDirection === 'LTR'),
     'Matakana snapshot must lay every face one way (LTR)'
@@ -278,6 +282,15 @@ for (const maxLength of [6.0, 5.8]) {
   assert.equal(result.spares.length, 4, 'Matakana snapshot must have 4 spare blocks');
   assert.equal(result.reused.reduce((sum, s) => sum + s.pieceCount, 0), 26);
   assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 5);
+  assert.ok(
+    result.spares.every(
+      (s) =>
+        s.keepDecision === 'spare' &&
+        s.sparePieces?.length === s.pieceCount &&
+        s.sparePieces.every((p) => p.heldAt?.startsWith('Face '))
+    ),
+    'Matakana spare blocks must mark each spare with its holding face'
+  );
   assert.deepEqual(
     result.mothers.map((s) => [s.sourceFaceCode, s.motherColor]),
     [

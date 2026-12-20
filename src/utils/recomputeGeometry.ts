@@ -8,6 +8,11 @@ import type {
   WindZone
 } from '../types/crm';
 import type {
+  OffcutConfig,
+  OffcutLayAttempt,
+  OffcutSiteOverride
+} from '../types/offcutPlan';
+import type {
   AssignableRoofLine,
   EaveHeightConstraintConflict,
   ExactRoofModelSnapshot,
@@ -52,6 +57,7 @@ import {
   ensureLayout
 } from './roofPipeline';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from './sheetMetalGeometry';
+import { offcutProfileKeyForFamily } from './offcutPlan/config';
 import { evaluateTakeoffCompleteness } from './takeoffCompleteness';
 import { syncWallPlanWithRoof } from './wallCladdingEngine';
 
@@ -171,6 +177,10 @@ export interface RecomputeRoofModelParams {
   sheetOrderMode?: SheetOrderMode;
   sheetOrderComparison?: SheetOrderComparisonSummary;
   startPlaneId?: string | null;
+  siteOverride?: OffcutSiteOverride;
+  layAttempt?: OffcutLayAttempt;
+  offcutConfig?: OffcutConfig;
+  offcutProfileKey?: string;
   outOfScopeLineIds?: string[];
   outOfScopeKinds?: RoofLineFlashingKind[];
   flashingContext?: FlashingRuleContext;
@@ -302,6 +312,10 @@ export function recomputeRoofModelState(
       sheetSpec,
       sheetOrderMode,
       startPlaneId: params.startPlaneId ?? undefined,
+      siteOverride: params.siteOverride,
+      layAttempt: params.layAttempt,
+      offcutConfig: params.offcutConfig,
+      offcutProfileKey: params.offcutProfileKey,
       assets,
       pitchBreaks,
       strictDirtyCheck: true
@@ -332,6 +346,10 @@ export function recomputeRoofModelState(
       sheetOrderMode,
       comparisonSummary: params.sheetOrderComparison,
       startPlaneId: params.startPlaneId ?? undefined,
+      siteOverride: params.siteOverride,
+      layAttempt: params.layAttempt,
+      offcutConfig: params.offcutConfig,
+      offcutProfileKey: params.offcutProfileKey,
       assets,
       pitchBreaks,
       assignments: staleFlashingReport.syncedAssignments,
@@ -445,6 +463,8 @@ export function recomputeJobGeometryState(params: {
     sheetSpec: DEFAULT_ROOF_SHEET_SPEC,
     sheetOrderMode,
     startPlaneId: baseSnapshot.startPlaneId,
+    siteOverride: baseSnapshot.siteOverride ?? params.project.siteOverride,
+    offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
     outOfScopeLineIds: baseSnapshot.outOfScopeLineIds,
     outOfScopeKinds: baseSnapshot.outOfScopeKinds,
     flashingContext: {
@@ -486,6 +506,7 @@ export function recomputeJobGeometryState(params: {
     planes: result.planes,
     levels: result.levels,
     activeLevelId: baseSnapshot.activeLevelId || primaryLevel?.id || 'level-1',
+    siteOverride: baseSnapshot.siteOverride ?? params.project.siteOverride,
     flashingAssignments: result.flashingAssignments,
     flashingConflicts: result.flashingConflicts,
     eaveHeightConflicts: result.eaveHeightConflicts,

@@ -1008,6 +1008,8 @@ export interface ExactRoofModelSnapshot {
   levels?: RoofLevel[];
   activeLevelId?: string;
   startPlaneId: string | null;
+  /** Per-job site override, such as a start face chosen for site conditions. */
+  siteOverride?: import('./offcutPlan').OffcutSiteOverride;
   assets: RoofAsset[];
   pitchBreaks: PitchBreakLine[];
   flashingAssignments: RoofFlashingAssignment[];

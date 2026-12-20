@@ -503,6 +503,8 @@ export interface Project {
   flashingPins?: FlashingPin[];
   planMarkupAnnotations?: PlanMarkupAnnotation[];
   roofPlanModel?: any;
+  /** Per-job site override, such as a start face chosen for site conditions. */
+  siteOverride?: import('./offcutPlan').OffcutSiteOverride;
   roofMapFacets?: any[];
   /** Set when the roof model is cleared, so the Measure screen opens blank. */
   roofModelClearedAt?: string;

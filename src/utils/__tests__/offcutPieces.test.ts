@@ -254,34 +254,38 @@ for (const maxLength of [6.0, 5.8]) {
   );
 }
 
-// The 88 Matakana plan snapshot, regenerated for the owner rule: start on the
-// longest face, lay one way only, and keep offcuts down to 300 mm.
-// Old snapshot: start 2A (10m), 38 sheets, 26 reused, 9 kept, 27 scrap, 13 blocks, 7 lengths.
-// New snapshot: start 1D (14m), 38 sheets, 26 reused, 5 kept spares, 28 scrap, 14 blocks, 4 lengths.
-// Keep decisions: 19 next face, 7 same-day reuse, 5 held spares.
+// The 88 Matakana plan snapshot uses the saved per-job 2A West start override,
+// standing-seam hidden-fixing lay rule, one-way lay, and 300 mm keep rule.
+// Snapshot: start 2A (10m), 38 sheets, 26 reused, 16 kept spares, 26 scrap, 15 blocks.
+// Keep decisions: 20 next face, 6 same-day reuse, 16 held spares.
 {
   const plan = JSON.parse(readFileSync(path.join(root, 'src/utils/__tests__/fixtures/matakana88OffcutPlan.json'), 'utf8')) as OffcutPlanSummary;
   assert.equal(plan.sheetsUsed, 38, 'Matakana snapshot must be the 38-sheet job');
   assert.deepEqual(
     (plan.installSequence || []).map((s) => s.faceCode),
-    ['1D', '4C', '3B', '2A'],
-    'Matakana snapshot install order must start on longest face 1D then 4C, 3B, 2A'
+    ['2A', '1D', '4C', '3B'],
+    'Matakana snapshot install order must start on 2A then 1D, 4C, 3B'
   );
-  assert.equal(plan.priority, 'offcuts_first', 'Matakana snapshot must default to offcuts first');
-  assert.equal(plan.keptForNextFaceCount, 19, 'Matakana snapshot must keep 19 pieces for next face');
-  assert.equal(plan.keptForSameDayCount, 7, 'Matakana snapshot must keep 7 pieces for same-day reuse');
-  assert.equal(plan.keptSpareCount, 5, 'Matakana snapshot must hold 5 spares');
+  assert.equal(plan.priority, 'offcuts_first', 'Matakana snapshot must keep offcuts-first priority');
+  assert.equal(plan.startFaceCode, '2A', 'Matakana snapshot must start on 2A West 10m');
+  assert.match(plan.startReason || '', /full sheet/i, 'Matakana snapshot must save the owner start reason');
+  assert.match(plan.startReason || '', /square/i, 'Matakana start reason must mention starting square');
+  assert.match(plan.startReason || '', /raking/i, 'Matakana start reason must mention raking setup');
+  assert.equal(plan.layRule, 'hidden_fixing', 'Matakana standing seam must use hidden-fixing lay rule');
+  assert.equal(plan.keptForNextFaceCount, 20, 'Matakana snapshot must keep 20 pieces for next face');
+  assert.equal(plan.keptForSameDayCount, 6, 'Matakana snapshot must keep 6 pieces for same-day reuse');
+  assert.equal(plan.keptSpareCount, 16, 'Matakana snapshot must hold 16 spares');
   assert.ok(
     (plan.installSequence || []).every((s) => s.layDirection === 'LTR'),
     'Matakana snapshot must lay every face one way (LTR)'
   );
   const result = checkPlan('Matakana snapshot', plan);
-  assert.equal(result.sections.length, 14, 'Matakana snapshot must group into 14 blocks');
+  assert.equal(result.sections.length, 15, 'Matakana snapshot must group into 15 blocks');
   assert.equal(result.mothers.length, 4, 'Matakana snapshot must have 4 mother blocks');
   assert.equal(result.reused.length, 6, 'Matakana snapshot must have 6 reused offcut blocks');
-  assert.equal(result.spares.length, 4, 'Matakana snapshot must have 4 spare blocks');
+  assert.equal(result.spares.length, 5, 'Matakana snapshot must have 5 spare blocks');
   assert.equal(result.reused.reduce((sum, s) => sum + s.pieceCount, 0), 26);
-  assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 5);
+  assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 16);
   assert.ok(
     result.spares.every(
       (s) =>
@@ -294,10 +298,10 @@ for (const maxLength of [6.0, 5.8]) {
   assert.deepEqual(
     result.mothers.map((s) => [s.sourceFaceCode, s.motherColor]),
     [
+      ['2A', '#9333ea'],
       ['1D', '#2563eb'],
       ['4C', '#16a34a'],
-      ['3B', '#ea580c'],
-      ['2A', '#9333ea']
+      ['3B', '#ea580c']
     ],
     'Matakana mother colours must stay stable and different'
   );
@@ -306,17 +310,18 @@ for (const maxLength of [6.0, 5.8]) {
   );
   assert.ok(example, '1D hip offcuts -> 4C must be one block');
   assert.equal(example!.pieceCount, 6, '1D hip offcut block must have 6 pieces');
-  assert.equal(example!.rowStart, 8, '1D hip offcut block must start at row 8 on 4C');
-  assert.equal(example!.rowEnd, 13, '1D hip offcut block must end at row 13 on 4C');
+  assert.equal(example!.rowStart, 1, '1D hip offcut block must start at row 1 on 4C');
+  assert.equal(example!.rowEnd, 6, '1D hip offcut block must end at row 6 on 4C');
   assert.equal(example!.destinationFaceCode, '4C');
   assert.equal(example!.motherColor, '#2563eb', '1D hip offcut block must use the 1D colour');
   assert.equal(example!.sourceSheetNumbers.length, 6, 'block must record its 6 source sheets');
 
-  const firstHip = result.reused.find((s) => s.label === '1D first-hip offcuts → 2A');
-  assert.ok(firstHip, '1D first hip offcuts -> 2A must be one block');
+  const firstHip = result.reused.find((s) => s.label === '2A first-hip offcuts → 3B');
+  assert.ok(firstHip, '2A first hip offcuts -> 3B must be one block');
   assert.equal(firstHip!.pieceCount, 6);
+  assert.equal(firstHip!.keepDecision, 'same_day', '2A first-hip block skips the next face and is same-day reuse');
   assert.equal(Math.round(firstHip!.maxLengthMm), 4999, 'real longest piece comes from engine data');
-  assert.equal(firstHip!.motherColor, '#2563eb');
+  assert.equal(firstHip!.motherColor, '#9333ea');
   assert.equal(firstHip!.rowStart, 1);
   assert.equal(firstHip!.rowEnd, 6);
   console.log(

@@ -1,4 +1,10 @@
-import type { OffcutConfig, OffcutPriority, OffcutProfileRule } from '../../types/offcutPlan';
+import type {
+  OffcutConfig,
+  OffcutLayAttempt,
+  OffcutLayRule,
+  OffcutPriority,
+  OffcutProfileRule
+} from '../../types/offcutPlan';
 
 export const OFFCUT_FLASHING_NOTICE =
   'Flashings cannot come from profiled roof offcuts. Use flat coil or flat sheet for flashing blanks.';
@@ -8,6 +14,8 @@ export const OFFCUT_PLAN_LIMITS = [
   'Offcuts are reused before new sheets by default. A per-job site override can change the start face, access side, weather or wind; the plan records the reason.',
   'Minimum keep size applies to both length and width (default 300 mm). Shorter or narrower pieces are scrap.',
   'A kept offcut is used on the next face first. If not needed there, reuse later in the same plan counts as same-day reuse. Unused pieces at or above the minimum size stay as spares. The plan does not model calendar days.',
+  'Hidden-fixing profiles (for example tray profiles) start at the first sheet on one end and lay one direction across the face. The first sheet sets the line for the whole face. Mid-face starts and back-lay are not allowed.',
+  'Long-run (pierced or exposed fixing) profiles may back-lay from a full sheet part way along the face and work out to the ends.',
   'Hip offcuts carry to the opposite hip on the next face in install order when the profile and pitch match.',
   'Kept offcuts reuse only within the same material, gauge, profile, direction and lap edge.',
   'The plan is deterministic. It is a practical nested plan, not a proven global optimum.'
@@ -24,14 +32,14 @@ export const DEFAULT_OFFCUT_CONFIG: OffcutConfig = {
   endLapMm: 150,
   overhangMm: 50,
   profiles: {
-    corrugate_762: { symmetric: true, stockLengthsMm: [] },
-    corrugate: { symmetric: true, stockLengthsMm: [] },
-    trapezoidal_5rib: { symmetric: false, stockLengthsMm: [] },
-    trapezoidal: { symmetric: false, stockLengthsMm: [] },
-    commercial_6rib: { symmetric: false, stockLengthsMm: [] },
-    trimdek_monodeck: { symmetric: false, stockLengthsMm: [] },
-    standing_seam: { symmetric: false, stockLengthsMm: [] },
-    '*': { symmetric: false, stockLengthsMm: [] }
+    corrugate_762: { layRule: 'long_run', symmetric: true, stockLengthsMm: [] },
+    corrugate: { layRule: 'long_run', symmetric: true, stockLengthsMm: [] },
+    trapezoidal_5rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
+    trapezoidal: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
+    commercial_6rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
+    trimdek_monodeck: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
+    standing_seam: { layRule: 'hidden_fixing', symmetric: false, stockLengthsMm: [] },
+    '*': { layRule: 'long_run', symmetric: false, stockLengthsMm: [] }
   }
 };
 
@@ -52,6 +60,10 @@ function cleanStockLengths(value: unknown): number[] {
 function cleanProfileRule(raw: unknown, base: OffcutProfileRule): OffcutProfileRule {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<OffcutProfileRule>;
   const rule: OffcutProfileRule = {
+    layRule:
+      src.layRule === 'hidden_fixing' || src.layRule === 'long_run'
+        ? src.layRule
+        : base.layRule || 'long_run',
     symmetric: typeof src.symmetric === 'boolean' ? src.symmetric : base.symmetric,
     stockLengthsMm: Array.isArray(src.stockLengthsMm)
       ? cleanStockLengths(src.stockLengthsMm)
@@ -123,12 +135,61 @@ export function resolveProfileRule(
   profileKey?: string
 ): OffcutProfileRule {
   const profiles = config.profiles || {};
-  if (profileKey && profiles[profileKey]) return profiles[profileKey];
-  const wildcard = profiles['*'] || DEFAULT_OFFCUT_CONFIG.profiles['*'];
-  if (profileKey) {
-    const lower = profileKey.toLowerCase();
-    const found = Object.keys(profiles).find((k) => k !== '*' && lower.includes(k.toLowerCase()));
-    if (found) return profiles[found];
+  let rule: OffcutProfileRule | undefined;
+  if (profileKey && profiles[profileKey]) rule = profiles[profileKey];
+  if (!rule) {
+    const wildcard = profiles['*'] || DEFAULT_OFFCUT_CONFIG.profiles['*'];
+    if (profileKey) {
+      const lower = profileKey.toLowerCase();
+      const found = Object.keys(profiles).find(
+        (k) => k !== '*' && lower.includes(k.toLowerCase())
+      );
+      if (found) rule = profiles[found];
+    }
+    if (!rule) rule = wildcard;
   }
-  return wildcard;
+  return {
+    ...rule,
+    layRule: rule.layRule === 'hidden_fixing' ? 'hidden_fixing' : 'long_run'
+  };
+}
+
+/** Map the roof profile family to the offcut profile settings key. */
+export function offcutProfileKeyForFamily(family?: string | null): string {
+  const lower = (family || '').trim().toLowerCase();
+  if (lower === 'standing_seam' || lower.includes('standing seam') || lower.includes('tray')) {
+    return 'standing_seam';
+  }
+  if (lower === 'trapezoidal' || lower.includes('trapezoid') || lower.includes('plumbdeck')) {
+    return 'trapezoidal_5rib';
+  }
+  return 'corrugate_762';
+}
+
+export function resolveLayRule(config: OffcutConfig, profileKey?: string): OffcutLayRule {
+  return resolveProfileRule(config, profileKey).layRule || 'long_run';
+}
+
+/** Plain statement of the profile lay rule for the plan. */
+export function describeLayRule(layRule: OffcutLayRule, profileKey?: string): string {
+  const key = profileKey || 'profile';
+  if (layRule === 'hidden_fixing') {
+    return `Hidden-fixing profile ${key}: start at the first sheet on one end and lay one direction across the face. The first sheet sets the line for the whole face. Mid-face starts and back-lay are refused.`;
+  }
+  return `Long-run profile ${key}: back-lay from a full sheet part way along the face is allowed. Lay one direction across the face from the chosen start.`;
+}
+
+/** Check a requested lay start. Hidden fixing refuses mid-face starts and back-lay. */
+export function validateLayAttempt(
+  layRule: OffcutLayRule,
+  attempt: OffcutLayAttempt | undefined,
+  profileKey?: string
+): { allowed: boolean; warning?: string } {
+  if (!attempt || attempt === 'first_sheet') return { allowed: true };
+  if (layRule === 'long_run') return { allowed: true };
+  const what = attempt === 'back_lay' ? 'back-lay' : 'mid-face start';
+  return {
+    allowed: false,
+    warning: `Hidden-fixing profile ${profileKey || 'profile'}: refused ${what}. Start at the first sheet on one end and lay one direction; mid-face starts and back-lay are not allowed.`
+  };
 }

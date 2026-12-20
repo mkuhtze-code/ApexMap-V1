@@ -55,7 +55,7 @@ import {
   syncPlanesWithEaveHeightConstraints
 } from './exactRoofingEngine';
 import { buildOrderPack, buildRoofBillOfMaterials } from './exactRoofingBomBridge';
-import type { OffcutConfig, OffcutSiteOverride } from '../types/offcutPlan';
+import type { OffcutConfig, OffcutLayAttempt, OffcutSiteOverride } from '../types/offcutPlan';
 import {
   buildRoofOffcutLayout,
   hasOffcutEngineGeometry,
@@ -1291,6 +1291,8 @@ export function ensureLayout(
     offcutConfig?: OffcutConfig;
     /** Per-job site choice: start, access, weather, wind or priority. */
     siteOverride?: OffcutSiteOverride;
+    /** Requested lay start, checked against the profile lay rule. */
+    layAttempt?: OffcutLayAttempt;
     offcutProfileKey?: string;
     offcutMaterialKey?: string;
     offcutGaugeKey?: string;
@@ -1362,6 +1364,7 @@ export function ensureLayout(
         sheetOrderMode,
         config: offcutConfig,
         siteOverride: params.siteOverride,
+        layAttempt: params.layAttempt,
         profileKey: params.offcutProfileKey,
         materialKey: params.offcutMaterialKey,
         gaugeKey: params.offcutGaugeKey
@@ -1411,6 +1414,9 @@ export function computeSheetOrderComparisonViaPipeline(params: {
   sheetSpec: SheetSpec;
   currentLayout?: LayoutResult | null;
   startPlaneId?: string;
+  siteOverride?: OffcutSiteOverride;
+  offcutProfileKey?: string;
+  layAttempt?: OffcutLayAttempt;
   assets?: RoofAsset[];
   pitchBreaks?: PitchBreakLine[];
 }): SheetOrderComparisonSummary | undefined {
@@ -1429,6 +1435,9 @@ export function computeSheetOrderComparisonViaPipeline(params: {
       : ensureLayout(baseState, {
           sheetSpec: params.sheetSpec,
           startPlaneId: params.startPlaneId,
+          siteOverride: params.siteOverride,
+          offcutProfileKey: params.offcutProfileKey,
+          layAttempt: params.layAttempt,
           assets: params.assets,
           pitchBreaks: params.pitchBreaks,
           sheetOrderMode: 'practical',
@@ -1441,6 +1450,9 @@ export function computeSheetOrderComparisonViaPipeline(params: {
       : ensureLayout(baseState, {
           sheetSpec: params.sheetSpec,
           startPlaneId: params.startPlaneId,
+          siteOverride: params.siteOverride,
+          offcutProfileKey: params.offcutProfileKey,
+          layAttempt: params.layAttempt,
           assets: params.assets,
           pitchBreaks: params.pitchBreaks,
           sheetOrderMode: 'optimized',
@@ -1472,6 +1484,10 @@ export function ensureBom(
     comparisonSummary?: SheetOrderComparisonSummary;
     startPlaneId?: string;
     startEdgeId?: string;
+    siteOverride?: OffcutSiteOverride;
+    layAttempt?: OffcutLayAttempt;
+    offcutConfig?: OffcutConfig;
+    offcutProfileKey?: string;
     assets?: RoofAsset[];
     pitchBreaks?: PitchBreakLine[];
     assignments?: RoofFlashingAssignment[];
@@ -1505,6 +1521,10 @@ export function ensureBom(
       sheetOrderMode: params.sheetOrderMode,
       startPlaneId: params.startPlaneId,
       startEdgeId: params.startEdgeId,
+      siteOverride: params.siteOverride,
+      layAttempt: params.layAttempt,
+      offcutConfig: params.offcutConfig,
+      offcutProfileKey: params.offcutProfileKey,
       assets: params.assets,
       pitchBreaks: params.pitchBreaks,
       strictDirtyCheck: params.strictDirtyCheck,
@@ -1745,6 +1765,10 @@ export interface RunTakeoffPlaybookContext {
   maxInflationRatio?: number;
   startPlaneId?: string;
   startEdgeId?: string;
+  siteOverride?: OffcutSiteOverride;
+  layAttempt?: OffcutLayAttempt;
+  offcutConfig?: OffcutConfig;
+  offcutProfileKey?: string;
   assets?: RoofAsset[];
   pitchBreaks?: PitchBreakLine[];
   wallPlan?: WallPlan | null;
@@ -1886,6 +1910,10 @@ export function runTakeoffPlaybook(
     sheetOrderMode,
     startPlaneId: context.startPlaneId,
     startEdgeId: context.startEdgeId,
+    siteOverride: context.siteOverride,
+    layAttempt: context.layAttempt,
+    offcutConfig: context.offcutConfig,
+    offcutProfileKey: context.offcutProfileKey,
     assets: context.assets,
     pitchBreaks: context.pitchBreaks,
     strictDirtyCheck: true,
@@ -1927,6 +1955,10 @@ export function runTakeoffPlaybook(
     sheetOrderMode,
     startPlaneId: context.startPlaneId,
     startEdgeId: context.startEdgeId,
+    siteOverride: context.siteOverride,
+    layAttempt: context.layAttempt,
+    offcutConfig: context.offcutConfig,
+    offcutProfileKey: context.offcutProfileKey,
     assets: context.assets,
     pitchBreaks: context.pitchBreaks,
     assignments: flashRes.assignments,

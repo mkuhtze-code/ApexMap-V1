@@ -94,6 +94,23 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
         </p>
       ) : null}
 
+      {plan.layRuleReason ? (
+        <div
+          className="rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2"
+          data-testid="offcut-lay-rule-note"
+        >
+          <p>
+            <span className="font-semibold text-ink">Profile lay rule: </span>
+            {plan.layRuleReason}
+          </p>
+          {(plan.layWarnings || []).map((warning, i) => (
+            <p key={i} className="mt-1 font-semibold text-danger">
+              {warning}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       {plan.overrideReason || plan.startReason ? (
         <div
           className="rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2"

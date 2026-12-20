@@ -5078,9 +5078,28 @@ export function generateCuttingLayout(
   const upperBreakPlanes = planes.filter((p) => !p.isVirtualAssetPlane && p.pitchZoneRole === 'upper_main');
   const virtualAssetPlanes = planes.filter((p) => p.isVirtualAssetPlane);
 
+  const sequencePlanes = mainPlanes.length > 0 ? mainPlanes : planes;
+  const requestedStart = options?.siteOverride?.startFaceId || options?.startPlaneId || options?.startEdgeId;
+  const requestedCode = options?.siteOverride?.startFaceCode?.trim().toLowerCase();
+  const requestedName = options?.siteOverride?.startFaceName?.trim().toLowerCase();
+  let resolvedStart = requestedStart;
+  if (
+    resolvedStart &&
+    !sequencePlanes.some((p) => p.id === resolvedStart || p.eaveEdgeId === resolvedStart)
+  ) {
+    resolvedStart = undefined;
+  }
+  if (!resolvedStart && (requestedCode || requestedName)) {
+    const match = sequencePlanes.find((p) => {
+      const code = (p.code || '').trim().toLowerCase();
+      const name = (p.name || '').trim().toLowerCase();
+      return Boolean((requestedCode && code === requestedCode) || (requestedName && name.includes(requestedName)));
+    });
+    if (match) resolvedStart = match.id;
+  }
   const { orderedPlanes: orderedMain, startPlaneId, startEdgeId } = orderPlanesInInstallationSequence(
-    mainPlanes.length > 0 ? mainPlanes : planes,
-    options?.siteOverride?.startFaceId || options?.startPlaneId || options?.startEdgeId
+    sequencePlanes,
+    resolvedStart
   );
 
   const extraPlanes = [...upperBreakPlanes, ...virtualAssetPlanes];

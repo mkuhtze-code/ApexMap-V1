@@ -5,6 +5,9 @@
 
 export type OffcutDirection = 'LTR' | 'RTL';
 
+/** Which hip side of a face a piece sits on. Tapered hip pieces only. */
+export type OffcutHipRole = 'entry' | 'exit' | 'body';
+
 export interface OffcutProfileRule {
   /** True when a remnant may be turned 180 degrees (for example corrugate). */
   symmetric?: boolean;
@@ -59,6 +62,10 @@ export interface OffcutPlanPieceDrawing {
   sourceSheetId: string;
   sourceSheetNumber: number;
   note: string;
+  /** Hip side on the face that owns this piece. */
+  hipRole?: OffcutHipRole;
+  /** Matching mark for an offcut carried across a hip to the next face. */
+  chainLabel?: string;
 }
 
 export type OffcutOutcome = 'kept' | 'reused' | 'scrap';
@@ -77,6 +84,14 @@ export interface OffcutPlanOffcut {
   areaMm2: number;
   reason: string;
   usedOn?: string;
+  sourceFaceId?: string;
+  sourceHipRole?: OffcutHipRole;
+  sourceColIndex?: number;
+  chainLabel?: string;
+  usedOnFaceId?: string;
+  usedOnFaceCode?: string;
+  usedOnHipRole?: OffcutHipRole;
+  usedOnColIndex?: number;
 }
 
 export interface OffcutPlanSheet {
@@ -104,6 +119,51 @@ export interface OffcutPlanBalance {
   driftMm2: number;
 }
 
+export interface OffcutPlanInstallStep {
+  sequence: number;
+  faceId: string;
+  faceCode: string;
+  faceName: string;
+  color: string;
+  /** Column flow on screen: left to right or right to left. */
+  layDirection: 'LTR' | 'RTL';
+  /** Plain name of the side where laying starts. */
+  startSide: 'left' | 'right';
+  pieceCount: number;
+  /** Face that supplies the offcuts for this face's first hip, when known. */
+  entryHipFrom?: string;
+  /** Face that receives this face's exit hip offcuts, when known. */
+  exitHipTo?: string;
+  note: string;
+}
+
+export interface OffcutPlanChainPiece {
+  sourceColumn: number;
+  sourceHipRole: OffcutHipRole;
+  targetColumn: number;
+  targetHipRole: OffcutHipRole;
+  sourceSheetNumber: number;
+  targetSheetNumber: number;
+  lengthMm: number;
+  rotated: boolean;
+  label: string;
+}
+
+export interface OffcutPlanChainLink {
+  sourceFaceId: string;
+  sourceFaceCode: string;
+  sourceFaceName: string;
+  targetFaceId: string;
+  targetFaceCode: string;
+  targetFaceName: string;
+  sourceHipRole: 'entry' | 'exit';
+  targetHipRole: 'entry' | 'exit';
+  pieceCount: number;
+  reusedCount: number;
+  pieces: OffcutPlanChainPiece[];
+  label: string;
+}
+
 export interface OffcutPlanSummary {
   mode: 'engine' | 'fallback';
   fallbackReason?: string;
@@ -124,4 +184,9 @@ export interface OffcutPlanSummary {
   sheetColorByFace: Record<string, string>;
   flashingNotice: string;
   limits: string[];
+  /** Face order with lay direction, starting face first. */
+  installSequence?: OffcutPlanInstallStep[];
+  /** Hip offcut carries between faces, in install order. */
+  chainLinks?: OffcutPlanChainLink[];
+  startFaceCode?: string;
 }

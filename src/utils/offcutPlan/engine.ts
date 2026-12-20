@@ -20,6 +20,7 @@
 import type {
   OffcutConfig,
   OffcutDirection,
+  OffcutHipRole,
   OffcutPlanBalance,
   OffcutPlanOffcut,
   OffcutPlanPieceDrawing,
@@ -67,6 +68,10 @@ export interface OffcutNeedInput {
   poolKey: string;
   /** Practical order grouping (for example level + slope run). */
   groupKey?: string;
+  /** Install order across the roof: face sequence, then column in lay direction. */
+  installOrder?: number;
+  /** Hip side of the face for tapered hip pieces. */
+  hipRole?: OffcutHipRole;
   template?: Record<string, unknown>;
 }
 
@@ -97,6 +102,11 @@ export interface OffcutPlanResult {
     originParentId: string;
     polygonSheet: Pt[];
     note: string;
+    sourceFaceId?: string;
+    sourceFaceCode?: string;
+    sourceHipRole?: OffcutHipRole;
+    sourceColIndex?: number;
+    chainLabel?: string;
   }>;
   offcuts: OffcutPlanOffcut[];
   balance: OffcutPlanBalance;
@@ -155,6 +165,16 @@ export function pieceArea(p: PiecePoly): number {
     A += ((t0 + t1) / 2) * (uniq[i] - uniq[i - 1]);
   }
   return A;
+}
+
+export function pieceMinThickness(p: PiecePoly): number {
+  const us = [p.u0, p.u1, ...bps(p.bot, p.top).filter((u) => u >= p.u0 - EPS && u <= p.u1 + EPS)];
+  let m = Infinity;
+  for (const u of us) {
+    const uu = Math.min(p.u1, Math.max(p.u0, u));
+    m = Math.min(m, ev(p.top, uu) - ev(p.bot, uu));
+  }
+  return Number.isFinite(m) ? m : 0;
 }
 
 export function pieceMaxThickness(p: PiecePoly): number {
@@ -491,10 +511,12 @@ export function shortestNestLength(
   maxLen: number,
   opts: OffcutPlanOptions,
   startLen: number,
-  candidateLengths?: number[]
+  candidateLengths?: number[],
+  preferredIds?: Set<string>
 ): { lengthMm: number; saving: number; laterIndex: number; pack: 'lo' | 'hi' } | null {
   const base = Math.ceil(startLen / 10) * 10;
   let best: { lengthMm: number; saving: number; laterIndex: number; pack: 'lo' | 'hi' } | null = null;
+  let bestPreferred = false;
   const minLen = Math.max(base, Math.ceil(pieceExtent(N) / 10) * 10);
   const candidates: number[] = candidateLengths
     ? Array.from(new Set(candidateLengths.map((n) => Math.round(n))))
@@ -508,6 +530,7 @@ export function shortestNestLength(
   for (let li = 0; li < later.length; li++) {
     const M = later[li].poly;
     const laterOwn = later[li].ownSheetLen ?? roundNeedLength(pieceExtent(M), opts);
+    const isPreferred = preferredIds?.has(later[li].need.id) ?? false;
     for (const L of candidates) {
       const O = newSheetPiece(L, W);
       const f0 = fitPiece(N, O);
@@ -534,10 +557,13 @@ export function shortestNestLength(
         if (
           saving > 1 &&
           (!best ||
-            saving > best.saving + 1e-6 ||
-            (Math.abs(saving - best.saving) <= 1e-6 && L < best.lengthMm))
+            (isPreferred && !bestPreferred) ||
+            (isPreferred === bestPreferred &&
+              (saving > best.saving + 1e-6 ||
+                (Math.abs(saving - best.saving) <= 1e-6 && L < best.lengthMm))))
         ) {
           best = { lengthMm: L, saving, laterIndex: li, pack: found.pack };
+          bestPreferred = isPreferred;
         }
         break;
       }
@@ -552,7 +578,11 @@ interface PoolItem {
   originParentId: string;
   sheetNumber: number;
   poolKey: string;
+  sourceFaceId: string;
   sourceFaceCode: string;
+  sourceHipRole: OffcutHipRole;
+  sourceColIndex: number;
+  sourcePieceId: string;
   keptId: string;
   firstCutIndex: number;
 }
@@ -592,14 +622,42 @@ export function planOffcuts(
   const warnings: string[] = [];
   const needs = needsInput.map((n, i) => ({ ...n, order: i }));
 
-  // Fewest sheets: longest pieces first. Deterministic tie-breaks.
-  const order = [...needs].sort(
-    (a, b) =>
+  // Install sequence first: walk faces in lay order and columns in the shown
+  // lay direction. Inputs without install order keep the old extent-first sort.
+  const hasInstallOrder = needs.some((n) => n.installOrder !== undefined);
+  const order = [...needs].sort((a, b) => {
+    if (hasInstallOrder) {
+      const ai = a.installOrder ?? Number.MAX_SAFE_INTEGER;
+      const bi = b.installOrder ?? Number.MAX_SAFE_INTEGER;
+      if (ai !== bi) return ai - bi;
+    }
+    return (
       pieceExtent(b.polygon) - pieceExtent(a.polygon) ||
       a.faceSequence - b.faceSequence ||
       a.colIndex - b.colIndex ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  );
+    );
+  });
+
+  // Hip chain: the exit hip of a face pairs with the entry hip of the next
+  // face in install order. The last face wraps back to the first face entry.
+  const faceIds: string[] = [];
+  const faceSeqById = new Map<string, number>();
+  for (const n of needs) {
+    if (!faceSeqById.has(n.faceId)) {
+      faceIds.push(n.faceId);
+      faceSeqById.set(n.faceId, n.faceSequence);
+    }
+  }
+  faceIds.sort((a, b) => (faceSeqById.get(a) ?? 0) - (faceSeqById.get(b) ?? 0));
+  const partnerFaceFor = (need: OffcutNeedInput): string | undefined => {
+    if (!need.hipRole || need.hipRole === 'body' || faceIds.length < 2) return undefined;
+    const idx = faceIds.indexOf(need.faceId);
+    if (idx < 0) return undefined;
+    return need.hipRole === 'exit'
+      ? faceIds[(idx + 1) % faceIds.length]
+      : faceIds[(idx - 1 + faceIds.length) % faceIds.length];
+  };
 
   const working = new Map<string, WorkingSheet>();
   const pool: PoolItem[] = [];
@@ -635,10 +693,11 @@ export function planOffcuts(
     originId: string,
     sheetNumber: number,
     poolKey: string,
-    faceCode: string,
-    needId: string,
+    need: OffcutNeedInput,
     fromPool: boolean
   ) => {
+    const faceCode = need.faceCode;
+    const hipRole: OffcutHipRole = need.hipRole ?? 'body';
     for (const r of remnants) {
       const physical = polygonOf(r, 0, 0, xf);
       const bbox = bboxOf(physical);
@@ -659,6 +718,9 @@ export function planOffcuts(
           lengthMm,
           widthMm,
           areaMm2,
+          sourceFaceId: need.faceId,
+          sourceHipRole: hipRole,
+          sourceColIndex: need.colIndex,
           reason: fromPool
             ? `Kept from reused offcut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, above keep length)`
             : `Kept above cut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, above keep length)`
@@ -670,7 +732,11 @@ export function planOffcuts(
           originParentId: originId,
           sheetNumber,
           poolKey,
+          sourceFaceId: need.faceId,
           sourceFaceCode: faceCode,
+          sourceHipRole: hipRole,
+          sourceColIndex: need.colIndex,
+          sourcePieceId: `piece-${need.id}`,
           keptId: id,
           firstCutIndex: firstCutCounter++
         });
@@ -691,6 +757,9 @@ export function planOffcuts(
           lengthMm,
           widthMm,
           areaMm2,
+          sourceFaceId: need.faceId,
+          sourceHipRole: hipRole,
+          sourceColIndex: need.colIndex,
           reason: why
         };
         offcuts.push(of);
@@ -715,6 +784,168 @@ export function planOffcuts(
     }
   };
 
+  const faceIndexById = new Map(faceIds.map((id, i) => [id, i]));
+  const lastOrderByFaceHip = new Map<string, number>();
+  order.forEach((n, idx) => {
+    if (n.hipRole && n.hipRole !== 'body') {
+      lastOrderByFaceHip.set(`${n.faceId}|${n.hipRole}`, idx);
+    }
+  });
+  const fitsNeed = (need: OffcutNeedInput, O: PiecePoly, xf: Xf, poolKey: string): boolean => {
+    if (need.poolKey !== poolKey) return false;
+    if (O.u1 - O.u0 < need.polygon.u1 - need.polygon.u0 - TOL) return false;
+    const tries: Array<[PiecePoly, Xf]> = [[O, xf]];
+    if (opts.symmetric) tries.push([rot180(O, W), xfRot(xf, W)]);
+    for (const [V, vxf] of tries) {
+      const f = fitPiece(need.polygon, V);
+      if (!f) continue;
+      const remnantPoly = polygonOf(V, 0, 0, vxf);
+      const needPoly = polygonOf(need.polygon, f.du, f.dv, vxf);
+      if (polygonFitsInside(needPoly, remnantPoly)) return true;
+    }
+    return false;
+  };
+  const fitReserveCache = new Map<string, boolean>();
+  const isReservedForChain = (it: PoolItem, oi: number): boolean => {
+    if (it.sourceHipRole === 'body' || faceIds.length < 2) return false;
+    const sourceNeedId = it.sourcePieceId.startsWith('piece-') ? it.sourcePieceId.slice(6) : '';
+    const pairedNeedId = pairOfNeed.get(sourceNeedId);
+    if (pairedNeedId) {
+      const pi = orderIndexById.get(pairedNeedId);
+      if (pi !== undefined && pi > oi) return true;
+    }
+    const idx = faceIndexById.get(it.sourceFaceId);
+    if (idx === undefined) return false;
+    const partnerFace =
+      it.sourceHipRole === 'exit'
+        ? faceIds[(idx + 1) % faceIds.length]
+        : faceIds[(idx - 1 + faceIds.length) % faceIds.length];
+    const targetHip = it.sourceHipRole === 'exit' ? 'entry' : 'exit';
+    const last = lastOrderByFaceHip.get(`${partnerFace}|${targetHip}`);
+    if (last === undefined || last <= oi) return false;
+    // Reserve only while a real next-face hip piece can still use this remnant.
+    for (let j = oi + 1; j < order.length; j++) {
+      const pending = order[j];
+      if (pending.faceId !== partnerFace || pending.hipRole !== targetHip) continue;
+      const key = `${it.keptId}|${pending.id}`;
+      let fits = fitReserveCache.get(key);
+      if (fits === undefined) {
+        fits = fitsNeed(pending, it.piece, it.xf, it.poolKey);
+        fitReserveCache.set(key, fits);
+      }
+      if (fits) return true;
+    }
+    return false;
+  };
+
+  // Pre-pair each face's exit hip with the next face's entry hip: the old
+  // install-sequence rule (2A exit -> 1D entry, 1D exit -> 4C entry, and so
+  // on around the roof, last face back to the first face). Each pair shares
+  // one sheet: cut the first piece, keep the offcut for the partner.
+  const needById = new Map(needs.map((n) => [n.id, n]));
+  const orderIndexById = new Map(order.map((n, i) => [n.id, i]));
+  const pairOfNeed = new Map<string, string>();
+  const pairSheetForEarlier = new Map<string, { lengthMm: number; pack: 'lo' | 'hi' }>();
+
+  const pairFitsAt = (N: OffcutNeedInput, M: OffcutNeedInput, L: number, pack: 'lo' | 'hi'): boolean => {
+    const O = newSheetPiece(L, W);
+    const f0 = fitPiece(N.polygon, O);
+    if (!f0) return false;
+    const f = { ...f0, dv: pack === 'hi' ? f0.hi : f0.lo };
+    const rems = cutPiece(N.polygon, O, f, cfg.kerfMm, W);
+    return rems.some((R) => {
+      if (pieceMaxThickness(R) < Math.min(cfg.minKeepMm, pieceExtent(M.polygon)) - TOL) return false;
+      const variants: PiecePoly[] = [R];
+      if (opts.symmetric) variants.push(rot180(R, W));
+      for (const V of variants) {
+        const g = fitPiece(M.polygon, V);
+        if (!g) continue;
+        const remnantPoly = polygonOf(V, 0, 0, IDENT);
+        const needPoly = polygonOf(M.polygon, g.du, g.dv, IDENT);
+        if (polygonFitsInside(needPoly, remnantPoly)) return true;
+      }
+      return false;
+    });
+  };
+
+  const findPairSheet = (
+    N: OffcutNeedInput,
+    M: OffcutNeedInput
+  ): { lengthMm: number; pack: 'lo' | 'hi' } | null => {
+    if (N.poolKey !== M.poolKey) return null;
+    const minLen = Math.ceil(Math.max(pieceExtent(N.polygon), pieceExtent(M.polygon)) / 10) * 10;
+    if (minLen > maxLen + TOL) return null;
+    const fixed = stockSet.length > 0
+      ? [...stockSet].filter((n) => n >= minLen - TOL && n <= maxLen + TOL).sort((a, b) => a - b)
+      : opts.sheetOrderMode === 'practical'
+      ? (() => {
+          const pl = practicalLengthByGroup.get(N.groupKey || 'all');
+          return pl && pl >= minLen - TOL && pl <= maxLen + TOL ? [pl] : [];
+        })()
+      : null;
+    if (fixed) {
+      for (const L of fixed) {
+        for (const pack of ['lo', 'hi'] as const) {
+          if (pairFitsAt(N, M, L, pack)) return { lengthMm: L, pack };
+        }
+      }
+      return null;
+    }
+    // Formed to length: find the shortest sheet for each pack with a binary search.
+    let best: { lengthMm: number; pack: 'lo' | 'hi' } | null = null;
+    let loStep = Math.ceil(minLen / 10);
+    const hiStep = Math.floor(maxLen / 10);
+    if (loStep > hiStep) return null;
+    for (const pack of ['lo', 'hi'] as const) {
+      if (!pairFitsAt(N, M, hiStep * 10, pack)) continue;
+      let lo = loStep;
+      let hi = hiStep;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (pairFitsAt(N, M, mid * 10, pack)) hi = mid;
+        else lo = mid + 1;
+      }
+      const L = lo * 10;
+      if (!best || L < best.lengthMm) best = { lengthMm: L, pack };
+    }
+    return best;
+  };
+
+  for (let fi = 0; fi < faceIds.length; fi++) {
+    const faceId = faceIds[fi];
+    const nextFaceId = faceIds[(fi + 1) % faceIds.length];
+    if (nextFaceId === faceId) continue;
+    const exits = needs
+      .filter((n) => n.faceId === faceId && n.hipRole === 'exit')
+      .sort((a, b) => pieceExtent(b.polygon) - pieceExtent(a.polygon) || a.colIndex - b.colIndex);
+    const entries = needs
+      .filter((n) => n.faceId === nextFaceId && n.hipRole === 'entry')
+      .sort((a, b) => pieceExtent(b.polygon) - pieceExtent(a.polygon) || a.colIndex - b.colIndex);
+    const usedEntries = new Set<string>();
+    for (const exitNeed of exits) {
+      let bestEntry: OffcutNeedInput | null = null;
+      let bestSheet: { lengthMm: number; pack: 'lo' | 'hi' } | null = null;
+      for (const entryNeed of entries) {
+        if (usedEntries.has(entryNeed.id)) continue;
+        const earlier = (exitNeed.installOrder ?? 0) <= (entryNeed.installOrder ?? 0) ? exitNeed : entryNeed;
+        const later = earlier === exitNeed ? entryNeed : exitNeed;
+        const earlierSheet = findPairSheet(earlier, later);
+        if (!earlierSheet) continue;
+        if (!bestSheet || earlierSheet.lengthMm < bestSheet.lengthMm - TOL) {
+          bestEntry = entryNeed;
+          bestSheet = earlierSheet;
+        }
+      }
+      if (bestEntry && bestSheet) {
+        usedEntries.add(bestEntry.id);
+        pairOfNeed.set(exitNeed.id, bestEntry.id);
+        pairOfNeed.set(bestEntry.id, exitNeed.id);
+        const earlier = (exitNeed.installOrder ?? 0) <= (bestEntry.installOrder ?? 0) ? exitNeed : bestEntry;
+        pairSheetForEarlier.set(earlier.id, bestSheet);
+      }
+    }
+  }
+
   for (let oi = 0; oi < order.length; oi++) {
     const need = order[oi];
     const N = need.polygon;
@@ -722,6 +953,14 @@ export function planOffcuts(
     const needArea = pieceArea(N);
 
     // 1. Try the smallest fitting kept remnant that matches material/gauge/dir/lap.
+    // A remnant left by the partner hip on the neighbouring face is taken first,
+    // so the hip chain holds: 2A exit offcut -> 1D entry hip -> 4C entry hip.
+    const partnerFaceId = partnerFaceFor(need);
+    const pairedNeedId = pairOfNeed.get(need.id);
+    const pairedEarlierId =
+      pairedNeedId && (orderIndexById.get(pairedNeedId) ?? -1) < oi ? pairedNeedId : undefined;
+    const pairedLaterId =
+      pairedNeedId && (orderIndexById.get(pairedNeedId) ?? -1) > oi ? pairedNeedId : undefined;
     let bestHit: {
       idx: number;
       rot: boolean;
@@ -729,47 +968,71 @@ export function planOffcuts(
       xf: Xf;
       f: Fit;
       waste: number;
+      chainMatch: boolean;
+      pairMatch: boolean;
       originParentId: string;
       sheetNumber: number;
       keptId: string;
       firstCutIndex: number;
     } | null = null;
 
-    for (let i = 0; i < pool.length; i++) {
-      const it = pool[i];
-      if (it.poolKey !== need.poolKey) continue;
-      if (it.piece.u1 - it.piece.u0 < N.u1 - N.u0 - TOL) continue;
-      const tries: Array<[boolean, PiecePoly, Xf]> = [[false, it.piece, it.xf]];
-      if (opts.symmetric) {
-        tries.push([true, rot180(it.piece, W), xfRot(it.xf, W)]);
-      }
-      for (const [rot, O, xf] of tries) {
-        const f = fitPiece(N, O);
-        if (!f) continue;
-        // Polygon fit test on the real sheet coordinates.
-        const remnantPoly = polygonOf(O, 0, 0, xf);
-        const needPoly = polygonOf(N, f.du, f.dv, xf);
-        if (!polygonFitsInside(needPoly, remnantPoly)) continue;
-        const waste = pieceArea(O) - needArea;
-        if (
-          !bestHit ||
-          waste < bestHit.waste - 1e-6 ||
-          (Math.abs(waste - bestHit.waste) <= 1e-6 &&
-            (it.sheetNumber < bestHit.sheetNumber ||
-              (it.sheetNumber === bestHit.sheetNumber && it.firstCutIndex < bestHit.firstCutIndex)))
-        ) {
-          bestHit = {
-            idx: i,
-            rot,
-            O,
-            xf,
-            f,
-            waste,
-            originParentId: it.originParentId,
-            sheetNumber: it.sheetNumber,
-            keptId: it.keptId,
-            firstCutIndex: it.firstCutIndex
-          };
+    // Reserve hip remnants while the next face in the chain can still use them.
+    {
+      for (let i = 0; i < pool.length; i++) {
+        const it = pool[i];
+        if (it.poolKey !== need.poolKey) continue;
+        if (it.piece.u1 - it.piece.u0 < N.u1 - N.u0 - TOL) continue;
+        const chainMatch = Boolean(
+          partnerFaceId &&
+            it.sourceFaceId === partnerFaceId &&
+            need.hipRole &&
+            need.hipRole !== 'body' &&
+            it.sourceHipRole !== 'body' &&
+            it.sourceHipRole !== need.hipRole
+        );
+        const pairMatch = Boolean(
+          pairedEarlierId && it.sourcePieceId === `piece-${pairedEarlierId}`
+        );
+        if (!chainMatch && !pairMatch && isReservedForChain(it, oi)) continue;
+        const tries: Array<[boolean, PiecePoly, Xf]> = [[false, it.piece, it.xf]];
+        if (opts.symmetric) {
+          tries.push([true, rot180(it.piece, W), xfRot(it.xf, W)]);
+        }
+        for (const [rot, O, xf] of tries) {
+          const f = fitPiece(N, O);
+          if (!f) continue;
+          // Polygon fit test on the real sheet coordinates.
+          const remnantPoly = polygonOf(O, 0, 0, xf);
+          const needPoly = polygonOf(N, f.du, f.dv, xf);
+          if (!polygonFitsInside(needPoly, remnantPoly)) continue;
+          const waste = pieceArea(O) - needArea;
+          if (
+            !bestHit ||
+            (pairMatch && !bestHit.pairMatch) ||
+            (pairMatch === bestHit.pairMatch &&
+              ((chainMatch && !bestHit.chainMatch) ||
+                (chainMatch === bestHit.chainMatch &&
+                  (waste < bestHit.waste - 1e-6 ||
+                    (Math.abs(waste - bestHit.waste) <= 1e-6 &&
+                      (it.sheetNumber < bestHit.sheetNumber ||
+                        (it.sheetNumber === bestHit.sheetNumber &&
+                          it.firstCutIndex < bestHit.firstCutIndex)))))))
+          ) {
+            bestHit = {
+              idx: i,
+              rot,
+              O,
+              xf,
+              f,
+              waste,
+              chainMatch,
+              pairMatch,
+              originParentId: it.originParentId,
+              sheetNumber: it.sheetNumber,
+              keptId: it.keptId,
+              firstCutIndex: it.firstCutIndex
+            };
+          }
         }
       }
     }
@@ -782,6 +1045,17 @@ export function planOffcuts(
       const sh = working.get(bestHit.originParentId)!;
       const shColor = sheetColor(bestHit.sheetNumber);
       const pieceId = `piece-${need.id}`;
+      const crossFaceChain = Boolean(
+        partnerFaceId &&
+          it.sourceFaceId === partnerFaceId &&
+          need.hipRole &&
+          need.hipRole !== 'body' &&
+          it.sourceHipRole !== 'body' &&
+          it.sourceHipRole !== need.hipRole
+      );
+      const chainLabel = crossFaceChain
+        ? `${it.sourceFaceCode} ${it.sourceHipRole === 'exit' ? 'hip' : 'first hip'} offcut → ${need.faceCode} opposite hip`
+        : undefined;
       const drawing: OffcutPlanPieceDrawing = {
         pieceId,
         faceId: need.faceId,
@@ -790,15 +1064,23 @@ export function planOffcuts(
         color: shColor,
         polygonMm: sheetPoly.map((p) => ({ u: round1(p.u), v: round1(p.v) })),
         bbox: bboxOf(sheetPoly),
+        colIndex: need.colIndex,
         lengthMm: round1(pieceMaxThickness(N)),
         widthMm: round1(N.u1 - N.u0),
         fromOffcut: true,
         rotated: bestHit.rot,
         sourceSheetId: bestHit.originParentId,
         sourceSheetNumber: bestHit.sheetNumber,
-        note: `Reused offcut ${it.keptId} from sheet ${bestHit.sheetNumber}${bestHit.rot ? ' (turned 180°)' : ''}`
+        note: `Reused offcut ${it.keptId} from sheet ${bestHit.sheetNumber}${bestHit.rot ? ' (turned 180°)' : ''}`,
+        hipRole: need.hipRole,
+        chainLabel
       };
       sh.pieces.push(drawing);
+      if (chainLabel) {
+        // Matching mark on the piece that left the offcut on this same sheet.
+        const sourceDrawing = sh.pieces.find((p) => p.pieceId === it.sourcePieceId);
+        if (sourceDrawing) sourceDrawing.chainLabel = chainLabel;
+      }
       sh.usedArea += needArea;
       sheetColorByFace[need.faceId] = shColor;
       placed.push({
@@ -812,14 +1094,26 @@ export function planOffcuts(
         cutFromMm: round1(bestHit.f.dv),
         originParentId: bestHit.originParentId,
         polygonSheet: sheetPoly,
-        note: drawing.note
+        note: drawing.note,
+        sourceFaceId: it.sourceFaceId,
+        sourceFaceCode: it.sourceFaceCode,
+        sourceHipRole: it.sourceHipRole,
+        sourceColIndex: it.sourceColIndex,
+        chainLabel
       });
       // Mark the consumed offcut.
       const consumed = offcuts.find((x) => x.id === bestHit!.keptId);
       if (consumed) {
         consumed.outcome = 'reused';
         consumed.usedOn = `${need.faceCode} col ${need.colIndex}`;
-        consumed.reason = `Reused on ${need.faceCode} col ${need.colIndex}${bestHit.rot ? ' (turned 180°)' : ''}`;
+        consumed.usedOnFaceId = need.faceId;
+        consumed.usedOnFaceCode = need.faceCode;
+        consumed.usedOnHipRole = need.hipRole;
+        consumed.usedOnColIndex = need.colIndex;
+        consumed.chainLabel = chainLabel;
+        consumed.reason = `Reused on ${need.faceCode} col ${need.colIndex}${bestHit.rot ? ' (turned 180°)' : ''}${
+          chainLabel ? ` · ${chainLabel}` : ''
+        }`;
       }
 
       pool.splice(bestHit.idx, 1);
@@ -829,8 +1123,7 @@ export function planOffcuts(
         bestHit.originParentId,
         bestHit.sheetNumber,
         need.poolKey,
-        need.faceCode,
-        need.id,
+        need,
         true
       );
       continue;
@@ -860,10 +1153,38 @@ export function planOffcuts(
         : opts.sheetOrderMode === 'practical'
         ? Array.from(practicalLengthByGroup.values())
         : undefined;
-    const nest = shortestNestLength(N, laterNeeds, W, maxLen, opts, L, candidateLengths);
-    if (nest && nest.lengthMm >= L - TOL) {
-      L = Math.max(L, nest.lengthMm);
-      pack = nest.pack;
+    const preferredIds = new Set<string>();
+    if (partnerFaceId && need.hipRole && need.hipRole !== 'body') {
+      for (const n of order.slice(oi + 1)) {
+        if (
+          n.faceId === partnerFaceId &&
+          n.hipRole &&
+          n.hipRole !== 'body' &&
+          n.hipRole !== need.hipRole
+        ) {
+          preferredIds.add(n.id);
+        }
+      }
+    }
+    const fixedPair = pairedLaterId ? pairSheetForEarlier.get(need.id) : undefined;
+    if (fixedPair) {
+      if (fixedPair.lengthMm > L) L = fixedPair.lengthMm;
+      pack = fixedPair.pack;
+    } else {
+      const nest = shortestNestLength(
+        N,
+        laterNeeds,
+        W,
+        maxLen,
+        opts,
+        L,
+        candidateLengths,
+        preferredIds
+      );
+      if (nest && nest.lengthMm >= L - TOL) {
+        L = Math.max(L, nest.lengthMm);
+        pack = nest.pack;
+      }
     }
     if (needExt > L + TOL) {
       warnings.push(
@@ -910,7 +1231,8 @@ export function planOffcuts(
       rotated: false,
       sourceSheetId: id,
       sourceSheetNumber: sheetNumber,
-      note: `Cut ${Math.round(pieceMaxThickness(N))} mm from ${Math.round(L)} mm sheet on ${need.faceCode}`
+      note: `Cut ${Math.round(pieceMaxThickness(N))} mm from ${Math.round(L)} mm sheet on ${need.faceCode}`,
+      hipRole: need.hipRole
     };
     sh.pieces.push(drawing);
     sheetColorByFace[need.faceId] = color;
@@ -927,7 +1249,7 @@ export function planOffcuts(
       polygonSheet: sheetPoly,
       note: drawing.note
     });
-    recordRemnants(remnants, IDENT, id, sheetNumber, need.poolKey, need.faceCode, need.id, false);
+    recordRemnants(remnants, IDENT, id, sheetNumber, need.poolKey, need, false);
   }
 
   // 3. Sheets, drawings, balance.
@@ -974,7 +1296,9 @@ export function planOffcuts(
       rotated: p.rotated,
       sourceSheetId: p.parentSheetId,
       sourceSheetNumber: p.parentSheetNumber,
-      note: p.note
+      note: p.note,
+      hipRole: p.need.hipRole,
+      chainLabel: p.chainLabel
     });
     drawingsByFace.set(p.need.faceId, list);
   }

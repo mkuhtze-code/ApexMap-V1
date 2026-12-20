@@ -106,6 +106,7 @@ export interface OffcutPlanResult {
     sourceFaceCode?: string;
     sourceHipRole?: OffcutHipRole;
     sourceColIndex?: number;
+    sourceOffcutId?: string;
     chainLabel?: string;
   }>;
   offcuts: OffcutPlanOffcut[];
@@ -1071,6 +1072,7 @@ export function planOffcuts(
         rotated: bestHit.rot,
         sourceSheetId: bestHit.originParentId,
         sourceSheetNumber: bestHit.sheetNumber,
+        sourceOffcutId: it.keptId,
         note: `Reused offcut ${it.keptId} from sheet ${bestHit.sheetNumber}${bestHit.rot ? ' (turned 180°)' : ''}`,
         hipRole: need.hipRole,
         chainLabel
@@ -1099,19 +1101,24 @@ export function planOffcuts(
         sourceFaceCode: it.sourceFaceCode,
         sourceHipRole: it.sourceHipRole,
         sourceColIndex: it.sourceColIndex,
+        sourceOffcutId: it.keptId,
         chainLabel
       });
       // Mark the consumed offcut.
       const consumed = offcuts.find((x) => x.id === bestHit!.keptId);
       if (consumed) {
         consumed.outcome = 'reused';
-        consumed.usedOn = `${need.faceCode} col ${need.colIndex}`;
+        consumed.usedOn = `${need.faceCode} row ${need.colIndex}`;
         consumed.usedOnFaceId = need.faceId;
         consumed.usedOnFaceCode = need.faceCode;
         consumed.usedOnHipRole = need.hipRole;
         consumed.usedOnColIndex = need.colIndex;
+        consumed.usedOnRow = need.colIndex;
+        consumed.usedOnPieceId = pieceId;
+        consumed.usedOnLengthMm = drawing.lengthMm;
+        consumed.usedOnWidthMm = drawing.widthMm;
         consumed.chainLabel = chainLabel;
-        consumed.reason = `Reused on ${need.faceCode} col ${need.colIndex}${bestHit.rot ? ' (turned 180°)' : ''}${
+        consumed.reason = `Reused on ${need.faceCode} row ${need.colIndex}${bestHit.rot ? ' (turned 180°)' : ''}${
           chainLabel ? ` · ${chainLabel}` : ''
         }`;
       }
@@ -1296,6 +1303,7 @@ export function planOffcuts(
       rotated: p.rotated,
       sourceSheetId: p.parentSheetId,
       sourceSheetNumber: p.parentSheetNumber,
+      sourceOffcutId: p.sourceOffcutId,
       note: p.note,
       hipRole: p.need.hipRole,
       chainLabel: p.chainLabel

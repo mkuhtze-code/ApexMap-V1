@@ -29,6 +29,7 @@ import {
   Package,
   RotateCcw,
   RotateCw,
+  Scissors,
   Settings,
   Shield,
   Sparkles,
@@ -36,6 +37,8 @@ import {
 } from 'lucide-react';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { OffcutPlanPanel } from './OffcutPlanPanel';
+import { OffcutPieceList } from './OffcutPieceList';
+import { buildOffcutPieceViews, offcutPiecesForFace } from '../../utils/offcutPlan/offcutPieces';
 
 interface Props {
   layout: LayoutResult;
@@ -102,9 +105,12 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
   const [isMobileStatsOpen, setIsMobileStatsOpen] = useState<boolean>(false);
   const [isMobileLayersOpen, setIsMobileLayersOpen] = useState<boolean>(false);
   const [showMobilePacksSheet, setShowMobilePacksSheet] = useState<boolean>(false);
+  const [offcutSheet, setOffcutSheet] = useState<{ faceId?: string } | null>(null);
   const [expandedGroupMm, setExpandedGroupMm] = useState<number | null>(null);
   const { isMobile } = useDeviceDetection();
   const activeOrderMode: SheetOrderMode = sheetOrderMode ?? layout.sheetOrderMode ?? 'practical';
+  const offcutViews = useMemo(() => buildOffcutPieceViews(layout.offcutPlan), [layout.offcutPlan]);
+  const hasOffcutPlan = layout.offcutPlan?.mode === 'engine';
 
   // Dynamic ResizeObserver so mobile portrait screen fills edge-to-edge without letterboxing
   const svgViewportRef = useRef<HTMLDivElement>(null);
@@ -134,6 +140,10 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
       ? layout.effectivePlanes
       : planes;
   }, [layout.effectivePlanes, planes]);
+  const activeOffcutFace = offcutSheet?.faceId
+    ? displayPlanes.find((p) => p.id === offcutSheet.faceId) || null
+    : null;
+  const activeFaceOffcuts = offcutPiecesForFace(offcutViews, offcutSheet?.faceId);
 
   // Calculate SVG bounds for the sections plan
   const bounds = useMemo(() => {
@@ -800,7 +810,12 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
               return (
                 <g
                   key={plane.id}
-                  onClick={() => handleAssignNumberTap(plane.id)}
+                  onClick={() => {
+                    handleAssignNumberTap(plane.id);
+                    if (isMobile && !isNumberingSequence && hasOffcutPlan) {
+                      setOffcutSheet({ faceId: plane.id });
+                    }
+                  }}
                   className="cursor-pointer group"
                 >
                   {/* 1. Section Base Solid Fill */}
@@ -1391,6 +1406,19 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                 onClick={() => {
                   setIsMobileStatsOpen(false);
                   setIsMobileLayersOpen(false);
+                  setOffcutSheet({});
+                }}
+                className="min-h-[40px] px-2 py-1 rounded-xl bg-[#101726] border border-slate-800 text-warning text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Scissors className="w-3.5 h-3.5" />
+                <span>Offcuts</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileStatsOpen(false);
+                  setIsMobileLayersOpen(false);
                   setShowMobilePacksSheet(true);
                 }}
                 className="min-h-[40px] px-2 py-1 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer tabular-nums"
@@ -1596,6 +1624,22 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
             {/* Map Layers & Specs Pop-out Menu */}
             {isMobileLayersOpen && (
               <div className="absolute top-full right-0 mt-1.5 w-52 bg-[#0b101d]/98 backdrop-blur-md border border-slate-700 rounded-2xl p-2 shadow-2xl space-y-1 z-30 animate-in fade-in slide-in-from-top-1">
+                {offcutViews.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileLayersOpen(false);
+                      setOffcutSheet({});
+                    }}
+                    className="w-full min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-xs font-bold flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 text-warning">
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span>All offcut pieces</span>
+                    </span>
+                    <span className="text-slate-300 font-mono">{offcutViews.length}</span>
+                  </button>
+                )}
                 {[
                   { label: 'Sheet Lengths', val: showLengths, toggle: () => setShowLengths(!showLengths) },
                   { label: 'Roof Pitches', val: showPitch, toggle: () => setShowPitch(!showPitch) },
@@ -1678,7 +1722,10 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                   <>
                     <div
                       className="min-w-0 flex-1 flex items-center gap-2 cursor-pointer"
-                      onClick={() => setShowMobilePacksSheet(true)}
+                      onClick={() => {
+                        if (hasOffcutPlan) setOffcutSheet({ faceId: activeMobilePack.planeId });
+                        else setShowMobilePacksSheet(true);
+                      }}
                     >
                       <span
                         className="w-8 h-8 rounded-xl flex items-center justify-center font-mono font-black text-xs text-white shrink-0 border border-white/20 tabular-nums"
@@ -1702,9 +1749,17 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                             {summary?.orderedCount ?? activeMobilePack.freshSheetCount} ord
                           </span>
                           {summary && summary.offcutCount > 0 && (
-                            <span className="text-[11px] font-mono text-sky-300">
-                              +{summary.offcutCount} rep
-                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOffcutSheet({ faceId: activeMobilePack.planeId });
+                              }}
+                              className="rounded-full border border-sky-500/40 bg-sky-950/60 px-1.5 py-0.5 text-[11px] font-mono font-bold text-sky-300 cursor-pointer"
+                              aria-label={`Show ${summary.offcutCount} offcut pieces on Face ${activeMobilePack.code}`}
+                            >
+                              +{summary.offcutCount} off
+                            </button>
                           )}
                         </div>
                         <div className="text-[11px] font-mono font-bold text-sky-300 truncate tabular-nums">
@@ -2934,6 +2989,84 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
               >
                 Apply &amp; Recompute
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {offcutSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center md:items-center"
+          onClick={() => setOffcutSheet(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeOffcutFace ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcuts` : 'All roof offcuts'}
+            className="w-full max-w-2xl max-h-[88dvh] rounded-t-2xl md:rounded-xl border border-line bg-surface text-ink flex flex-col overflow-hidden"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold leading-6 text-ink">
+                  {activeOffcutFace
+                    ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcuts`
+                    : `All roof offcuts (${offcutViews.length})`}
+                </h3>
+                <p className="text-xs text-muted">
+                  {activeOffcutFace
+                    ? `${activeFaceOffcuts.used.length} reused on this face · ${activeFaceOffcuts.produced.length} cut on this face`
+                    : `In install order · ${offcutViews.filter((v) => v.reused).length} reused · ${offcutViews.filter((v) => v.keptSpare).length} kept spare`}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close offcut pieces"
+                onClick={() => setOffcutSheet(null)}
+                className="min-h-11 min-w-11 shrink-0 rounded-md border border-line bg-surface text-ink-2 flex items-center justify-center cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-3 space-y-4">
+              {activeOffcutFace ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setOffcutSheet({})}
+                    className="min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-cobalt cursor-pointer md:min-h-9 md:w-auto"
+                  >
+                    Show all roof offcuts ({offcutViews.length}) in install order
+                  </button>
+                  <div>
+                    <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+                      Used on Face {activeOffcutFace.code || activeOffcutFace.id} (
+                      {activeFaceOffcuts.used.length})
+                    </h4>
+                    <OffcutPieceList
+                      pieces={activeFaceOffcuts.used}
+                      emptyText="No offcut pieces are used on this face."
+                    />
+                  </div>
+                  {activeFaceOffcuts.produced.length > 0 ? (
+                    <div>
+                      <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+                        Cut on Face {activeOffcutFace.code || activeOffcutFace.id} (
+                        {activeFaceOffcuts.produced.length})
+                      </h4>
+                      <p className="mb-1.5 text-xs text-muted">
+                        These pieces left this face for the opposite hip on the next face, or were
+                        kept spare.
+                      </p>
+                      <OffcutPieceList pieces={activeFaceOffcuts.produced} />
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <OffcutPieceList
+                  pieces={offcutViews}
+                  emptyText="No offcut pieces in this plan."
+                />
+              )}
             </div>
           </div>
         </div>

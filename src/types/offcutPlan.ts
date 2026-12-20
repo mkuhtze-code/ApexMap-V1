@@ -61,6 +61,8 @@ export interface OffcutPlanPieceDrawing {
   rotated: boolean;
   sourceSheetId: string;
   sourceSheetNumber: number;
+  /** Offcut record this reused piece was cut from, when known. */
+  sourceOffcutId?: string;
   note: string;
   /** Hip side on the face that owns this piece. */
   hipRole?: OffcutHipRole;
@@ -91,7 +93,15 @@ export interface OffcutPlanOffcut {
   usedOnFaceId?: string;
   usedOnFaceCode?: string;
   usedOnHipRole?: OffcutHipRole;
+  /** Column index of the piece on the target face (row = piece position across the face). */
   usedOnColIndex?: number;
+  /** Same as usedOnColIndex, named for the plain row shown on screen. */
+  usedOnRow?: number;
+  /** Target cut piece drawn on the source sheet. */
+  usedOnPieceId?: string;
+  /** Size of the piece actually cut from this offcut at the destination. */
+  usedOnLengthMm?: number;
+  usedOnWidthMm?: number;
 }
 
 export interface OffcutPlanSheet {

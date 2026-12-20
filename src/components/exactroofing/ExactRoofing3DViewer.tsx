@@ -60,6 +60,8 @@ import {
   resolveWallProfileForFacet
 } from '../../utils/wallProfileLibrary';
 import type { OffcutPlanSummary } from '../../types/offcutPlan';
+import { buildOffcutPieceViews } from '../../utils/offcutPlan/offcutPieces';
+import { OffcutPieceList } from './OffcutPieceList';
 import type { SheetSourceOverlay } from './three/roofMeshBuilder';
 import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
@@ -295,6 +297,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
   const mountRef = useRef<HTMLDivElement>(null);
 
   const [shadingMode, setShadingMode] = useState<Roof3DShadingMode>('studio_finish');
+  const [showAllSourceOffcuts, setShowAllSourceOffcuts] = useState(false);
+  const sourceOffcutViews = useMemo(() => buildOffcutPieceViews(offcutPlan), [offcutPlan]);
   // Source-sheet overlay for the Sheets shading mode and its legend.
   const wallSheetLayout = useMemo(() => {
     if (shadingMode !== 'sheet_sources' || !wallPlan?.facets?.length) return null;
@@ -1631,7 +1635,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       {shadingMode === 'sheet_sources' && (
         <div
           data-testid="sheet-source-legend"
-          className="absolute top-20 left-3 z-10 w-[min(17rem,calc(100%-5.5rem))] max-h-[38%] overflow-auto rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] text-ink shadow-none pointer-events-auto"
+          className="absolute top-20 left-3 z-10 w-[min(22rem,calc(100%-5.5rem))] max-h-[52%] overflow-auto rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] text-ink shadow-none pointer-events-auto"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold">Source sheets</span>
@@ -1643,6 +1647,36 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           {offcutPlan && offcutPlan.mode === 'fallback' && (
             <div className="mt-1 text-warning">{offcutPlan.fallbackReason}</div>
           )}
+          {sourceOffcutViews.length > 0 ? (
+            <div className="mt-2 border-t border-line pt-2" data-testid="sheet-source-offcuts">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">Offcut pieces ({sourceOffcutViews.length})</span>
+                <span className="text-xs text-muted">
+                  {sourceOffcutViews.filter((v) => v.reused).length} reused
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                Real cut pieces, shape to scale. Reused pieces show their sheet and roof face.
+              </p>
+              <div className="mt-1.5">
+                <OffcutPieceList
+                  pieces={showAllSourceOffcuts ? sourceOffcutViews : sourceOffcutViews.slice(0, 6)}
+                  compact
+                />
+              </div>
+              {sourceOffcutViews.length > 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllSourceOffcuts((v) => !v)}
+                  className="mt-1.5 min-h-11 text-xs font-semibold text-cobalt underline underline-offset-2 md:min-h-8"
+                >
+                  {showAllSourceOffcuts
+                    ? 'Show fewer offcut pieces'
+                    : `Show all ${sourceOffcutViews.length} offcut pieces in roof order`}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-1.5 space-y-0.5">
             {(offcutPlan?.sheets || []).map((sh) => (
               <div key={sh.id} className="flex items-center gap-1.5">

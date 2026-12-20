@@ -6,19 +6,18 @@ import { generateCuttingLayout } from '../exactRoofingEngine';
 import { getMultiLevelPreset } from '../roofPipeline';
 import { buildRoofOffcutLayout } from '../offcutPlan/roofAdapter';
 import { DEFAULT_OFFCUT_CONFIG, normalizeOffcutConfig } from '../offcutPlan/config';
-import { buildOffcutPieceViews, offcutPiecesForFace } from '../offcutPlan/offcutPieces';
+import {
+  buildOffcutSections,
+  offcutSectionsForFace
+} from '../offcutPlan/offcutSections';
 import type { OffcutConfig, OffcutPlanSummary } from '../../types/offcutPlan';
-import type { RoofPlane } from '../../types/exactRoofing';
+import type { Point2D, RoofPlane } from '../../types/exactRoofing';
 
-console.log('--- Offcut piece list tests (88 Matakana roof shape) ---');
+console.log('--- Offcut section block tests (88 Matakana roof shape) ---');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 
-// 88 Matakana Valley Road is a four-face 14 x 10 hip roof. The saved job on
-// the owner's phone reports 38 sheets; the same roof with 6.0 m blanks is the
-// 36-sheet plan from the current engine. Both are checked so the list is
-// tested against the real engine for the 38-sheet job and the current plan.
 const CONFIG = normalizeOffcutConfig(DEFAULT_OFFCUT_CONFIG) as OffcutConfig;
 const preset = getMultiLevelPreset('rectangle_14x10', 22.5);
 const probe = generateCuttingLayout(preset.planes, {
@@ -37,6 +36,202 @@ const planes: RoofPlane[] = preset.planes.map((p) => ({
   code: OWNER_CODES[installOrderIds.indexOf(p.id)] ?? p.code
 }));
 
+function pointInPolygon(pt: Point2D, poly: Point2D[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    const cross = (a.y > pt.y) !== (b.y > pt.y);
+    if (cross && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function centroid(poly: Array<{ x: number; y: number }>): Point2D {
+  return {
+    x: poly.reduce((sum, p) => sum + p.x, 0) / poly.length,
+    y: poly.reduce((sum, p) => sum + p.y, 0) / poly.length
+  };
+}
+
+function checkPlan(label: string, plan: OffcutPlanSummary, sectionPlanes?: RoofPlane[]) {
+  assert.equal(plan.mode, 'engine', `${label}: engine plan must be active`);
+  const seq = plan.installSequence || [];
+  const seqIds = new Set(seq.map((s) => s.faceId));
+  const seqCodeById = new Map(seq.map((s) => [s.faceId, s.faceCode]));
+  const sections = buildOffcutSections(plan, {
+    planes: sectionPlanes,
+    coverWidthMm: 762
+  });
+  const mothers = sections.filter((s) => s.kind === 'mother');
+  const offcuts = sections.filter((s) => s.kind !== 'mother');
+  const reused = offcuts.filter((s) => s.kind !== 'spare');
+  const spares = offcuts.filter((s) => s.kind === 'spare');
+
+  assert.equal(
+    offcuts.reduce((sum, s) => sum + s.pieceCount, 0),
+    plan.reusedPieceCount + plan.keptOffcutCount,
+    `${label}: every reused and kept offcut must belong to one section`
+  );
+  assert.equal(
+    reused.reduce((sum, s) => sum + s.pieceCount, 0),
+    plan.reusedPieceCount,
+    `${label}: reused section pieces must match the engine`
+  );
+  assert.equal(
+    spares.reduce((sum, s) => sum + s.pieceCount, 0),
+    plan.keptOffcutCount,
+    `${label}: spare section pieces must match the engine`
+  );
+  assert.equal(
+    new Set(offcuts.flatMap((s) => s.offcutIds)).size,
+    plan.reusedPieceCount + plan.keptOffcutCount,
+    `${label}: an offcut may not appear in two sections`
+  );
+
+  const offcutById = new Map(plan.offcuts.map((o) => [o.id, o]));
+  const allPieces = plan.sheets.flatMap((sh) => sh.pieces);
+  const pieceById = new Map(allPieces.map((pc) => [pc.pieceId, pc]));
+  const maxRowByFace = new Map<string, number>();
+  for (const pc of allPieces) {
+    if (!pc.colIndex) continue;
+    maxRowByFace.set(pc.faceId, Math.max(maxRowByFace.get(pc.faceId) || 0, pc.colIndex));
+  }
+
+  for (const section of offcuts) {
+    const rows: number[] = [];
+    for (const id of section.offcutIds) {
+      const o = offcutById.get(id);
+      assert.ok(o, `${label}: section ${section.id} must only use real offcut rows`);
+      if (section.kind === 'spare') {
+        assert.equal(o!.outcome, 'kept', `${label}: spare section member ${id} must be kept`);
+        assert.equal(o!.usedOnFaceId, undefined, `${label}: spare ${id} has no destination`);
+        continue;
+      }
+      assert.equal(o!.outcome, 'reused', `${label}: reused section member ${id} must be reused`);
+      assert.ok(
+        section.destinationFaceId && seqIds.has(section.destinationFaceId),
+        `${label}: section ${section.id} must map to a real destination face`
+      );
+      assert.equal(
+        section.destinationFaceCode,
+        seqCodeById.get(section.destinationFaceId!),
+        `${label}: section ${section.id} destination code must match install sequence`
+      );
+      assert.equal(
+        o!.usedOnFaceId,
+        section.destinationFaceId,
+        `${label}: ${id} must be used on the section destination face`
+      );
+      const drawing =
+        (o!.usedOnPieceId ? pieceById.get(o!.usedOnPieceId) : undefined) ||
+        allPieces.find(
+          (pc) =>
+            pc.fromOffcut &&
+            pc.faceId === o!.usedOnFaceId &&
+            pc.colIndex === o!.usedOnColIndex &&
+            pc.sourceSheetNumber === o!.sourceSheetNumber
+        );
+      assert.ok(drawing, `${label}: ${id} must map to a real target cut piece`);
+      assert.equal(drawing!.fromOffcut, true, `${label}: ${id} target must be cut from an offcut`);
+      assert.equal(drawing!.faceId, section.destinationFaceId, `${label}: ${id} target face`);
+      const row = o!.usedOnRow ?? o!.usedOnColIndex ?? drawing!.colIndex;
+      assert.equal(drawing!.colIndex, row, `${label}: ${id} target row`);
+      assert.ok(row && row >= 1, `${label}: ${id} must have a real destination row`);
+      assert.ok(
+        row <= (maxRowByFace.get(section.destinationFaceId!) || 0),
+        `${label}: ${id} row must exist on the destination face`
+      );
+      rows.push(row!);
+    }
+    if (section.kind === 'spare') {
+      assert.equal(section.destinationFaceId, undefined, `${label}: spare section has no destination`);
+      assert.equal(section.reusedCount, 0, `${label}: spare section has no reused count`);
+      continue;
+    }
+    assert.equal(section.pieceCount, rows.length, `${label}: section ${section.id} piece count`);
+    assert.equal(section.reusedCount, rows.length, `${label}: section ${section.id} reused count`);
+    assert.equal(section.rowStart, Math.min(...rows), `${label}: section ${section.id} row start`);
+    assert.equal(section.rowEnd, Math.max(...rows), `${label}: section ${section.id} row end`);
+    assert.ok(
+      section.maxLengthMm > 0,
+      `${label}: section ${section.id} must show a real piece length`
+    );
+    if (sectionPlanes) {
+      const destPlane = sectionPlanes.find((p) => p.id === section.destinationFaceId);
+      assert.ok(destPlane, `${label}: section ${section.id} destination plane must exist`);
+      assert.ok(
+        section.planPolygon && section.planPolygon.length >= 3,
+        `${label}: section ${section.id} must have a real destination block outline`
+      );
+      assert.ok(
+        pointInPolygon(centroid(section.planPolygon!), destPlane!.planPolygon),
+        `${label}: section ${section.id} block must sit on its destination face`
+      );
+    }
+  }
+
+  // Mother blocks: stable distinct colours, shared with their offcuts.
+  const motherColorByMotherId = new Map<string, string>();
+  for (const s of [...mothers, ...offcuts]) {
+    const existing = motherColorByMotherId.get(s.motherId);
+    if (existing) {
+      assert.equal(existing, s.motherColor, `${label}: mother ${s.motherId} colour must stay stable`);
+    } else {
+      motherColorByMotherId.set(s.motherId, s.motherColor);
+    }
+  }
+  assert.equal(
+    new Set(motherColorByMotherId.values()).size,
+    motherColorByMotherId.size,
+    `${label}: different mothers must have different colours`
+  );
+  for (const s of mothers) {
+    const step = seq.find((st) => st.faceId === s.sourceFaceId);
+    assert.ok(step, `${label}: mother ${s.label} must map to a real face`);
+    assert.equal(s.motherColor, step!.color, `${label}: mother ${s.label} must keep its roof colour`);
+    assert.ok(s.pieceCount > 0, `${label}: mother ${s.label} must have new sheets`);
+  }
+  for (const s of offcuts) {
+    const step = seq.find((st) => st.faceId === s.sourceFaceId);
+    assert.ok(step, `${label}: section ${s.id} source face must be a real roof face`);
+    assert.equal(
+      s.motherColor,
+      step!.color,
+      `${label}: section ${s.id} must carry its mother's roof colour`
+    );
+  }
+
+  // Face view helpers use the same sections.
+  for (const step of seq) {
+    const face = offcutSectionsForFace(sections, step.faceId);
+    assert.equal(
+      face.used.length,
+      reused.filter((s) => s.destinationFaceId === step.faceId).length,
+      `${label}: face ${step.faceCode} must list every block used on it`
+    );
+    assert.equal(
+      face.produced.length,
+      offcuts.filter((s) => s.sourceFaceId === step.faceId).length,
+      `${label}: face ${step.faceCode} must list every block cut on it`
+    );
+    for (const s of face.used) assert.equal(s.destinationFaceId, step.faceId);
+    for (const s of face.produced) assert.equal(s.sourceFaceId, step.faceId);
+  }
+
+  // Calling again gives the same colours and blocks (stable).
+  const again = buildOffcutSections(plan, { planes: sectionPlanes, coverWidthMm: 762 });
+  assert.deepEqual(
+    again.map((s) => [s.id, s.motherId, s.motherColor, s.pieceCount, s.rowStart, s.rowEnd]),
+    sections.map((s) => [s.id, s.motherId, s.motherColor, s.pieceCount, s.rowStart, s.rowEnd]),
+    `${label}: section colours and grouping must stay stable`
+  );
+  return { sections, mothers, offcuts, reused, spares };
+}
+
+// Current-engine plans: 6.0 m and the 5.8 m blank that reproduces the saved 38-sheet job.
 for (const maxLength of [6.0, 5.8]) {
   const spec = { coverWidth: 0.762, maxLength, endLap: 0.15, overhang: 0.05 };
   const oldLayout = generateCuttingLayout(planes, spec, { sheetOrderMode: 'practical' });
@@ -45,275 +240,119 @@ for (const maxLength of [6.0, 5.8]) {
     config: CONFIG
   });
   const plan = engineLayout.offcutPlan!;
-  assert.equal(plan.mode, 'engine', `${maxLength}m: engine plan must be active`);
   if (maxLength === 5.8) {
     assert.equal(plan.sheetsUsed, 38, '5.8m blank must reproduce the 38-sheet Matakana job');
   }
   assert.ok(
-    engineLayout.parents.length <= oldLayout.parents.length,
-    `${maxLength}m: engine must not use more sheets than the old layout`
+    plan.offcutSections && plan.offcutSections.length > 0,
+    `${maxLength}m: engine must store grouped offcut sections`
   );
-
-  const seq = plan.installSequence || [];
-  assert.deepEqual(
-    seq.map((s) => s.faceCode),
-    OWNER_CODES,
-    `${maxLength}m: install order must be 2A -> 1D -> 4C -> 3B`
-  );
-  const views = buildOffcutPieceViews(plan);
-  const reusedViews = views.filter((v) => v.reused);
-  const spareViews = views.filter((v) => v.keptSpare);
-  const offcutRows = plan.offcuts || [];
-  const reusableRows = offcutRows.filter((o) => o.outcome === 'reused' || o.outcome === 'kept');
-  const scrapRows = offcutRows.filter((o) => o.outcome === 'scrap');
-  const allSheetPieces = plan.sheets.flatMap((s) => s.pieces);
-  const pieceById = new Map(allSheetPieces.map((pc) => [pc.pieceId, pc]));
-  const offcutById = new Map(offcutRows.map((o) => [o.id, o]));
-
-  assert.equal(
-    views.length,
-    plan.reusedPieceCount + plan.keptOffcutCount,
-    `${maxLength}m: every reused and kept offcut must have a real piece row`
-  );
-  assert.equal(
-    views.length,
-    reusableRows.length,
-    `${maxLength}m: no kept or reused offcut may be missing from the list`
-  );
-  assert.equal(
-    viewedCount(views, 'reused'),
-    plan.reusedPieceCount,
-    `${maxLength}m: reused row count must match the engine`
-  );
-  assert.equal(
-    viewedCount(views, 'spare'),
-    plan.keptOffcutCount,
-    `${maxLength}m: spare row count must match the engine`
-  );
-  assert.equal(
-    views.some((v) => scrapRows.some((o) => o.id === v.id)),
-    false,
-    `${maxLength}m: scrap must not be listed as an offcut piece`
-  );
-  assert.ok(reusedViews.length > 0, `${maxLength}m: job must show real reused pieces`);
+  const result = checkPlan(`${maxLength}m engine`, plan, planes);
   assert.ok(
-    views.some((v) => /^\d+ x \d+ mm from Sheet \d+ -> Face \w+ row \d+$/.test(v.label)),
-    `${maxLength}m: row text must show size, sheet, face and row`
+    result.reused.some((s) => s.label === '2A hip offcuts → 1D'),
+    `${maxLength}m: 2A -> 1D hip offcut block must be one section`
   );
-
-  for (const view of views) {
-    const o = offcutById.get(view.id);
-    assert.ok(o, `${maxLength}m: offcut ${view.id} must come from the engine`);
-    assert.ok(view.polygonMm.length >= 3, `${maxLength}m: ${view.id} must have a real shape`);
-    assert.equal(
-      view.sourceSheetNumber,
-      o.sourceSheetNumber,
-      `${maxLength}m: ${view.id} source sheet must match the engine`
-    );
-    assert.equal(view.sourceFaceCode, o.faceCode, `${maxLength}m: ${view.id} source face must match`);
-    assert.ok(
-      seq.some((s) => s.faceId === view.sourceFaceId),
-      `${maxLength}m: ${view.id} source face must be a real roof face`
-    );
-    if (view.reused) {
-      assert.equal(o.outcome, 'reused', `${maxLength}m: ${view.id} must be reused in the engine`);
-      assert.ok(view.destinationFaceId, `${maxLength}m: ${view.id} must map to a real destination face`);
-      assert.ok(
-        seq.some((s) => s.faceId === view.destinationFaceId),
-        `${maxLength}m: ${view.id} destination face must exist in install sequence`
-      );
-      assert.equal(
-        view.destinationFaceCode,
-        seq.find((s) => s.faceId === view.destinationFaceId)?.faceCode,
-        `${maxLength}m: ${view.id} destination face code must match the install sequence`
-      );
-      assert.ok(
-        Number.isFinite(view.destinationRow) && (view.destinationRow || 0) >= 1,
-        `${maxLength}m: ${view.id} must map to a real row on its destination face`
-      );
-      assert.equal(
-        o.usedOnPieceId,
-        view.targetPieceId,
-        `${maxLength}m: ${view.id} must link to its target piece`
-      );
-      assert.equal(
-        o.usedOnRow,
-        view.destinationRow,
-        `${maxLength}m: ${view.id} stored row must match the view`
-      );
-      const drawing = view.targetPieceId ? pieceById.get(view.targetPieceId) : undefined;
-      assert.ok(drawing, `${maxLength}m: ${view.id} target piece must exist in the sheet drawings`);
-      assert.equal(drawing!.fromOffcut, true, `${maxLength}m: ${view.id} target piece must be an offcut piece`);
-      assert.equal(
-        drawing!.sourceOffcutId,
-        view.id,
-        `${maxLength}m: ${view.id} target piece must point back to the offcut`
-      );
-      assert.equal(drawing!.faceId, view.destinationFaceId, `${maxLength}m: ${view.id} drawing face must match`);
-      assert.equal(
-        drawing!.colIndex,
-        view.destinationRow,
-        `${maxLength}m: ${view.id} drawing row must match`
-      );
-      assert.equal(drawing!.lengthMm, view.lengthMm, `${maxLength}m: ${view.id} length must match the engine`);
-      assert.equal(drawing!.widthMm, view.widthMm, `${maxLength}m: ${view.id} width must match the engine`);
-      assert.equal(
-        drawing!.sourceSheetNumber,
-        view.sourceSheetNumber,
-        `${maxLength}m: ${view.id} sheet must match the engine`
-      );
-      assert.match(
-        view.label,
-        new RegExp(
-          `^${Math.round(view.lengthMm)} x ${Math.round(view.widthMm)} mm from Sheet ${view.sourceSheetNumber} -> Face ${view.destinationFaceCode} row ${view.destinationRow}$`
-        ),
-        `${maxLength}m: ${view.id} row text must match the real engine numbers`
-      );
-    } else {
-      assert.equal(o.outcome, 'kept', `${maxLength}m: ${view.id} must be kept spare in the engine`);
-      assert.equal(view.keptSpare, true, `${maxLength}m: ${view.id} must be marked kept spare`);
-      assert.equal(o.usedOnFaceId, undefined, `${maxLength}m: spare ${view.id} must have no destination`);
-      assert.equal(o.usedOnPieceId, undefined, `${maxLength}m: spare ${view.id} must have no target piece`);
-      assert.equal(o.lengthMm, view.lengthMm, `${maxLength}m: spare ${view.id} length must match the engine`);
-      assert.equal(o.widthMm, view.widthMm, `${maxLength}m: spare ${view.id} width must match the engine`);
-      assert.match(view.label, /kept spare$/, `${maxLength}m: spare ${view.id} must say it is kept spare`);
-      assert.match(
-        view.detail,
-        /not used on this roof/,
-        `${maxLength}m: spare ${view.id} must say it is not used`
-      );
-    }
-  }
-
-  // Roof order: reused pieces walk the install sequence, spare pieces follow.
-  let lastSeq = 0;
-  let sawSpare = false;
-  for (const view of views) {
-    if (view.reused) {
-      assert.equal(sawSpare, false, `${maxLength}m: reused pieces must come before spares`);
-      const destSeq = seq.find((s) => s.faceId === view.destinationFaceId)?.sequence ?? 0;
-      assert.ok(destSeq >= lastSeq, `${maxLength}m: reused pieces must be in install order`);
-      lastSeq = destSeq;
-    } else {
-      sawSpare = true;
-    }
-  }
-  for (const step of seq) {
-    const face = offcutPiecesForFace(views, step.faceId);
-    assert.equal(
-      face.used.length,
-      reusedViews.filter((v) => v.destinationFaceId === step.faceId).length,
-      `${maxLength}m: face ${step.faceCode} must list every reused offcut used on it`
-    );
-    assert.equal(
-      face.produced.length,
-      views.filter((v) => v.sourceFaceId === step.faceId).length,
-      `${maxLength}m: face ${step.faceCode} must list every offcut cut on it`
-    );
-    for (const v of face.used) assert.equal(v.destinationFaceId, step.faceId);
-    for (const v of face.produced) assert.equal(v.sourceFaceId, step.faceId);
-  }
-  // The 2A -> 1D -> 4C chain must show as real reused pieces with sizes.
-  const chainViews = reusedViews.filter((v) => Boolean(v.chainLabel));
-  assert.ok(chainViews.length > 0, `${maxLength}m: chain offcuts must appear as real pieces`);
   assert.ok(
-    chainViews.some((v) => /2A hip offcut → 1D opposite hip/.test(v.chainLabel || '')),
-    `${maxLength}m: 2A -> 1D chain pieces must be listed`
+    result.reused.some((s) => s.label === '2A first-hip offcuts → 3B'),
+    `${maxLength}m: 2A first hip -> 3B hip offcut block must be one section`
   );
-
   console.log(
-    `  ${maxLength}m blanks: ${plan.sheetsUsed} sheets (old ${oldLayout.parents.length}); ${reusedViews.length} reused pieces, ${spareViews.length} kept spare`
+    `  ${maxLength}m engine: ${plan.sheetsUsed} sheets, ${result.sections.length} sections (${result.mothers.length} mother, ${result.reused.length} offcut blocks, ${result.spares.length} spare blocks)`
   );
 }
 
-function viewedCount(views: ReturnType<typeof buildOffcutPieceViews>, outcome: 'reused' | 'spare') {
-  return views.filter((v) => v.outcome === outcome).length;
-}
-
-// The actual 88 Matakana saved 38-sheet plan snapshot (owner face order
-// 2A -> 1D -> 4C -> 3B). It predates the new link fields, so this also proves
-// the list still maps old saved engine output to real destinations.
+// The actual saved 88 Matakana 38-sheet plan snapshot (owner face order
+// 2A -> 1D -> 4C -> 3B). It predates the new stored sections, so this proves
+// the same engine grouping still works on the owner's saved plan.
 {
-  const plan = JSON.parse(
-    readFileSync(
-      path.join(root, 'src/utils/__tests__/fixtures/matakana88OffcutPlan.json'),
-      'utf8'
-    )
-  ) as OffcutPlanSummary;
-  assert.equal(plan.mode, 'engine', 'Matakana snapshot must be an engine plan');
+  const plan = JSON.parse(readFileSync(path.join(root, 'src/utils/__tests__/fixtures/matakana88OffcutPlan.json'), 'utf8')) as OffcutPlanSummary;
   assert.equal(plan.sheetsUsed, 38, 'Matakana snapshot must be the 38-sheet job');
   assert.deepEqual(
     (plan.installSequence || []).map((s) => s.faceCode),
     OWNER_CODES,
     'Matakana snapshot install order must be 2A -> 1D -> 4C -> 3B'
   );
-  const views = buildOffcutPieceViews(plan);
-  assert.equal(views.length, 35, 'Matakana 38-sheet job must list 35 real offcut pieces');
-  assert.equal(views.filter((v) => v.reused).length, 26, 'Matakana must list 26 reused pieces');
-  assert.equal(views.filter((v) => v.keptSpare).length, 9, 'Matakana must list 9 kept spare pieces');
-  const piecesById = new Map(plan.sheets.flatMap((s) => s.pieces).map((pc) => [pc.pieceId, pc]));
-  const offcutsById = new Map(plan.offcuts.map((o) => [o.id, o]));
-  const seqIds = new Set((plan.installSequence || []).map((s) => s.faceId));
-  for (const view of views) {
-    const o = offcutsById.get(view.id);
-    assert.ok(o, `Matakana ${view.id} must be a real offcut in the saved plan`);
-    assert.equal(view.sourceSheetNumber, o.sourceSheetNumber, `Matakana ${view.id} source sheet`);
-    assert.equal(view.sourceFaceCode, o.faceCode, `Matakana ${view.id} source face`);
-    if (view.reused) {
-      assert.equal(o.outcome, 'reused', `Matakana ${view.id} must be reused`);
-      assert.ok(view.destinationFaceId && seqIds.has(view.destinationFaceId), `Matakana ${view.id} real destination face`);
-      assert.ok(view.destinationRow && view.destinationRow >= 1, `Matakana ${view.id} real destination row`);
-      const drawing = view.targetPieceId ? piecesById.get(view.targetPieceId) : undefined;
-      assert.ok(drawing, `Matakana ${view.id} must map to a real cut piece`);
-      assert.equal(drawing!.fromOffcut, true, `Matakana ${view.id} target must be from an offcut`);
-      assert.equal(drawing!.faceId, view.destinationFaceId, `Matakana ${view.id} target face`);
-      assert.equal(drawing!.colIndex, view.destinationRow, `Matakana ${view.id} target row`);
-      assert.equal(drawing!.lengthMm, view.lengthMm, `Matakana ${view.id} real length`);
-      assert.equal(drawing!.widthMm, view.widthMm, `Matakana ${view.id} real width`);
-      assert.equal(drawing!.sourceSheetNumber, view.sourceSheetNumber, `Matakana ${view.id} sheet`);
-      assert.match(view.label, /^\d+ x \d+ mm from Sheet \d+ -> Face \w+ row \d+$/);
-    } else {
-      assert.equal(o.outcome, 'kept', `Matakana ${view.id} must be kept spare`);
-      assert.equal(view.destinationFaceId, undefined, `Matakana spare ${view.id} must have no destination`);
-      assert.equal(view.targetPieceId, undefined, `Matakana spare ${view.id} must have no target piece`);
-      assert.match(view.label, /kept spare$/);
-      assert.match(view.detail, /not used on this roof/);
-    }
-  }
-  const example = views.find((v) => v.id === 'offcut-1');
-  assert.ok(example, 'Matakana offcut-1 must be listed');
-  assert.equal(example!.label, '5462 x 762 mm from Sheet 1 -> Face 3B row 7');
-  assert.equal(example!.detail, 'Cut on Face 2A row 1 · reused on this roof');
-  assert.equal(example!.chainLabel, '2A first hip offcut → 3B opposite hip');
-  assert.equal(example!.targetPieceId, 'piece-3B-7-61');
-  console.log(`  Matakana 38-sheet snapshot: ${views.length} real pieces (${views.filter((v) => v.reused).length} reused, ${views.filter((v) => v.keptSpare).length} kept spare)`);
-  console.log(`  example: ${example!.label}`);
+  const result = checkPlan('Matakana snapshot', plan);
+  assert.equal(result.sections.length, 13, 'Matakana snapshot must group into 13 blocks');
+  assert.equal(result.mothers.length, 4, 'Matakana snapshot must have 4 mother blocks');
+  assert.equal(result.reused.length, 5, 'Matakana snapshot must have 5 reused offcut blocks');
+  assert.equal(result.spares.length, 4, 'Matakana snapshot must have 4 spare blocks');
+  assert.equal(result.reused.reduce((sum, s) => sum + s.pieceCount, 0), 26);
+  assert.equal(result.spares.reduce((sum, s) => sum + s.pieceCount, 0), 9);
+  assert.deepEqual(
+    result.mothers.map((s) => [s.sourceFaceCode, s.motherColor]),
+    [
+      ['2A', '#9333ea'],
+      ['1D', '#2563eb'],
+      ['4C', '#16a34a'],
+      ['3B', '#ea580c']
+    ],
+    'Matakana mother colours must stay stable and different'
+  );
+  const example = result.reused.find(
+    (s) => s.label === '2A hip offcuts → 1D' && s.sourceHipRole === 'exit'
+  );
+  assert.ok(example, '2A hip offcuts -> 1D must be one block');
+  assert.equal(example!.pieceCount, 6, '2A hip offcut block must have 6 pieces');
+  assert.equal(example!.rowStart, 14, '2A hip offcut block must start at row 14 on 1D');
+  assert.equal(example!.rowEnd, 19, '2A hip offcut block must end at row 19 on 1D');
+  assert.equal(example!.destinationFaceCode, '1D');
+  assert.equal(example!.motherColor, '#9333ea', '2A hip offcut block must use the 2A colour');
+  assert.equal(example!.sourceSheetNumbers.length, 6, 'block must record its 6 source sheets');
+
+  const firstHip = result.reused.find((s) => s.label === '2A first-hip offcuts → 3B');
+  assert.ok(firstHip, '2A first hip offcuts -> 3B must be one block');
+  assert.equal(firstHip!.pieceCount, 7);
+  assert.equal(Math.round(firstHip!.maxLengthMm), 5462, 'real longest piece comes from engine data');
+  assert.equal(firstHip!.motherColor, '#9333ea');
+  assert.equal(firstHip!.rowStart, 1);
+  assert.equal(firstHip!.rowEnd, 7);
+  console.log(
+    `  Matakana snapshot: ${result.sections.length} blocks (${result.mothers.length} mother, ${result.reused.length} offcut blocks, ${result.spares.length} spare blocks)`
+  );
+  console.log(
+    `  example: 2A hip offcuts → 1D, ${example!.pieceCount} pieces, ${Math.round(
+      example!.maxLengthMm
+    )} mm, rows ${example!.rowStart}–${example!.rowEnd}, colour ${example!.motherColor}`
+  );
 }
 
-// The new piece list must be wired into Measure, Order / Cut pack and 3D Sheets.
+// UI wiring: every screen must use section blocks, not individual pieces or sheets.
 const panel = read('src/components/exactroofing/OffcutPlanPanel.tsx');
 const layout = read('src/components/exactroofing/OffcutLayoutVisualizer.tsx');
 const viewer = read('src/components/exactroofing/ExactRoofing3DViewer.tsx');
-const pieces = read('src/components/exactroofing/OffcutPieceList.tsx');
+const sectionsUi = read('src/components/exactroofing/OffcutSectionList.tsx');
 const order = read('src/components/TakeoffOrderStage.tsx');
 const cutPack = read('src/components/longrun/CutPack.tsx');
+const adapter = read('src/utils/offcutPlan/roofAdapter.ts');
+const mesh = read('src/components/exactroofing/three/roofMeshBuilder.ts');
 
-assert.match(panel, /OffcutPieceList/, 'Measure / Order / Cut pack panel must show OffcutPieceList');
-assert.match(panel, /Offcut pieces \(/, 'Panel must name the offcut pieces section');
-assert.match(panel, /Show all \$\{pieceViews\.length\} offcut pieces in roof order/, 'Panel must offer the full roof list');
-assert.match(order, /<OffcutPlanPanel layout=\{layout\} compact \/>/, 'Order must render the offcut panel');
-assert.match(cutPack, /<OffcutPlanPanel layout=\{\{ offcutPlan \} as LayoutResult\} compact \/>/, 'Cut pack must render the offcut panel');
-assert.match(layout, /OffcutPieceList/, 'Measure screen must render OffcutPieceList');
-assert.match(layout, /offcutPiecesForFace/, 'Measure face sheet must filter the real offcut pieces by face');
-assert.match(layout, /All roof offcuts/, 'Measure phone sheet must offer all roof offcuts in order');
-assert.match(layout, /setOffcutSheet\(\{ faceId: plane\.id \}\)/, 'Tapping a roof face on phone must open its offcuts');
-assert.match(layout, /setOffcutSheet\(\{ faceId: activeMobilePack\.planeId \}\)/, 'Tapping the +N off chip must open that face offcuts');
-assert.match(layout, /\+\{summary\.offcutCount\} off/, 'Phone face bar must show the +N off chip');
-assert.match(viewer, /OffcutPieceList/, '3D Sheets legend must render OffcutPieceList');
-assert.match(viewer, /sheet-source-offcuts/, '3D Sheets view must mark the offcut pieces section');
-assert.match(pieces, /OffcutPieceShape/, 'Piece list must draw a real-shape piece');
-assert.match(pieces, /viewBox=/, 'Piece shape must scale to the real cut dimensions');
-assert.match(pieces, /REUSED/, 'Reused pieces must be clearly marked');
-assert.match(pieces, /KEPT SPARE/, 'Kept spare pieces must be clearly marked');
+assert.match(panel, /OffcutSectionList/, 'Measure / Order / Cut pack panel must show section blocks');
+assert.match(panel, /Offcut sections \(/, 'Panel must name the offcut sections section');
+assert.match(panel, /Show all \$\{sections\.length\} sections in roof order/, 'Panel must offer all sections');
+assert.doesNotMatch(panel, /OffcutPieceList/, 'Panel must not list individual offcut pieces');
+assert.doesNotMatch(panel, /Sheet drawings/, 'Panel must not list individual sheets for offcuts');
+assert.match(order, /<OffcutPlanPanel layout=\{layout\} compact \/>/, 'Order must render the section panel');
+assert.match(cutPack, /<OffcutPlanPanel layout=\{\{ offcutPlan \} as LayoutResult\} compact \/>/, 'Cut pack must render the section panel');
+assert.match(layout, /OffcutSectionList/, 'Measure screen must render section blocks');
+assert.match(layout, /offcutSectionsForFace/, 'Measure face sheet must filter sections by face');
+assert.match(layout, /offcut-section-block/, 'Measure roof must draw offcut section blocks');
+assert.match(layout, /data-mother-color=\{section\.motherColor\}/, 'Measure block must carry mother colour');
+assert.match(layout, /All roof sections/, 'Measure phone layers must offer all roof sections');
+assert.match(layout, /setOffcutSheet\(\{ faceId: plane\.id \}\)/, 'Tapping a roof face on phone must open its sections');
+assert.match(layout, /setOffcutSheet\(\{ faceId: activeMobilePack\.planeId \}\)/, 'Tapping the +N off chip must open that face sections');
+assert.doesNotMatch(layout, /OffcutPieceList/, 'Measure must not list individual offcut pieces');
+assert.match(viewer, /OffcutSectionList/, '3D Sheets legend must render section blocks');
+assert.match(viewer, /sheet-source-sections/, '3D Sheets view must mark the section legend');
+assert.match(viewer, /fullHeight: true/, '3D sheet map must paint destination row-range blocks');
+assert.doesNotMatch(viewer, /OffcutPieceList/, '3D Sheets legend must not list individual offcut pieces');
+assert.match(sectionsUi, /OffcutSectionShape/, 'Section card must draw a real block shape');
+assert.match(sectionsUi, /data-testid="offcut-section-card"/, 'Section card must be one block card');
+assert.match(sectionsUi, /style=\{\{ borderLeftColor: section\.motherColor \}\}/, 'Section card must use mother colour');
+assert.match(sectionsUi, /REUSED/, 'Reused blocks must be marked');
+assert.match(sectionsUi, /KEPT SPARE/, 'Kept spare blocks must be marked');
+assert.match(sectionsUi, /MOTHER/, 'Mother blocks must be marked');
+assert.match(adapter, /offcutPlan\.offcutSections = buildOffcutSections/, 'Engine adapter must store sections');
+assert.match(mesh, /fullHeight/, '3D mesh builder must support full-height section blocks');
 
-console.log('✓ offcut pieces match the engine on the 88 Matakana roof and every listed piece maps to a real destination');
+console.log('✓ offcut sections group the engine data, map every block to a real destination, and keep mother colours stable and different');

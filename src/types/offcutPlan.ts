@@ -174,6 +174,47 @@ export interface OffcutPlanChainLink {
   label: string;
 }
 
+export type OffcutSectionKind = 'mother' | 'hip' | 'face_run' | 'sheet' | 'spare';
+
+/**
+ * One colour-coded block on the roof. A mother section is a face's fresh sheet
+ * run. A hip / face_run / sheet section is a group of reused offcuts sent to a
+ * destination face. A spare section is kept and not placed on the roof.
+ */
+export interface OffcutPlanSection {
+  id: string;
+  kind: OffcutSectionKind;
+  label: string;
+  /** Stable mother id: face:<faceId> or sheet:<sheetNumber>. */
+  motherId: string;
+  motherType: 'face' | 'sheet';
+  motherCode: string;
+  /** The mother's existing roof colour. All blocks from this mother use it. */
+  motherColor: string;
+  sourceFaceId?: string;
+  sourceFaceCode?: string;
+  sourceFaceName?: string;
+  sourceHipRole?: OffcutHipRole;
+  sourceSheetNumbers: number[];
+  destinationFaceId?: string;
+  destinationFaceCode?: string;
+  destinationHipRole?: OffcutHipRole;
+  /** Real destination rows on the destination face (1-based column positions). */
+  rowStart?: number;
+  rowEnd?: number;
+  pieceCount: number;
+  reusedCount: number;
+  spareCount: number;
+  maxLengthMm: number;
+  minLengthMm?: number;
+  maxWidthMm?: number;
+  totalLengthMm: number;
+  offcutIds: string[];
+  /** Real destination block outline on the plan, in metres. */
+  planPolygon?: Array<{ x: number; y: number }>;
+}
+
+
 export interface OffcutPlanSummary {
   mode: 'engine' | 'fallback';
   fallbackReason?: string;
@@ -198,5 +239,7 @@ export interface OffcutPlanSummary {
   installSequence?: OffcutPlanInstallStep[];
   /** Hip offcut carries between faces, in install order. */
   chainLinks?: OffcutPlanChainLink[];
+  /** Colour-coded mother blocks and the offcut blocks cut from them. */
+  offcutSections?: OffcutPlanSection[];
   startFaceCode?: string;
 }

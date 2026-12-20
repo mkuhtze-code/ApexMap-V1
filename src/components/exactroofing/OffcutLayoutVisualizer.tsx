@@ -37,8 +37,12 @@ import {
 } from 'lucide-react';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { OffcutPlanPanel } from './OffcutPlanPanel';
-import { OffcutPieceList } from './OffcutPieceList';
-import { buildOffcutPieceViews, offcutPiecesForFace } from '../../utils/offcutPlan/offcutPieces';
+import { OffcutSectionList } from './OffcutSectionList';
+import {
+  buildOffcutSections,
+  offcutSectionPlanPolygon,
+  offcutSectionsForFace
+} from '../../utils/offcutPlan/offcutSections';
 
 interface Props {
   layout: LayoutResult;
@@ -109,7 +113,6 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
   const [expandedGroupMm, setExpandedGroupMm] = useState<number | null>(null);
   const { isMobile } = useDeviceDetection();
   const activeOrderMode: SheetOrderMode = sheetOrderMode ?? layout.sheetOrderMode ?? 'practical';
-  const offcutViews = useMemo(() => buildOffcutPieceViews(layout.offcutPlan), [layout.offcutPlan]);
   const hasOffcutPlan = layout.offcutPlan?.mode === 'engine';
 
   // Dynamic ResizeObserver so mobile portrait screen fills edge-to-edge without letterboxing
@@ -140,10 +143,37 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
       ? layout.effectivePlanes
       : planes;
   }, [layout.effectivePlanes, planes]);
+  const offcutSections = useMemo(
+    () => buildOffcutSections(layout.offcutPlan, { planes: displayPlanes, coverWidthMm }),
+    [layout.offcutPlan, displayPlanes, coverWidthMm]
+  );
+  const offcutBlockByFaceId = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{
+        section: (typeof offcutSections)[number];
+        polygon: Array<{ x: number; y: number }>;
+      }>
+    >();
+    for (const section of offcutSections) {
+      if (section.kind === 'mother' || section.kind === 'spare' || !section.destinationFaceId) continue;
+      const plane = displayPlanes.find((p) => p.id === section.destinationFaceId);
+      if (!plane) continue;
+      const polygon =
+        section.planPolygon && section.planPolygon.length >= 3
+          ? section.planPolygon
+          : offcutSectionPlanPolygon(section, plane, coverWidthMm);
+      if (!polygon || polygon.length < 3) continue;
+      const list = map.get(section.destinationFaceId) || [];
+      list.push({ section, polygon });
+      map.set(section.destinationFaceId, list);
+    }
+    return map;
+  }, [offcutSections, displayPlanes, coverWidthMm]);
   const activeOffcutFace = offcutSheet?.faceId
     ? displayPlanes.find((p) => p.id === offcutSheet.faceId) || null
     : null;
-  const activeFaceOffcuts = offcutPiecesForFace(offcutViews, offcutSheet?.faceId);
+  const activeFaceOffcuts = offcutSectionsForFace(offcutSections, offcutSheet?.faceId);
 
   // Calculate SVG bounds for the sections plan
   const bounds = useMemo(() => {
@@ -845,30 +875,96 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     ))}
                   </g>
 
-                  {/* 3. Inherited Colour Receiving Zones (Clean Source Color + Diagonal Hatch, Zero Floating Pills!) */}
-                  {(layout.receivingZones || plane.receivingZones || [])
-                    .filter((zone) => zone.targetPlaneId === plane.id)
-                    .map((zone) => {
-                      const zonePtsStr = zone.planPolygon
+                  {/* 3. Offcut Section Blocks (mother colour, real destination row range). */}
+                  {hasOffcutPlan && offcutSections.length > 0 ? (
+                    (offcutBlockByFaceId.get(plane.id) || []).map(({ section, polygon }) => {
+                      const blockPts = polygon
                         .map((p) => `${toSvgX(p.x)},${toSvgY(p.y)}`)
                         .join(' ');
-
+                      const xs = polygon.map((p) => toSvgX(p.x));
+                      const ys = polygon.map((p) => toSvgY(p.y));
+                      const bw = Math.max(...xs) - Math.min(...xs);
+                      const bh = Math.max(...ys) - Math.min(...ys);
+                      const cx = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+                      const cy = ys.reduce((sum, y) => sum + y, 0) / ys.length;
+                      const showLabel = !isMobile && bw > 54 && bh > 32;
                       return (
-                        <g key={zone.id} pointerEvents="none">
+                        <g
+                          key={section.id}
+                          data-testid="offcut-section-block"
+                          data-section-id={section.id}
+                          data-mother-color={section.motherColor}
+                          aria-label={`${section.label}, ${section.pieceCount} pieces, ${Math.round(
+                            section.maxLengthMm
+                          )} mm`}
+                          pointerEvents="none"
+                        >
+                          <polygon points={blockPts} fill={section.motherColor} fillOpacity="0.92" />
                           <polygon
-                            points={zonePtsStr}
-                            fill={zone.softSourceColor}
+                            points={blockPts}
+                            fill={`url(#rxHatch-${section.sourceFaceId || plane.id})`}
+                            stroke="#ffffff"
+                            strokeOpacity="0.85"
+                            strokeWidth="1.8"
+                            strokeDasharray="5 3"
                           />
-                          <polygon
-                            points={zonePtsStr}
-                            fill={`url(#rxHatch-${zone.sourcePlaneId})`}
-                            stroke={zone.tintColor}
-                            strokeWidth="1.6"
-                            strokeDasharray="4 3"
-                          />
+                          {showLabel ? (
+                            <g>
+                              <text
+                                x={cx}
+                                y={cy - 3}
+                                textAnchor="middle"
+                                fill="#ffffff"
+                                stroke="#090d16"
+                                strokeWidth="3.5"
+                                strokeLinejoin="round"
+                                style={{ paintOrder: 'stroke' }}
+                                fontSize="10.5"
+                                fontWeight="900"
+                              >
+                                {section.sourceFaceCode} → {section.destinationFaceCode}
+                              </text>
+                              <text
+                                x={cx}
+                                y={cy + 9}
+                                textAnchor="middle"
+                                fill="#ffffff"
+                                stroke="#090d16"
+                                strokeWidth="3.5"
+                                strokeLinejoin="round"
+                                style={{ paintOrder: 'stroke' }}
+                                fontSize="9"
+                                fontWeight="700"
+                                fontFamily="monospace"
+                              >
+                                {section.pieceCount} pcs · {Math.round(section.maxLengthMm)} mm
+                              </text>
+                            </g>
+                          ) : null}
                         </g>
                       );
-                    })}
+                    })
+                  ) : (
+                    (layout.receivingZones || plane.receivingZones || [])
+                      .filter((zone) => zone.targetPlaneId === plane.id)
+                      .map((zone) => {
+                        const zonePtsStr = zone.planPolygon
+                          .map((p) => `${toSvgX(p.x)},${toSvgY(p.y)}`)
+                          .join(' ');
+                        return (
+                          <g key={zone.id} pointerEvents="none">
+                            <polygon points={zonePtsStr} fill={zone.softSourceColor} />
+                            <polygon
+                              points={zonePtsStr}
+                              fill={`url(#rxHatch-${zone.sourcePlaneId})`}
+                              stroke={zone.tintColor}
+                              strokeWidth="1.6"
+                              strokeDasharray="4 3"
+                            />
+                          </g>
+                        );
+                      })
+                  )}
 
                   {/* 4. Optional Purlin Lines Overlay */}
                   {showPurlins && (
@@ -1624,7 +1720,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
             {/* Map Layers & Specs Pop-out Menu */}
             {isMobileLayersOpen && (
               <div className="absolute top-full right-0 mt-1.5 w-52 bg-[#0b101d]/98 backdrop-blur-md border border-slate-700 rounded-2xl p-2 shadow-2xl space-y-1 z-30 animate-in fade-in slide-in-from-top-1">
-                {offcutViews.length > 0 && (
+                {offcutSections.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1635,9 +1731,9 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                   >
                     <span className="flex items-center gap-1.5 text-warning">
                       <Scissors className="w-3.5 h-3.5" />
-                      <span>All offcut pieces</span>
+                      <span>All roof sections</span>
                     </span>
-                    <span className="text-slate-300 font-mono">{offcutViews.length}</span>
+                    <span className="text-slate-300 font-mono">{offcutSections.length}</span>
                   </button>
                 )}
                 {[
@@ -3002,25 +3098,29 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label={activeOffcutFace ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcuts` : 'All roof offcuts'}
+            aria-label={
+              activeOffcutFace
+                ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcut sections`
+                : 'All roof offcut sections'
+            }
             className="w-full max-w-2xl max-h-[88dvh] rounded-t-2xl md:rounded-xl border border-line bg-surface text-ink flex flex-col overflow-hidden"
           >
             <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3 shrink-0">
               <div className="min-w-0">
                 <h3 className="text-base font-semibold leading-6 text-ink">
                   {activeOffcutFace
-                    ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcuts`
-                    : `All roof offcuts (${offcutViews.length})`}
+                    ? `Face ${activeOffcutFace.code || activeOffcutFace.id} offcut sections`
+                    : `All roof offcut sections (${offcutSections.length})`}
                 </h3>
                 <p className="text-xs text-muted">
                   {activeOffcutFace
-                    ? `${activeFaceOffcuts.used.length} reused on this face · ${activeFaceOffcuts.produced.length} cut on this face`
-                    : `In install order · ${offcutViews.filter((v) => v.reused).length} reused · ${offcutViews.filter((v) => v.keptSpare).length} kept spare`}
+                    ? `${activeFaceOffcuts.used.length} used on this face · ${activeFaceOffcuts.produced.length} cut on this face`
+                    : `In roof order · ${offcutSections.filter((s) => s.kind === 'mother').length} mother · ${offcutSections.filter((s) => s.kind !== 'mother' && s.kind !== 'spare').length} moved · ${offcutSections.filter((s) => s.kind === 'spare').length} spare`}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Close offcut pieces"
+                aria-label="Close offcut sections"
                 onClick={() => setOffcutSheet(null)}
                 className="min-h-11 min-w-11 shrink-0 rounded-md border border-line bg-surface text-ink-2 flex items-center justify-center cursor-pointer"
               >
@@ -3035,36 +3135,45 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     onClick={() => setOffcutSheet({})}
                     className="min-h-11 w-full rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-cobalt cursor-pointer md:min-h-9 md:w-auto"
                   >
-                    Show all roof offcuts ({offcutViews.length}) in install order
+                    Show all roof sections ({offcutSections.length}) in roof order
                   </button>
+                  {activeFaceOffcuts.mother ? (
+                    <div>
+                      <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+                        Mother block on Face {activeOffcutFace.code || activeOffcutFace.id}
+                      </h4>
+                      <OffcutSectionList sections={[activeFaceOffcuts.mother]} compact />
+                    </div>
+                  ) : null}
                   <div>
                     <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-                      Used on Face {activeOffcutFace.code || activeOffcutFace.id} (
+                      Blocks used on Face {activeOffcutFace.code || activeOffcutFace.id} (
                       {activeFaceOffcuts.used.length})
                     </h4>
-                    <OffcutPieceList
-                      pieces={activeFaceOffcuts.used}
-                      emptyText="No offcut pieces are used on this face."
+                    <OffcutSectionList
+                      sections={activeFaceOffcuts.used}
+                      compact
+                      emptyText="No offcut blocks are used on this face."
                     />
                   </div>
                   {activeFaceOffcuts.produced.length > 0 ? (
                     <div>
                       <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-                        Cut on Face {activeOffcutFace.code || activeOffcutFace.id} (
+                        Sections cut on Face {activeOffcutFace.code || activeOffcutFace.id} (
                         {activeFaceOffcuts.produced.length})
                       </h4>
                       <p className="mb-1.5 text-xs text-muted">
-                        These pieces left this face for the opposite hip on the next face, or were
+                        These blocks left this face for the opposite hip on the next face, or are
                         kept spare.
                       </p>
-                      <OffcutPieceList pieces={activeFaceOffcuts.produced} />
+                      <OffcutSectionList sections={activeFaceOffcuts.produced} compact />
                     </div>
                   ) : null}
                 </>
               ) : (
-                <OffcutPieceList
-                  pieces={offcutViews}
-                  emptyText="No offcut pieces in this plan."
+                <OffcutSectionList
+                  sections={offcutSections}
+                  emptyText="No offcut sections in this plan."
                 />
               )}
             </div>

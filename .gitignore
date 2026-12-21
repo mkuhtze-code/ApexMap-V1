@@ -3,6 +3,8 @@ build/
 dist/
 coverage/
 .data/
+.vercel/
+.vercel-check/
 dev-dist/
 shots/
 .DS_Store

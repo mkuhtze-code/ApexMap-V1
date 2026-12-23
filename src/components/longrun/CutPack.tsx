@@ -317,6 +317,16 @@ export const CutPack: React.FC<Props> = ({
           }
         />
 
+        {project.layoutPlanRevisionStatus === 'revision unknown' && (
+          <p
+            className="mb-3 text-[11px] font-semibold text-warning"
+            data-testid="layout-plan-revision-unknown"
+          >
+            Revision unknown — this cut pack is still read from the old job record. The table
+            backfill has not reached this job yet.
+          </p>
+        )}
+
         <div className="grid grid-cols-3 divide-x divide-line rounded-lg border border-line bg-raised text-xs">
           <div className="px-3 py-2">
             <div className="text-muted">Sheets</div>

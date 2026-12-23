@@ -3,8 +3,11 @@ import { JobWorkflowStage, Project, Quote, QuoteRevisionStatus } from '../types/
 import {
   AppRoleName,
   ApprovalRow,
+  JobLayoutPlanRow,
+  JobPurchaseOrderRow,
   JobQuoteVersionInsert,
   JobQuoteVersionRow,
+  JobSalesOrderRow,
   OperationalEventType,
   ProfileRow,
   ProjectEventRow,
@@ -13,6 +16,21 @@ import {
   QuoteMetaRow,
   RoleRow
 } from '../types/database';
+import {
+  JOB_LAYOUT_PLANS_TABLE,
+  JOB_PURCHASE_ORDERS_TABLE,
+  JOB_SALES_ORDERS_TABLE,
+  extractProjectBlobLayoutPlan,
+  extractProjectBlobPurchaseOrders,
+  extractProjectBlobSalesOrders,
+  mergeJobLayoutPlans,
+  mergeJobPurchaseOrders,
+  mergeJobSalesOrders,
+  resolveProjectJobData,
+  stage2StatusAfterWrite,
+  type ResolvedProjectJobData
+} from './jobPlansAndOrders';
+import { mirrorJobStage2ToJob } from '../server/jobPlansAndOrdersStore';
 import {
   canApproveItem,
   canRequestApproval,
@@ -105,6 +123,10 @@ function projectToMetadata(project: Project): Record<string, unknown> {
     assignedProfileId: _api,
     assignedCrewId: _aci,
     createdBy: _cb,
+    quoteRevisionStatus: _qrs,
+    layoutPlanRevisionStatus: _lprs,
+    salesOrdersRevisionStatus: _sors,
+    purchaseOrdersRevisionStatus: _pors,
     ...rest
   } = project;
   return rest as Record<string, unknown>;
@@ -330,9 +352,11 @@ export async function createProjectWithFoundation(opts: {
 
   // Read the new row through the cost-safe view, never through a raw RETURNING payload.
   const safeInsertedRow = await fetchSafeProjectRow(normalizedProject.id);
-  const savedProject = safeInsertedRow
-    ? mapRowToProject(safeInsertedRow)
-    : normalizedProject;
+  const mirrored = await mirrorJobStage2ToJob(supabase, normalizedProject.id, normalizedProject);
+  const savedProject = {
+    ...(safeInsertedRow ? mapRowToProject(safeInsertedRow) : normalizedProject),
+    ...stage2StatusAfterWrite(normalizedProject, mirrored)
+  };
 
   // Add creator to project_members
   const rolesMap = await fetchRolesMap();
@@ -454,10 +478,19 @@ export async function updateProjectWithEvents(opts: {
     });
   }
 
+  // Stage 2: copy the plan and order blobs into their tables. A missing table
+  // never blocks the metadata save above; the flags say when the blob is
+  // still the only copy.
+  const mirrored = await mirrorJobStage2ToJob(supabase, opts.updated.id, opts.updated);
+
   // Read back through the cost-safe view so a direct write never returns raw costs.
   const safeUpdatedRow = await fetchSafeProjectRow(opts.updated.id);
+  const baseProject = safeUpdatedRow ? mapRowToProject(safeUpdatedRow) : opts.updated;
   return {
-    project: safeUpdatedRow ? mapRowToProject(safeUpdatedRow) : opts.updated,
+    project: {
+      ...baseProject,
+      ...stage2StatusAfterWrite(opts.updated, mirrored)
+    },
     dbSaved: true
   };
 }
@@ -1052,5 +1085,68 @@ export function resolveProjectQuoteVersions(
   };
 }
 
+/** Read stage 2 rows for the visible jobs. A missing table is treated as empty. */
+export async function fetchJobPlansAndOrders(projectIds: string[]): Promise<{
+  layoutRows: JobLayoutPlanRow[];
+  salesOrderRows: JobSalesOrderRow[];
+  purchaseOrderRows: JobPurchaseOrderRow[];
+  tablesAvailable: { layout: boolean; sales: boolean; purchase: boolean };
+}> {
+  const ids = Array.from(new Set((projectIds || []).filter((id) => isUuid(id))));
+  const empty = {
+    layoutRows: [] as JobLayoutPlanRow[],
+    salesOrderRows: [] as JobSalesOrderRow[],
+    purchaseOrderRows: [] as JobPurchaseOrderRow[],
+    tablesAvailable: { layout: false, sales: false, purchase: false }
+  };
+  if (ids.length === 0 || !isSupabaseConfigured || !supabase) return empty;
+
+  const [layoutRes, salesRes, purchaseRes] = await Promise.all([
+    supabase.from(JOB_LAYOUT_PLANS_TABLE).select('*').in('job_id', ids),
+    supabase.from(JOB_SALES_ORDERS_TABLE).select('*').in('job_id', ids),
+    supabase.from(JOB_PURCHASE_ORDERS_TABLE).select('*').in('job_id', ids)
+  ]);
+
+  return {
+    layoutRows:
+      !layoutRes.error && Array.isArray(layoutRes.data)
+        ? (layoutRes.data as JobLayoutPlanRow[])
+        : [],
+    salesOrderRows:
+      !salesRes.error && Array.isArray(salesRes.data)
+        ? (salesRes.data as JobSalesOrderRow[])
+        : [],
+    purchaseOrderRows:
+      !purchaseRes.error && Array.isArray(purchaseRes.data)
+        ? (purchaseRes.data as JobPurchaseOrderRow[])
+        : [],
+    tablesAvailable: {
+      layout: !layoutRes.error,
+      sales: !salesRes.error,
+      purchase: !purchaseRes.error
+    }
+  };
+}
+
+/** Resolve a job's plan and orders: table rows first, blob fallback second. */
+export function resolveProjectJobDataForJob(
+  project: Project,
+  rows: {
+    layoutRows?: JobLayoutPlanRow[];
+    salesOrderRows?: JobSalesOrderRow[];
+    purchaseOrderRows?: JobPurchaseOrderRow[];
+  }
+): ResolvedProjectJobData {
+  return resolveProjectJobData(project, rows);
+}
+
 /** Extract blob quotes for callers that still need the legacy shape. */
-export { extractBlobQuotes };
+export {
+  extractBlobQuotes,
+  extractProjectBlobLayoutPlan,
+  extractProjectBlobSalesOrders,
+  extractProjectBlobPurchaseOrders,
+  mergeJobLayoutPlans,
+  mergeJobSalesOrders,
+  mergeJobPurchaseOrders
+};

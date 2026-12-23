@@ -23,6 +23,8 @@ interface RoofLayScreenProps {
   layoutComputing?: boolean;
   projectTitle?: string;
   siteAddress?: string;
+  /** True when the saved layout plan only exists in projects.metadata. */
+  revisionUnknown?: boolean;
   onApply: (next: OffcutSiteOverride) => void;
 }
 
@@ -56,6 +58,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
   layoutComputing = false,
   projectTitle,
   siteAddress,
+  revisionUnknown = false,
   onApply
 }) => {
   const plan = layout?.offcutPlan;
@@ -289,6 +292,16 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
             ) : null
           }
         />
+
+        {revisionUnknown && (
+          <p
+            className="rounded-lg border border-warning/40 bg-warning-tint px-3 py-2 text-[12px] font-semibold text-warning"
+            data-testid="layout-plan-revision-unknown"
+          >
+            Revision unknown — this roof lay plan is still read from the old job record. The table
+            backfill has not reached this job yet.
+          </p>
+        )}
 
         {!enginePlan ? (
           <Card className="border-warning/40">

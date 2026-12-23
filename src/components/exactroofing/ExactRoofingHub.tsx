@@ -7194,6 +7194,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               layoutComputing={layoutComputing}
               projectTitle={project?.title}
               siteAddress={project?.siteAddress}
+              revisionUnknown={project?.layoutPlanRevisionStatus === 'revision unknown'}
               onApply={handleApplyRoofLay}
             />
           )}
@@ -9655,6 +9656,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 layoutComputing={layoutComputing}
                 projectTitle={project?.title}
                 siteAddress={project?.siteAddress}
+                revisionUnknown={project?.layoutPlanRevisionStatus === 'revision unknown'}
                 onApply={handleApplyRoofLay}
               />
             )}

@@ -38,8 +38,17 @@ import {
   readCachedCatalogue,
   schedulePricingSync,
   writeCachedCatalogue,
-  writeCachedMatrix
+  writeCachedMatrix,
+  type PricingLoadStatus
 } from './lib/pricingCatalogueStore';
+import {
+  OPEN_BACK_OFFICE_EVENT,
+  checkPriceBook,
+  setPriceBookRuntime,
+  stampCataloguePriceBookRevision,
+  stampQuotePriceBookRevision
+} from './utils/priceBookGate';
+import { PriceBookStop } from './components/PriceBookStop';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { JobShell } from './components/JobShell';
@@ -229,6 +238,15 @@ export default function App() {
   const [catalogue, setCatalogue] = useState<MasterPricingCatalogue>(() =>
     readCachedCatalogue(INITIAL_PRICING_CATALOGUE)
   );
+  const [priceBookLoad, setPriceBookLoad] = useState<{
+    status: PricingLoadStatus;
+    error?: string;
+  }>({ status: 'local' });
+  const priceBookGate = checkPriceBook(catalogue, {
+    catalogue,
+    loadStatus: priceBookLoad.status,
+    loadError: priceBookLoad.error
+  });
   // The company copy is loaded once per session before device edits are pushed up.
   const pricingHydrated = useRef(false);
 
@@ -959,12 +977,14 @@ export default function App() {
   useEffect(() => {
     if (!isAuthReady) return;
     if (!supabaseConfigured || !supabaseUser) {
+      setPriceBookLoad({ status: 'local' });
       pricingHydrated.current = true;
       return;
     }
     let cancelled = false;
     loadPricingState().then((res) => {
       if (cancelled) return;
+      setPriceBookLoad({ status: res.status, error: res.error });
       if (res.catalogue) setCatalogue(res.catalogue);
       if (res.matrix) writeCachedMatrix(res.matrix);
       pricingHydrated.current = true;
@@ -973,6 +993,23 @@ export default function App() {
       cancelled = true;
     };
   }, [isAuthReady, supabaseConfigured, supabaseUser]);
+
+  useEffect(() => {
+    setPriceBookRuntime({
+      catalogue,
+      loadStatus: priceBookLoad.status,
+      loadError: priceBookLoad.error
+    });
+  }, [catalogue, priceBookLoad]);
+
+  useEffect(() => {
+    const openBackOffice = () => {
+      setIsClientPortalMode(false);
+      setActiveTab('catalogue');
+    };
+    window.addEventListener(OPEN_BACK_OFFICE_EVENT, openBackOffice);
+    return () => window.removeEventListener(OPEN_BACK_OFFICE_EVENT, openBackOffice);
+  }, []);
 
   useEffect(() => {
     writeCachedCatalogue(catalogue);
@@ -1278,13 +1315,19 @@ export default function App() {
   syncQuoteMetadataRef.current = syncQuoteMetadata;
 
   const handleUpdateQuote = (updated: Quote) => {
-    setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-    syncQuoteMetadata(updated);
+    const quoteToSave = updated.priceBookRevision
+      ? updated
+      : stampQuotePriceBookRevision(updated, catalogue);
+    setQuotes((prev) => prev.map((q) => (q.id === quoteToSave.id ? quoteToSave : q)));
+    syncQuoteMetadata(quoteToSave);
   };
 
   const handleAddQuote = async (newQuote: Quote): Promise<Quote> => {
     const existingQuote = quotesRef.current.find((q) => q.id === newQuote.id);
     const exists = Boolean(existingQuote);
+    if (!newQuote.priceBookRevision) {
+      newQuote = stampQuotePriceBookRevision(newQuote, catalogue);
+    }
     const isRevision =
       (newQuote.version || 1) > 1 ||
       Boolean(newQuote.baseQuoteNumber) ||
@@ -1449,8 +1492,10 @@ export default function App() {
   };
 
   // Pricing Catalogue Handler
+  // The back office is the one place prices change. Every price book row edit
+  // raises the simple revision number that quotes and orders record.
   const handleUpdateCatalogue = (updated: MasterPricingCatalogue) => {
-    setCatalogue(updated);
+    setCatalogue((previous) => stampCataloguePriceBookRevision(previous, updated));
   };
 
   // Email Automation Handlers
@@ -1720,6 +1765,32 @@ export default function App() {
         }
       >
         <OfflineIndicator />
+        {!priceBookGate.ok &&
+          activeTab !== 'catalogue' &&
+          activeTab !== 'signin' &&
+          activeTab !== 'account' && (
+            <div
+              data-testid="price-book-app-stop"
+              className="fixed inset-0 z-[80] overflow-y-auto bg-paper px-3 py-6 sm:px-6 sm:py-10"
+            >
+              <div className="mx-auto w-full max-w-2xl space-y-4">
+                <div className="flex items-center gap-2 text-ink">
+                  <ArchtechLogo className="h-6 w-auto" />
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Shared price book check
+                  </span>
+                </div>
+                <PriceBookStop
+                  result={priceBookGate}
+                  action="App start check: quoting, orders and cut packs are stopped until the shared price book is ready."
+                  onOpenBackOffice={() => {
+                    setIsClientPortalMode(false);
+                    setActiveTab('catalogue');
+                  }}
+                />
+              </div>
+            </div>
+          )}
         {!isMobile && (
           <AppTopBar
             project={activeProject}

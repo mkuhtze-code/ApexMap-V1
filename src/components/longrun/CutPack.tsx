@@ -28,6 +28,9 @@ import {
 } from '../../ui/primitives';
 import { StatusChip } from '../../ui/primitives';
 import { OffcutPlanPanel } from '../exactroofing/OffcutPlanPanel';
+import { usePriceBookRuntime } from '../../hooks/usePriceBookGate';
+import { checkPriceBookProducts, type PriceBookNeed } from '../../utils/priceBookGate';
+import { PriceBookStop } from '../PriceBookStop';
 import type { OffcutPlanSummary } from '../../types/offcutPlan';
 import type { LayoutResult } from '../../types/exactRoofing';
 import {
@@ -93,6 +96,7 @@ export const CutPack: React.FC<Props> = ({
   colorName,
   offcutPlan
 }) => {
+  const priceBookRuntime = usePriceBookRuntime();
   const [activeView, setActiveView] = useState<'sheets' | 'flashings'>('sheets');
   const [selectedFacetId, setSelectedFacetId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -246,6 +250,28 @@ export const CutPack: React.FC<Props> = ({
       </div>
     </div>
   );
+
+  const priceBookNeeds: PriceBookNeed[] = [
+    {
+      name: `${project.profile}${project.material ? ` — ${project.material}` : ''}`,
+      profile: project.profile,
+      material: project.material,
+      matrixType: 'tray'
+    }
+  ];
+  const priceBookGate = checkPriceBookProducts(
+    priceBookRuntime.catalogue,
+    priceBookNeeds,
+    priceBookRuntime
+  );
+  if (!priceBookGate.ok) {
+    return (
+      <PriceBookStop
+        result={priceBookGate}
+        action="Building the cut pack is stopped until the shared price book has a price for this job's products."
+      />
+    );
+  }
 
   return (
     <Card padded={false} className="overflow-visible">

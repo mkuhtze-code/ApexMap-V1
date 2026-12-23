@@ -32,6 +32,16 @@ import {
   type SalesOrderPaymentInput
 } from '../utils/salesOrders';
 import { generateSalesOrderPdf } from '../utils/salesOrderPdf';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderLinesPriceBook,
+  checkPriceBook,
+  checkQuotePriceBook,
+  checkSalesOrderPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
+import { PriceBookStop } from './PriceBookStop';
 import { formatNZD } from '../utils/formatters';
 import { roundCostNZD } from '../utils/materialOrderCost';
 
@@ -143,6 +153,8 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
   const sendOrder = sendId ? orders.find((order) => order.id === sendId) || null : null;
   const cancelOrder = cancelId ? orders.find((order) => order.id === cancelId) || null : null;
   const acceptedQuote = linkedQuote?.status === 'accepted' ? linkedQuote : undefined;
+  const priceBookRuntime = usePriceBookRuntime();
+  const priceBookBaseGate = checkPriceBook(priceBookRuntime.catalogue, priceBookRuntime);
 
   useEffect(() => {
     if (!message) return;
@@ -165,6 +177,11 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
         text: 'Accept a quote first. A sales order is raised from an accepted quote.',
         type: 'error'
       });
+      return;
+    }
+    const quoteGate = checkQuotePriceBook(acceptedQuote, priceBookRuntime.catalogue, priceBookRuntime);
+    if (!quoteGate.ok) {
+      setMessage({ text: priceBookBlockedMessage(quoteGate), type: 'error' });
       return;
     }
     const lines = buildSalesOrderLinesFromQuote(acceptedQuote);
@@ -274,6 +291,11 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
       setMessage({ text: 'Add at least one line with a description, quantity and rate.', type: 'error' });
       return;
     }
+    const lineGate = checkOrderLinesPriceBook(lines, priceBookRuntime.catalogue, priceBookRuntime);
+    if (!lineGate.ok) {
+      setMessage({ text: priceBookBlockedMessage(lineGate), type: 'error' });
+      return;
+    }
     const payments = cleanSalesOrderPayments(editor.paymentSchedule);
     const common = {
       clientName: editor.clientName.trim(),
@@ -287,7 +309,9 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
       lines,
       depositNZD: editor.depositNZD,
       depositDueDate: editor.depositDueDate,
-      paymentSchedule: payments
+      paymentSchedule: payments,
+      priceBookRevision:
+        editor.base?.priceBookRevision || getPriceBookRevision(priceBookRuntime.catalogue)
     };
 
     setSaving(true);
@@ -373,8 +397,20 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
       setMessage({ text: 'Enter who sent the sales order.', type: 'error' });
       return;
     }
+    const sendGate = checkSalesOrderPriceBook(
+      sendOrder,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!sendGate.ok) {
+      setMessage({ text: priceBookBlockedMessage(sendGate), type: 'error' });
+      return;
+    }
     try {
-      const next = sendSalesOrder(sendOrder, {
+      const stampedOrder = sendOrder.priceBookRevision
+        ? sendOrder
+        : { ...sendOrder, priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue) };
+      const next = sendSalesOrder(stampedOrder, {
         sentBy: sendBy.trim(),
         sentChannel: sendChannel,
         sentTo: sendTo.trim(),
@@ -439,6 +475,15 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
         gstPercent
       )
     : null;
+
+  if (!priceBookBaseGate.ok) {
+    return (
+      <PriceBookStop
+        result={priceBookBaseGate}
+        action="Building or sending sales orders is stopped until the shared price book is ready."
+      />
+    );
+  }
 
   return (
     <div className="space-y-4" data-testid="sales-orders-panel">

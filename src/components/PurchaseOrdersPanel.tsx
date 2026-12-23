@@ -48,6 +48,14 @@ import {
   voidServerNumber
 } from '../lib/numberingApi';
 import { getSupplierBranchNames } from '../lib/companySettings';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderLinesPriceBook,
+  checkPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
+import { PriceBookStop } from './PriceBookStop';
 
 interface Props {
   project: Project;
@@ -158,6 +166,8 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
   const takeoffLines = useMemo(() => buildPurchaseOrderLinesFromTakeoff(project), [project]);
   const currentSource = useMemo(() => buildOrderSourceFromProject(project), [project]);
   const gstPercent = resolvePoGstPercent(companySettings);
+  const priceBookRuntime = usePriceBookRuntime();
+  const priceBookBaseGate = checkPriceBook(priceBookRuntime.catalogue, priceBookRuntime);
   const flash = (text: string) => {
     setNotice(text);
     setError(null);
@@ -235,6 +245,15 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
 
   const handleSend = (input: { channel: string; sentTo: string; note?: string }): string | null => {
     if (!sendOrder) return 'Purchase order not found.';
+    const sendGate = checkOrderLinesPriceBook(
+      sendOrder.items.map((item) => ({
+        itemDescription: item.itemDescription,
+        category: item.category
+      })),
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!sendGate.ok) return priceBookBlockedMessage(sendGate);
     try {
       const updated = recordPurchaseOrderSend(sendOrder, {
         ...input,
@@ -301,6 +320,15 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
       setBusyPdfId(null);
     }
   };
+
+  if (!priceBookBaseGate.ok) {
+    return (
+      <PriceBookStop
+        result={priceBookBaseGate}
+        action="Building or sending purchase orders is stopped until the shared price book is ready."
+      />
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -583,6 +611,7 @@ const PurchaseOrderFormModal: React.FC<{
   onSave
 }) => {
   const gstPercent = resolvePoGstPercent(companySettings);
+  const priceBookRuntime = usePriceBookRuntime();
   const supplierNames = getSupplierBranchNames(companySettings);
   const yardLabel = companySettings.rollForming?.workshopLocation || 'Archtech yard';
   const yardAddress = [yardLabel, companySettings.businessDetails?.address]
@@ -662,6 +691,15 @@ const PurchaseOrderFormModal: React.FC<{
       setError('Every PO line needs a quantity above zero.');
       return;
     }
+    const lineGate = checkOrderLinesPriceBook(
+      cleanLines,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!lineGate.ok) {
+      setError(priceBookBlockedMessage(lineGate));
+      return;
+    }
     const draft = createPurchaseOrderDraft({
       project,
       supplier,
@@ -675,7 +713,8 @@ const PurchaseOrderFormModal: React.FC<{
           : project.siteAddress || project.title,
       lines: cleanLines,
       orderedBy: activeMemberName,
-      gstPercent
+      gstPercent,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue)
     });
     setSaving(true);
     const saveError = await onSave(draft);

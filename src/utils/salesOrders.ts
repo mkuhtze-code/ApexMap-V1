@@ -42,6 +42,7 @@ export interface SalesOrderDraftInput {
   depositDueDate?: string;
   paymentSchedule?: SalesOrderPaymentInput[];
   nowIso?: string;
+  priceBookRevision?: ProjectSalesOrder['priceBookRevision'];
 }
 
 export interface SalesOrderSendInput {
@@ -212,6 +213,7 @@ export function createSalesOrderDraft(input: SalesOrderDraftInput): ProjectSales
     id: newId('so'),
     orderNumber: cleanText(input.orderNumber),
     ...(input.quote ? { quoteId: input.quote.id, quoteNumber: input.quote.quoteNumber } : {}),
+    ...(input.priceBookRevision ? { priceBookRevision: input.priceBookRevision } : {}),
     ...(input.project?.id ? { projectId: input.project.id } : {}),
     clientName: cleanText(input.clientName),
     ...(cleanText(input.clientEmail) ? { clientEmail: cleanText(input.clientEmail) } : {}),

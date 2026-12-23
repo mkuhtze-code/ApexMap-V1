@@ -46,6 +46,12 @@ import { getGoogleDriveAccessToken } from '../lib/googleAuth';
 import { uploadJobFile } from '../lib/googleDrive';
 import { logProjectEvent } from '../lib/projectsRepository';
 import { writeMaterialOrder } from '../utils/orderWriter';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderLinesPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
@@ -186,6 +192,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
 }) => {
   const { supabaseUser, profile: authProfile } = useAuth();
   const companySettings = useCompanySettings();
+  const priceBookRuntime = usePriceBookRuntime();
   const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const [library, setLibrary] = useState<FlashingProfile[]>(() => {
     const stored = readStoredArray<FlashingProfile>(LIBRARY_STORAGE_KEY);
@@ -452,6 +459,15 @@ export const FlashingWorkshop: React.FC<Props> = ({
       urgencyReason: 'Workshop batch order'
     }));
 
+    const priceBookGate = checkOrderLinesPriceBook(
+      items,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!priceBookGate.ok) {
+      setOrderMessage(priceBookBlockedMessage(priceBookGate));
+      return;
+    }
     const result = writeMaterialOrder(targetProj, {
       orderedBy: activeMemberName || 'Workshop Lead',
       supplier: 'The Roofing Store (Highbrook)',
@@ -472,7 +488,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
     const newOrder = {
       ...result.order,
-      orderNumber: `FL-WS-${Math.floor(1000 + Math.random() * 9000)}`
+      orderNumber: `FL-WS-${Math.floor(1000 + Math.random() * 9000)}`,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue)
     };
 
     if (onUpdateProject) {

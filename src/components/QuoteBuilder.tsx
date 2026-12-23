@@ -112,6 +112,16 @@ import {
   getStoredPricingMatrix
 } from '../utils/pricingMatrix';
 import { resolveFlashingUnitRate, resolveTrayUnitRate } from '../utils/pricingSource';
+import {
+  checkQuotePriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage,
+  priceBookHasProduct,
+  quotePriceBookLabel,
+  rowPriceBookNeed,
+  stampQuotePriceBookRevision
+} from '../utils/priceBookGate';
+import { PriceBookStop } from './PriceBookStop';
 import { 
   runCodeComplianceAudit, 
   generateSmartScopeOfWorks, 
@@ -379,7 +389,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         previous,
         'Price or scope edited in the Quote Builder.',
         'Marcus Kuhtze (Staff)',
-        updated
+        stampQuotePriceBookRevision(updated, catalogue)
       );
       const savedDraft = await onAddQuote(draft);
       setSelectedQuoteId(savedDraft.id);
@@ -390,14 +400,15 @@ export const QuoteBuilder: React.FC<Props> = ({
       return savedDraft;
     }
 
+    const pricedUpdated = stampQuotePriceBookRevision(updated, catalogue);
     const exists = quotes.some((q) => q.id === updated.id);
-    let savedQuote = updated;
+    let savedQuote = pricedUpdated;
     if (exists) {
-      onUpdateQuote(updated);
+      onUpdateQuote(pricedUpdated);
     } else {
       const boundQuote: Quote = scopedProject
-        ? { ...updated, projectId: updated.projectId || scopedProject.id }
-        : updated;
+        ? { ...pricedUpdated, projectId: pricedUpdated.projectId || scopedProject.id }
+        : pricedUpdated;
       try {
         savedQuote = await onAddQuote(boundQuote);
       } catch (error) {
@@ -1335,6 +1346,11 @@ export const QuoteBuilder: React.FC<Props> = ({
       }
       return;
     }
+    const sendGate = checkQuotePriceBook(activeQuote, catalogue);
+    if (!sendGate.ok) {
+      showMatrixToast(priceBookBlockedMessage(sendGate), 'error');
+      return;
+    }
     // A new quote gets its server number when it is first saved. If the send
     // fails, the saved draft keeps that number and can be sent again.
     let baseQuote = activeQuote;
@@ -1369,7 +1385,8 @@ export const QuoteBuilder: React.FC<Props> = ({
       followUpOwner: baseQuote.followUpOwner || 'Archtech team',
       nextAction: baseQuote.nextAction || 'Gentle reminder',
       clientToken: token,
-      clientManageToken: manageToken
+      clientManageToken: manageToken,
+      priceBookRevision: getPriceBookRevision(catalogue)
     };
 
     // The server must accept the version and retire the old link first. Local
@@ -2359,7 +2376,21 @@ export const QuoteBuilder: React.FC<Props> = ({
   ];
 
   const sections: SpreadsheetSection[] = activeQuote.spreadsheetSections || defaultSections;
-  const rows: SpreadsheetRow[] = activeQuote.spreadsheetRows || defaultRows;
+  const markRowsForPriceBook = (input: SpreadsheetRow[]): SpreadsheetRow[] =>
+    input.map((row) => {
+      const hasPrice = priceBookHasProduct(catalogue, rowPriceBookNeed(row));
+      return hasPrice
+        ? { ...row, noPrice: false, priceNote: undefined }
+        : {
+            ...row,
+            noPrice: true,
+            priceNote: 'No price in shared price book — built-in placeholder price'
+          };
+    });
+  const rows: SpreadsheetRow[] = markRowsForPriceBook(
+    activeQuote.spreadsheetRows || defaultRows
+  );
+  const priceBookGate = checkQuotePriceBook(activeQuote, catalogue);
 
   const projectModelUpdatedAt = (matchingProject?.roofPlanModel as any)?.lastUpdatedAt as
     | string
@@ -2381,7 +2412,8 @@ export const QuoteBuilder: React.FC<Props> = ({
   const overallMarkupPercent = costTotalNZD > 0 ? Math.round((grossProfitNZD / costTotalNZD) * 1000) / 10 : 0;
 
   // Synchronize spreadsheet rows back to quote state
-  const syncQuoteSpreadsheet = (newSections: SpreadsheetSection[], newRows: SpreadsheetRow[]) => {
+  const syncQuoteSpreadsheet = (newSections: SpreadsheetSection[], rawNewRows: SpreadsheetRow[]) => {
+    const newRows = markRowsForPriceBook(rawNewRows);
     const newSubtotal = newRows.reduce((acc, r) => acc + (r.totalNZD || 0), 0);
     const newCost = newRows.reduce((acc, r) => acc + ((r.unitCostNZD || 0) * (r.quantity || 0) * (1 + (r.wastagePercent || 0) / 100)), 0);
     const newGst = calculateGST(newSubtotal).gst;
@@ -2865,6 +2897,18 @@ export const QuoteBuilder: React.FC<Props> = ({
   const btnPrimary = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-lg sm:rounded-md border border-cobalt bg-cobalt text-white text-[12px] font-semibold hover:bg-cobalt-hover transition-colors cursor-pointer whitespace-nowrap';
   const micro = 'text-[11px] font-semibold uppercase tracking-[0.06em] text-muted';
 
+  if (!priceBookGate.ok) {
+    return (
+      <div className="space-y-4">
+        <PriceBookStop
+          result={priceBookGate}
+          action="Opening this quote is stopped until the shared price book has a price for every product it needs."
+          onOpenBackOffice={onNavigateToCatalogue}
+        />
+      </div>
+    );
+  }
+
   if (viewMode === 'client_portal') {
     return createPortal(
       <div className="proposal-print-root fixed inset-0 z-40 bg-paper overflow-y-auto print:static print:overflow-visible print:bg-white">
@@ -3032,6 +3076,12 @@ export const QuoteBuilder: React.FC<Props> = ({
               </div>
               <p className="mt-1 text-[13px] text-ink-2">
                 {activeQuote.clientName} · {activeQuote.siteAddress}
+              </p>
+              <p
+                className="mt-1 text-[11px] font-semibold text-muted"
+                data-testid="quote-price-book-revision"
+              >
+                Price book: {quotePriceBookLabel(activeQuote)}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                 <span className="truncate">{activeQuote.profile || 'Archtech Super Seam 38mm'}</span>
@@ -3757,6 +3807,14 @@ export const QuoteBuilder: React.FC<Props> = ({
                               auto
                             </span>
                           )}
+                          {row.noPrice && (
+                            <span
+                              className="shrink-0 rounded border border-warning/40 bg-warning-tint px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-warning"
+                              title={row.priceNote || 'No price in the shared price book'}
+                            >
+                              no price
+                            </span>
+                          )}
                         </span>
                         <span className="font-mono text-ink tabular-nums text-right hidden sm:block">{row.quantity}</span>
                         <span className="font-mono text-muted tabular-nums text-right hidden sm:block">{row.unit}</span>
@@ -4314,6 +4372,11 @@ export const QuoteBuilder: React.FC<Props> = ({
                                 {row.isMatrixItem && (
                                   <span className="text-[11px] font-mono text-cobalt bg-cobalt-tint border border-[#c6ddee] px-1 rounded uppercase shrink-0 font-bold" title="Dynamic Pricing Matrix item">
                                     DYN
+                                  </span>
+                                )}
+                                {row.noPrice && (
+                                  <span className="text-[10px] font-semibold text-warning bg-warning-tint border border-warning/40 px-1 rounded shrink-0" title={row.priceNote || 'No price in the shared price book'}>
+                                    no price
                                   </span>
                                 )}
                               </div>

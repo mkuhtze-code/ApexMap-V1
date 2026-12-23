@@ -58,6 +58,7 @@ import {
 import { PriceBookStop } from './PriceBookStop';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
+import { loadFlashingDrawingSignOffs } from '../utils/flashingDrawings';
 import { generateCrewJobPackPdf } from '../utils/crewJobPackPdf';
 import type { LongRunFlashingItem, RoofFacet } from '../types/longrun';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
@@ -536,6 +537,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       siteAddress: project.siteAddress,
       generatedBy: activeMemberName,
       brand,
+      drawingSignOffs: loadFlashingDrawingSignOffs(),
       profiles: libraryProfiles,
       lines: orderPack.flashings.map((fl) => ({
         profileId: fl.profile_id,

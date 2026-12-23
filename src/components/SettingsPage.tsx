@@ -9,6 +9,7 @@ import {
   Compass,
   ExternalLink,
   Factory,
+  FileCheck,
   FolderKanban,
   Hash,
   Plus,
@@ -63,6 +64,7 @@ import {
 import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
 import { SettingsHome } from './settings/SettingsHome';
 import { BusinessDetailsSection } from './settings/BusinessDetailsSection';
+import { FlashingDrawingsPage } from './FlashingDrawingsPage';
 import {
   ToolSettingsPages,
   type ToolSettingsSectionId
@@ -91,7 +93,8 @@ export type SettingsSectionId =
   | 'roll_forming'
   | 'delivery'
   | 'catalogue'
-  | 'geometry';
+  | 'geometry'
+  | 'flashing_drawings';
 
 interface SettingsPageProps {
   initialSection?: SettingsSectionId;
@@ -167,7 +170,8 @@ const SECTION_DEFS: {
   { id: 'roll_forming', label: 'Roll forming', adminOnly: true, icon: Factory },
   { id: 'delivery', label: 'Delivery', adminOnly: true, icon: Truck },
   { id: 'catalogue', label: 'Catalogue & commercial', adminOnly: true, icon: Sliders },
-  { id: 'geometry', label: 'Geometry & site', adminOnly: true, icon: Compass }
+  { id: 'geometry', label: 'Geometry & site', adminOnly: true, icon: Compass },
+  { id: 'flashing_drawings', label: 'Flashing drawings', adminOnly: true, icon: FileCheck }
 ];
 
 const SECTION_FACTS: Record<
@@ -243,6 +247,11 @@ const SECTION_FACTS: Record<
     changes: 'Default pitch, profile family, E2 warning and site defaults.',
     fallback: 'Existing geometry and site defaults',
     editor: 'Admin'
+  },
+  flashing_drawings: {
+    changes: 'Sign-off on each flashing detail drawing. Approved drawings print in the schedule; rejected drawings stay out.',
+    fallback: 'All preset drawings wait for owner sign-off',
+    editor: 'Owner / Admin'
   }
 };
 
@@ -392,6 +401,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return `${draftCompany.catalogueDefaults.defaultSupplier} · GST ${draftCompany.commercial.gstPercent}%`;
       case 'geometry':
         return `${draftCompany.geometryDefaults.defaultPitchDeg}° · ${draftCompany.geometryDefaults.defaultProfileFamily}`;
+      case 'flashing_drawings':
+        return 'Approve or reject each detail drawing';
     }
   };
 
@@ -2751,6 +2762,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 />
               </div>
             </div>
+          )}
+
+          {activeSection === 'flashing_drawings' && isAdmin && (
+            <FlashingDrawingsPage
+              activeMemberName={profile?.full_name || fullName || 'Owner'}
+              embedded
+            />
           )}
         </section>
       </div>

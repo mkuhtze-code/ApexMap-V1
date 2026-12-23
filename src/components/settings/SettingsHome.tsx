@@ -36,7 +36,7 @@ const GROUPS: { label: string; hint: string; ids: SettingsSectionId[] }[] = [
   {
     label: 'Business & documents',
     hint: 'Company identity, commercial defaults and delivery.',
-    ids: ['business', 'catalogue', 'delivery', 'company']
+    ids: ['business', 'catalogue', 'delivery', 'company', 'flashing_drawings']
   },
   {
     label: 'Jobs & operations',
@@ -72,6 +72,7 @@ const SEARCH_INDEX: SearchEntry[] = [
   { section: 'catalogue', title: 'Catalogue, suppliers & freight', keywords: 'catalogue supplier branches freight lead time waste' },
   { section: 'catalogue', title: 'Margins, rounding & quote numbering', keywords: 'margin markup rounding deposit price book quote number po number' },
   { section: 'geometry', title: 'Roof geometry & site defaults', keywords: 'geometry pitch waste wall profile flashing edge protection e2' },
+  { section: 'flashing_drawings', title: 'Flashing drawings sign-off', keywords: 'flashing drawings approve reject sign off detail drawing schedule pdf preset' },
   { section: 'personal', title: 'Name, phone & display density', keywords: 'personal profile name phone density pitch' }
 ];
 

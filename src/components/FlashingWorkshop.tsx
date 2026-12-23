@@ -1618,7 +1618,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               className={`rounded-lg border border-dashed border-line-strong px-3 py-4 text-center ${isDark ? 'bg-surface' : 'bg-raised'}`}
                               data-testid={`flashing-schedule-placeholder-${orderedProfile.id}`}
                             >
-                              <div className="font-mono text-[10px] font-bold text-cobalt">
+                              <div className="font-mono text-[11px] font-bold text-cobalt">
                                 {drawingPlaceholder.code}
                               </div>
                               <div className="mt-1 text-[11px] font-semibold leading-snug text-muted">

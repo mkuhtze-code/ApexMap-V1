@@ -36,7 +36,17 @@ export const WALL_PROFILE_CSV_COLUMNS = [
   'head_flashing_mm',
   'jamb_flashing_mm',
   'waste_percent',
-  'notes'
+  'notes',
+  'application',
+  'hidden_fixing',
+  'lay_rule',
+  'back_lay_allowed',
+  'turn_180_allowed',
+  'kerf_mm',
+  'min_keep_length_mm',
+  'min_keep_width_mm',
+  'roof_family',
+  'price_book_items'
 ] as const;
 
 const TEMPLATE_ROW = [
@@ -67,7 +77,17 @@ const TEMPLATE_ROW = [
   '100',
   '80',
   '7',
-  'Example row. Replace with your supplier values.'
+  'Example row. Replace with your supplier values.',
+  'wall',
+  'no',
+  'long_run',
+  'yes',
+  'no',
+  '3',
+  '300',
+  '300',
+  '',
+  ''
 ];
 
 /** Header + one example row, ready to download and fill in. */
@@ -166,7 +186,46 @@ const HEADER_ALIASES: Record<string, string> = {
   waste: 'waste_percent',
   waste_percent: 'waste_percent',
   note: 'notes',
-  notes: 'notes'
+  notes: 'notes',
+  stock_or_coil_lengths: 'stock_lengths_mm',
+  coil_lengths: 'stock_lengths_mm',
+  stock_or_coil_lengths_mm: 'stock_lengths_mm',
+  use: 'application',
+  usage: 'application',
+  roof_or_wall: 'application',
+  concealed_fixing: 'hidden_fixing',
+  hidden: 'hidden_fixing',
+  hidden_fixing: 'hidden_fixing',
+  fixing_type: 'hidden_fixing',
+  rule: 'lay_rule',
+  laying_rule: 'lay_rule',
+  lay_rule: 'lay_rule',
+  back_lay: 'back_lay_allowed',
+  allow_back_lay: 'back_lay_allowed',
+  back_lay_allowed: 'back_lay_allowed',
+  turn_180: 'turn_180_allowed',
+  allow_turn_180: 'turn_180_allowed',
+  one_eighty_turn: 'turn_180_allowed',
+  turn_180_allowed: 'turn_180_allowed',
+  symmetric: 'turn_180_allowed',
+  kerf: 'kerf_mm',
+  kerf_per_cut: 'kerf_mm',
+  kerf_mm: 'kerf_mm',
+  min_keep: 'min_keep_length_mm',
+  minimum_keep: 'min_keep_length_mm',
+  min_keep_length: 'min_keep_length_mm',
+  minimum_keep_length: 'min_keep_length_mm',
+  min_keep_length_mm: 'min_keep_length_mm',
+  min_keep_width: 'min_keep_width_mm',
+  minimum_keep_width: 'min_keep_width_mm',
+  min_keep_width_mm: 'min_keep_width_mm',
+  family: 'roof_family',
+  roof_type: 'roof_family',
+  roof_family: 'roof_family',
+  price_book: 'price_book_items',
+  price_book_links: 'price_book_items',
+  price_book_items: 'price_book_items',
+  price_link: 'price_book_items'
 };
 
 export interface WallProfileCsvPreviewRow {
@@ -323,6 +382,41 @@ function parseSchoolList(raw: string): number[] {
     .map((n) => Math.round(n));
 }
 
+/** Reads a plain yes/no cell. Returns undefined for an empty cell, null for bad text. */
+function parseBool(raw: string): boolean | undefined | null {
+  const s = raw.trim().toLowerCase();
+  if (!s) return undefined;
+  if (['yes', 'y', 'true', '1', 'on'].includes(s)) return true;
+  if (['no', 'n', 'false', '0', 'off'].includes(s)) return false;
+  return null;
+}
+
+function parseApplication(raw: string): WallProfile['application'] | null {
+  const s = raw.trim().toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!s) return null;
+  if (s === 'roof' || s === 'roof_only') return 'roof';
+  if (s === 'wall' || s === 'wall_only' || s === 'cladding') return 'wall';
+  if (s === 'both' || s === 'roof_wall' || s === 'roof_and_wall' || s === 'wall_and_roof') return 'both';
+  return null;
+}
+
+function parseRoofFamily(raw: string): WallProfile['roofFamily'] | null {
+  const s = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!s) return null;
+  if (/corrug/.test(s)) return 'corrugate';
+  if (/trapez|5rib|6rib|trimdek|monodeck/.test(s)) return 'trapezoidal';
+  if (/standing|seam|tray/.test(s)) return 'standing_seam';
+  return null;
+}
+
+function parseLayRuleCell(raw: string): WallProfile['layRule'] | null {
+  const s = raw.trim().toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!s) return null;
+  if (/hidden|conceal|tray|standing/.test(s)) return 'hidden_fixing';
+  if (/long|run|pierc|exposed/.test(s)) return 'long_run';
+  return null;
+}
+
 function parseCategory(raw: string): WallProfile['category'] | null {
   const s = raw.toLowerCase();
   if (!s) return null;
@@ -428,6 +522,74 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
       );
     }
 
+    const readBoolField = (col: string, label: string): boolean | undefined => {
+      const raw = get(col);
+      if (!raw) return undefined;
+      const parsed = parseBool(raw);
+      if (parsed === null) {
+        errors.push(`${label} is "${raw}". Use yes or no.`);
+        return undefined;
+      }
+      return parsed;
+    };
+    const rawApp = get('application');
+    const parsedApp = parseApplication(rawApp);
+    if (rawApp && parsedApp === null) {
+      errors.push(`Use on "${rawApp}" is not recognised. Use roof, wall or both.`);
+    }
+    const rawFamily = get('roof_family');
+    const parsedFamily = parseRoofFamily(rawFamily);
+    if (rawFamily && parsedFamily === null) {
+      errors.push(`Roof family "${rawFamily}" is not recognised. Use corrugate, trapezoidal or standing_seam.`);
+    }
+    const rawLayRule = get('lay_rule');
+    const parsedLayRule = parseLayRuleCell(rawLayRule);
+    if (rawLayRule && parsedLayRule === null) {
+      errors.push(`Lay rule "${rawLayRule}" is not recognised. Use hidden_fixing or long_run.`);
+    }
+    const parsedHidden = readBoolField('hidden_fixing', 'Hidden fixing');
+    const parsedBackLay = readBoolField('back_lay_allowed', 'Back-lay allowed');
+    const parsedTurn180 = readBoolField('turn_180_allowed', '180 degree turn allowed');
+    const readNumberField = (
+      col: string,
+      label: string,
+      min: number,
+      max: number,
+      example: string
+    ): number | undefined => {
+      const raw = get(col);
+      if (!raw) return undefined;
+      const n = parseNumber(raw);
+      if (n === null) {
+        errors.push(`${label} is "${raw}", which is not a number. Enter ${example}.`);
+        return undefined;
+      }
+      if (n < min || n > max) {
+        errors.push(`${label} must be between ${min} and ${max} mm. Enter ${example}.`);
+        return undefined;
+      }
+      return n;
+    };
+    const kerf = readNumberField('kerf_mm', 'Kerf', 0, 30, 'the kerf per cut in mm, for example 3');
+    const minKeepLength = readNumberField(
+      'min_keep_length_mm',
+      'Minimum keep length',
+      0,
+      2000,
+      'the smallest kept length in mm, for example 300'
+    );
+    const minKeepWidth = readNumberField(
+      'min_keep_width_mm',
+      'Minimum keep width',
+      0,
+      2000,
+      'the smallest kept width in mm, for example 300'
+    );
+    const priceBookItemIds = get('price_book_items')
+      .split(/[;|]+/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+
     if (errors.length > 0) {
       rows.push({ line: r + 1, name, status: 'error', messages: errors });
       continue;
@@ -472,8 +634,23 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
     if (stock.length === 0) {
       warnings.push(
         rawStock
-          ? `Stock lengths "${rawStock}" could not be read. 4800 mm is used until you edit it.`
-          : 'No stock lengths given. 4800 mm is used until you edit it.'
+          ? `Stock lengths "${rawStock}" could not be read. The profile is cut to length until you edit it.`
+          : 'No stock or coil lengths given. The profile is cut to length until you edit it.'
+      );
+    }
+    const hiddenFixing =
+      parsedHidden !== undefined
+        ? parsedHidden
+        : parsedLayRule === 'hidden_fixing';
+    const layRule = hiddenFixing ? 'hidden_fixing' : parsedLayRule || 'long_run';
+    const backLayAllowed = hiddenFixing ? false : parsedBackLay !== false;
+    const application =
+      parsedApp || (parsedFamily || category === 'longrun_tray' ? 'both' : 'wall');
+    if (application !== 'wall' && !parsedFamily) {
+      warnings.push(
+        parsedFamily === null
+          ? 'Roof family was not recognised, so this profile is not auto-picked for a roof. Edit it and choose a roof family.'
+          : 'No roof family given. This profile is not auto-picked for a roof until you set one.'
       );
     }
     if (priceLm === null && priceM2 === null) {
@@ -532,6 +709,16 @@ export function parseWallProfileCsv(text: string): WallProfileCsvPreview {
       jambFlashingMm: parseNumber(get('jamb_flashing_mm')) ?? undefined,
       wasteAllowancePercent: parseNumber(get('waste_percent')) ?? undefined,
       note: get('notes') || undefined,
+      application,
+      ...(parsedFamily ? { roofFamily: parsedFamily } : {}),
+      hiddenFixing,
+      layRule,
+      backLayAllowed,
+      turn180Allowed: parsedTurn180 === true,
+      kerfMm: kerf ?? undefined,
+      minKeepLengthMm: minKeepLength ?? undefined,
+      minKeepWidthMm: minKeepWidth ?? undefined,
+      priceBookItemIds: priceBookItemIds.length > 0 ? priceBookItemIds : undefined,
       isSample: false
     });
 

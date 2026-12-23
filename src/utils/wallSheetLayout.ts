@@ -294,8 +294,13 @@ export function computeWallSheetLayout(
       coverWidthMm: g.widthMm,
       maxLengthMm: stock[stock.length - 1],
       sheetOrderMode: 'practical',
-      config: { ...offcutCfg, kerfMm: 0 },
-      symmetric: false,
+      config: {
+        ...offcutCfg,
+        kerfMm: profile?.kerfMm ?? 0,
+        minKeepLengthMm: profile?.minKeepLengthMm ?? offcutCfg.minKeepLengthMm ?? offcutCfg.minKeepMm,
+        minKeepWidthMm: profile?.minKeepWidthMm ?? offcutCfg.minKeepWidthMm ?? offcutCfg.minKeepMm
+      },
+      symmetric: profile?.turn180Allowed === true,
       stockLengthsMm: stock
     });
     sub.pieces.forEach((p) => allPieces.push(p));

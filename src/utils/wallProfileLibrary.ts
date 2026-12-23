@@ -11,13 +11,66 @@ import type { MasterPricingCatalogue } from '../types/crm';
 import type { WallFacet } from '../types/exactRoofing';
 import {
   createDefaultWallProfiles,
+  DEFAULT_PROFILE_SUPPLIERS,
   DEFAULT_WALL_PROFILE_ID,
+  normaliseSupplierContact,
   normaliseWallProfile,
+  type SupplierContact,
   type WallProfile
 } from '../types/wallProfiles';
 
 export const WALL_PROFILE_STORAGE_KEY = 'archtech_wall_profile_library';
 export const WALL_PROFILE_EVENT = 'archtech-wall-profiles-updated';
+
+/** Keeps the starter profiles present while preserving owner edits. */
+export function ensureDefaultWallProfiles(profiles: WallProfile[]): WallProfile[] {
+  const list = profiles.map((p) => normaliseWallProfile(p));
+  createDefaultWallProfiles().forEach((def) => {
+    if (!list.some((p) => p.id === def.id)) list.push(def);
+  });
+  return list;
+}
+
+/** Supplier list stored in the pricing catalogue, with the starter suppliers as fallback. */
+export function readProfileSuppliersFromCatalogue(
+  catalogue?: Pick<MasterPricingCatalogue, 'profileSuppliers'> | null
+): SupplierContact[] {
+  const list = catalogue?.profileSuppliers;
+  if (Array.isArray(list) && list.length > 0) {
+    return list.map((s) => normaliseSupplierContact(s));
+  }
+  return DEFAULT_PROFILE_SUPPLIERS.map((s) => normaliseSupplierContact(s));
+}
+
+export function upsertSupplierInList(
+  suppliers: SupplierContact[],
+  supplier: SupplierContact
+): SupplierContact[] {
+  const clean = normaliseSupplierContact({ ...supplier, updatedAt: new Date().toISOString() });
+  const idx = suppliers.findIndex((s) => s.id === clean.id);
+  if (idx >= 0) return suppliers.map((s, i) => (i === idx ? clean : s));
+  return [...suppliers, clean];
+}
+
+export function removeSupplierFromList(
+  suppliers: SupplierContact[],
+  supplierId: string
+): SupplierContact[] {
+  return suppliers.filter((s) => s.id !== supplierId);
+}
+
+export function supplierForProfile(
+  profile: Pick<WallProfile, 'supplier' | 'supplierId'>,
+  suppliers: SupplierContact[]
+): SupplierContact | undefined {
+  if (profile.supplierId) {
+    const byId = suppliers.find((s) => s.id === profile.supplierId);
+    if (byId) return byId;
+  }
+  const name = (profile.supplier || '').trim().toLowerCase();
+  if (!name) return undefined;
+  return suppliers.find((s) => s.name.trim().toLowerCase() === name);
+}
 
 let activeProfiles: WallProfile[] | null = null;
 
@@ -36,7 +89,7 @@ export function readWallProfilesFromCatalogue(
 ): WallProfile[] {
   const list = catalogue?.wallProfiles;
   if (Array.isArray(list) && list.length > 0) {
-    return list.map((p) => normaliseWallProfile(p));
+    return ensureDefaultWallProfiles(list);
   }
   return createDefaultWallProfiles();
 }
@@ -45,7 +98,7 @@ export function readCachedWallProfiles(): WallProfile[] {
   if (typeof localStorage === 'undefined') return createDefaultWallProfiles();
   const parsed = safeParse<WallProfile[]>(localStorage.getItem(WALL_PROFILE_STORAGE_KEY));
   if (!Array.isArray(parsed) || parsed.length === 0) return createDefaultWallProfiles();
-  return parsed.map((p) => normaliseWallProfile(p));
+  return ensureDefaultWallProfiles(parsed);
 }
 
 export function writeCachedWallProfiles(profiles: WallProfile[]): void {
@@ -110,7 +163,13 @@ export function resolveWallProfileForFacet(
   }
   // No profile chosen: keep the legacy cladding type result for old jobs.
   if (facet.claddingType && facet.claddingType !== 'none' && facet.claddingType !== 'weatherboard') {
-    const sameType = list.find((p) => p.claddingType === facet.claddingType && !p.isSample);
+    const sameType = list.find(
+      (p) =>
+        p.claddingType === facet.claddingType &&
+        !p.isSample &&
+        // Starter roof profiles must not take over old wall faces that never chose a profile.
+        !(p.isDefault && p.id !== DEFAULT_WALL_PROFILE_ID)
+    );
     if (sameType) return sameType;
   }
   return resolveWallProfile(null, list);
@@ -154,6 +213,8 @@ export function removeWallProfileFromList(
   profiles: WallProfile[],
   profileId: string
 ): WallProfile[] {
-  if (profileId === DEFAULT_WALL_PROFILE_ID) return profiles;
+  // Built-in defaults stay so the app always opens with a working profile.
+  const hit = profiles.find((p) => p.id === profileId);
+  if (profileId === DEFAULT_WALL_PROFILE_ID || hit?.isDefault) return profiles;
   return profiles.filter((p) => p.id !== profileId);
 }

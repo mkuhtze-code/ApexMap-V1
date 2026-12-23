@@ -127,6 +127,12 @@ import {
 import { evaluateTakeoffCompleteness } from '../../utils/takeoffCompleteness';
 import { offcutProfileKeyForFamily } from '../../utils/offcutPlan/config';
 import { getCachedOffcutConfig, resolveJobSiteOverride } from '../../utils/offcutPlan/settings';
+import { getActiveWallProfiles, WALL_PROFILE_EVENT } from '../../utils/wallProfileLibrary';
+import {
+  applyProfileToOffcutConfig,
+  applyProfileToSheetSpec,
+  resolveRoofProfileForJob
+} from '../../utils/offcutProfileRuntime';
 import {
   requestDeterministicRoofAudit,
   requestRoofLayout,
@@ -706,13 +712,44 @@ export const ExactRoofingHub: React.FC<Props> = ({
     })
   );
 
-  // 4. Sheet Specification State
-  const [sheetSpec] = useState<SheetSpec>({
+  // The supplier/profile library drives the roof sheet spec and offcut rules.
+  // An edit in the library fires this event so the plan rebuilds with the new values.
+  const [profileLibraryVersion, setProfileLibraryVersion] = useState(0);
+  useEffect(() => {
+    const sync = () => setProfileLibraryVersion((v) => v + 1);
+    window.addEventListener(WALL_PROFILE_EVENT, sync);
+    return () => window.removeEventListener(WALL_PROFILE_EVENT, sync);
+  }, []);
+  const activeRoofProfile = useMemo(
+    () =>
+      resolveRoofProfileForJob(
+        roofProfileFamily,
+        (project as { profile?: string } | null | undefined)?.profile,
+        getActiveWallProfiles()
+      ),
+    [roofProfileFamily, project, profileLibraryVersion]
+  );
+  const roofOffcutConfig = useMemo(
+    () =>
+      applyProfileToOffcutConfig(
+        getCachedOffcutConfig(),
+        activeRoofProfile,
+        roofProfileFamily
+      ),
+    [activeRoofProfile, roofProfileFamily, profileLibraryVersion]
+  );
+
+  // 4. Sheet Specification State (base values; the active profile wins)
+  const [baseSheetSpec] = useState<SheetSpec>({
     coverWidth: 0.762, // 762mm standard corrugate
     maxLength: 6.0,
     endLap: 0.15,
     overhang: 0.05
   });
+  const sheetSpec = useMemo(
+    () => applyProfileToSheetSpec(baseSheetSpec, activeRoofProfile),
+    [baseSheetSpec, activeRoofProfile]
+  );
 
   // 5. Active View Mode (Mode-Pure Home: Quote -> Plan · Measure -> Checklist · Install -> Packs)
   const [activeTab, setActiveTab] = useState<ExactRoofingHubTab>(() =>
@@ -1218,7 +1255,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       sheetOrderMode,
       startPlaneId,
       siteOverride,
-      offcutConfig: getCachedOffcutConfig(),
+      offcutConfig: roofOffcutConfig,
       offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
       outOfScopeLineIds,
       outOfScopeKinds,
@@ -1626,7 +1663,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     try {
       const res = await requestRoofLayout({
         ...inputs,
-        offcutConfig: getCachedOffcutConfig(),
+        offcutConfig: roofOffcutConfig,
         preserveUserDeleted: true,
         allowFaceRebuild: Boolean(options?.allowFaceRebuild)
       });
@@ -4655,7 +4692,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         currentLayout: layoutResult,
         startPlaneId: startPlaneId || undefined,
         siteOverride,
-        offcutConfig: getCachedOffcutConfig(),
+        offcutConfig: roofOffcutConfig,
         offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks
@@ -4707,7 +4744,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           comparisonSummary: sheetOrderComparison,
           startPlaneId: startPlaneId || undefined,
           siteOverride,
-          offcutConfig: getCachedOffcutConfig(),
+          offcutConfig: roofOffcutConfig,
           offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
           assets,
           pitchBreaks,
@@ -4828,7 +4865,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         profileName: project?.profile || 'TRS Corrugate 0.55mm',
         windZone: project?.windZone || 'High',
         prevailingWind: 'SW',
-        offcutConfig: getCachedOffcutConfig(),
+        offcutConfig: roofOffcutConfig,
         offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         siteOverride
       })
@@ -5162,7 +5199,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         preserveUserDeleted: true,
         startPlaneId: startPlaneId || undefined,
         siteOverride,
-        offcutConfig: getCachedOffcutConfig(),
+        offcutConfig: roofOffcutConfig,
         offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
         assets,
         pitchBreaks,
@@ -5293,7 +5330,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           comparisonSummary: sheetOrderComparison,
           startPlaneId: startPlaneId || undefined,
           siteOverride,
-          offcutConfig: getCachedOffcutConfig(),
+          offcutConfig: roofOffcutConfig,
           offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
           assets,
           pitchBreaks,
@@ -5369,7 +5406,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             currentLayout: lockLayout,
             startPlaneId: startPlaneId || undefined,
             siteOverride,
-            offcutConfig: getCachedOffcutConfig(),
+            offcutConfig: roofOffcutConfig,
             offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
             assets,
             pitchBreaks
@@ -5395,7 +5432,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           comparisonSummary: lockComparison,
           startPlaneId: startPlaneId || undefined,
           siteOverride,
-          offcutConfig: getCachedOffcutConfig(),
+          offcutConfig: roofOffcutConfig,
           offcutProfileKey: offcutProfileKeyForFamily(roofProfileFamily),
           assets,
           pitchBreaks,
@@ -7157,6 +7194,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
               planes={planes}
               siteOverride={siteOverride}
               profileKey={offcutProfileKeyForFamily(roofProfileFamily)}
+              profile={activeRoofProfile}
               layoutComputing={layoutComputing}
               projectTitle={project?.title}
               siteAddress={project?.siteAddress}
@@ -9617,6 +9655,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 planes={planes}
                 siteOverride={siteOverride}
                 profileKey={offcutProfileKeyForFamily(roofProfileFamily)}
+              profile={activeRoofProfile}
                 layoutComputing={layoutComputing}
                 projectTitle={project?.title}
                 siteAddress={project?.siteAddress}

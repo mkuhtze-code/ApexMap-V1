@@ -1,24 +1,49 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Download, FileUp, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  Download,
+  FileUp,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X
+} from 'lucide-react';
 import type { MasterPricingCatalogue } from '../../types/crm';
 import { useAuth } from '../../contexts/AuthContext';
 import { canEditPricingCatalogue, ROLE_LABELS } from '../../lib/authority';
 import {
   createDefaultWallProfiles,
+  DEFAULT_PROFILE_SUPPLIERS,
+  DEFAULT_ROOF_PROFILE_IDS,
+  normaliseSupplierContact,
   normaliseWallProfile,
+  PROFILE_APPLICATION_LABELS,
+  PROFILE_APPLICATION_OPTIONS,
+  ROOF_FAMILY_LABELS,
+  ROOF_FAMILY_OPTIONS,
   WALL_PROFILE_CATEGORY_LABELS,
   WALL_PROFILE_CATEGORY_OPTIONS,
   WALL_PROFILE_FINISH_LABELS,
   WALL_PROFILE_FINISH_OPTIONS,
+  type ProfileApplication,
+  type RoofProfileFamilyKey,
+  type SupplierContact,
   type WallProfile,
   type WallProfileCategory,
   type WallProfileFinish
 } from '../../types/wallProfiles';
 import {
+  ensureDefaultWallProfiles,
   mergeWallProfilesIntoLibrary,
+  readProfileSuppliersFromCatalogue,
   readWallProfilesFromCatalogue,
+  removeSupplierFromList,
   removeWallProfileFromList,
   setActiveWallProfiles,
+  supplierForProfile,
+  upsertSupplierInList,
   upsertWallProfileToList,
   writeCachedWallProfiles
 } from '../../utils/wallProfileLibrary';
@@ -27,100 +52,301 @@ import {
   parseWallProfileCsv,
   type WallProfileCsvPreview
 } from '../../utils/wallProfileCsv';
+import {
+  Button,
+  Card,
+  CardHeader,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  StatusChip,
+  Textarea,
+  cn
+} from '../../ui/primitives';
 
 interface Props {
   catalogue: MasterPricingCatalogue;
   onUpdateCatalogue: (updated: MasterPricingCatalogue) => void;
 }
 
-const CATEGORY_OPTIONS = WALL_PROFILE_CATEGORY_OPTIONS;
-const FINISH_OPTIONS = WALL_PROFILE_FINISH_OPTIONS;
+function slugId(prefix: string, text: string): string {
+  const clean = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return `${prefix}-${clean || Date.now().toString(36)}`;
+}
 
-const inputClass =
-  'w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-sky-500';
+function listToText(list: number[] | undefined): string {
+  return (list || []).join(', ');
+}
 
-const Field: React.FC<{ label: string; children: React.ReactNode; hint?: string }> = ({
+function textToList(text: string): number[] {
+  return Array.from(
+    new Set(
+      text
+        .split(/[,;|\s]+/)
+        .map((v) => Number(v))
+        .filter((n) => Number.isFinite(n) && n >= 300 && n <= 20000)
+        .map((n) => Math.round(n))
+    )
+  ).sort((a, b) => a - b);
+}
+
+function OnOffButton({
   label,
-  children,
+  on,
+  disabled,
+  onChange,
+  testId,
   hint
-}) => (
-  <label className="space-y-0.5 block">
-    <span className="text-[11px] font-bold text-slate-500 block">{label}</span>
-    {children}
-    {hint ? <span className="text-[10px] text-slate-400 block">{hint}</span> : null}
-  </label>
-);
+}: {
+  label: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+  testId?: string;
+  hint?: string;
+}) {
+  return (
+    <div>
+      <div className="text-xs font-semibold leading-4 text-ink-2">{label}</div>
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <Button
+          size="sm"
+          variant={on ? 'primary' : 'secondary'}
+          disabled={disabled}
+          data-testid={testId ? `${testId}-on` : undefined}
+          onClick={() => onChange(true)}
+        >
+          On
+        </Button>
+        <Button
+          size="sm"
+          variant={!on ? 'primary' : 'secondary'}
+          disabled={disabled}
+          data-testid={testId ? `${testId}-off` : undefined}
+          onClick={() => onChange(false)}
+        >
+          Off
+        </Button>
+        <span className="ml-1 text-xs text-muted">{on ? 'Yes' : 'No'}</span>
+      </div>
+      {hint ? <p className="mt-1 text-xs leading-4 text-muted">{hint}</p> : null}
+    </div>
+  );
+}
 
 export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdateCatalogue }) => {
   const { activeRole } = useAuth();
   const canEdit = canEditPricingCatalogue(activeRole);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const profiles = useMemo(
-    () => readWallProfilesFromCatalogue(catalogue),
-    [catalogue]
-  );
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<WallProfile | null>(null);
-  const [message, setMessage] = useState<string>('');
-  const [preview, setPreview] = useState<WallProfileCsvPreview | null>(null);
-  const [importText, setImportText] = useState<string>('');
+  const profiles = useMemo(() => readWallProfilesFromCatalogue(catalogue), [catalogue]);
+  const suppliers = useMemo(() => readProfileSuppliersFromCatalogue(catalogue), [catalogue]);
+  const priceBook = catalogue.priceBook || [];
 
-  const persist = (next: WallProfile[]) => {
-    const clean = next.map((p) => normaliseWallProfile(p));
-    writeCachedWallProfiles(clean);
-    setActiveWallProfiles(clean);
-    onUpdateCatalogue({ ...catalogue, wallProfiles: clean });
+  const [supplierDraft, setSupplierDraft] = useState<SupplierContact | null>(null);
+  const [supplierError, setSupplierError] = useState('');
+  const [draft, setDraft] = useState<WallProfile | null>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [message, setMessage] = useState('');
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<WallProfileCsvPreview | null>(null);
+  const [importText, setImportText] = useState('');
+
+  const persist = (nextProfiles: WallProfile[], nextSuppliers: SupplierContact[] = suppliers) => {
+    const cleanProfiles = ensureDefaultWallProfiles(nextProfiles).map((p) => normaliseWallProfile(p));
+    const cleanSuppliers = nextSuppliers.map((s) => normaliseSupplierContact(s));
+    writeCachedWallProfiles(cleanProfiles);
+    setActiveWallProfiles(cleanProfiles);
+    onUpdateCatalogue({
+      ...catalogue,
+      wallProfiles: cleanProfiles,
+      profileSuppliers: cleanSuppliers
+    });
   };
 
-  const startNew = () => {
+  // ---------------- Suppliers ----------------
+
+  const startNewSupplier = () => {
     if (!canEdit) return;
-    const base = createDefaultWallProfiles()[0];
-    const next: WallProfile = {
+    setSupplierError('');
+    setMessage('');
+    setSupplierDraft(
+      normaliseSupplierContact({
+        id: `sup-${Date.now().toString(36)}`,
+        name: '',
+        contactName: '',
+        phone: '',
+        email: '',
+        address: '',
+        notes: '',
+        isDefault: false
+      })
+    );
+  };
+
+  const startEditSupplier = (supplier: SupplierContact) => {
+    if (!canEdit) return;
+    setSupplierError('');
+    setMessage('');
+    setSupplierDraft({ ...supplier });
+  };
+
+  const saveSupplier = () => {
+    if (!supplierDraft) return;
+    const name = supplierDraft.name.trim();
+    if (!name) {
+      setSupplierError('Enter the supplier name first.');
+      return;
+    }
+    const existed = suppliers.find((s) => s.id === supplierDraft.id);
+    const clean = normaliseSupplierContact({ ...supplierDraft, name });
+    const nextSuppliers = upsertSupplierInList(suppliers, clean);
+    // Keep the supplier name on its profiles in step when the supplier is renamed.
+    const nextProfiles = profiles.map((p) =>
+      p.supplierId === clean.id || (existed && p.supplier.toLowerCase() === existed.name.toLowerCase())
+        ? { ...p, supplierId: clean.id, supplier: clean.name }
+        : p
+    );
+    persist(nextProfiles, nextSuppliers);
+    setSupplierDraft(null);
+    setSupplierError('');
+    setMessage(`Saved supplier ${clean.name}.`);
+  };
+
+  const removeSupplier = (supplier: SupplierContact) => {
+    if (!canEdit) return;
+    const used = profiles.filter(
+      (p) => supplierForProfile(p, suppliers)?.id === supplier.id
+    );
+    if (used.length > 0) {
+      setMessage(
+        `${supplier.name} still has ${used.length} profile${used.length === 1 ? '' : 's'}. Move or remove those profiles first.`
+      );
+      return;
+    }
+    persist(profiles, removeSupplierFromList(suppliers, supplier.id));
+    setMessage(`Removed supplier ${supplier.name}.`);
+  };
+
+  // ---------------- Profiles ----------------
+
+  const startNewProfile = (supplier?: SupplierContact) => {
+    if (!canEdit) return;
+    const base =
+      createDefaultWallProfiles().find((p) => p.id === DEFAULT_ROOF_PROFILE_IDS.corrugate) ||
+      createDefaultWallProfiles()[0];
+    const chosen = supplier || suppliers[0];
+    const next: WallProfile = normaliseWallProfile({
       ...base,
       id: `wp-${Date.now().toString(36)}`,
-      name: 'New Wall Profile',
+      name: '',
+      supplier: chosen?.name || '',
+      supplierId: chosen?.id,
+      application: 'both',
+      stockLengthsMm: [],
+      priceBookItemIds: [],
+      note: '',
       isSample: false,
-      note: ''
-    };
-    setEditingId(next.id);
+      isDefault: false,
+      roofFamily: 'corrugate',
+      hiddenFixing: false,
+      layRule: 'long_run',
+      backLayAllowed: true,
+      turn180Allowed: false,
+      kerfMm: 3,
+      minKeepLengthMm: 300,
+      minKeepWidthMm: 300
+    });
     setDraft(next);
+    setShowMore(false);
+    setFormError('');
     setMessage('');
   };
 
-  const startEdit = (profile: WallProfile) => {
+  const startEditProfile = (profile: WallProfile) => {
     if (!canEdit) return;
-    setEditingId(profile.id);
-    setDraft({ ...profile });
+    setDraft({ ...profile, priceBookItemIds: [...(profile.priceBookItemIds || [])] });
+    setShowMore(false);
+    setFormError('');
     setMessage('');
+  };
+
+  const updateDraft = (patch: Partial<WallProfile>) => {
+    setDraft((curr) => (curr ? { ...curr, ...patch } : curr));
+  };
+
+  const setHiddenFixing = (on: boolean) => {
+    updateDraft({
+      hiddenFixing: on,
+      layRule: on ? 'hidden_fixing' : 'long_run',
+      backLayAllowed: on ? false : true,
+      ...(on ? { turn180Allowed: false } : {})
+    });
   };
 
   const saveDraft = () => {
     if (!draft) return;
-    const next = upsertWallProfileToList(profiles, draft);
+    const name = draft.name.trim();
+    if (!name) {
+      setFormError('Enter a profile name first.');
+      return;
+    }
+    if (!(draft.coverWidthMm > 0)) {
+      setFormError('Cover width must be more than 0 mm.');
+      return;
+    }
+    const chosenSupplier = draft.supplierId
+      ? suppliers.find((s) => s.id === draft.supplierId)
+      : suppliers.find(
+          (s) => s.name.toLowerCase() === (draft.supplier || '').trim().toLowerCase()
+        );
+    const clean = normaliseWallProfile({
+      ...draft,
+      name,
+      supplier: chosenSupplier?.name || draft.supplier || '',
+      supplierId: chosenSupplier?.id,
+      isDefault: false
+    });
+    const next = upsertWallProfileToList(profiles, clean);
     persist(next);
-    setEditingId(null);
     setDraft(null);
-    setMessage(`Saved ${draft.name}.`);
+    setFormError('');
+    setMessage(`Saved ${clean.name}. The Roof lay plan uses the new values now.`);
   };
 
   const removeProfile = (profile: WallProfile) => {
     if (!canEdit) return;
+    if (profile.isDefault) {
+      setMessage('Default profiles stay in the library. You can edit them instead.');
+      return;
+    }
     const next = removeWallProfileFromList(profiles, profile.id);
     persist(next);
-    if (editingId === profile.id) {
-      setEditingId(null);
-      setDraft(null);
-    }
+    if (draft?.id === profile.id) setDraft(null);
+    setConfirmRemoveId(null);
     setMessage(`Removed ${profile.name}.`);
   };
 
   const restoreDefaults = () => {
     if (!canEdit) return;
     const defaults = createDefaultWallProfiles();
-    persist(defaults);
-    setMessage('Restored the New Zealand starter profiles. Edited copies of those names are replaced.');
+    const existingIds = new Set(profiles.map((p) => p.id));
+    const added = defaults.filter((p) => !existingIds.has(p.id));
+    persist([...profiles, ...added], DEFAULT_PROFILE_SUPPLIERS.map(normaliseSupplierContact));
+    setMessage(
+      added.length > 0
+        ? 'Restored the missing starter profiles and default suppliers. Edited defaults stay as you set them.'
+        : 'All starter profiles are already in the library. Edited defaults stay as you set them.'
+    );
   };
+
+  // ---------------- CSV import ----------------
 
   const downloadTemplate = () => {
     const text = buildWallProfileCsvTemplate();
@@ -129,7 +355,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'wall-profile-template.csv';
+    link.download = 'supplier-profile-template.csv';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
@@ -152,538 +378,917 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
       .map((r) => r.profile!)
       .filter((p): p is WallProfile => Boolean(p));
     if (incoming.length === 0) {
-      setMessage('Nothing to import. Fix the rows marked as errors.');
+      setMessage('Nothing to import. Fix the rows marked as errors and preview again.');
       return;
     }
-    const merged = mergeWallProfilesIntoLibrary(profiles, incoming);
-    persist(merged.profiles);
+    // Create any supplier named in the file that is not in the library yet.
+    let nextSuppliers = [...suppliers];
+    const withSuppliers = incoming.map((p) => {
+      const name = (p.supplier || '').trim();
+      if (!name) return { ...p, supplierId: undefined };
+      const hit = nextSuppliers.find((s) => s.name.toLowerCase() === name.toLowerCase());
+      if (hit) return { ...p, supplierId: hit.id, supplier: hit.name };
+      const created = normaliseSupplierContact({
+        id: slugId('sup', name),
+        name,
+        notes: 'Added from a profile CSV import.'
+      });
+      nextSuppliers = [...nextSuppliers, created];
+      return { ...p, supplierId: created.id, supplier: created.name };
+    });
+    const merged = mergeWallProfilesIntoLibrary(profiles, withSuppliers);
+    persist(merged.profiles, nextSuppliers);
     setMessage(
-      `Imported ${incoming.length} profile rows: ${merged.added} new, ${merged.updated} updated.`
+      `Imported ${incoming.length} profile${incoming.length === 1 ? '' : 's'}: ${merged.added} new, ${merged.updated} updated.`
     );
     setPreview(null);
     setImportText('');
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const updateDraft = (patch: Partial<WallProfile>) => {
-    setDraft((curr) => (curr ? { ...curr, ...patch } : curr));
-  };
+  // ---------------- Grouping by supplier ----------------
+
+  const groups = useMemo(() => {
+    const out: Array<{ supplier?: SupplierContact; profiles: WallProfile[] }> = suppliers.map(
+      (supplier) => ({
+        supplier,
+        profiles: profiles.filter((p) => supplierForProfile(p, suppliers)?.id === supplier.id)
+      })
+    );
+    const loose = profiles.filter((p) => !supplierForProfile(p, suppliers));
+    if (loose.length > 0) out.push({ profiles: loose });
+    return out;
+  }, [profiles, suppliers]);
+
+  const importableCount = preview ? preview.okCount + preview.warningCount : 0;
+  const linkedCount = (profile: WallProfile) => (profile.priceBookItemIds || []).length;
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">Wall Cladding Profiles</h2>
-            <p className="text-[11px] text-slate-500">
-              Every wall take-off, sheet layout and 3D wall uses these values. They save with the
-              company price book, so no database change is needed.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={downloadTemplate}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer hover:bg-slate-50"
-            >
-              <Download className="w-3.5 h-3.5" />
+    <div className="space-y-4" data-testid="supplier-profile-library">
+      <PageHeader
+        title="Suppliers & Profiles"
+        description="One home for roof and wall profiles. Add your supplier, then add its profiles. The roof engine, offcut pool and Roof lay screen read these values."
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={downloadTemplate}>
+              <Download className="h-3.5 w-3.5" />
               CSV template
-            </button>
-            {canEdit && (
+            </Button>
+            {canEdit ? (
               <>
-                <button
-                  type="button"
-                  onClick={startNew}
-                  className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
+                <Button variant="primary" size="sm" onClick={startNewSupplier} data-testid="add-supplier">
+                  <Building2 className="h-3.5 w-3.5" />
+                  Add supplier
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => startNewProfile()} data-testid="add-profile">
+                  <Plus className="h-3.5 w-3.5" />
                   Add profile
-                </button>
-                <button
-                  type="button"
-                  onClick={restoreDefaults}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer hover:bg-slate-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  NZ starters
-                </button>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={restoreDefaults}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Restore starters
+                </Button>
               </>
-            )}
-          </div>
+            ) : null}
+          </>
+        }
+      />
+
+      {!canEdit ? (
+        <Card className="border-warning/40">
+          <p className="text-xs font-semibold text-ink-2">
+            Your role ({ROLE_LABELS[activeRole]}) can pick profiles but not change the library. Ask
+            an Admin to add or edit suppliers and profiles.
+          </p>
+        </Card>
+      ) : null}
+
+      {message ? (
+        <div
+          className="rounded-md border border-line bg-raised px-3 py-2 text-xs font-semibold text-ink-2"
+          data-testid="library-message"
+        >
+          {message}
         </div>
+      ) : null}
 
-        {!canEdit && (
-          <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">
-            Your role ({ROLE_LABELS[activeRole]}) can pick profiles but not change the library.
-            Ask an Admin to edit.
-          </p>
-        )}
-        {message && (
-          <p className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1.5">
-            {message}
-          </p>
-        )}
-      </div>
-
-      {draft && (
-        <div className="bg-white p-4 rounded-xl border border-sky-300 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">
-              {profiles.some((p) => p.id === draft.id) ? 'Edit profile' : 'New profile'}
-            </h3>
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(null);
-                setEditingId(null);
-              }}
-              className="text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {/* Supplier form */}
+      {supplierDraft ? (
+        <Card className="border-cobalt/40" data-testid="supplier-form">
+          <CardHeader
+            title={suppliers.some((s) => s.id === supplierDraft.id) ? 'Edit supplier' : 'Add supplier'}
+            meta="Name and contact details. Profiles sit under their supplier."
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSupplierDraft(null);
+                  setSupplierError('');
+                }}
+                aria-label="Close supplier form"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            }
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Supplier name" required error={supplierError || undefined}>
+              <Input
+                data-testid="supplier-name"
+                value={supplierDraft.name}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, name: e.target.value })}
+                placeholder="For example: Roofing Direct"
+              />
+            </Field>
+            <Field label="Contact person">
+              <Input
+                value={supplierDraft.contactName}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, contactName: e.target.value })}
+                placeholder="Name of rep"
+              />
+            </Field>
+            <Field label="Phone">
+              <Input
+                type="tel"
+                value={supplierDraft.phone}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, phone: e.target.value })}
+                placeholder="021 000 0000"
+              />
+            </Field>
+            <Field label="Email">
+              <Input
+                type="email"
+                value={supplierDraft.email}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, email: e.target.value })}
+                placeholder="sales@supplier.co.nz"
+              />
+            </Field>
+            <Field label="Address">
+              <Input
+                value={supplierDraft.address}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, address: e.target.value })}
+                placeholder="Branch or yard address"
+              />
+            </Field>
+            <Field label="Notes">
+              <Input
+                value={supplierDraft.notes}
+                onChange={(e) => setSupplierDraft({ ...supplierDraft, notes: e.target.value })}
+                placeholder="Account number or lead time"
+              />
+            </Field>
           </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="primary" onClick={saveSupplier} data-testid="save-supplier">
+              <Check className="h-4 w-4" />
+              Save supplier
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSupplierDraft(null);
+                setSupplierError('');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </Card>
+      ) : null}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <Field label="Name">
-              <input
-                className={inputClass}
+      {/* Profile form */}
+      {draft ? (
+        <Card className="border-cobalt/40" data-testid="profile-form">
+          <CardHeader
+            title={profiles.some((p) => p.id === draft.id) ? 'Edit profile' : 'New profile'}
+            meta="Required: name and cover width. The rest starts from safe default values."
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraft(null);
+                  setFormError('');
+                }}
+                aria-label="Close profile form"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            }
+          />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Profile name" required>
+              <Input
+                data-testid="profile-name"
                 value={draft.name}
                 onChange={(e) => updateDraft({ name: e.target.value })}
+                placeholder="For example: Corrugate 762"
               />
             </Field>
             <Field label="Supplier">
-              <input
-                className={inputClass}
-                value={draft.supplier}
-                onChange={(e) => updateDraft({ supplier: e.target.value })}
-              />
-            </Field>
-            <Field label="Category">
-              <select
-                className={inputClass}
-                value={draft.category}
-                onChange={(e) => updateDraft({ category: e.target.value as WallProfileCategory })}
+              <Select
+                data-testid="profile-supplier"
+                value={draft.supplierId || ''}
+                onChange={(e) => {
+                  const hit = suppliers.find((s) => s.id === e.target.value);
+                  updateDraft({ supplierId: hit?.id, supplier: hit?.name || '' });
+                }}
               >
-                {CATEGORY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {WALL_PROFILE_CATEGORY_LABELS[c]}
+                <option value="">No supplier</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
-            <Field label="Direction">
-              <select
-                className={inputClass}
-                value={draft.direction}
+            <Field label="Use on" hint="Roof, wall, or both.">
+              <Select
+                data-testid="profile-application"
+                value={draft.application}
+                onChange={(e) => updateDraft({ application: e.target.value as ProfileApplication })}
+              >
+                {PROFILE_APPLICATION_OPTIONS.map((a) => (
+                  <option key={a} value={a}>
+                    {PROFILE_APPLICATION_LABELS[a]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Roof family" hint="Used to pick this profile on a roof job.">
+              <Select
+                data-testid="profile-roof-family"
+                value={draft.roofFamily || ''}
+                disabled={draft.application === 'wall'}
                 onChange={(e) =>
-                  updateDraft({ direction: e.target.value === 'vertical' ? 'vertical' : 'horizontal' })
+                  updateDraft({
+                    roofFamily: (e.target.value || undefined) as RoofProfileFamilyKey | undefined
+                  })
                 }
               >
-                <option value="horizontal">Horizontal</option>
-                <option value="vertical">Vertical</option>
-              </select>
+                <option value="">Not a roof profile</option>
+                {ROOF_FAMILY_OPTIONS.map((f) => (
+                  <option key={f} value={f}>
+                    {ROOF_FAMILY_LABELS[f]}
+                  </option>
+                ))}
+              </Select>
             </Field>
 
-            <Field label="Cover width (mm)">
-              <input
+            <Field label="Cover width (mm)" required>
+              <Input
                 type="number"
-                className={inputClass}
+                inputMode="decimal"
+                data-testid="profile-cover"
                 value={draft.coverWidthMm}
                 onChange={(e) => updateDraft({ coverWidthMm: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Thickness (mm)">
-              <input
-                type="number"
-                step="0.1"
-                className={inputClass}
-                value={draft.sheetThicknessMm}
-                onChange={(e) => updateDraft({ sheetThicknessMm: Number(e.target.value) })}
+            <Field label="Stock or coil lengths (mm)" hint="Comma list, e.g. 4800, 6000. Leave blank to form to cut length.">
+              <Input
+                data-testid="profile-stock"
+                value={listToText(draft.stockLengthsMm)}
+                onChange={(e) => updateDraft({ stockLengthsMm: textToList(e.target.value) })}
+                placeholder="Blank = cut to length"
               />
             </Field>
-            <Field label="Course height (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.courseHeightMm}
-                onChange={(e) => updateDraft({ courseHeightMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Stock lengths (mm)" hint="Comma list, e.g. 4800, 6000">
-              <input
-                className={inputClass}
-                value={draft.stockLengthsMm.join(', ')}
-                onChange={(e) =>
-                  updateDraft({
-                    stockLengthsMm: e.target.value
-                      .split(/[,; ]+/)
-                      .map((v) => Number(v))
-                      .filter((v) => Number.isFinite(v) && v >= 300)
-                  })
-                }
-              />
-            </Field>
-
-            <Field label="Rib height (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.ribHeightMm}
-                onChange={(e) => updateDraft({ ribHeightMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Rib centres (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.ribCentresMm}
-                onChange={(e) => updateDraft({ ribCentresMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="End lap (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.endLapMm}
-                onChange={(e) => updateDraft({ endLapMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Finish">
-              <select
-                className={inputClass}
-                value={draft.finish}
-                onChange={(e) => updateDraft({ finish: e.target.value as WallProfileFinish })}
-              >
-                {FINISH_OPTIONS.map((f) => (
-                  <option key={f} value={f}>
-                    {WALL_PROFILE_FINISH_LABELS[f]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
             <Field label="Colour name">
-              <input
-                className={inputClass}
+              <Input
+                data-testid="profile-colour-name"
                 value={draft.colourName}
                 onChange={(e) => updateDraft({ colourName: e.target.value })}
               />
             </Field>
-            <Field label="Colour (hex)">
-              <input
-                className={inputClass}
-                value={draft.colourHex}
-                onChange={(e) => updateDraft({ colourHex: e.target.value })}
-              />
+            <Field label="Colour code">
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-10 w-10 shrink-0 rounded-md border border-line-strong"
+                  style={{ backgroundColor: draft.colourHex }}
+                />
+                <Input
+                  value={draft.colourHex}
+                  onChange={(e) => updateDraft({ colourHex: e.target.value })}
+                  placeholder="#3b3f3e"
+                />
+              </div>
             </Field>
-            <Field label="Price per lm (NZD)">
-              <input
-                type="number"
-                step="0.01"
-                className={inputClass}
-                value={draft.pricePerLm}
-                onChange={(e) => updateDraft({ pricePerLm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Flashing per lm (NZD)">
-              <input
-                type="number"
-                step="0.01"
-                className={inputClass}
-                value={draft.flashingRatePerLm}
-                onChange={(e) => updateDraft({ flashingRatePerLm: Number(e.target.value) })}
-              />
-            </Field>
+          </div>
 
-            <Field label="Cavity depth (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.cavityDepthMm}
-                onChange={(e) => updateDraft({ cavityDepthMm: Number(e.target.value) })}
-              />
+          <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border border-line bg-raised p-3 sm:grid-cols-2 lg:grid-cols-4">
+            <OnOffButton
+              label="Hidden fixing"
+              on={draft.hiddenFixing}
+              onChange={setHiddenFixing}
+              testId="profile-hidden-fixing"
+              hint="On: first full sheet at one end, one direction, no back-lay."
+            />
+            <Field label="Lay rule" hint="Follows the hidden fixing switch.">
+              <Select
+                data-testid="profile-lay-rule"
+                value={draft.hiddenFixing ? 'hidden_fixing' : 'long_run'}
+                onChange={(e) => setHiddenFixing(e.target.value === 'hidden_fixing')}
+              >
+                <option value="long_run">Long-run</option>
+                <option value="hidden_fixing">Hidden-fixing</option>
+              </Select>
             </Field>
-            <Field label="Batten width (mm)">
-              <input
+            <OnOffButton
+              label="Back-lay allowed"
+              on={!draft.hiddenFixing && draft.backLayAllowed}
+              disabled={draft.hiddenFixing}
+              onChange={(on) => updateDraft({ backLayAllowed: on })}
+              testId="profile-back-lay"
+              hint={draft.hiddenFixing ? 'Always off for hidden fixing.' : 'Back-lay from a full sheet.'}
+            />
+            <OnOffButton
+              label="180° turn allowed"
+              on={draft.turn180Allowed && !draft.hiddenFixing}
+              disabled={draft.hiddenFixing}
+              onChange={(on) => updateDraft({ turn180Allowed: on })}
+              testId="profile-turn-180"
+              hint={draft.hiddenFixing ? 'Always off for hidden fixing.' : 'Turn a remnant end for end.'}
+            />
+            <Field label="Kerf per cut (mm)">
+              <Input
                 type="number"
-                className={inputClass}
-                value={draft.battenWidthMm}
-                onChange={(e) => updateDraft({ battenWidthMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Batten depth (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.battenDepthMm}
-                onChange={(e) => updateDraft({ battenDepthMm: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Batten centres (mm)">
-              <input
-                type="number"
-                className={inputClass}
-                value={draft.battenCentresMm}
-                onChange={(e) => updateDraft({ battenCentresMm: Number(e.target.value) })}
-              />
-            </Field>
-
-            <Field label="Fixings per m²">
-              <input
-                type="number"
+                inputMode="decimal"
                 step="0.1"
-                className={inputClass}
-                value={draft.fixingsPerM2}
-                onChange={(e) => updateDraft({ fixingsPerM2: Number(e.target.value) })}
+                data-testid="profile-kerf"
+                value={draft.kerfMm}
+                onChange={(e) => updateDraft({ kerfMm: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Batten rate per lm (NZD)">
-              <input
+            <Field label="Minimum keep length (mm)">
+              <Input
                 type="number"
-                step="0.01"
-                className={inputClass}
-                value={draft.battenRatePerLm}
-                onChange={(e) => updateDraft({ battenRatePerLm: Number(e.target.value) })}
+                inputMode="decimal"
+                data-testid="profile-min-keep-length"
+                value={draft.minKeepLengthMm}
+                onChange={(e) => updateDraft({ minKeepLengthMm: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Cavity rate per m² (NZD)">
-              <input
+            <Field label="Minimum keep width (mm)">
+              <Input
                 type="number"
-                step="0.01"
-                className={inputClass}
-                value={draft.cavityRatePerM2}
-                onChange={(e) => updateDraft({ cavityRatePerM2: Number(e.target.value) })}
+                inputMode="decimal"
+                data-testid="profile-min-keep-width"
+                value={draft.minKeepWidthMm}
+                onChange={(e) => updateDraft({ minKeepWidthMm: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Waste allowance (%)">
-              <input
-                type="number"
-                step="0.5"
-                className={inputClass}
-                value={draft.wasteAllowancePercent}
-                onChange={(e) => updateDraft({ wasteAllowancePercent: Number(e.target.value) })}
-              />
+            <Field label="Price book links">
+              <div className="rounded-md border border-line-strong bg-surface p-2">
+                {priceBook.length === 0 ? (
+                  <p className="text-xs text-muted">No price book rows yet.</p>
+                ) : (
+                  <div className="max-h-36 space-y-1 overflow-y-auto" data-testid="profile-price-links">
+                    {priceBook.map((item) => {
+                      const linked = (draft.priceBookItemIds || []).includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            const curr = draft.priceBookItemIds || [];
+                            updateDraft({
+                              priceBookItemIds: linked
+                                ? curr.filter((id) => id !== item.id)
+                                : [...curr, item.id]
+                            });
+                          }}
+                          className={cn(
+                            'flex min-h-[36px] w-full items-center gap-2 rounded border px-2 py-1 text-left text-xs',
+                            linked
+                              ? 'border-cobalt bg-cobalt-tint text-ink'
+                              : 'border-line bg-surface text-ink-2 hover:bg-raised'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border',
+                              linked ? 'border-cobalt bg-cobalt text-white' : 'border-line-strong'
+                            )}
+                          >
+                            {linked ? <Check className="h-3 w-3" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">
+                            {item.name}
+                            {item.supplier ? ` · ${item.supplier}` : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="mt-1 text-[11px] text-muted">
+                  {linkedCount(draft)} linked. Tap to link or unlink a price book row.
+                </p>
+              </div>
             </Field>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
-              <input
-                type="checkbox"
-                checked={draft.underlay !== false}
-                onChange={(e) => updateDraft({ underlay: e.target.checked })}
-                className="accent-sky-600"
-              />
-              Underlay behind this cladding
-            </label>
-            <button
-              type="button"
-              onClick={saveDraft}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
+          <div className="mt-3">
+            <Button variant="secondary" size="sm" onClick={() => setShowMore((v) => !v)}>
+              {showMore ? 'Hide wall and quote details' : 'More wall and quote details'}
+            </Button>
+          </div>
+
+          {showMore ? (
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Category">
+                <Select
+                  value={draft.category}
+                  onChange={(e) => updateDraft({ category: e.target.value as WallProfileCategory })}
+                >
+                  {WALL_PROFILE_CATEGORY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {WALL_PROFILE_CATEGORY_LABELS[c]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Wall direction">
+                <Select
+                  value={draft.direction}
+                  onChange={(e) =>
+                    updateDraft({ direction: e.target.value === 'vertical' ? 'vertical' : 'horizontal' })
+                  }
+                >
+                  <option value="horizontal">Horizontal</option>
+                  <option value="vertical">Vertical</option>
+                </Select>
+              </Field>
+              <Field label="Thickness (mm)">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={draft.sheetThicknessMm}
+                  onChange={(e) => updateDraft({ sheetThicknessMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Course height (mm)">
+                <Input
+                  type="number"
+                  value={draft.courseHeightMm}
+                  onChange={(e) => updateDraft({ courseHeightMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="End lap (mm)">
+                <Input
+                  type="number"
+                  value={draft.endLapMm}
+                  onChange={(e) => updateDraft({ endLapMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Rib height (mm)">
+                <Input
+                  type="number"
+                  value={draft.ribHeightMm}
+                  onChange={(e) => updateDraft({ ribHeightMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Rib centres (mm)">
+                <Input
+                  type="number"
+                  value={draft.ribCentresMm}
+                  onChange={(e) => updateDraft({ ribCentresMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Finish">
+                <Select
+                  value={draft.finish}
+                  onChange={(e) => updateDraft({ finish: e.target.value as WallProfileFinish })}
+                >
+                  {WALL_PROFILE_FINISH_OPTIONS.map((f) => (
+                    <option key={f} value={f}>
+                      {WALL_PROFILE_FINISH_LABELS[f]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Price per lm (NZD)">
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={draft.pricePerLm}
+                  onChange={(e) => updateDraft({ pricePerLm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Flashing per lm (NZD)">
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={draft.flashingRatePerLm}
+                  onChange={(e) => updateDraft({ flashingRatePerLm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Batten rate per lm (NZD)">
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={draft.battenRatePerLm}
+                  onChange={(e) => updateDraft({ battenRatePerLm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Cavity rate per m² (NZD)">
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={draft.cavityRatePerM2}
+                  onChange={(e) => updateDraft({ cavityRatePerM2: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Cavity depth (mm)">
+                <Input
+                  type="number"
+                  value={draft.cavityDepthMm}
+                  onChange={(e) => updateDraft({ cavityDepthMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Batten width (mm)">
+                <Input
+                  type="number"
+                  value={draft.battenWidthMm}
+                  onChange={(e) => updateDraft({ battenWidthMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Batten depth (mm)">
+                <Input
+                  type="number"
+                  value={draft.battenDepthMm}
+                  onChange={(e) => updateDraft({ battenDepthMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Batten centres (mm)">
+                <Input
+                  type="number"
+                  value={draft.battenCentresMm}
+                  onChange={(e) => updateDraft({ battenCentresMm: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Fixings per m²">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={draft.fixingsPerM2}
+                  onChange={(e) => updateDraft({ fixingsPerM2: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Waste allowance (%)">
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={draft.wasteAllowancePercent}
+                  onChange={(e) => updateDraft({ wasteAllowancePercent: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label="Underlay">
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={draft.underlay !== false ? 'primary' : 'secondary'}
+                    onClick={() => updateDraft({ underlay: true })}
+                  >
+                    On
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={draft.underlay === false ? 'primary' : 'secondary'}
+                    onClick={() => updateDraft({ underlay: false })}
+                  >
+                    Off
+                  </Button>
+                </div>
+              </Field>
+              <Field label="Notes" className="sm:col-span-2 lg:col-span-4">
+                <Textarea
+                  rows={2}
+                  value={draft.note || ''}
+                  onChange={(e) => updateDraft({ note: e.target.value })}
+                  placeholder="Anything the team should know about this profile."
+                  className="min-h-[64px]"
+                />
+              </Field>
+            </div>
+          ) : null}
+
+          {formError ? (
+            <p className="mt-3 text-xs font-semibold text-danger" role="alert" data-testid="profile-form-error">
+              {formError}
+            </p>
+          ) : null}
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="primary" onClick={saveDraft} data-testid="save-profile">
+              <Check className="h-4 w-4" />
               Save profile
-            </button>
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setDraft(null);
+                setFormError('');
+              }}
+            >
+              Cancel
+            </Button>
           </div>
-        </div>
-      )}
+        </Card>
+      ) : null}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="text-left px-3 py-2">Profile</th>
-              <th className="text-left px-3 py-2">Category</th>
-              <th className="text-right px-3 py-2">Cover</th>
-              <th className="text-right px-3 py-2">Thickness</th>
-              <th className="text-left px-3 py-2">Finish / colour</th>
-              <th className="text-right px-3 py-2">Stock</th>
-              <th className="text-right px-3 py-2">$/lm</th>
-              <th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {profiles.map((p) => (
-              <tr key={p.id} className={editingId === p.id ? 'bg-sky-50' : ''}>
-                <td className="px-3 py-2">
-                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                    <span
-                      className="inline-block w-3 h-3 rounded-sm border border-slate-300"
-                      style={{ backgroundColor: p.colourHex }}
-                    />
-                    {p.name}
-                    {p.isSample && (
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1">
-                        sample
-                      </span>
-                    )}
+      {/* Suppliers with their profiles */}
+      <div className="space-y-3">
+        {groups.map((group) => {
+          const sup = group.supplier;
+          const key = sup?.id || 'unassigned';
+          return (
+            <Card key={key} data-testid={`supplier-group-${key}`}>
+              <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-sm font-semibold text-ink">
+                      {sup?.name || 'Unassigned profiles'}
+                    </h3>
+                    {sup?.isDefault ? <StatusChip tone="neutral">starter</StatusChip> : null}
+                    <span className="text-xs text-muted">
+                      {group.profiles.length} profile{group.profiles.length === 1 ? '' : 's'}
+                    </span>
                   </div>
-                  <div className="text-[11px] text-slate-500">{p.supplier || 'No supplier'}</div>
-                </td>
-                <td className="px-3 py-2 text-slate-700">
-                  {WALL_PROFILE_CATEGORY_LABELS[p.category]}
-                  <div className="text-[11px] text-slate-400">{p.direction}</div>
-                </td>
-                <td className="px-3 py-2 text-right font-mono">{p.coverWidthMm}</td>
-                <td className="px-3 py-2 text-right font-mono">{p.sheetThicknessMm}</td>
-                <td className="px-3 py-2 text-slate-700">
-                  {WALL_PROFILE_FINISH_LABELS[p.finish]} · {p.colourName}
-                </td>
-                <td className="px-3 py-2 text-right font-mono">
-                  {p.stockLengthsMm.join(' / ')}
-                </td>
-                <td className="px-3 py-2 text-right font-mono">{p.pricePerLm.toFixed(2)}</td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center justify-end gap-1">
-                    {canEdit && (
+                  {sup ? (
+                    <p className="mt-1 break-words text-xs leading-5 text-muted">
+                      {[sup.contactName, sup.phone, sup.email, sup.address]
+                        .filter(Boolean)
+                        .join(' · ') || 'No contact details yet.'}
+                      {sup.notes ? ` — ${sup.notes}` : ''}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">
+                      These profiles have no supplier. Edit a profile to pick one.
+                    </p>
+                  )}
+                </div>
+                {canEdit ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {sup ? (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(p)}
-                          title="Edit profile"
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => startEditSupplier(sup)}
+                          data-testid={`edit-supplier-${sup.id}`}
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeProfile(p)}
-                          title="Remove profile"
-                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 text-rose-600 cursor-pointer"
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit supplier
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => startNewProfile(sup)}
+                          data-testid={`add-profile-${sup.id}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add profile
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => removeSupplier(sup)}
+                          aria-label={`Remove supplier ${sup.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </>
-                    )}
+                    ) : null}
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                ) : null}
+              </div>
+
+              {group.profiles.length === 0 ? (
+                <p className="pt-3 text-xs text-muted">
+                  No profiles under this supplier yet. Use Add profile.
+                </p>
+              ) : (
+                <div className="divide-y divide-line">
+                  {group.profiles.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-col gap-2 pt-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-testid={`profile-row-${p.id}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-line-strong"
+                            style={{ backgroundColor: p.colourHex }}
+                          />
+                          <span className="text-sm font-semibold text-ink">{p.name}</span>
+                          {p.isDefault ? <StatusChip tone="neutral">default</StatusChip> : null}
+                          {p.isSample ? <StatusChip tone="due">sample</StatusChip> : null}
+                          <StatusChip tone="neutral">
+                            {PROFILE_APPLICATION_LABELS[p.application]}
+                          </StatusChip>
+                          {p.hiddenFixing ? (
+                            <StatusChip tone="info">hidden fixing</StatusChip>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 break-words text-xs leading-5 text-muted">
+                          Cover {p.coverWidthMm} mm · kerf {p.kerfMm} mm · min keep {p.minKeepLengthMm} ×{' '}
+                          {p.minKeepWidthMm} mm ·{' '}
+                          {p.stockLengthsMm.length > 0
+                            ? `stock ${p.stockLengthsMm.join(' / ')} mm`
+                            : 'cut to length'}{' '}
+                          · {p.colourName} ·{' '}
+                          {p.hiddenFixing
+                            ? 'hidden fixing, no back-lay'
+                            : p.backLayAllowed
+                            ? 'back-lay allowed'
+                            : 'no back-lay'}
+                          {p.turn180Allowed ? ' · 180° turn allowed' : ''}
+                          {linkedCount(p) > 0 ? ` · ${linkedCount(p)} price book link${linkedCount(p) === 1 ? '' : 's'}` : ''}
+                        </p>
+                      </div>
+                      {canEdit ? (
+                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => startEditProfile(p)}
+                            data-testid={`edit-profile-${p.id}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                          {confirmRemoveId === p.id ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => removeProfile(p)}
+                                data-testid={`confirm-remove-${p.id}`}
+                              >
+                                Remove
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setConfirmRemoveId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={p.isDefault}
+                              title={
+                                p.isDefault
+                                  ? 'Default profiles stay in the library. Edit it instead.'
+                                  : 'Remove profile'
+                              }
+                              onClick={() => setConfirmRemoveId(p.id)}
+                              data-testid={`remove-profile-${p.id}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Import supplier price file (CSV)</h3>
-            <p className="text-[11px] text-slate-500">
-              Nothing saves until you check the preview and press Import. Unknown column names are
-              matched where possible, and bad rows are listed with a reason.
-            </p>
-          </div>
-          {canEdit && (
-            <label className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer hover:bg-slate-50">
-              <FileUp className="w-3.5 h-3.5" />
-              Choose CSV
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,text/csv,text/plain"
-                className="hidden"
-                onChange={(e) => void handleFile(e.target.files?.[0] || null)}
-              />
-            </label>
-          )}
-        </div>
+      {/* CSV import */}
+      <Card data-testid="profile-csv-import">
+        <CardHeader
+          title="Import supplier profiles (CSV)"
+          meta="Download the template, fill your rows, preview here, then import. Bad rows stay out and keep a plain reason."
+          action={
+            canEdit ? (
+              <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:h-8">
+                <FileUp className="h-3.5 w-3.5" />
+                Choose CSV
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".csv,text/csv,text/plain"
+                  className="hidden"
+                  data-testid="csv-file"
+                  onChange={(e) => void handleFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            ) : null
+          }
+        />
 
-        {canEdit && (
-          <textarea
-            value={importText}
-            onChange={(e) => handleCsvText(e.target.value)}
-            placeholder="Or paste CSV rows here to preview them."
-            className="w-full h-24 bg-slate-50 border border-slate-300 rounded-lg p-2 text-[11px] font-mono text-slate-800"
-          />
-        )}
+        {canEdit ? (
+          <Field label="Or paste CSV rows" hint="Header row plus one profile per line. Preview shows every row before anything saves.">
+            <Textarea
+              value={importText}
+              data-testid="csv-text"
+              onChange={(e) => handleCsvText(e.target.value)}
+              placeholder="name,supplier,cover_width_mm,stock_lengths_mm,kerf_mm,hidden_fixing,roof_family"
+              className="min-h-[96px] font-mono text-xs"
+            />
+          </Field>
+        ) : null}
 
-        {preview && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-              <span className="text-emerald-700">{preview.okCount} ready</span>
-              <span className="text-amber-700">{preview.warningCount} with warnings</span>
-              <span className="text-rose-700">{preview.errorCount} cannot import</span>
-              <span className="text-slate-500">
+        {preview ? (
+          <div className="mt-3 space-y-2" data-testid="csv-preview">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <StatusChip tone="done">{preview.okCount} ready</StatusChip>
+              <StatusChip tone="due">{preview.warningCount} with warnings</StatusChip>
+              <StatusChip tone="blocked">{preview.errorCount} cannot import</StatusChip>
+              <span className="text-muted">
                 Columns found: {preview.headersFound.join(', ') || 'none'}
               </span>
             </div>
-            {preview.missingColumns.length > 0 && (
-              <p className="text-[11px] font-bold text-rose-700">
+            {preview.missingColumns.length > 0 ? (
+              <p className="text-xs font-semibold text-danger">
                 Missing required columns: {preview.missingColumns.join(', ')}
               </p>
-            )}
-            <div className="max-h-64 overflow-auto border border-slate-200 rounded-lg">
-              <table className="w-full text-[11px]">
-                <thead className="bg-slate-50 text-slate-500 uppercase">
-                  <tr>
-                    <th className="text-left px-2 py-1">Line</th>
-                    <th className="text-left px-2 py-1">Profile</th>
-                    <th className="text-left px-2 py-1">Cover</th>
-                    <th className="text-left px-2 py-1">Finish</th>
-                    <th className="text-left px-2 py-1">$/lm</th>
-                    <th className="text-left px-2 py-1">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {preview.rows.map((row) => (
-                    <tr key={`pv-${row.line}`}>
-                      <td className="px-2 py-1 font-mono">{row.line}</td>
-                      <td className="px-2 py-1 font-semibold text-slate-800">{row.name}</td>
-                      <td className="px-2 py-1 font-mono">
-                        {row.profile?.coverWidthMm ?? '—'}
-                      </td>
-                      <td className="px-2 py-1">
-                        {row.profile ? WALL_PROFILE_FINISH_LABELS[row.profile.finish] : '—'}
-                      </td>
-                      <td className="px-2 py-1 font-mono">
-                        {row.profile ? row.profile.pricePerLm.toFixed(2) : '—'}
-                      </td>
-                      <td className="px-2 py-1">
-                        <span
-                          className={
-                            row.status === 'ok'
-                              ? 'text-emerald-700 font-bold'
-                              : row.status === 'warning'
-                              ? 'text-amber-700 font-bold'
-                              : 'text-rose-700 font-bold'
-                          }
-                        >
-                          {row.status}
-                        </span>
-                        {row.messages.length > 0 && (
-                          <span className="text-slate-500"> · {row.messages.join(' ')}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {canEdit && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={confirmImport}
-                  disabled={preview.rows.every((r) => r.status === 'error')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            ) : null}
+            <div className="space-y-1.5">
+              {preview.rows.map((row) => (
+                <div
+                  key={`pv-${row.line}`}
+                  className={cn(
+                    'rounded-md border px-2.5 py-2 text-xs',
+                    row.status === 'ok'
+                      ? 'border-line bg-raised'
+                      : row.status === 'warning'
+                      ? 'border-warning/40 bg-raised'
+                      : 'border-danger/40 bg-danger-tint/40'
+                  )}
+                  data-testid={`csv-row-${row.line}`}
                 >
-                  <Check className="w-3.5 h-3.5" />
-                  Import {preview.okCount + preview.warningCount} rows
-                </button>
-                <button
-                  type="button"
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-muted">Line {row.line}</span>
+                    <span className="font-semibold text-ink">{row.name}</span>
+                    <StatusChip
+                      tone={
+                        row.status === 'ok' ? 'done' : row.status === 'warning' ? 'due' : 'blocked'
+                      }
+                    >
+                      {row.status === 'ok' ? 'ready' : row.status === 'warning' ? 'warning' : 'error'}
+                    </StatusChip>
+                    {row.profile ? (
+                      <span className="text-muted">
+                        Cover {row.profile.coverWidthMm} mm ·{' '}
+                        {row.profile.hiddenFixing ? 'hidden fixing' : 'long-run'} ·{' '}
+                        {row.profile.stockLengthsMm.length > 0
+                          ? `stock ${row.profile.stockLengthsMm.join(' / ')} mm`
+                          : 'cut to length'}
+                      </span>
+                    ) : null}
+                  </div>
+                  {row.messages.length > 0 ? (
+                    <ul className="mt-1 space-y-0.5 text-xs leading-4 text-ink-2">
+                      {row.messages.map((m, i) => (
+                        <li key={i}>{m}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            {canEdit ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  onClick={confirmImport}
+                  disabled={importableCount === 0}
+                  data-testid="csv-import-confirm"
+                >
+                  <Check className="h-4 w-4" />
+                  Import {importableCount} profile{importableCount === 1 ? '' : 's'}
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setPreview(null);
                     setImportText('');
+                    if (fileRef.current) fileRef.current.value = '';
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
-            )}
+            ) : null}
           </div>
-        )}
-      </div>
+        ) : null}
+      </Card>
     </div>
   );
 };

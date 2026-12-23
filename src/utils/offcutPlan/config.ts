@@ -32,14 +32,14 @@ export const DEFAULT_OFFCUT_CONFIG: OffcutConfig = {
   endLapMm: 150,
   overhangMm: 50,
   profiles: {
-    corrugate_762: { layRule: 'long_run', symmetric: true, stockLengthsMm: [] },
-    corrugate: { layRule: 'long_run', symmetric: true, stockLengthsMm: [] },
-    trapezoidal_5rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
-    trapezoidal: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
-    commercial_6rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
-    trimdek_monodeck: { layRule: 'long_run', symmetric: false, stockLengthsMm: [] },
-    standing_seam: { layRule: 'hidden_fixing', symmetric: false, stockLengthsMm: [] },
-    '*': { layRule: 'long_run', symmetric: false, stockLengthsMm: [] }
+    corrugate_762: { layRule: 'long_run', symmetric: true, stockLengthsMm: [], backLayAllowed: true },
+    corrugate: { layRule: 'long_run', symmetric: true, stockLengthsMm: [], backLayAllowed: true },
+    trapezoidal_5rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [], backLayAllowed: true },
+    trapezoidal: { layRule: 'long_run', symmetric: false, stockLengthsMm: [], backLayAllowed: true },
+    commercial_6rib: { layRule: 'long_run', symmetric: false, stockLengthsMm: [], backLayAllowed: true },
+    trimdek_monodeck: { layRule: 'long_run', symmetric: false, stockLengthsMm: [], backLayAllowed: true },
+    standing_seam: { layRule: 'hidden_fixing', symmetric: false, stockLengthsMm: [], backLayAllowed: false },
+    '*': { layRule: 'long_run', symmetric: false, stockLengthsMm: [], backLayAllowed: true }
   }
 };
 
@@ -59,11 +59,12 @@ function cleanStockLengths(value: unknown): number[] {
 
 function cleanProfileRule(raw: unknown, base: OffcutProfileRule): OffcutProfileRule {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<OffcutProfileRule>;
+  const layRule =
+    src.layRule === 'hidden_fixing' || src.layRule === 'long_run'
+      ? src.layRule
+      : base.layRule || 'long_run';
   const rule: OffcutProfileRule = {
-    layRule:
-      src.layRule === 'hidden_fixing' || src.layRule === 'long_run'
-        ? src.layRule
-        : base.layRule || 'long_run',
+    layRule,
     symmetric: typeof src.symmetric === 'boolean' ? src.symmetric : base.symmetric,
     stockLengthsMm: Array.isArray(src.stockLengthsMm)
       ? cleanStockLengths(src.stockLengthsMm)
@@ -71,6 +72,18 @@ function cleanProfileRule(raw: unknown, base: OffcutProfileRule): OffcutProfileR
   };
   const lap = src.lapEdgeMm === undefined || src.lapEdgeMm === null ? base.lapEdgeMm : clampNumber(src.lapEdgeMm, base.lapEdgeMm ?? 0, 0, 600);
   if (lap !== undefined) rule.lapEdgeMm = lap;
+  const backLay = layRule === 'hidden_fixing'
+    ? false
+    : typeof src.backLayAllowed === 'boolean'
+    ? src.backLayAllowed
+    : base.backLayAllowed;
+  if (backLay !== undefined) rule.backLayAllowed = backLay;
+  if (src.kerfMm !== undefined) rule.kerfMm = Math.round(clampNumber(src.kerfMm, 0, 0, 30) * 10) / 10;
+  else if (base.kerfMm !== undefined) rule.kerfMm = base.kerfMm;
+  if (src.minKeepLengthMm !== undefined) rule.minKeepLengthMm = Math.round(clampNumber(src.minKeepLengthMm, 300, 0, 2000));
+  else if (base.minKeepLengthMm !== undefined) rule.minKeepLengthMm = base.minKeepLengthMm;
+  if (src.minKeepWidthMm !== undefined) rule.minKeepWidthMm = Math.round(clampNumber(src.minKeepWidthMm, 300, 0, 2000));
+  else if (base.minKeepWidthMm !== undefined) rule.minKeepWidthMm = base.minKeepWidthMm;
   return rule;
 }
 
@@ -91,10 +104,23 @@ export function normalizeOffcutConfig(raw?: unknown): OffcutConfig {
     src.priority === 'site_first' || src.priority === 'offcuts_first'
       ? src.priority
       : DEFAULT_OFFCUT_CONFIG.priority;
+  const minKeepMm = Math.round(clampNumber(src.minKeepMm, DEFAULT_OFFCUT_CONFIG.minKeepMm, 0, 2000));
+  // Separate length/width limits are only stored when set (for example by a profile).
+  // Otherwise both follow minKeepMm so the single company setting keeps working.
+  const minKeepLengthMm =
+    src.minKeepLengthMm !== undefined
+      ? Math.round(clampNumber(src.minKeepLengthMm, minKeepMm, 0, 2000))
+      : undefined;
+  const minKeepWidthMm =
+    src.minKeepWidthMm !== undefined
+      ? Math.round(clampNumber(src.minKeepWidthMm, minKeepMm, 0, 2000))
+      : undefined;
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_OFFCUT_CONFIG.enabled,
     priority,
-    minKeepMm: Math.round(clampNumber(src.minKeepMm, DEFAULT_OFFCUT_CONFIG.minKeepMm, 0, 2000)),
+    minKeepMm,
+    ...(minKeepLengthMm !== undefined ? { minKeepLengthMm } : {}),
+    ...(minKeepWidthMm !== undefined ? { minKeepWidthMm } : {}),
     kerfMm: Math.round(clampNumber(src.kerfMm, DEFAULT_OFFCUT_CONFIG.kerfMm, 0, 30) * 10) / 10,
     endLapMm: Math.round(clampNumber(src.endLapMm, DEFAULT_OFFCUT_CONFIG.endLapMm, 0, 600)),
     overhangMm: Math.round(clampNumber(src.overhangMm, DEFAULT_OFFCUT_CONFIG.overhangMm, 0, 300)),
@@ -171,10 +197,17 @@ export function resolveLayRule(config: OffcutConfig, profileKey?: string): Offcu
 }
 
 /** Plain statement of the profile lay rule for the plan. */
-export function describeLayRule(layRule: OffcutLayRule, profileKey?: string): string {
+export function describeLayRule(
+  layRule: OffcutLayRule,
+  profileKey?: string,
+  backLayAllowed?: boolean
+): string {
   const key = profileKey || 'profile';
   if (layRule === 'hidden_fixing') {
     return `Hidden-fixing profile ${key}: start at the first sheet on one end and lay one direction across the face. The first sheet sets the line for the whole face. Mid-face starts and back-lay are refused.`;
+  }
+  if (backLayAllowed === false) {
+    return `Long-run profile ${key}: back-lay from a full sheet is switched off for this profile. Start at one end and lay one direction across the face.`;
   }
   return `Long-run profile ${key}: back-lay from a full sheet part way along the face is allowed. Lay one direction across the face from the chosen start.`;
 }
@@ -183,10 +216,19 @@ export function describeLayRule(layRule: OffcutLayRule, profileKey?: string): st
 export function validateLayAttempt(
   layRule: OffcutLayRule,
   attempt: OffcutLayAttempt | undefined,
-  profileKey?: string
+  profileKey?: string,
+  backLayAllowed?: boolean
 ): { allowed: boolean; warning?: string } {
   if (!attempt || attempt === 'first_sheet') return { allowed: true };
-  if (layRule === 'long_run') return { allowed: true };
+  if (layRule === 'long_run') {
+    if (attempt === 'back_lay' && backLayAllowed === false) {
+      return {
+        allowed: false,
+        warning: `Long-run profile ${profileKey || 'profile'}: refused back-lay. Back-lay is switched off for this profile. Start at the first sheet on one end and lay one direction.`
+      };
+    }
+    return { allowed: true };
+  }
   const what = attempt === 'back_lay' ? 'back-lay' : 'mid-face start';
   return {
     allowed: false,

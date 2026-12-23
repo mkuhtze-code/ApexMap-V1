@@ -45,8 +45,14 @@ assert.deepEqual(INITIAL_SITE_INSPECTIONS.map((i) => i.id), ['insp-1'], 'Real in
 assert.deepEqual(INITIAL_TEAM_MEMBERS.map((m) => m.id), ['team-1'], 'Only the real team member stays');
 assert.deepEqual(
   createDefaultWallProfiles().map((p) => p.id),
-  ['wp-nz-weatherboard-150', 'wp-sample-tray-corrugate-762'],
-  'Only the default weatherboard and the demo tray profile stay'
+  [
+    'wp-nz-weatherboard-150',
+    'wp-sample-tray-corrugate-762',
+    'rp-default-corrugate',
+    'rp-default-standing-seam',
+    'rp-default-trapezoidal'
+  ],
+  'Existing defaults stay and the three roof starter profiles are added'
 );
 
 // 2. One-time browser cleanup keeps real and unknown rows, removes known sample IDs.

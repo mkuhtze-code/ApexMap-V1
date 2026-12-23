@@ -46,10 +46,18 @@ export interface OffcutProfileRule {
   layRule?: OffcutLayRule;
   /** True when a remnant may be turned 180 degrees (for example corrugate). */
   symmetric?: boolean;
-  /** Stock lengths this profile is bought or formed in. Empty = form to cut length. */
+  /** Stock or coil lengths this profile is bought or formed in. Empty = form to cut length. */
   stockLengthsMm?: number[];
   /** Optional lap edge for this profile. Defaults to the face lap edge. */
   lapEdgeMm?: number;
+  /** Whether back-lay from a full sheet is allowed. Hidden fixing is always false. */
+  backLayAllowed?: boolean;
+  /** Saw or shear kerf per cut for this profile, mm. */
+  kerfMm?: number;
+  /** Smallest kept offcut length for this profile, mm. */
+  minKeepLengthMm?: number;
+  /** Smallest kept offcut width for this profile, mm. */
+  minKeepWidthMm?: number;
 }
 
 export interface OffcutConfig {
@@ -59,6 +67,10 @@ export interface OffcutConfig {
   priority: OffcutPriority;
   /** Smallest remnant kept for reuse (mm) in both length and width. Default 300 mm. */
   minKeepMm: number;
+  /** Smallest kept length, mm. Falls back to minKeepMm when not set. */
+  minKeepLengthMm?: number;
+  /** Smallest kept width, mm. Falls back to minKeepMm when not set. */
+  minKeepWidthMm?: number;
   /** Saw or shear kerf per cut (mm). */
   kerfMm: number;
   /** Default end lap (mm) used when a sheet spec has no lap. */

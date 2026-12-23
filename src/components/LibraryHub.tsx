@@ -45,7 +45,7 @@ interface Props {
 
 const SECTIONS: { key: LibrarySubTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { key: 'catalogue', label: 'Price Book', icon: BookOpen },
-  { key: 'wall_profiles', label: 'Wall Profiles', icon: Layers },
+  { key: 'wall_profiles', label: 'Suppliers & Profiles', icon: Layers },
   { key: 'flashing_library', label: 'Flashing Workshop', icon: PenTool },
   { key: 'flashing_orders', label: 'Flashing Orders', icon: ClipboardList },
   { key: 'inventory', label: 'Inventory & Coils', icon: Boxes },
@@ -101,7 +101,7 @@ export const LibraryHub: React.FC<Props> = ({
               Library &amp; Setup
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Master pricing rates, custom flashing profiles, coil stock, and client email templates.
+              Master pricing rates, suppliers and profiles, flashing library, coil stock, and client email templates.
             </p>
           </div>
         </div>

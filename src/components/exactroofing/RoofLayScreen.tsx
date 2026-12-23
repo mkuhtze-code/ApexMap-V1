@@ -7,6 +7,8 @@ import {
 } from '../../utils/offcutPlan/offcutSections';
 import { resolveProfileRule } from '../../utils/offcutPlan/config';
 import { getCachedOffcutConfig } from '../../utils/offcutPlan/settings';
+import type { WallProfile } from '../../types/wallProfiles';
+import { describeProfileLayRule, offcutRuleForProfile } from '../../utils/offcutProfileRuntime';
 import { findLongestFacePlane } from '../../utils/exactRoofingEngine';
 import { Button, Card, CardHeader, Field, PageHeader, Textarea, cn } from '../../ui/primitives';
 import { OffcutSectionList } from './OffcutSectionList';
@@ -16,6 +18,8 @@ interface RoofLayScreenProps {
   planes: RoofPlane[];
   siteOverride?: OffcutSiteOverride;
   profileKey: string;
+  /** Active supplier library profile for this job. Drives the values shown here. */
+  profile?: WallProfile | null;
   layoutComputing?: boolean;
   projectTitle?: string;
   siteAddress?: string;
@@ -48,6 +52,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
   planes,
   siteOverride,
   profileKey,
+  profile,
   layoutComputing = false,
   projectTitle,
   siteAddress,
@@ -63,14 +68,19 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
   );
   const offcutConfig = useMemo(() => getCachedOffcutConfig(), []);
   const profileRule = useMemo(
-    () => resolveProfileRule(offcutConfig, profileKey),
-    [offcutConfig, profileKey]
+    () => (profile ? offcutRuleForProfile(profile) : resolveProfileRule(offcutConfig, profileKey)),
+    [profile, offcutConfig, profileKey]
   );
   const layDirectionAllowed = profileRule.symmetric === true;
+  const keepLengthMm =
+    profileRule.minKeepLengthMm ?? offcutConfig.minKeepLengthMm ?? offcutConfig.minKeepMm;
+  const keepWidthMm =
+    profileRule.minKeepWidthMm ?? offcutConfig.minKeepWidthMm ?? offcutConfig.minKeepMm;
+  const coverWidthMm = profile?.coverWidthMm ?? 762;
 
   const sections = useMemo(
-    () => buildOffcutSections(enginePlan, { planes: displayPlanes, coverWidthMm: 762 }),
-    [enginePlan, displayPlanes]
+    () => buildOffcutSections(enginePlan, { planes: displayPlanes, coverWidthMm }),
+    [enginePlan, displayPlanes, coverWidthMm]
   );
   const reusedSections = useMemo(
     () => sections.filter((s) => s.kind !== 'mother' && s.kind !== 'spare'),
@@ -231,12 +241,14 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
   const sectionPolygon = (section: OffcutPlanSection) => {
     if (section.planPolygon && section.planPolygon.length >= 3) return section.planPolygon;
     const plane = displayPlanes.find((p) => p.id === section.destinationFaceId);
-    return offcutSectionPlanPolygon(section, plane, 762);
+    return offcutSectionPlanPolygon(section, plane, coverWidthMm);
   };
 
   const ruleText =
     enginePlan?.layRuleReason ||
-    (profileRule.layRule === 'hidden_fixing'
+    (profile
+      ? describeProfileLayRule(profile)
+      : profileRule.layRule === 'hidden_fixing'
       ? `Hidden-fixing profile ${profileKey}: start at the first sheet on one end and lay one direction. Mid-face starts and back-lay are refused.`
       : `Long-run profile ${profileKey}: back-lay from a full sheet is allowed.`);
 
@@ -323,7 +335,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                     {enginePlan.keptSpareCount ?? enginePlan.keptOffcutCount}
                   </div>
                   <div className="text-xs text-muted">
-                    Scrap {enginePlan.scrapCount} · min keep {offcutConfig.minKeepMm} mm
+                    Scrap {enginePlan.scrapCount} · min keep {keepLengthMm} × {keepWidthMm} mm
                   </div>
                 </div>
                 <div className="rounded-md border border-line bg-raised p-2.5">
@@ -566,8 +578,8 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                       </div>
                       {!layDirectionAllowed ? (
                         <p className="mt-1.5 text-xs text-muted">
-                          Direction is fixed for this profile by its lap edge. Change the profile rule in
-                          Company settings if this sheet can lay either way.
+                          Direction is fixed for this profile. Turn on 180° turning in the profile under
+                          Suppliers &amp; Profiles if this sheet can lay either way.
                         </p>
                       ) : null}
                     </li>
@@ -578,6 +590,17 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                 className="mt-3 rounded-md border border-line bg-raised p-2.5 text-xs text-ink-2"
                 data-testid="roof-lay-profile-rule"
               >
+                {profile ? (
+                  <div className="mb-1 text-ink" data-testid="roof-lay-profile-values">
+                    <span className="font-semibold">{profile.name}</span>
+                    {profile.supplier ? ` · ${profile.supplier}` : ''} · cover {coverWidthMm} mm ·
+                    kerf {profileRule.kerfMm ?? offcutConfig.kerfMm} mm · min keep {keepLengthMm} ×{' '}
+                    {keepWidthMm} mm
+                    {profile.stockLengthsMm.length > 0
+                      ? ` · stock ${profile.stockLengthsMm.join(' / ')} mm`
+                      : ' · formed to cut length'}
+                  </div>
+                ) : null}
                 <span className="font-semibold text-ink">Profile lay rule ({profileKey}): </span>
                 {ruleText}
               </div>
@@ -740,7 +763,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
             <Card data-testid="roof-lay-spares">
               <CardHeader
                 title="Kept spares"
-                                  meta={`Offcuts at or above the ${offcutConfig.minKeepMm} mm minimum in length and width that are not used on this roof.`}
+                                  meta={`Offcuts at or above the ${keepLengthMm} mm length and ${keepWidthMm} mm width minimum that are not used on this roof.`}
               />
               {spareSections.length === 0 ? (
                 <p className="text-sm text-muted">No kept spares on this roof.</p>

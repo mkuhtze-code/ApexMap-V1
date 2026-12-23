@@ -111,10 +111,18 @@ export function buildRoofOffcutLayout(
   const profileKey = options.profileKey || 'corrugate_762';
   const rule = resolveProfileRule(options.config, profileKey);
   const layRule = rule.layRule === 'hidden_fixing' ? 'hidden_fixing' : 'long_run';
-  const layRuleReason = describeLayRule(layRule, profileKey);
-  const layCheck = validateLayAttempt(layRule, options.layAttempt, profileKey);
+  const backLayAllowed = layRule === 'hidden_fixing' ? false : rule.backLayAllowed !== false;
+  const layRuleReason = describeLayRule(layRule, profileKey, backLayAllowed);
+  const layCheck = validateLayAttempt(layRule, options.layAttempt, profileKey, backLayAllowed);
   const layWarnings = layCheck.warning ? [layCheck.warning] : [];
-  const overhangMm = options.config.overhangMm;
+  // The offcut pool uses the profile values on top of the company defaults.
+  const effectiveConfig: OffcutConfig = {
+    ...options.config,
+    kerfMm: rule.kerfMm ?? options.config.kerfMm,
+    minKeepLengthMm: rule.minKeepLengthMm ?? options.config.minKeepLengthMm ?? options.config.minKeepMm,
+    minKeepWidthMm: rule.minKeepWidthMm ?? options.config.minKeepWidthMm ?? options.config.minKeepMm
+  };
+  const overhangMm = effectiveConfig.overhangMm;
   const stockLengthsMm = rule.stockLengthsMm || [];
   const symmetric = rule.symmetric === true;
 
@@ -245,11 +253,11 @@ export function buildRoofOffcutLayout(
     });
   });
 
-  const priorityInfo = resolveOffcutPriority(options.config, options.siteOverride);
+  const priorityInfo = resolveOffcutPriority(effectiveConfig, options.siteOverride);
   const baseOptions = {
     coverWidthMm,
     maxLengthMm,
-    config: options.config,
+    config: effectiveConfig,
     profileKey: options.profileKey,
     materialKey: options.materialKey,
     stockLengthsMm,
@@ -571,7 +579,7 @@ export function buildRoofOffcutLayout(
       startSide: layDirection === 'LTR' ? 'left' : 'right',
       layRule,
       startAtFirstSheet: layRule === 'hidden_fixing',
-      backLayAllowed: layRule === 'long_run',
+      backLayAllowed,
       pieceCount: pieceCountByPlane.get(s.planeId) ?? s.sheetCount,
       entryHipFrom: entryLink?.sourceFaceCode,
       exitHipTo: exitLink?.targetFaceCode,

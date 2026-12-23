@@ -449,11 +449,29 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+/** Minimum kept length for this plan. Falls back to the shared minKeepMm. */
+export function keepLengthMm(cfg: OffcutConfig): number {
+  return cfg.minKeepLengthMm ?? cfg.minKeepMm;
+}
+
+/** Minimum kept width for this plan. Falls back to the shared minKeepMm. */
+export function keepWidthMm(cfg: OffcutConfig): number {
+  return cfg.minKeepWidthMm ?? cfg.minKeepMm;
+}
+
+function keepLimitText(cfg: OffcutConfig): string {
+  const length = keepLengthMm(cfg);
+  const width = keepWidthMm(cfg);
+  return length === width
+    ? `at or above the ${length} mm minimum`
+    : `at or above the ${length} mm length and ${width} mm width minimum`;
+}
+
 function isUsable(p: PiecePoly, cfg: OffcutConfig): boolean {
   const widthMm = p.u1 - p.u0;
   const lengthMm = pieceMaxThickness(p);
-  // The editable keep limit applies to both dimensions.
-  return widthMm >= cfg.minKeepMm - TOL && lengthMm >= cfg.minKeepMm - TOL;
+  // The editable keep limits apply to width and length separately.
+  return widthMm >= keepWidthMm(cfg) - TOL && lengthMm >= keepLengthMm(cfg) - TOL;
 }
 
 function roundNeedLength(
@@ -547,7 +565,7 @@ export function shortestNestLength(
         const rems = cutPiece(N, O, f, opts.config.kerfMm, W);
         // A fit in either the remnant or its 180 degree turn.
         const fitsAny = rems.some((R) => {
-          if (pieceMaxThickness(R) < Math.min(opts.config.minKeepMm, pieceExtent(M)) - TOL) return false;
+          if (pieceMaxThickness(R) < Math.min(keepLengthMm(opts.config), pieceExtent(M)) - TOL) return false;
           const variants: PiecePoly[] = [R];
           if (opts.symmetric) variants.push(rot180(R, W));
           return variants.some((V) => fitPiece(M, V) !== null);
@@ -731,8 +749,8 @@ export function planOffcuts(
           sourceHipRole: hipRole,
           sourceColIndex: need.colIndex,
           reason: fromPool
-            ? `Kept from reused offcut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, at or above the ${cfg.minKeepMm} mm minimum)`
-            : `Kept above cut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, at or above the ${cfg.minKeepMm} mm minimum)`
+            ? `Kept from reused offcut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, ${keepLimitText(cfg)})`
+            : `Kept above cut on ${faceCode} (${Math.round(widthMm)} x ${Math.round(lengthMm)} mm, ${keepLimitText(cfg)})`
         };
         offcuts.push(of);
         pool.push({
@@ -751,9 +769,9 @@ export function planOffcuts(
         });
       } else {
         const why =
-          widthMm < cfg.minKeepMm - TOL
-            ? `Scrap: piece is ${Math.round(widthMm)} mm wide, under the ${cfg.minKeepMm} mm minimum width`
-            : `Scrap: piece is ${Math.round(lengthMm)} mm long, under the ${cfg.minKeepMm} mm minimum length`;
+          widthMm < keepWidthMm(cfg) - TOL
+            ? `Scrap: piece is ${Math.round(widthMm)} mm wide, under the ${keepWidthMm(cfg)} mm minimum width`
+            : `Scrap: piece is ${Math.round(lengthMm)} mm long, under the ${keepLengthMm(cfg)} mm minimum length`;
         const of: OffcutPlanOffcut = {
           id: `offcut-${nextOffcutId++}`,
           outcome: 'scrap',
@@ -900,7 +918,7 @@ export function planOffcuts(
     const f = { ...f0, dv: pack === 'hi' ? f0.hi : f0.lo };
     const rems = cutPiece(N.polygon, O, f, cfg.kerfMm, W);
     return rems.some((R) => {
-      if (pieceMaxThickness(R) < Math.min(cfg.minKeepMm, pieceExtent(M.polygon)) - TOL) return false;
+      if (pieceMaxThickness(R) < Math.min(keepLengthMm(cfg), pieceExtent(M.polygon)) - TOL) return false;
       const variants: PiecePoly[] = [R];
       if (opts.symmetric) variants.push(rot180(R, W));
       for (const V of variants) {

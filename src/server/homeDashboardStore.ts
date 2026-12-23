@@ -9,7 +9,8 @@
 import type { CompanySettings } from '../lib/companySettings';
 import type { CrewRecord } from '../lib/teamTypes';
 import type { Project, ProjectVariation, Quote, QuoteStatus } from '../types/crm';
-import type { ClientQuoteRow, ProjectRow, QuoteMetaRow } from '../types/database';
+import type { ClientQuoteRow, JobQuoteVersionRow, ProjectRow, QuoteMetaRow } from '../types/database';
+import { mergeJobQuoteVersions } from '../lib/jobQuoteVersions';
 import type { ClientVariationView } from '../utils/variationPayload';
 import { collectStoredQuotes } from './quoteFactsBackfill';
 import { getServerSupabaseAdmin } from './serverSupabase';
@@ -304,29 +305,52 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
   if (!admin) return null;
   const loose = admin as unknown as { from: (table: string) => any };
 
-  const [projectsRes, metaRes, settingsRes, variationsRes, crewsRes, clientQuotesRes] =
-    await Promise.all([
-      admin.from('projects').select('*'),
-      admin.from('quotes_meta').select('*'),
-      admin.from('company_settings').select('*').eq('id', 'default').maybeSingle(),
-      loose
-        .from('client_variations')
-        .select('variation_id, payload, status, approved_at, declined_at, updated_at, superseded_at')
-        .limit(2000),
-      loose.from('crews').select('*'),
-      loose.from('client_quotes').select('quote_id, payload')
-    ]);
+  const [
+    projectsRes,
+    metaRes,
+    settingsRes,
+    variationsRes,
+    crewsRes,
+    clientQuotesRes,
+    quoteVersionsRes
+  ] = await Promise.all([
+    admin.from('projects').select('*'),
+    admin.from('quotes_meta').select('*'),
+    admin.from('company_settings').select('*').eq('id', 'default').maybeSingle(),
+    loose
+      .from('client_variations')
+      .select('variation_id, payload, status, approved_at, declined_at, updated_at, superseded_at')
+      .limit(2000),
+    loose.from('crews').select('*'),
+    loose.from('client_quotes').select('quote_id, payload'),
+    loose.from('job_quote_versions').select('*')
+  ]);
 
   if (projectsRes.error) {
     throw new Error('Saved jobs could not be loaded from the server.');
   }
 
   const projectRows = (projectsRes.data || []) as unknown as ProjectRow[];
+  const quoteVersionRows =
+    !quoteVersionsRes?.error && Array.isArray(quoteVersionsRes?.data)
+      ? (quoteVersionsRes.data as JobQuoteVersionRow[])
+      : [];
+  const versionRowsByJob = new Map<string, JobQuoteVersionRow[]>();
+  for (const versionRow of quoteVersionRows) {
+    const list = versionRowsByJob.get(versionRow.job_id) || [];
+    list.push(versionRow);
+    versionRowsByJob.set(versionRow.job_id, list);
+  }
   const embeddedQuotes: Quote[] = [];
-  let projects = projectRows.map((row) => {
+  let projects: Project[] = projectRows.map((row): Project => {
     const mapped = mapProjectRowForDashboard(row);
-    embeddedQuotes.push(...mapped.embeddedQuotes);
-    return mapped.project;
+    const resolved = mergeJobQuoteVersions(
+      row.id,
+      versionRowsByJob.get(row.id) || [],
+      mapped.embeddedQuotes
+    );
+    embeddedQuotes.push(...resolved.quotes);
+    return { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus };
   });
 
   if (!variationsRes?.error && Array.isArray(variationsRes?.data)) {
@@ -363,7 +387,7 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     !clientQuotesRes?.error && Array.isArray(clientQuotesRes?.data)
       ? (clientQuotesRes.data as ClientQuoteRow[])
       : [];
-  const storedQuotes = collectStoredQuotes(projectRows, clientQuoteRows);
+  const storedQuotes = collectStoredQuotes(projectRows, clientQuoteRows, embeddedQuotes);
 
   return {
     projects,

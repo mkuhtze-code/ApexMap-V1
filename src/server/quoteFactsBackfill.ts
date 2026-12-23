@@ -39,7 +39,8 @@ function hasCost(quote: Quote): boolean {
 /** Full quotes already stored in project metadata and published client quotes. */
 export function collectStoredQuotes(
   projectRows: ProjectRow[],
-  clientQuoteRows: ClientQuoteRow[]
+  clientQuoteRows: ClientQuoteRow[],
+  quoteVersionRows: Quote[] = []
 ): Quote[] {
   const byKey = new Map<string, Quote>();
   const add = (quote: Quote | undefined | null) => {
@@ -51,6 +52,8 @@ export function collectStoredQuotes(
     }
   };
 
+  // Table-backed rows win over legacy blob rows for the same job and number.
+  (quoteVersionRows || []).forEach(add);
   for (const row of projectRows || []) {
     const meta = (row.metadata || {}) as { quotes?: Quote[] };
     if (Array.isArray(meta.quotes)) meta.quotes.forEach(add);

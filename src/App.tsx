@@ -113,11 +113,15 @@ import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
 import { OpsField } from './components/ops/OpsField';
 import {
   createProjectWithFoundation,
+  fetchJobQuoteVersions,
   fetchVisibleProjects,
   isUuid,
+  persistJobQuoteVersion,
+  resolveProjectQuoteVersions,
   updateProjectWithEvents,
   upsertQuoteMeta
 } from './lib/projectsRepository';
+import { mergeQuoteVersionsById } from './lib/jobQuoteVersions';
 import {
   applyOfflineQueueOverlay,
   enqueueOfflineChange,
@@ -910,17 +914,37 @@ export default function App() {
     if (!supabaseConfigured || !supabaseUser) return;
 
     let cancelled = false;
-    fetchVisibleProjects({ hasSupabaseSession: true }).then((res) => {
+    fetchVisibleProjects({ hasSupabaseSession: true }).then(async (res) => {
       if (cancelled) return;
       if (res.source === 'supabase') {
         const mergedProjects = applyOfflineQueueOverlay(res.projects);
-        setProjects(mergedProjects);
-        if (mergedProjects.length > 0) {
+        const versionResult = await fetchJobQuoteVersions(mergedProjects.map((p) => p.id));
+        if (cancelled) return;
+        const versionRowsByJob = new Map<string, typeof versionResult.rows>();
+        for (const row of versionResult.rows) {
+          const list = versionRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          versionRowsByJob.set(row.job_id, list);
+        }
+        const remoteQuotes: Quote[] = [];
+        const hydratedProjects = mergedProjects.map((project) => {
+          const resolved = resolveProjectQuoteVersions(
+            project,
+            versionRowsByJob.get(project.id) || []
+          );
+          remoteQuotes.push(...resolved.quotes);
+          return resolved.project;
+        });
+        setProjects(hydratedProjects);
+        if (remoteQuotes.length > 0) {
+          setQuotes((prev) => mergeQuoteVersionsById(prev, remoteQuotes, true));
+        }
+        if (hydratedProjects.length > 0) {
           setSelectedProjectId((prev) =>
-            mergedProjects.some((p) => p.id === prev) ? prev : mergedProjects[0].id
+            hydratedProjects.some((p) => p.id === prev) ? prev : hydratedProjects[0].id
           );
           setActivePortalProjectId((prev) =>
-            mergedProjects.some((p) => p.id === prev) ? prev : mergedProjects[0].id
+            hydratedProjects.some((p) => p.id === prev) ? prev : hydratedProjects[0].id
           );
         }
       }
@@ -1285,6 +1309,7 @@ export default function App() {
     if (!quote.projectId) return;
     const actorId = supabaseUser?.id || profile?.id;
     const actorName = profile?.full_name || teamMembers[0]?.name;
+    const project = projectsRef.current.find((p) => p.id === quote.projectId);
     const payload = {
       projectId: quote.projectId,
       quoteNumber: quote.quoteNumber,
@@ -1293,7 +1318,9 @@ export default function App() {
       total: Number(quote.totalNZD) || 0,
       actorId,
       actorName,
-      facts: buildQuoteMetaFacts(quote)
+      facts: buildQuoteMetaFacts(quote),
+      quote,
+      project
     };
     const remoteQuote =
       supabaseConfigured && Boolean(actorId) && isUuid(quote.projectId);
@@ -1307,6 +1334,12 @@ export default function App() {
       return;
     }
     void upsertQuoteMeta(payload).then((row) => {
+      void persistJobQuoteVersion({
+        projectId: quote.projectId as string,
+        quote,
+        project,
+        actorId
+      });
       if (!row) {
         enqueueOfflineChange(
           { kind: 'quote_meta', label, payload },

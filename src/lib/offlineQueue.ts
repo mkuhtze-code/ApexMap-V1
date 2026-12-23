@@ -1,7 +1,9 @@
 import { JobWorkflowStage, Project } from '../types/crm';
 import { AppRoleName } from '../types/database';
+import type { Quote } from '../types/crm';
 import {
   createProjectWithFoundation,
+  persistJobQuoteVersion,
   updateProjectWithEvents,
   upsertQuoteMeta
 } from './projectsRepository';
@@ -52,6 +54,9 @@ export interface QueuedQuoteMetaPayload {
   actorName?: string | null;
   /** Staff-only quote facts added for the home dashboard. */
   facts?: import('./quoteFacts').QuoteMetaFacts;
+  /** Stage 1: full quote version kept in step with the new table + blob. */
+  quote?: Quote;
+  project?: import('../types/crm').Project;
 }
 
 export interface OfflineProjectUpdateItem extends OfflineQueueMeta {
@@ -320,6 +325,14 @@ async function runOfflineItem(
   }
 
   const row = await upsertQuoteMeta(item.payload);
+  if (item.payload.quote) {
+    await persistJobQuoteVersion({
+      projectId: item.payload.projectId,
+      quote: item.payload.quote,
+      project: item.payload.project,
+      actorId: item.payload.actorId
+    });
+  }
   if (!row) {
     return { ok: false, error: 'Quote details did not save to the server.' };
   }

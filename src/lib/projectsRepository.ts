@@ -1,8 +1,10 @@
 import { INITIAL_PROJECTS } from '../data/initialData';
-import { JobWorkflowStage, Project } from '../types/crm';
+import { JobWorkflowStage, Project, Quote, QuoteRevisionStatus } from '../types/crm';
 import {
   AppRoleName,
   ApprovalRow,
+  JobQuoteVersionInsert,
+  JobQuoteVersionRow,
   OperationalEventType,
   ProfileRow,
   ProjectEventRow,
@@ -18,6 +20,14 @@ import {
   STAGE_META
 } from './authority';
 import { quoteFactsToRow, type QuoteMetaFacts } from './quoteFacts';
+import {
+  JOB_QUOTE_VERSIONS_TABLE,
+  extractBlobQuotes,
+  extractProjectBlobQuotes,
+  mergeJobQuoteVersions,
+  quoteToJobQuoteVersionRow,
+  upsertBlobQuote
+} from './jobQuoteVersions';
 import { getGoogleDriveAccessToken } from './googleAuth';
 import {
   ensureHierarchyAndCreateProjectFolder,
@@ -928,3 +938,119 @@ export async function upsertQuoteMeta(opts: {
   if (withoutFacts.error) return null;
   return withoutFacts.data as QuoteMetaRow;
 }
+
+/** Read quote-version rows for the visible jobs. Missing table = fall back to blob. */
+export async function fetchJobQuoteVersions(projectIds: string[]): Promise<{
+  rows: JobQuoteVersionRow[];
+  tableAvailable: boolean;
+  error?: string;
+}> {
+  const ids = Array.from(new Set((projectIds || []).filter((id) => isUuid(id))));
+  if (ids.length === 0) return { rows: [], tableAvailable: true };
+  if (!isSupabaseConfigured || !supabase) {
+    return { rows: [], tableAvailable: false };
+  }
+  const { data, error } = await supabase
+    .from(JOB_QUOTE_VERSIONS_TABLE)
+    .select('*')
+    .in('job_id', ids);
+  if (error) return { rows: [], tableAvailable: false, error: error.message };
+  return { rows: (data ?? []) as JobQuoteVersionRow[], tableAvailable: true };
+}
+
+/**
+ * Stage 1 quote-version write.
+ *
+ * Writes the full quote version to job_quote_versions and keeps the old
+ * projects.metadata.quotes blob in step. If the new table is not there yet,
+ * the blob write still runs and the job reads as "revision unknown".
+ */
+export async function persistJobQuoteVersion(opts: {
+  projectId: string;
+  quote: Quote;
+  project?: Project;
+  actorId?: string | null;
+}): Promise<{
+  rowSaved: boolean;
+  blobSaved: boolean;
+  revisionStatus: QuoteRevisionStatus;
+  rowError?: string;
+  blobError?: string;
+}> {
+  const quoteForJob: Quote = { ...opts.quote, projectId: opts.quote.projectId || opts.projectId };
+  if (!isSupabaseConfigured || !supabase || !isUuid(opts.projectId)) {
+    return {
+      rowSaved: false,
+      blobSaved: false,
+      revisionStatus: 'revision unknown'
+    };
+  }
+
+  let rowSaved = false;
+  let blobSaved = false;
+  let rowError: string | undefined;
+  let blobError: string | undefined;
+
+  const { error: rowErr } = await supabase
+    .from(JOB_QUOTE_VERSIONS_TABLE)
+    .upsert(quoteToJobQuoteVersionRow(opts.projectId, quoteForJob) as JobQuoteVersionInsert, {
+      onConflict: 'job_id,quote_id'
+    });
+  if (rowErr) rowError = rowErr.message;
+  else rowSaved = true;
+
+  // Read the latest cost-safe job copy so two quick quote saves never
+  // overwrite each other's blob entries. The old blob is caught up on each write.
+  let baseProject: Project | undefined;
+  const { data: safeRow } = await supabase
+    .from('staff_jobs_safe')
+    .select('*')
+    .eq('id', opts.projectId)
+    .maybeSingle();
+  if (safeRow) baseProject = mapRowToProject(safeRow as ProjectRow);
+  if (!baseProject) baseProject = opts.project;
+  if (baseProject) {
+    const existing = extractProjectBlobQuotes(baseProject);
+    const quotes = upsertBlobQuote(existing, quoteForJob);
+    const metadata = { ...projectToMetadata(baseProject), quotes };
+    const { error: metaErr } = await supabase
+      .from('projects')
+      .update({ metadata })
+      .eq('id', opts.projectId);
+    if (metaErr) blobError = metaErr.message;
+    else blobSaved = true;
+  } else {
+    blobError = 'The job row was not available for the metadata copy.';
+  }
+
+  return {
+    rowSaved,
+    blobSaved,
+    revisionStatus: rowSaved && blobSaved ? 'known' : 'revision unknown',
+    rowError,
+    blobError
+  };
+}
+
+/** Resolve a job's quote versions: table rows first, blob fallback second. */
+export function resolveProjectQuoteVersions(
+  project: Project,
+  tableRows: JobQuoteVersionRow[]
+): {
+  project: Project;
+  quotes: Quote[];
+  revisionStatus: QuoteRevisionStatus;
+  blobOnlyQuoteIds: string[];
+} {
+  const blobQuotes = extractProjectBlobQuotes(project);
+  const resolved = mergeJobQuoteVersions(project.id, tableRows, blobQuotes);
+  return {
+    project: { ...project, quoteRevisionStatus: resolved.revisionStatus },
+    quotes: resolved.quotes,
+    revisionStatus: resolved.revisionStatus,
+    blobOnlyQuoteIds: resolved.blobOnlyQuoteIds
+  };
+}
+
+/** Extract blob quotes for callers that still need the legacy shape. */
+export { extractBlobQuotes };

@@ -1,3 +1,4 @@
+import { DEFAULT_ROOF_SHEET_SPEC } from '../../constants/roofSheetSpec';
 import type {
   OffcutConfig,
   OffcutLayAttempt,
@@ -29,8 +30,8 @@ export const DEFAULT_OFFCUT_CONFIG: OffcutConfig = {
   priority: OFFCUT_PRIORITY_DEFAULT,
   minKeepMm: 300,
   kerfMm: 3,
-  endLapMm: 150,
-  overhangMm: 50,
+  endLapMm: Math.round(DEFAULT_ROOF_SHEET_SPEC.endLap * 1000),
+  overhangMm: Math.round(DEFAULT_ROOF_SHEET_SPEC.overhang * 1000),
   profiles: {
     corrugate_762: { layRule: 'long_run', symmetric: true, stockLengthsMm: [], backLayAllowed: true },
     corrugate: { layRule: 'long_run', symmetric: true, stockLengthsMm: [], backLayAllowed: true },

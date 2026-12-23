@@ -1,3 +1,4 @@
+import { DEFAULT_ROOF_SHEET_SPEC } from '../../constants/roofSheetSpec';
 /**
  * Roof adapter for the shared offcut plan engine.
  *
@@ -69,9 +70,10 @@ function pieceFromLayout(
   pieceWidthMm: number,
   pieceLengthMm: number,
   overhangMm: number,
-  underlapSide: 'left' | 'right'
+  underlapSide: 'left' | 'right',
+  allowDerived = true
 ): PiecePoly {
-  if (basePoly && basePoly.length >= 3 && pieceWidthMm > 1) {
+  if (allowDerived && basePoly && basePoly.length >= 3 && pieceWidthMm > 1) {
     const derived = buildFaceColumnPiece(
       basePoly.map((p) => ({ x: p.x, y: p.y })),
       colIndex,
@@ -101,8 +103,8 @@ export function buildRoofOffcutLayout(
   sheetSpec: SheetSpec,
   options: RoofOffcutAdapterOptions
 ): LayoutResult {
-  const coverWidthMm = Math.round((sheetSpec.coverWidth || 0.762) * 1000);
-  const maxLengthMm = Math.round((sheetSpec.maxLength || 6) * 1000);
+  const coverWidthMm = Math.round((sheetSpec.coverWidth || DEFAULT_ROOF_SHEET_SPEC.coverWidth) * 1000);
+  const maxLengthMm = Math.round((sheetSpec.maxLength || DEFAULT_ROOF_SHEET_SPEC.maxLength) * 1000);
   const effectivePlanes =
     base.effectivePlanes && base.effectivePlanes.length > 0 ? base.effectivePlanes : planes;
   const planeById = new Map<string, RoofPlane>();
@@ -144,7 +146,7 @@ export function buildRoofOffcutLayout(
   const pointDist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
     Math.hypot(b.x - a.x, b.y - a.y);
   const entryAtU0ByPlane = new Map<string, boolean>();
-  const coverWidthM = sheetSpec.coverWidth || 0.762;
+  const coverWidthM = sheetSpec.coverWidth || DEFAULT_ROOF_SHEET_SPEC.coverWidth;
   effectivePlanes.forEach((p) => {
     const p0 = p.planPolygon?.[0];
     const p1 = p.planPolygon?.[1];
@@ -175,7 +177,7 @@ export function buildRoofOffcutLayout(
     const plane = planeById.get(pc.targetPlaneId);
     if (!plane) return;
     const colIndex = pc.colIndex && pc.colIndex > 0 ? Math.floor(pc.colIndex) : idx + 1;
-    const pieceWidthMm = Math.max(1, Math.round((pc.width || sheetSpec.coverWidth || 0.762) * 1000));
+    const pieceWidthMm = Math.max(1, Math.round((pc.width || sheetSpec.coverWidth || DEFAULT_ROOF_SHEET_SPEC.coverWidth) * 1000));
     const pieceLengthMm = Math.max(1, Math.round((pc.length || 0) * 1000));
     const underlapSide = plane.underlapSide === 'right' ? 'right' : 'left';
     const direction = underlapSide === 'right' ? 'RTL' : 'LTR';
@@ -186,7 +188,8 @@ export function buildRoofOffcutLayout(
       pieceWidthMm,
       pieceLengthMm,
       overhangMm,
-      underlapSide
+      underlapSide,
+      !pc.splitFromRun
     );
     const needId = `${plane.code || plane.id}-${colIndex}-${idx}`;
     const section = sectionByPlane.get(plane.id);
@@ -485,8 +488,15 @@ export function buildRoofOffcutLayout(
     .reduce((sum, sh) => sum + (sh.lengthMm * sh.widthMm) / 1_000_000, 0)
     .toFixed(3);
   const roofArea = +(result.roofAreaMm2 / 1_000_000).toFixed(3);
+  // True waste is scrap plus kerf only. Kept offcuts, including spares held
+  // for later, are not waste. Spares are reported separately.
+  const wasteAreaM2 = +((result.balance.scrapAreaMm2 + result.balance.kerfAreaMm2) / 1_000_000).toFixed(3);
+  const scrapAreaM2 = +(result.balance.scrapAreaMm2 / 1_000_000).toFixed(3);
   const wastePercent =
-    totalOrderedArea > 0 ? +(((totalOrderedArea - roofArea) / totalOrderedArea) * 100).toFixed(1) : 0;
+    totalOrderedArea > 0 ? +((wasteAreaM2 / totalOrderedArea) * 100).toFixed(1) : 0;
+  const spareOffcuts = result.offcuts.filter((o) => o.keepDecision === 'spare');
+  const keptSpareLm = +(spareOffcuts.reduce((sum, o) => sum + o.lengthMm, 0) / 1000).toFixed(3);
+  const keptSpareAreaM2 = +(spareOffcuts.reduce((sum, o) => sum + o.areaMm2, 0) / 1_000_000).toFixed(3);
   const savedMetres = +(result.pieces.reduce((sum, p) => {
     // One sheet per piece when no offcut reuse is allowed.
     const own = Math.ceil(pieceExtent(p.need.polygon) / 10) * 10;
@@ -602,6 +612,7 @@ export function buildRoofOffcutLayout(
     sheetsWithoutReuse: base.parents.length,
     sheetsSaved: base.parents.length - result.sheets.length,
     wastePercent,
+    wasteAreaM2,
     roofAreaM2: roofArea,
     orderedAreaM2: totalOrderedArea,
     reusedPieceCount: result.reusedPieceCount,
@@ -609,7 +620,10 @@ export function buildRoofOffcutLayout(
     keptForNextFaceCount: result.keptForNextFaceCount,
     keptForSameDayCount: result.keptForSameDayCount,
     keptSpareCount: result.keptSpareCount,
+    keptSpareLm,
+    keptSpareAreaM2,
     scrapCount: result.scrapCount,
+    scrapAreaM2,
     sheets: result.sheets,
     offcuts: result.offcuts,
     balance: result.balance,
@@ -638,6 +652,9 @@ export function buildRoofOffcutLayout(
     pieces: cutPieces,
     sections,
     wastePercent,
+    keptSpareCount: result.keptSpareCount,
+    keptSpareLm,
+    keptSpareAreaM2,
     totalOrderedArea,
     totalRoofArea: roofArea,
     totalOrderedMetres,

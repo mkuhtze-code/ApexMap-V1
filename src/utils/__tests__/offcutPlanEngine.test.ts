@@ -14,6 +14,13 @@ import {
   resolveProfileRule
 } from '../offcutPlan/config';
 import { createRoofPipelineState, ensureLayout, getMultiLevelPreset } from '../roofPipeline';
+import {
+  createPlaneFromEdge,
+  generateCuttingLayout,
+  generateSkeletonLines,
+  getPresetOutline
+} from '../exactRoofingEngine';
+import { buildRoofOffcutLayout } from '../offcutPlan/roofAdapter';
 import type { OffcutConfig } from '../../types/offcutPlan';
 import type { SheetSpec } from '../../types/exactRoofing';
 
@@ -305,6 +312,93 @@ function run(needs: OffcutNeedInput[], over: Partial<OffcutConfig> = {}, extra: 
     'Golden rect job uses no more sheets than today\'s layout'
   );
   console.log('✓ roof pipeline modes, rotation rule, fallback');
+}
+
+// 10. Long runs: a run over stock gets an end lap and every piece is listed.
+{
+  const rect = getPresetOutline('rectangle_14x10');
+  const skel = generateSkeletonLines(rect);
+  const basePlane = rect.edges
+    .map((e, i) => createPlaneFromEdge(rect, skel, e, { pitchDeg: 22.5, underlapSide: i % 2 ? 'right' : 'left' }))[0];
+  assert.ok(basePlane, 'Base plane exists');
+  const baseSlope = basePlane.slopeLength || 1;
+  const baseArea = basePlane.area || 1;
+  const longPlane = {
+    ...basePlane,
+    name: 'Long Run',
+    slopeLength: baseSlope * 1.7,
+    developedPolygon: (basePlane.developedPolygon || []).map((q) => ({ x: q.x, y: q.y * 1.7 })),
+    area: baseArea * 1.7
+  };
+  const spec = { ...SPEC, maxLength: 6.0, endLap: 0.15, overhang: 0.05 };
+  const layout = generateCuttingLayout([longPlane], spec);
+  const byCol = new Map<number, typeof layout.pieces>();
+  layout.pieces.forEach((pc) => {
+    const list = byCol.get(pc.colIndex || 0) || [];
+    list.push(pc);
+    byCol.set(pc.colIndex || 0, list);
+  });
+  const totals = Array.from(byCol.values()).map((list) => ({
+    list,
+    total: list.reduce((sum, pc) => sum + pc.length, 0)
+  }));
+  const longest = totals.sort((a, b) => b.total - a.total)[0];
+  assert.ok(longest.list.length >= 2, 'A run over 6.0 m is split into at least two pieces');
+  for (const pc of longest.list) {
+    assert.ok(pc.length <= 6.0 + 1e-6, 'Every split piece fits stock length');
+    assert.ok(pc.length > 0.2, 'No sliver piece');
+    assert.match(pc.note || '', /piece \d+ of \d+ .*end lap/i, 'Cut list marks each piece of a split run');
+  }
+  const covered = longest.total - (longest.list.length - 1) * 0.15;
+  const expectedRun = +(longPlane.slopeLength + spec.overhang).toFixed(2);
+  assert.ok(
+    Math.abs(covered - expectedRun) <= 0.02,
+    `Covered length ${covered.toFixed(3)} m must match run ${expectedRun} m (pieces ${longest.list.map((p) => p.length).join(' + ')})`
+  );
+  const engineLayout = buildRoofOffcutLayout(layout, [longPlane], spec, {
+    sheetOrderMode: 'practical',
+    config: baseConfig()
+  });
+  assert.equal(engineLayout.offcutPlan?.mode, 'engine', 'Long run gets a shared offcut plan');
+  assert.ok(engineLayout.offcutPlan?.balance.ok, 'Long run area balance holds');
+  assert.ok(
+    engineLayout.offcutPlan!.wastePercent < 35,
+    `Long run true waste stays sensible (${engineLayout.offcutPlan!.wastePercent}%)`
+  );
+  console.log('✓ long run end lap and cut list pieces');
+}
+
+// 11. Kept spares are separate from true waste.
+{
+  const preset = getMultiLevelPreset('rectangle_14x10', 22.5);
+  const state = createRoofPipelineState({
+    levels: preset.levels,
+    planes: preset.planes,
+    dirty: { faces: false, layout: false, bom: true }
+  });
+  const layout = ensureLayout(state, {
+    sheetSpec: SPEC,
+    sheetOrderMode: 'practical',
+    offcutConfig: baseConfig()
+  }).layout!;
+  const plan = layout.offcutPlan!;
+  const inclusiveWaste = +(((plan.orderedAreaM2 - plan.roofAreaM2) / plan.orderedAreaM2) * 100).toFixed(1);
+  const trueWaste = +(
+    ((plan.balance.scrapAreaMm2 + plan.balance.kerfAreaMm2) /
+      Math.max(1, plan.balance.orderedAreaMm2)) *
+    100
+  ).toFixed(1);
+  assert.equal(plan.wastePercent, trueWaste, 'Plan waste percent is scrap plus kerf only');
+  assert.ok(plan.wastePercent < inclusiveWaste, 'True waste is lower than ordered minus roof');
+  assert.ok((plan.keptSpareCount || 0) > 0, 'Plan still reports kept spares');
+  assert.ok((plan.keptSpareLm || 0) > 0, 'Plan reports spare length separately');
+  assert.equal(layout.wastePercent, plan.wastePercent, 'Layout waste percent matches the plan');
+  assert.equal(layout.keptSpareCount, plan.keptSpareCount, 'Layout exposes kept spares separately');
+  assert.ok(
+    Math.abs((plan.orderedAreaM2 - plan.roofAreaM2) / plan.orderedAreaM2 * 100 - inclusiveWaste) < 0.06,
+    'Old inclusive waste can still be derived for comparison'
+  );
+  console.log(`✓ kept spares (${plan.keptSpareLm} lm) separate from true waste (${plan.wastePercent}% vs ${inclusiveWaste}% inclusive)`);
 }
 
 console.log('offcutPlanEngine: ok');

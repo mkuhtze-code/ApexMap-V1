@@ -288,6 +288,13 @@ export function buildRoofBillOfMaterials(params: {
     layout?.totalOffcutsReused ??
     (layout?.parents.reduce((s, p) => s + Math.max(0, p.pieces.length - 1), 0) || 0);
   const wastePercent = +(layout?.wastePercent ?? 0).toFixed(1);
+  const keptSpareCount =
+    layout?.keptSpareCount ??
+    (layout?.offcutPlan?.mode === 'engine' ? layout.offcutPlan.keptSpareCount ?? 0 : 0);
+  const keptSpareLm = +(
+    layout?.keptSpareLm ??
+    (layout?.offcutPlan?.mode === 'engine' ? layout.offcutPlan.keptSpareLm ?? 0 : 0)
+  ).toFixed(3);
   const totalCutPiecesCount = layout?.pieces.length || 0;
 
   const assignedIds = new Set(assignments.map((a) => a.lineId));
@@ -328,6 +335,8 @@ export function buildRoofBillOfMaterials(params: {
     savedOffcutLm,
     totalOffcutsReused,
     wastePercent,
+    keptSpareCount,
+    keptSpareLm,
     sheetGroups,
     totalCutPiecesCount,
     flashingAssignments: assignments,

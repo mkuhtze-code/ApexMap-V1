@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
 import { Activity, ChevronLeft, PanelLeftOpen, Search } from 'lucide-react';
 import { 
@@ -51,7 +51,6 @@ import {
 import { PriceBookStop } from './components/PriceBookStop';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
-import { JobShell } from './components/JobShell';
 import { AppTopBar } from './components/AppTopBar';
 import { ToolRail } from './components/ToolRail';
 import { ArchtechLogo } from './components/ArchtechLogo';
@@ -66,32 +65,15 @@ import {
   resolveDefaultStageForJob,
   writeLastStageForJob
 } from './utils/jobStages';
-import { JobStatusBoard } from './components/JobStatusBoard';
-import { LeadPipeline } from './components/LeadPipeline';
-import { QuoteBuilder } from './components/QuoteBuilder';
-import { SalesOrdersList } from './components/SalesOrdersList';
-import { JobCostReportView } from './components/JobCostReportView';
-import { ClientPortal } from './components/ClientPortal';
 import { ClientVariationPage } from './components/ClientVariationPage';
 import { fetchClientQuote, fetchClientQuoteStatuses } from './lib/clientQuoteApi';
-import { OnsiteJobHub } from './components/OnsiteJobHub';
-import { ScheduleSiteHub } from './components/ScheduleSiteHub';
-import { LibraryHub, LibrarySubTab } from './components/LibraryHub';
-import { FlashingDesigner } from './components/FlashingDesigner';
-import { AccountPage } from './components/AccountPage';
-import { AuthPage } from './components/AuthPage';
-import { SettingsPage, type SettingsSectionId } from './components/SettingsPage';
-import { TeamPage } from './components/TeamPage';
-import { AdminMcpKeysPage } from './components/AdminMcpKeysPage';
-import { AdminLearningPage } from './components/AdminLearningPage';
+import type { LibrarySubTab } from './components/LibraryHub';
+import type { SettingsSectionId } from './components/SettingsPage';
 import { LogTimeModal } from './components/LogTimeModal';
 import { NewJobModal } from './components/NewJobModal';
 import { OneDriveSyncModal } from './components/OneDriveSyncModal';
 import { JobFilesSheet } from './components/JobFilesSheet';
 import { SiteApprovalQueueModal } from './components/SiteApprovalQueueModal';
-import { ApprovalQueueView } from './components/ApprovalQueueView';
-import { SmartCommandPalette } from './components/SmartCommandPalette';
-import { ExactRoofingHub } from './components/exactroofing/ExactRoofingHub';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useDeviceDetection } from './hooks/useDeviceDetection';
 import { applyBomToQuoteObject } from './utils/exactRoofingBomBridge';
@@ -129,7 +111,6 @@ import {
 } from './ops/signals';
 import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
 import { OpsField } from './components/ops/OpsField';
-import { BusinessDashboard } from './components/business/BusinessDashboard';
 import {
   createProjectWithFoundation,
   fetchVisibleProjects,
@@ -143,6 +124,28 @@ import {
   OFFLINE_SYNCED_EVENT,
   reportSaveError
 } from './lib/offlineQueue';
+
+const JobShell = React.lazy(() => import('./components/JobShell').then((m) => ({ default: m.JobShell })));
+const QuoteBuilder = React.lazy(() => import('./components/QuoteBuilder').then((m) => ({ default: m.QuoteBuilder })));
+const ClientPortal = React.lazy(() => import('./components/ClientPortal').then((m) => ({ default: m.ClientPortal })));
+const OnsiteJobHub = React.lazy(() => import('./components/OnsiteJobHub').then((m) => ({ default: m.OnsiteJobHub })));
+const ScheduleSiteHub = React.lazy(() => import('./components/ScheduleSiteHub').then((m) => ({ default: m.ScheduleSiteHub })));
+const FlashingDesigner = React.lazy(() => import('./components/FlashingDesigner').then((m) => ({ default: m.FlashingDesigner })));
+const AccountPage = React.lazy(() => import('./components/AccountPage').then((m) => ({ default: m.AccountPage })));
+const AuthPage = React.lazy(() => import('./components/AuthPage').then((m) => ({ default: m.AuthPage })));
+const TeamPage = React.lazy(() => import('./components/TeamPage').then((m) => ({ default: m.TeamPage })));
+const AdminMcpKeysPage = React.lazy(() => import('./components/AdminMcpKeysPage').then((m) => ({ default: m.AdminMcpKeysPage })));
+const AdminLearningPage = React.lazy(() => import('./components/AdminLearningPage').then((m) => ({ default: m.AdminLearningPage })));
+const SmartCommandPalette = React.lazy(() => import('./components/SmartCommandPalette').then((m) => ({ default: m.SmartCommandPalette })));
+const BusinessDashboard = React.lazy(() => import('./components/business/BusinessDashboard').then((m) => ({ default: m.BusinessDashboard })));
+const JobStatusBoard = React.lazy(() => import('./components/JobStatusBoard').then((m) => ({ default: m.JobStatusBoard })));
+const LeadPipeline = React.lazy(() => import('./components/LeadPipeline').then((m) => ({ default: m.LeadPipeline })));
+const SalesOrdersList = React.lazy(() => import('./components/SalesOrdersList').then((m) => ({ default: m.SalesOrdersList })));
+const JobCostReportView = React.lazy(() => import('./components/JobCostReportView').then((m) => ({ default: m.JobCostReportView })));
+const ApprovalQueueView = React.lazy(() => import('./components/ApprovalQueueView').then((m) => ({ default: m.ApprovalQueueView })));
+const ExactRoofingHub = React.lazy(() => import('./components/exactroofing/ExactRoofingHub').then((m) => ({ default: m.ExactRoofingHub })));
+const LibraryHub = React.lazy(() => import('./components/LibraryHub').then((m) => ({ default: m.LibraryHub })));
+const SettingsPage = React.lazy(() => import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 function mergeQuoteReplies(
   existing: Quote['clientReplies'],
@@ -1520,7 +1523,7 @@ export default function App() {
     return (
       <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         <OfflineIndicator />
-        <OnsiteJobHub projects={visibleProjects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} />
+        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}><OnsiteJobHub projects={visibleProjects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} /></Suspense>
       </div>
     );
   }
@@ -1530,6 +1533,7 @@ export default function App() {
       <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
         <OfflineIndicator />
         {gmpQuotaBanner}
+        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
         <ExactRoofingHub
           project={activeProject}
           projects={visibleProjects}
@@ -1567,6 +1571,7 @@ export default function App() {
             }
           }}
         />
+        </Suspense>
         {isMobileNavOpen && (
           <div
             className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex animate-in fade-in"
@@ -1674,6 +1679,7 @@ export default function App() {
       <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased">
         <OfflineIndicator />
         {gmpQuotaBanner}
+        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
         <ClientPortal
           projects={portalProjects}
           activeProjectId={portalProject?.id || activePortalProjectId}
@@ -1701,6 +1707,7 @@ export default function App() {
             if (!sharedLinkMode) setIsClientPortalMode(false);
           }}
         />
+        </Suspense>
       </div>
     );
   }
@@ -1709,7 +1716,7 @@ export default function App() {
   if (passwordRecovery) {
     return (
       <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased flex items-center justify-center p-6">
-        <AuthPage />
+        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}><AuthPage /></Suspense>
       </div>
     );
   }
@@ -1854,6 +1861,7 @@ export default function App() {
           {activeProject && (
             <div className={inJobShell ? 'flex-1 flex min-w-0 min-h-0' : 'hidden'}>
               <div className="flex-1 flex flex-col min-w-0 min-h-0">
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <JobShell
                   project={activeProject}
                   projects={visibleProjects}
@@ -1923,6 +1931,7 @@ export default function App() {
                   onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
                   onSwitchPersona={() => handleSwitchPersona('client_pre')}
                 />
+                </Suspense>
               </div>
             </div>
           )}
@@ -1970,15 +1979,18 @@ export default function App() {
               )}
 
               {activeTab === 'business' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <BusinessDashboard
                   quotes={quotes}
                   projects={visibleProjects}
                   onOpenJob={handleOpenProjectDetails}
                   onOpenQuote={handleOpenQuoteFromDashboard}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'status_board' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <JobStatusBoard
                   projects={visibleProjects}
                   quotes={quotes}
@@ -1991,9 +2003,11 @@ export default function App() {
                   onAddNewProject={() => setIsNewJobModalOpen(true)}
                   initialView="list"
                 />
+                </Suspense>
               )}
 
               {activeTab === 'leads' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <LeadPipeline
                   leads={leads}
                   projects={visibleProjects}
@@ -2010,9 +2024,11 @@ export default function App() {
                   }}
                   onOpenSettings={() => openSettings('jobs')}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'exact_roofing' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <ExactRoofingHub
                   project={activeProject}
                   projects={visibleProjects}
@@ -2053,9 +2069,11 @@ export default function App() {
                     }
                   }}
                 />
+                </Suspense>
               )}
 
               {(activeTab === 'schedule' || activeTab === 'site_visit') && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <ScheduleSiteHub
                   initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
                   projects={visibleProjects}
@@ -2067,24 +2085,30 @@ export default function App() {
                   onOpenProjectDetails={handleOpenProjectDetails}
                   onAddInspection={handleAddInspection}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'sales_orders' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <SalesOrdersList
                   projects={visibleProjects}
                   onOpenJob={handleOpenProjectDetails}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'job_cost' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <JobCostReportView
                   projects={visibleProjects}
                   quotes={quotes}
                   onOpenJob={handleOpenProjectDetails}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'quotes' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <QuoteBuilder
                   quotes={quotes}
                   leads={leads}
@@ -2109,18 +2133,22 @@ export default function App() {
                   }}
                   onOpenSettings={() => openSettings('catalogue')}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'approvals' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <ApprovalQueueView
                   projects={visibleProjects}
                   onUpdateProject={handleUpdateProject}
                   onOpenProjectDetails={handleOpenProjectDetails}
                   canApprove={authority.approveItems}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'flashing_designer' && activeProject && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <FlashingDesigner
                   embedded={!isMobile}
                   project={activeProject}
@@ -2129,6 +2157,7 @@ export default function App() {
                   onSaveToLibrary={handleSaveFlashingToLibrary}
                   onClose={() => setActiveTab('flashing_library')}
                 />
+                </Suspense>
               )}
 
               {(activeTab === 'catalogue' ||
@@ -2137,6 +2166,7 @@ export default function App() {
                 activeTab === 'flashing_orders' ||
                 activeTab === 'inventory' ||
                 activeTab === 'automations') && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <LibraryHub
                   initialSection={activeTab as LibrarySubTab}
                   catalogue={catalogue}
@@ -2156,9 +2186,11 @@ export default function App() {
                   onSectionChange={(section) => setActiveTab(section)}
                   onBackToJob={selectedProjectId ? () => setActiveTab('projects') : undefined}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'settings' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <SettingsPage
                   initialSection={settingsInitialSection}
                   onOpenCatalogue={() => setActiveTab('catalogue')}
@@ -2168,13 +2200,15 @@ export default function App() {
                   }
                   onReturnToJobs={() => setActiveTab('projects')}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'signin' && (
-                <AuthPage onDone={() => setActiveTab('operation')} />
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}><AuthPage onDone={() => setActiveTab('operation')} /></Suspense>
               )}
 
               {activeTab === 'account' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <AccountPage
                   onOpenSettings={() => openSettings()}
                   onOpenSignIn={() => setActiveTab('signin')}
@@ -2182,25 +2216,31 @@ export default function App() {
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
                   }
                 />
+                </Suspense>
               )}
 
               {activeTab === 'admin' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <TeamPage
                   teamMembers={teamMembers}
                   projects={visibleProjects}
                   onUpdateTeamMembers={setTeamMembers}
                   onReturnToJobs={() => setActiveTab('projects')}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'admin_mcp_keys' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <AdminMcpKeysPage
                   onOpenUsersAdmin={() => setActiveTab('admin')}
                   onReturnToJobs={() => setActiveTab('projects')}
                 />
+                </Suspense>
               )}
 
               {activeTab === 'admin_learning' && (
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
                 <AdminLearningPage
                   projects={visibleProjects}
                   onReturnToJobs={() => setActiveTab('projects')}
@@ -2208,6 +2248,7 @@ export default function App() {
                     canManageUsers(activeRole) ? () => setActiveTab('admin') : undefined
                   }
                 />
+                </Suspense>
               )}
             </main>
             </>
@@ -2291,6 +2332,7 @@ export default function App() {
       />
 
       {/* Global Smart Command Palette (Cmd+K / Ctrl+K) */}
+      <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
       <SmartCommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
@@ -2339,6 +2381,7 @@ export default function App() {
           setActiveTab('operation');
         }}
       />
+      </Suspense>
       </div>
     </MotionConfig>
   );

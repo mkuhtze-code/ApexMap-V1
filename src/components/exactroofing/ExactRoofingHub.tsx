@@ -1,3 +1,4 @@
+import { DEFAULT_ROOF_SHEET_SPEC } from '../../constants/roofSheetSpec';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { inspectorDrawerVariants } from '../../ui/motion';
@@ -740,12 +741,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
   );
 
   // 4. Sheet Specification State (base values; the active profile wins)
-  const [baseSheetSpec] = useState<SheetSpec>({
-    coverWidth: 0.762, // 762mm standard corrugate
-    maxLength: 6.0,
-    endLap: 0.15,
-    overhang: 0.05
-  });
+  const [baseSheetSpec] = useState<SheetSpec>({ ...DEFAULT_ROOF_SHEET_SPEC });
   const sheetSpec = useMemo(
     () => applyProfileToSheetSpec(baseSheetSpec, activeRoofProfile),
     [baseSheetSpec, activeRoofProfile]

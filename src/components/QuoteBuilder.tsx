@@ -1,3 +1,4 @@
+import { DEFAULT_ROOF_SHEET_SPEC } from '../constants/roofSheetSpec';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -1788,7 +1789,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 dirty: { faces: false, layout: !savedModel.layout && planes.length > 0, bom: true }
               }),
               {
-                sheetSpec: { coverWidth: 0.762, maxLength: 6.0, endLap: 0.15, overhang: 0.05 },
+                sheetSpec: DEFAULT_ROOF_SHEET_SPEC,
                 sheetOrderMode: savedModel.sheetOrderMode || 'practical',
                 assignments,
                 assignableLines
@@ -4892,7 +4893,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               {activeTakeoffProject?.roofPlanModel?.bom ? (
                 <>
                   <p className="text-slate-600 text-[11px]">
-                    Import ordered sheets ({(activeTakeoffProject.roofPlanModel.bom.totalOrderedLm ?? (activeTakeoffProject.roofPlanModel.bom as { totalSheetsLm?: number }).totalSheetsLm ?? 0).toFixed(1)} lm, {activeTakeoffProject.roofPlanModel.bom.wastePercent}% waste), flashing runs ({activeTakeoffProject.roofPlanModel.bom.totalFlashingLm} lm), fixings, underlay &amp; labour straight into this quote.
+                    Import ordered sheets ({(activeTakeoffProject.roofPlanModel.bom.totalOrderedLm ?? (activeTakeoffProject.roofPlanModel.bom as { totalSheetsLm?: number }).totalSheetsLm ?? 0).toFixed(1)} lm, {activeTakeoffProject.roofPlanModel.bom.wastePercent}% true waste, {activeTakeoffProject.roofPlanModel.bom.keptSpareCount ?? 0} spares kept), flashing runs ({activeTakeoffProject.roofPlanModel.bom.totalFlashingLm} lm), fixings, underlay &amp; labour straight into this quote.
                   </p>
                   <div className="flex flex-wrap justify-end gap-2 pt-1">
                     <button

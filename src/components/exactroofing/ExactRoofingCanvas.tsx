@@ -2192,7 +2192,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                             newLineType === lineType
                               ? 'bg-cobalt text-white shadow-none'
-                              : 'text-white-2 hover:bg-raised'
+                              : 'text-ink-2 hover:bg-raised'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.colorHex }} />
@@ -2207,7 +2207,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
                           !['ridge', 'hip', 'valley'].includes(newLineType) || moreLineTypesOpen
                             ? 'bg-cobalt text-white'
-                            : 'text-white-2 hover:bg-raised'
+                            : 'text-ink-2 hover:bg-raised'
                         }`}
                       >
                         <span>
@@ -2272,7 +2272,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         setTypedLengthBuffer('');
                       }}
                       className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
-                        bisectMode ? 'bg-cobalt text-white' : 'text-white-2 hover:bg-raised'
+                        bisectMode ? 'bg-cobalt text-white' : 'text-ink-2 hover:bg-raised'
                       }`}
                     >
                       <GitBranch className="w-3 h-3" />
@@ -2389,7 +2389,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                           drawSubMode === 'free'
                             ? 'bg-cobalt text-white'
-                            : 'bg-raised text-white-2'
+                            : 'bg-raised text-ink-2'
                         }`}
                       >
                         New outline
@@ -2420,7 +2420,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                           drawSubMode === 'attach_edge'
                             ? 'bg-cobalt text-white'
-                            : 'bg-raised text-white-2'
+                            : 'bg-raised text-ink-2'
                         }`}
                       >
                         From wall / eave
@@ -2633,7 +2633,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                           featureType === item.type
                             ? 'bg-cobalt text-white shadow-none'
-                            : 'text-white-2 hover:bg-raised'
+                            : 'text-ink-2 hover:bg-raised'
                         }`}
                       >
                         {item.label}
@@ -2713,7 +2713,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                               newLineType === lineType
                                 ? 'bg-cobalt text-white shadow-none'
-                                : 'text-white-2 hover:bg-raised hover:text-white'
+                                : 'text-ink-2 hover:bg-raised hover:text-white'
                             }`}
                           >
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.colorHex }} />
@@ -2728,7 +2728,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
                             !['ridge', 'hip', 'valley'].includes(newLineType) || moreLineTypesOpen
                               ? 'bg-cobalt text-white'
-                              : 'text-white-2 hover:bg-raised hover:text-white'
+                              : 'text-ink-2 hover:bg-raised hover:text-white'
                           }`}
                         >
                           <span>
@@ -2778,7 +2778,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
                           !bisectMode && chainLineMode
                             ? 'bg-cobalt text-white'
-                            : 'text-white-2 hover:bg-raised'
+                            : 'text-ink-2 hover:bg-raised'
                         }`}
                         title="Polyline Chain Mode"
                       >
@@ -2795,7 +2795,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
                           bisectMode
                             ? 'bg-cobalt text-white'
-                            : 'text-white-2 hover:bg-raised'
+                            : 'text-ink-2 hover:bg-raised'
                         }`}
                         title="3-Point Interior Angle Bisector"
                       >
@@ -2826,7 +2826,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                             featureType === item.type
                               ? 'bg-cobalt text-white shadow-none'
-                              : 'text-white-2 hover:bg-raised hover:text-white'
+                              : 'text-ink-2 hover:bg-raised hover:text-white'
                           }`}
                         >
                           {item.label}
@@ -2932,7 +2932,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     className={`min-h-[30px] px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer shrink-0 tabular-nums flex items-center gap-1 ${
                       isAct
                         ? 'bg-cobalt text-white font-bold'
-                        : 'text-white-2 hover:text-white hover:bg-raised'
+                        : 'text-ink-2 hover:text-white hover:bg-raised'
                     }`}
                   >
                     <span>{lvl.code}</span>
@@ -3205,7 +3205,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                 drawSubMode === 'free'
                   ? 'bg-cobalt text-white'
-                  : 'text-white-2 hover:text-white'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               New outline
@@ -3236,7 +3236,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                 drawSubMode === 'attach_edge'
                   ? 'bg-cobalt text-white'
-                  : 'text-white-2 hover:text-white'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               From wall / eave
@@ -6345,8 +6345,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                   activeSb
                                     ? 'bg-cobalt text-white'
                                     : isPaper
-                                      ? 'bg-surface hover:bg-sunken text-white-2 border border-line'
-                                      : 'bg-raised hover:bg-sunken text-white-2'
+                                      ? 'bg-surface hover:bg-sunken text-ink-2 border border-line'
+                                      : 'bg-raised hover:bg-sunken text-ink-2'
                                 }`}
                               >
                                 {sb === 0 ? '0m' : `${sb}m`}
@@ -6725,7 +6725,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       onClick={() => onBatchUpdatePlanePitch(selectedPlaneIds, deg)}
                       className={`px-2 py-0.5 rounded-lg font-mono font-bold text-[11px] cursor-pointer ${
                         isPaper
-                          ? 'bg-surface hover:bg-cobalt hover:text-white border border-line text-white-2'
+                          ? 'bg-surface hover:bg-cobalt hover:text-white border border-line text-ink-2'
                           : 'bg-raised hover:bg-cobalt-hover text-white'
                       }`}
                     >
@@ -7284,7 +7284,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[11px] font-bold transition-all cursor-pointer ${
                         !isEdgeGable
                           ? 'bg-cobalt text-white'
-                          : 'text-white-2 hover:text-white'
+                          : 'text-ink-2 hover:text-white'
                       }`}
                     >
                       Hipped
@@ -7298,7 +7298,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       className={`min-h-[40px] sm:min-h-0 py-1 rounded-md text-[11px] sm:text-[11px] font-bold transition-all cursor-pointer ${
                         isEdgeGable
                           ? 'bg-cobalt text-white'
-                          : 'text-white-2 hover:text-white'
+                          : 'text-ink-2 hover:text-white'
                       }`}
                     >
                       Gable

@@ -75,13 +75,14 @@ export const OffcutPlanPanel: React.FC<Props> = ({ layout, compact = false, clas
             {savedSheets > 0 ? ` (${savedSheets} fewer)` : ''}
           </span>
           <span className="rounded-full border border-line bg-raised px-2.5 py-1 font-mono text-ink">
-            {plan.wastePercent.toFixed(1)}% waste
+            {plan.wastePercent.toFixed(1)}% true waste
           </span>
           <span className="rounded-full border border-line bg-raised px-2.5 py-1 font-mono text-ink">
             {plan.reusedPieceCount} offcuts reused
           </span>
           <span className="rounded-full border border-line bg-raised px-2.5 py-1 font-mono text-ink">
-            {plan.keptSpareCount ?? plan.keptOffcutCount} spares · {plan.scrapCount} scrap
+            {plan.keptSpareCount ?? plan.keptOffcutCount} spares kept
+            {plan.keptSpareLm != null ? ` (${plan.keptSpareLm.toFixed(1)} lm)` : ''} · {plan.scrapCount} scrap
           </span>
         </div>
       </div>

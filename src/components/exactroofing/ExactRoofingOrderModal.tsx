@@ -1181,7 +1181,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
               >
                 {unassignedKeyLines.length > 0
                   ? `${unassignedKeyLines.length} lines`
-                  : `${bom.wastePercent}% waste`}
+                  : `${bom.wastePercent}% true waste · ${bom.keptSpareCount ?? 0} spares kept`}
               </div>
             </div>
           </div>

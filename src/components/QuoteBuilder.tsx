@@ -3086,7 +3086,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               </p>
               {matchingProject?.quoteRevisionStatus === 'revision unknown' && (
                 <p
-                  className="mt-1 text-[11px] font-semibold text-amber-700"
+                  className="mt-1 text-[11px] font-semibold text-warning"
                   data-testid="quote-revision-unknown"
                 >
                   Revision unknown — quote versions are still in the old job record. The
@@ -4785,7 +4785,7 @@ export const QuoteBuilder: React.FC<Props> = ({
             {/* Option A: Site Survey Measures */}
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
               {activeTakeoffProject?.siteSurveyRevisionStatus === 'revision unknown' && (
-                <p className="text-[11px] font-semibold text-amber-700">
+                <p className="text-[11px] font-semibold text-warning">
                   Revision unknown — survey records are still in the old job record. The table
                   backfill has not reached this job yet.
                 </p>
@@ -5289,7 +5289,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                               {item.rateA !== undefined ? formatNZD(item.rateA) : '—'}
                             </td>
                             <td className={`py-1.5 px-3 text-right font-bold ${
-                              item.diffTotalNZD > 0 ? 'text-amber-700' : item.diffTotalNZD < 0 ? 'text-emerald-700' : 'text-slate-500'
+                              item.diffTotalNZD > 0 ? 'text-warning' : item.diffTotalNZD < 0 ? 'text-emerald-700' : 'text-slate-500'
                             }`}>
                               {item.diffTotalNZD > 0 ? '+' : ''}{formatNZD(item.diffTotalNZD)}
                             </td>

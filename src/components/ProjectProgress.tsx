@@ -1194,7 +1194,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   </span>
                 </div>
                 {selectedProject.activityLogRevisionStatus === 'revision unknown' && (
-                  <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                  <p className="mt-1 text-[11px] font-semibold text-warning">
                     Revision unknown — activity is still in the old job record. The table backfill
                     has not reached this job yet.
                   </p>

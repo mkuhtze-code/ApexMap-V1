@@ -1356,7 +1356,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     <h2 className="text-sm font-bold text-ink">Live Job Activity Stream</h2>
                     <p className="text-xs text-muted">Real-time notes, photos, measures &amp; work tallies</p>
                     {selectedProject?.activityLogRevisionStatus === 'revision unknown' && (
-                      <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                      <p className="mt-0.5 text-[11px] font-semibold text-warning">
                         Revision unknown — activity is still in the old job record. The table
                         backfill has not reached this job yet.
                       </p>
@@ -1620,7 +1620,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               <div>
                 <h3 className="text-sm font-bold text-ink">Verified Site Measurements</h3>
                 {selectedProject?.siteSurveyRevisionStatus === 'revision unknown' && (
-                  <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                  <p className="mt-0.5 text-[11px] font-semibold text-warning">
                     Revision unknown — survey records are still in the old job record. The table
                     backfill has not reached this job yet.
                   </p>

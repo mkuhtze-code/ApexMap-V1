@@ -10,6 +10,7 @@
  */
 
 import { INITIAL_PRICING_CATALOGUE } from '../data/pricingCatalogue';
+import { getPriceBookRuntime } from './priceBookGate';
 import type {
   AccessDifficulty,
   CoilMaterial,
@@ -51,6 +52,11 @@ function round2(value: number): number {
   return Math.round((value + 1e-9) * 100) / 100;
 }
 
+/** Screens read the shared price book loaded by the app, not a second list. */
+function sharedCatalogue(): MasterPricingCatalogue {
+  return getPriceBookRuntime().catalogue ?? INITIAL_PRICING_CATALOGUE;
+}
+
 function trayGeometry(profile: RoofingProfile, panMm: number) {
   const def = MODULAR_TRAY_PROFILES.find((p) => p.profile === profile) || MODULAR_TRAY_PROFILES[0];
   const pan = panMm > 0 ? panMm : def.defaultPanSizeMm;
@@ -71,7 +77,7 @@ export function resolveTrayUnitRate(
   profile: RoofingProfile,
   material: CoilMaterial,
   panMm: number,
-  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+  catalogue: MasterPricingCatalogue = sharedCatalogue()
 ): UnitRate {
   const { def, pan, slitWidthMm, linearFactor } = trayGeometry(profile, panMm);
 
@@ -120,7 +126,7 @@ export function resolveFlashingUnitRate(
   material: CoilMaterial,
   girthTier: FlashingGirthTier,
   foldsCount: number = 3,
-  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+  catalogue: MasterPricingCatalogue = sharedCatalogue()
 ): UnitRate {
   const extraFolds = Math.max(0, foldsCount - 3);
   const specialisedAdder = type === 'Ridge Cap Vent' || type === 'Custom Internal Box Gutter' ? 5.5 : 0;
@@ -191,7 +197,7 @@ export function resolveLabourCostRate(
   pitchDeg: number,
   access: AccessDifficulty = 'Single Storey Easy',
   application: LabourMatrixRule['application'] = 'Roofing',
-  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+  catalogue: MasterPricingCatalogue = sharedCatalogue()
 ): LabourRate {
   const rule = findLabourRule(profile, application, catalogue);
   const pitchKey = pitchBand(pitchDeg);
@@ -213,7 +219,7 @@ export function resolveLabourCostRate(
 /** Resolve a price-book item to a sell rate without a second calculation path. */
 export function resolvePriceBookItemRate(
   itemCode: string,
-  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+  catalogue: MasterPricingCatalogue = sharedCatalogue()
 ): { unit: string; rateNZD: number; costNZD: number; source: UnitRateSource } | null {
   const item = catalogue.priceBook.find((entry) => entry.itemCode === itemCode);
   if (!item) return null;

@@ -67,6 +67,13 @@ import {
   getSupplierBranchNames
 } from '../../lib/companySettings';
 import { buildOrderPackViaPipeline } from '../../utils/roofPipeline';
+import { usePriceBookRuntime } from '../../hooks/usePriceBookGate';
+import {
+  checkOrderPackPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../../utils/priceBookGate';
+import { PriceBookStop } from '../PriceBookStop';
 import {
   MODULAR_COIL_MATERIALS,
   MODULAR_TRAY_PROFILES
@@ -296,6 +303,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     setQuoteMarkupPct(validActiveQuote?.markupPercent || 18);
   }, [project?.id, activeQuote?.id, openQuotes]);
 
+  const priceBookRuntime = usePriceBookRuntime();
   const [dispatchedNotice, setDispatchedNotice] = useState<string | null>(null);
   const [orderGuardIssues, setOrderGuardIssues] = useState<string[]>([]);
   const [expandedOrderPackGroupMm, setExpandedOrderPackGroupMm] = useState<number | null>(null);
@@ -588,6 +596,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   };
 
   const handleDownloadOrderPackCsv = async () => {
+    if (!orderPackGate.ok) {
+      setDispatchedNotice(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     const csv = exportOrderPackToCsv(resolvedOrderPack);
     const filename = `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date()
       .toISOString()
@@ -603,6 +615,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   };
 
   const handleDownloadOrderPackJson = async () => {
+    if (!orderPackGate.ok) {
+      setDispatchedNotice(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     const json = exportOrderPackToJson(resolvedOrderPack);
     const filename = `ApexMap_OrderPack_${resolvedOrderPack.projectNumber}_${new Date()
       .toISOString()
@@ -624,6 +640,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
   const handleSaveOrderPackToDriveOnly = async () => {
     if (!project?.driveFolderId || !getGoogleDriveAccessToken() || isSavingPackToDrive) return;
+    if (!orderPackGate.ok) {
+      setDispatchedNotice(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     setIsSavingPackToDrive(true);
     try {
       const csv = exportOrderPackToCsv(resolvedOrderPack);
@@ -772,8 +792,20 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     );
   };
 
+  const orderPackGate = checkOrderPackPriceBook(
+    resolvedOrderPack,
+    priceBookRuntime.catalogue,
+    priceBookRuntime
+  );
+
   const handleDispatchCompleteOrder = async () => {
     if (isInstalling || isBomAreaBlocked || !project) return;
+    if (!orderPackGate.ok) {
+      const blocked = priceBookBlockedMessage(orderPackGate);
+      setOrderGuardIssues([blocked]);
+      setDispatchedNotice(blocked);
+      return;
+    }
     setOrderGuardIssues([]);
     const hasSheets = includeSheets && bom.sheetGroups.length > 0;
     const hasFlash = includeFlashings && bom.flashingAssignments.length > 0;
@@ -828,6 +860,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     const materialOrder: OnsiteMaterialOrder = {
       ...result.order,
       orderNumber: allocation.number,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue),
       status: 'Ready to send',
       gstPercent: companySettings.toolSettings.quoting.gstEnabled
         ? companySettings.commercial.gstPercent
@@ -1371,6 +1404,13 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
           ) : modalTab === 'order_pack' ? (
             /* ===================== TAB: COMMERCIAL-NEUTRAL ORDER PACK ===================== */
             <div className="space-y-4">
+              {!orderPackGate.ok ? (
+                <PriceBookStop
+                  compact
+                  result={orderPackGate}
+                  action="Building or exporting the order pack is stopped until the shared price book has a price for every product this job needs."
+                />
+              ) : null}
               <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1">

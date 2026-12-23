@@ -17,6 +17,12 @@ import {
 } from '../types/crm';
 import { formatDate } from '../utils/formatters';
 import { writeMaterialOrder } from '../utils/orderWriter';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderLinesPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
 import { 
   Camera, 
   FileText, 
@@ -81,6 +87,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
   // Selected project state
   const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId || projects[0]?.id || '');
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+  const priceBookRuntime = usePriceBookRuntime();
 
   // -------------------------------------------------------------------
   // IDENTITY & QUIET ACCESS LAYER
@@ -485,6 +492,25 @@ export const MobileSiteVisit: React.FC<Props> = ({
     }
 
     const orderNum = `TRS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderLines = [
+      {
+        id: `item-${Date.now()}`,
+        itemDescription: orderItemDesc.trim(),
+        category: 'Fixings & Metal',
+        quantity: orderItemQty,
+        unit: orderItemUnit,
+        urgencyReason: 'On-site need'
+      }
+    ];
+    const priceBookGate = checkOrderLinesPriceBook(
+      orderLines,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!priceBookGate.ok) {
+      showToast(priceBookBlockedMessage(priceBookGate));
+      return;
+    }
     const result = writeMaterialOrder(selectedProject, {
       orderedBy: activeMember.name,
       supplier: orderSupplier,
@@ -492,16 +518,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
       deliveryEtaOverride:
         orderUrgency === 'Urgent Same-Day HIAB' ? 'Today ~2:30 PM' : 'Tomorrow 07:30 AM',
       deliverySiteAddress: selectedProject.siteAddress,
-      manualLines: [
-        {
-          id: `item-${Date.now()}`,
-          itemDescription: orderItemDesc.trim(),
-          category: 'Fixings & Metal',
-          quantity: orderItemQty,
-          unit: orderItemUnit,
-          urgencyReason: 'On-site need'
-        }
-      ],
+      manualLines: orderLines,
       manualReason: `On-site quick order: ${orderItemDesc.trim()}`
     });
     if (!result.ok || !result.order) {
@@ -511,7 +528,8 @@ export const MobileSiteVisit: React.FC<Props> = ({
     }
     const newOrder: OnsiteMaterialOrder = {
       ...result.order,
-      orderNumber: orderNum
+      orderNumber: orderNum,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue)
     };
 
     const updatedProject: Project = {

@@ -18,11 +18,26 @@ export const PRICING_ROW_ID = 'default';
 
 export type PricingSource = 'supabase' | 'local';
 
+export type PricingLoadStatus =
+  | 'local'
+  | 'ok'
+  | 'missing_table'
+  | 'missing_row'
+  | 'empty'
+  | 'error';
+
 export interface PricingState {
   catalogue: MasterPricingCatalogue | null;
   matrix: Record<string, unknown> | null;
   source: PricingSource;
+  status: PricingLoadStatus;
   error?: string;
+}
+
+function isMissingTableError(message: string): boolean {
+  return /relation .*pricing_catalogue.* does not exist|could not find the table .*pricing_catalogue|schema cache.*pricing_catalogue|pricing_catalogue.*schema cache|42p01/i.test(
+    message || ''
+  );
 }
 
 function safeParse<T>(raw: string | null): T | null {
@@ -36,6 +51,8 @@ function safeParse<T>(raw: string | null): T | null {
 
 export function readCachedCatalogue(fallback: MasterPricingCatalogue): MasterPricingCatalogue {
   if (typeof localStorage === 'undefined') return fallback;
+  // A cached copy with an empty price book is kept empty: the price book stop
+  // must show, never the built-in placeholder list.
   const parsed = safeParse<MasterPricingCatalogue>(localStorage.getItem(PRICING_CATALOGUE_STORAGE_KEY));
   if (!parsed || !Array.isArray(parsed.profileMaterialPrices)) {
     setActiveWallProfiles(readWallProfilesFromCatalogue(fallback));
@@ -106,7 +123,7 @@ async function hasSession(): Promise<boolean> {
 export async function loadPricingState(): Promise<PricingState> {
   const localMatrix = readCachedMatrix();
   if (!isSupabaseConfigured || !supabase || !(await hasSession())) {
-    return { catalogue: null, matrix: localMatrix, source: 'local' };
+    return { catalogue: null, matrix: localMatrix, source: 'local', status: 'local' };
   }
 
   try {
@@ -117,28 +134,47 @@ export async function loadPricingState(): Promise<PricingState> {
       .maybeSingle();
 
     if (error) {
-      return { catalogue: null, matrix: localMatrix, source: 'local', error: error.message };
+      const missingTable = isMissingTableError(error.message || '');
+      return {
+        catalogue: null,
+        matrix: localMatrix,
+        source: 'local',
+        status: missingTable ? 'missing_table' : 'error',
+        error: error.message
+      };
     }
     if (!data) {
-      return { catalogue: null, matrix: localMatrix, source: 'local' };
+      return { catalogue: null, matrix: localMatrix, source: 'local', status: 'missing_row' };
     }
 
     const catalogue = data.catalogue as MasterPricingCatalogue | null;
     const matrix = (data.matrix as Record<string, unknown> | null) ?? null;
     if (catalogue && !Array.isArray(catalogue.profileMaterialPrices)) {
-      return { catalogue: null, matrix: localMatrix, source: 'local', error: 'The company pricing catalogue is not readable.' };
+      return {
+        catalogue: null,
+        matrix: localMatrix,
+        source: 'local',
+        status: 'error',
+        error: 'The company pricing catalogue is not readable.'
+      };
     }
+    const priceBookEmpty =
+      !catalogue || !Array.isArray(catalogue.priceBook) || catalogue.priceBook.length === 0;
     return {
       catalogue: catalogue ?? null,
       matrix: matrix ?? localMatrix,
-      source: 'supabase'
+      source: 'supabase',
+      status: priceBookEmpty ? 'empty' : 'ok'
     };
   } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to load the company pricing catalogue.';
+    const missingTable = isMissingTableError(message);
     return {
       catalogue: null,
       matrix: localMatrix,
       source: 'local',
-      error: err instanceof Error ? err.message : 'Unable to load the company pricing catalogue.'
+      status: missingTable ? 'missing_table' : 'error',
+      error: message
     };
   }
 }

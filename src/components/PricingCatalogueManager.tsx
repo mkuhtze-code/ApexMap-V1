@@ -14,6 +14,7 @@ import {
   Quote
 } from '../types/crm';
 import { formatNZDWithDecimals, formatNZD } from '../utils/formatters';
+import { getPriceBookRevision } from '../utils/priceBookGate';
 import { 
   Upload, 
   Download, 
@@ -756,7 +757,9 @@ export const PricingCatalogueManager: React.FC<Props> = ({
             <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.labourMatrixRules.length}</div>
           </div>
         </div>
-        <p className="text-[11px] text-slate-500">Signed in as {ROLE_LABELS[activeRole]}.</p>
+        <p className="text-[11px] text-slate-500">
+          Signed in as {ROLE_LABELS[activeRole]} · {getPriceBookRevision(catalogue).label}
+        </p>
       </div>
     );
   }

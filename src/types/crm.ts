@@ -373,6 +373,8 @@ export type SalesOrderStatus =
 export interface ProjectSalesOrder {
   id: string;
   orderNumber: string;
+  /** Price book revision used when this order was raised. */
+  priceBookRevision?: PriceBookRevisionStamp;
   quoteId?: string;
   quoteNumber?: string;
   projectId?: string;
@@ -750,8 +752,18 @@ export interface PriceBookItem {
   isCustom?: boolean;
 }
 
+export interface PriceBookRevisionStamp {
+  revision: number;
+  date: string;
+  label: string;
+}
+
 export interface MasterPricingCatalogue {
   lastUpdatedDate?: string;
+  /** Simple revision number, raised when the back office changes price book rows. */
+  priceBookRevision?: number;
+  priceBookUpdatedAt?: string;
+  priceBookRevisionDate?: string;
   trayProfiles?: any[];
   coilMaterials?: any[];
   /** Supplier and profile library (roof and wall). Stored in the same shared row: no migration. */
@@ -794,6 +806,9 @@ export interface QuoteCategoryMarkups {
 export interface SpreadsheetRow {
   id: string;
   sectionId: string;
+  /** Built-in placeholder price only: no real row in the shared price book. */
+  noPrice?: boolean;
+  priceNote?: string;
   itemCode?: string;
   description: string;
   category: string;
@@ -1042,6 +1057,9 @@ export interface Quote {
   freightItems: FreightLineItem[];
   labourItems: LabourMatrixCalculation[];
   upgrades: QuoteUpgradeOption[];
+
+  /** Price book revision this quote was priced on. */
+  priceBookRevision?: PriceBookRevisionStamp;
 
   // Excel-grade spreadsheet grid rows & sections
   spreadsheetSections?: SpreadsheetSection[];
@@ -1370,6 +1388,8 @@ export interface PurchaseOrderReceipt {
 export interface OnsiteMaterialOrder {
   id: string;
   orderNumber: string;
+  /** Price book revision used when this order was raised. */
+  priceBookRevision?: PriceBookRevisionStamp;
   projectId: string;
   projectNumber: string;
   orderedBy: string;

@@ -903,6 +903,8 @@ export interface OrderPackWallOpeningLine {
 export interface OrderPack {
   version: 1;
   generatedAt: string;
+  /** Price book revision used when this order pack was built. */
+  priceBookRevision?: import('./crm').PriceBookRevisionStamp;
   locked: boolean;
   confirmedAt?: string;
   confirmedBy?: string;

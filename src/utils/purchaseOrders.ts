@@ -29,6 +29,7 @@ export interface CreatePurchaseOrderInput {
   orderedBy: string;
   gstPercent?: number;
   nowIso?: string;
+  priceBookRevision?: OnsiteMaterialOrder['priceBookRevision'];
 }
 
 export interface PurchaseOrderReceiptInput {
@@ -138,6 +139,7 @@ export function createPurchaseOrderDraft(input: CreatePurchaseOrderInput): Onsit
   return {
     id: stampRandom('po'),
     orderNumber: '',
+    ...(input.priceBookRevision ? { priceBookRevision: input.priceBookRevision } : {}),
     projectId: input.project.id,
     projectNumber: input.project.projectNumber,
     orderedBy: cleanText(input.orderedBy) || 'Archtech team',

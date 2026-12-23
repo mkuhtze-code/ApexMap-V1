@@ -48,6 +48,14 @@ import {
   WallPlan
 } from '../types/exactRoofing';
 import { exportOrderPackToCsv } from '../utils/exactRoofingBomBridge';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderPackPriceBook,
+  checkPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
+import { PriceBookStop } from './PriceBookStop';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
 import { generateCrewJobPackPdf } from '../utils/crewJobPackPdf';
@@ -171,6 +179,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const [isGeneratingPack, setIsGeneratingPack] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const priceBookRuntime = usePriceBookRuntime();
 
   const selectedDeliveryMethod =
     enabledDeliveryMethods.find((m) => m.id === selectedDeliveryId) ||
@@ -206,6 +215,9 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const orderSource = useMemo(() => buildOrderSourceFromProject(project), [project]);
   const bom = orderSource?.bom || null;
   const orderPack = orderSource?.orderPack || null;
+  const orderPackGate = orderPack
+    ? checkOrderPackPriceBook(orderPack, priceBookRuntime.catalogue, priceBookRuntime)
+    : checkPriceBook(priceBookRuntime.catalogue, priceBookRuntime);
 
   // Baseline shown when this order screen opened. If saved counts change later,
   // the screen shows exactly what changed until the user updates to current counts.
@@ -261,6 +273,10 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const handleSaveMaterialOrder = async () => {
     if (!orderSource) return;
     setOrderGuardError(null);
+    if (!orderPackGate.ok) {
+      setOrderGuardError(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     const result = writeMaterialOrder(project, {
       orderedBy: activeMemberName,
       supplier,
@@ -305,6 +321,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
     const newOrder = {
       ...result.order,
       orderNumber: allocation.number,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue),
       status: 'Ready to send' as const,
       gstPercent: companySettings.toolSettings.quoting.gstEnabled
         ? companySettings.commercial.gstPercent
@@ -371,6 +388,10 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
   const handleRefreshStaleOrders = () => {
     if (!orderSource || !project) return;
+    if (!orderPackGate.ok) {
+      setStaleBlockNotice(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     const staleOrders = (project.materialOrders || []).filter((order) =>
       isOrderStale(order, orderSource)
     );
@@ -449,6 +470,10 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
   const handleExportCsv = () => {
     if (!orderPack) return;
+    if (!orderPackGate.ok) {
+      setPackError(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     const csv = exportOrderPackToCsv(orderPack);
     downloadTextFile(
       `${project.projectNumber || 'Archtech'}-OrderPack.csv`,
@@ -458,6 +483,10 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
   const handleDownloadCrewPackPdf = async () => {
     if (isGeneratingPack) return;
+    if (!orderPackGate.ok) {
+      setPackError(priceBookBlockedMessage(orderPackGate));
+      return;
+    }
     setIsGeneratingPack(true);
     setPackError(null);
     try {
@@ -657,6 +686,12 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   return (
     <div className="h-full overflow-y-auto overscroll-contain bg-paper text-ink p-3 md:p-4">
       <div className="mx-auto max-w-7xl space-y-3">
+        {!orderPackGate.ok ? (
+          <PriceBookStop
+            result={orderPackGate}
+            action="Building or exporting this order is stopped until the shared price book has a price for every product this job needs."
+          />
+        ) : null}
         <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">

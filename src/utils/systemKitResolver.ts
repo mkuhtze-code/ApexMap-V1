@@ -1,4 +1,5 @@
 import { INITIAL_PRICING_CATALOGUE } from '../data/pricingCatalogue';
+import { getPriceBookRuntime } from './priceBookGate';
 import {
   MODULAR_RAINWATER_PRODUCTS,
   calculateDynamicRainwaterRate,
@@ -236,7 +237,8 @@ function findLabourRule(
 export function resolveSystemKit(
   kit: SystemKit,
   facts: RoofFacts,
-  catalogue: MasterPricingCatalogue = INITIAL_PRICING_CATALOGUE
+  catalogue: MasterPricingCatalogue =
+    getPriceBookRuntime().catalogue ?? INITIAL_PRICING_CATALOGUE
 ): KitResolution {
   if (!Number.isFinite(facts.roofAreaM2) || facts.roofAreaM2 <= 0) {
     throw new Error('RoofFacts.roofAreaM2 must be a positive number.');

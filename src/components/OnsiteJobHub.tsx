@@ -94,6 +94,12 @@ import { RoofMapOffcutVisualizer } from './longrun/RoofMapOffcutVisualizer';
 import { LongRunSheetOrder } from './longrun/LongRunSheetOrder';
 import { LongRunFlashingOrder } from './longrun/LongRunFlashingOrder';
 import { CutPack } from './longrun/CutPack';
+import { usePriceBookRuntime } from '../hooks/usePriceBookGate';
+import {
+  checkOrderLinesPriceBook,
+  getPriceBookRevision,
+  priceBookBlockedMessage
+} from '../utils/priceBookGate';
 import { generateInitialLongRunData, calculateOffcutStats } from '../utils/longRunRoofEngine';
 import {
   RoofFacet,
@@ -184,6 +190,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const selectedProject =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
   const companySettings = useCompanySettings();
+  const priceBookRuntime = usePriceBookRuntime();
   const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
   const expressOrderSource = useMemo(
     () => (selectedProject ? buildOrderSourceFromProject(selectedProject) : null),
@@ -340,6 +347,15 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
   const handleDispatchLongRunOrder = async (order: OnsiteMaterialOrder) => {
     if (!selectedProject) return;
+    const priceBookGate = checkOrderLinesPriceBook(
+      order.items,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!priceBookGate.ok) {
+      triggerNotice(priceBookBlockedMessage(priceBookGate));
+      return;
+    }
     const result = writeMaterialOrder(selectedProject, {
       orderedBy: order.orderedBy || activeMember.name,
       supplier: order.supplier,
@@ -378,6 +394,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
     const savedOrder = {
       ...result.order,
       orderNumber: allocation.number,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue),
       status: 'Ready to send' as const,
       gstPercent: companySettings.toolSettings.quoting.gstEnabled
         ? companySettings.commercial.gstPercent
@@ -805,6 +822,15 @@ export const OnsiteJobHub: React.FC<Props> = ({
         urgencyReason: 'Onsite urgent need'
       }
     ];
+    const priceBookGate = checkOrderLinesPriceBook(
+      manualLines,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!priceBookGate.ok) {
+      setOrderModalGuard([priceBookBlockedMessage(priceBookGate)]);
+      return;
+    }
     const result = writeMaterialOrder(selectedProject, {
       orderedBy: activeMember.name,
       supplier: orderSupplier,
@@ -843,6 +869,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
     const savedOrder: OnsiteMaterialOrder = {
       ...result.order,
       orderNumber: allocation.number,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue),
       status: 'Ready to send',
       gstPercent: companySettings.toolSettings.quoting.gstEnabled
         ? companySettings.commercial.gstPercent

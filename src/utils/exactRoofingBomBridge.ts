@@ -43,6 +43,7 @@ import {
   resolveTrayUnitRate
 } from './pricingSource';
 import { calculateGST } from './formatters';
+import { getPriceBookRevision, getPriceBookRuntime } from './priceBookGate';
 import { buildWallQuoteRows, buildWallQuoteSection, buildWallTakeoff } from './wallTakeoff';
 import {
   groupFlashingScheduleLines,
@@ -767,7 +768,10 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
         matrixType: 'tray',
         profile,
         material,
-        panSizeMm: panMm
+        panSizeMm: panMm,
+        ...(trayRate.source === 'matrix'
+          ? { noPrice: true, priceNote: 'No price in shared price book — matrix placeholder' }
+          : {})
       });
     });
   } else if (bom.totalRoofAreaM2 > 0) {
@@ -793,7 +797,10 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
       matrixType: 'tray',
       profile,
       material,
-      panSizeMm: panMm
+      panSizeMm: panMm,
+      ...(trayRate.source === 'matrix'
+        ? { noPrice: true, priceNote: 'No price in shared price book — matrix placeholder' }
+        : {})
     });
   }
 
@@ -833,7 +840,10 @@ export function buildQuoteSpreadsheetFromRoofBom(params: {
       flashingType: flType,
       material,
       girthTier,
-      foldsCount: 4
+      foldsCount: 4,
+      ...(flRate.source === 'matrix'
+        ? { noPrice: true, priceNote: 'No price in shared price book — matrix placeholder' }
+        : {})
     });
   });
 
@@ -1610,6 +1620,7 @@ export function buildOrderPack(params: {
   return {
     version: 1,
     generatedAt: new Date().toISOString(),
+    priceBookRevision: getPriceBookRevision(getPriceBookRuntime().catalogue),
     locked,
     confirmedAt,
     confirmedBy,

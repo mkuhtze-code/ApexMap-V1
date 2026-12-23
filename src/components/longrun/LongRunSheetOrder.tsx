@@ -13,6 +13,13 @@ import {
   generateSupplierOrderText
 } from '../../utils/longRunRoofEngine';
 import {
+  checkOrderLinesPriceBook,
+  getPriceBookRevision,
+  type PriceBookGateResult
+} from '../../utils/priceBookGate';
+import { usePriceBookRuntime } from '../../hooks/usePriceBookGate';
+import { PriceBookStop } from '../PriceBookStop';
+import {
   ShoppingCart,
   Plus,
   Trash2,
@@ -54,6 +61,8 @@ export const LongRunSheetOrder: React.FC<Props> = ({
   onChangeColorName,
   onDispatchOrder
 }) => {
+  const priceBookRuntime = usePriceBookRuntime();
+  const [dispatchStop, setDispatchStop] = useState<PriceBookGateResult | null>(null);
   const [supplier, setSupplier] = useState<string>('The Roofing Store (Albany)');
   const [deliveryUrgency, setDeliveryUrgency] = useState<
     'Standard Delivery (3-5 Days)' | 'Urgent Roll & Run (48h)' | 'Same-Day Site Delivery'
@@ -194,9 +203,21 @@ export const LongRunSheetOrder: React.FC<Props> = ({
       }
     ];
 
+    const priceBookGate = checkOrderLinesPriceBook(
+      items,
+      priceBookRuntime.catalogue,
+      priceBookRuntime
+    );
+    if (!priceBookGate.ok) {
+      setDispatchStop(priceBookGate);
+      setShowManifestModal(false);
+      return;
+    }
+
     const newOrder: OnsiteMaterialOrder = {
       id: `ord-sheets-${Date.now()}`,
       orderNumber,
+      priceBookRevision: getPriceBookRevision(priceBookRuntime.catalogue),
       projectId: project.id,
       projectNumber: project.projectNumber,
       orderedBy: 'Marcus Kuhtze (LBP BP134821)',
@@ -217,6 +238,12 @@ export const LongRunSheetOrder: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
+      {dispatchStop && (
+        <PriceBookStop
+          result={dispatchStop}
+          action="Building this long-run order is stopped until the shared price book has a price for every product it needs."
+        />
+      )}
       {/* Configuration Header Card: Profile, Gauge, Color, Supplier */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">

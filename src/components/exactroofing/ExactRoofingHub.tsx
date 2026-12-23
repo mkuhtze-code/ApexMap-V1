@@ -165,6 +165,7 @@ import { FlashingAssignmentModal } from './FlashingAssignmentModal';
 import { ExactRoofingOrderModal } from './ExactRoofingOrderModal';
 import { ExactRoofingAiDrawer } from './ExactRoofingAiDrawer';
 import { SiteMeasureCheckView } from './SiteMeasureCheckView';
+import { RoofLayScreen } from './RoofLayScreen';
 import { ContractorFlashingGuide } from './ContractorFlashingGuide';
 import { FlashingDesigner } from '../FlashingDesigner';
 import { FlashingWorkshop } from '../FlashingWorkshop';
@@ -218,6 +219,7 @@ import {
   PanelLeft,
   AlertTriangle,
   ArrowLeft,
+  ListOrdered,
   Loader2
 } from 'lucide-react';
 
@@ -226,6 +228,7 @@ export type ExactRoofingHubTab =
   | 'wall_plan'
   | 'view_3d'
   | 'layout_results'
+  | 'roof_lay'
   | 'flashing_workshop'
   | 'measure_check';
 
@@ -1701,6 +1704,36 @@ export const ExactRoofingHub: React.FC<Props> = ({
   const triggerNotice = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice(null), 2800);
+  };
+
+  // Roof lay edits save to this job only: start face with reason, face order and
+  // lay direction. The worker rebuilds the plan and the per-job store keeps it.
+  const handleApplyRoofLay = (next: OffcutSiteOverride) => {
+    setSiteOverride(next);
+    const target = planes.find(
+      (p) => p.id === next.startFaceId || (next.startFaceCode && p.code === next.startFaceCode)
+    );
+    if (target && target.id !== startPlaneId) setStartPlaneId(target.id);
+    if (project && onUpdateProject) {
+      onUpdateProject({
+        ...project,
+        siteOverride: next,
+        roofPlanModel: {
+          ...(project.roofPlanModel || {}),
+          siteOverride: next
+        }
+      });
+    }
+    if (activeQuote && onUpdateQuote) {
+      onUpdateQuote({
+        ...activeQuote,
+        roofPlanModel: {
+          ...(activeQuote.roofPlanModel || {}),
+          siteOverride: next
+        }
+      });
+    }
+    triggerNotice('✓ Roof lay saved for this job');
   };
 
   // Level Switcher & Multi-Tier Management
@@ -6097,6 +6130,22 @@ export const ExactRoofingHub: React.FC<Props> = ({
         type="button"
         onClick={() => {
           setIsTemplateDropdownOpen(false);
+          setActiveTab('roof_lay');
+        }}
+        className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+          activeTab === 'roof_lay'
+            ? 'bg-cobalt text-white'
+            : 'text-ink hover:bg-raised'
+        }`}
+      >
+        <ListOrdered className="w-3.5 h-3.5 text-cobalt" />
+        <span>Roof lay on site</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setIsTemplateDropdownOpen(false);
           setActiveTab('flashing_workshop');
         }}
         className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
@@ -7102,6 +7151,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
             )
           )}
 
+          {activeTab === 'roof_lay' && (
+            <RoofLayScreen
+              layout={layoutResult}
+              planes={planes}
+              siteOverride={siteOverride}
+              profileKey={offcutProfileKeyForFamily(roofProfileFamily)}
+              layoutComputing={layoutComputing}
+              projectTitle={project?.title}
+              siteAddress={project?.siteAddress}
+              onApply={handleApplyRoofLay}
+            />
+          )}
+
           {activeTab === 'measure_check' && (
             <div className="h-full overflow-y-auto px-1.5 pt-1.5">
               <SiteMeasureCheckView
@@ -7300,6 +7362,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   <span className="flex items-center gap-2">
                     <Ruler className="w-4 h-4 text-cobalt shrink-0" />
                     <span>Flashings</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileToolsOpen(false);
+                    setActiveTab('roof_lay');
+                  }}
+                  className={`min-h-[44px] px-3 rounded-xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
+                    activeTab === 'roof_lay'
+                      ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                      : 'bg-surface border-line text-ink'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <ListOrdered className="w-4 h-4 text-cobalt shrink-0" />
+                    <span>Roof lay</span>
                   </span>
                 </button>
               </div>
@@ -7521,6 +7601,24 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   <span className="flex items-center gap-2.5">
                     <Box className="w-4 h-4 text-cobalt" />
                     <span>3D View (Read-Only)</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsInstallViewsOpen(false);
+                    setActiveTab('roof_lay');
+                  }}
+                  className={`w-full min-h-[44px] px-3.5 rounded-xl border text-left flex items-center justify-between text-xs font-bold cursor-pointer ${
+                    activeTab === 'roof_lay'
+                      ? 'bg-cobalt-tint border-line-strong text-cobalt'
+                      : 'bg-surface border-line text-ink'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ListOrdered className="w-4 h-4 text-cobalt" />
+                    <span>Roof Lay (Site)</span>
                   </span>
                 </button>
 
@@ -8645,6 +8743,21 @@ export const ExactRoofingHub: React.FC<Props> = ({
                         <Box className="w-3.5 h-3.5 text-cobalt" />
                         <span>3D Model (Read-Only)</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsInstallViewsOpen(false);
+                          setActiveTab('roof_lay');
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                          activeTab === 'roof_lay'
+                            ? 'bg-cobalt text-white'
+                            : 'text-ink hover:bg-raised'
+                        }`}
+                      >
+                        <ListOrdered className="w-3.5 h-3.5 text-cobalt" />
+                        <span>Roof Lay (Site)</span>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -8707,6 +8820,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   >
                     <Box className="w-3.5 h-3.5" />
                     <span>3D</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('roof_lay')}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'roof_lay'
+                        ? 'bg-cobalt text-white shadow-none'
+                        : 'text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    <ListOrdered className="w-3.5 h-3.5" />
+                    <span>Roof lay</span>
                   </button>
 
                   {lifecycleStage === 'measuring' && (
@@ -9483,6 +9609,19 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </div>
                 </div>
               )
+            )}
+
+            {activeTab === 'roof_lay' && (
+              <RoofLayScreen
+                layout={layoutResult}
+                planes={planes}
+                siteOverride={siteOverride}
+                profileKey={offcutProfileKeyForFamily(roofProfileFamily)}
+                layoutComputing={layoutComputing}
+                projectTitle={project?.title}
+                siteAddress={project?.siteAddress}
+                onApply={handleApplyRoofLay}
+              />
             )}
 
             {activeTab === 'flashing_workshop' && (

@@ -32,6 +32,10 @@ export interface OffcutSiteOverride {
   wind?: string;
   /** Plain reason for overriding the default order. Recorded on the plan. */
   reason: string;
+  /** Leading-hand install order for this job, by face code or face id. */
+  faceOrder?: string[];
+  /** Leading-hand lay direction per face, keyed by face code or face id, when the profile allows it. */
+  layDirectionByFace?: Record<string, 'LTR' | 'RTL'>;
 }
 
 /** Which hip side of a face a piece sits on. Tapered hip pieces only. */

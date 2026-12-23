@@ -1336,17 +1336,19 @@ export function ensureLayout(
   }
 
   const sheetOrderMode: SheetOrderMode = params.sheetOrderMode ?? 'practical';
+  const offcutConfig = params.offcutConfig ?? getCachedOffcutConfig();
   const baseLayout = generateCuttingLayout(cleanPlanes, params.sheetSpec, {
     startPlaneId: params.startPlaneId,
     startEdgeId: params.startEdgeId,
     siteOverride: params.siteOverride,
+    offcutConfig,
+    offcutProfileKey: params.offcutProfileKey,
     assets: params.assets,
     pitchBreaks: params.pitchBreaks,
     sheetOrderMode
   });
 
   // Shared offcut engine: the only sheet assignment path when it is on.
-  const offcutConfig = params.offcutConfig ?? getCachedOffcutConfig();
   let layout: LayoutResult;
   if (!offcutConfig.enabled) {
     layout = markOffcutFallback(

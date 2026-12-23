@@ -428,6 +428,8 @@ export interface AcceptedQuoteSnapshot {
   lines: AcceptedQuoteLine[];
 }
 
+export type QuoteRevisionStatus = 'known' | 'revision unknown';
+
 export interface Project {
   id: string;
   leadId?: string;
@@ -505,6 +507,8 @@ export interface Project {
   flashingPins?: FlashingPin[];
   planMarkupAnnotations?: PlanMarkupAnnotation[];
   roofPlanModel?: any;
+  /** Stage 1 job data move: set when quote versions are only in projects.metadata. */
+  quoteRevisionStatus?: QuoteRevisionStatus;
   /** Per-job site override, such as a start face chosen for site conditions. */
   siteOverride?: import('./offcutPlan').OffcutSiteOverride;
   roofMapFacets?: any[];

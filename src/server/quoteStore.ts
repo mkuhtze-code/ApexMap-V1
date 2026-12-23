@@ -33,6 +33,7 @@ import { buildQuoteMetaFacts, quoteFactsToRow } from '../lib/quoteFacts';
 import { formatQuoteVersion, quoteContentFingerprint } from '../utils/quoteImmutability';
 import { acceptQuoteByClient } from '../utils/quoteVersioning';
 import { persistAcceptedJobForProject } from './liveJobStore';
+import { mirrorQuoteVersionToJob } from './jobQuoteVersionsStore';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
 export interface StoredClientQuote {
@@ -468,6 +469,11 @@ async function writeRecord(record: StoredClientQuoteRecord): Promise<void> {
       );
     }
     await updateQuoteMetaFromClientRecord(record);
+    await mirrorQuoteVersionToJob(
+      db,
+      record.quote.projectId || record.project.id,
+      record.quote
+    );
     if (record.quote.status === 'accepted') {
       await persistAcceptedJobForProject(
         record.quote.projectId || record.project.id,

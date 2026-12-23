@@ -178,6 +178,34 @@ export type QuoteMetaRow = {
   client_reply_count?: number | null;
 };
 
+export type JobQuoteVersionRow = {
+  id: string;
+  job_id: string;
+  quote_id: string;
+  quote_number: string;
+  base_quote_number: string | null;
+  version: number;
+  status: string;
+  total_nzd: number;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobQuoteVersionInsert = {
+  id?: string;
+  job_id: string;
+  quote_id: string;
+  quote_number: string;
+  base_quote_number?: string | null;
+  version?: number;
+  status?: string;
+  total_nzd?: number;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type McpApiKeyRow = {
   id: string;
   name: string;
@@ -450,6 +478,21 @@ export type Database = {
           next_action?: string | null;
           last_contact_at?: string | null;
           client_reply_count?: number;
+        };
+        Relationships: [];
+      };
+      job_quote_versions: {
+        Row: JobQuoteVersionRow;
+        Insert: JobQuoteVersionInsert;
+        Update: {
+          quote_id?: string;
+          quote_number?: string;
+          base_quote_number?: string | null;
+          version?: number;
+          status?: string;
+          total_nzd?: number;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
         };
         Relationships: [];
       };

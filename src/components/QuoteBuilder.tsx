@@ -3084,6 +3084,15 @@ export const QuoteBuilder: React.FC<Props> = ({
               >
                 Price book: {quotePriceBookLabel(activeQuote)}
               </p>
+              {matchingProject?.quoteRevisionStatus === 'revision unknown' && (
+                <p
+                  className="mt-1 text-[11px] font-semibold text-amber-700"
+                  data-testid="quote-revision-unknown"
+                >
+                  Revision unknown — quote versions are still in the old job record. The
+                  table backfill has not reached this job yet.
+                </p>
+              )}
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
                 <span className="truncate">{activeQuote.profile || 'Archtech Super Seam 38mm'}</span>
                 <span>·</span>

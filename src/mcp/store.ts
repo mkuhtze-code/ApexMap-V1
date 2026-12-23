@@ -2,7 +2,11 @@ import crypto from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { INITIAL_PROJECTS, INITIAL_QUOTES } from '../data/initialData';
 import type { JobWorkflowStage, Project, Quote } from '../types/crm';
-import type { Database, ProjectRow } from '../types/database';
+import type { Database, JobQuoteVersionInsert, JobQuoteVersionRow, ProjectRow } from '../types/database';
+import {
+  mergeJobQuoteVersions,
+  quoteToJobQuoteVersionRow
+} from '../lib/jobQuoteVersions';
 import type { ExactRoofModelSnapshot } from '../types/exactRoofing';
 import {
   McpError,
@@ -210,16 +214,42 @@ export class McpStore {
         .select('*')
         .order('updated_at', { ascending: false });
       if (!error && Array.isArray(data) && data.length > 0) {
+        const projectRows = data as ProjectRow[];
+        const jobIds = projectRows.map((row) => row.id).filter(isUuid);
+        const versionRowsByJob = new Map<string, JobQuoteVersionRow[]>();
+        if (jobIds.length > 0) {
+          try {
+            const { data: versionData, error: versionError } = await this.supabaseClient
+              .from('job_quote_versions')
+              .select('*')
+              .in('job_id', jobIds);
+            if (!versionError && Array.isArray(versionData)) {
+              for (const versionRow of versionData as JobQuoteVersionRow[]) {
+                const list = versionRowsByJob.get(versionRow.job_id) || [];
+                list.push(versionRow);
+                versionRowsByJob.set(versionRow.job_id, list);
+              }
+            }
+          } catch {
+            // The table may not exist yet. Fall back to the metadata blob below.
+          }
+        }
         const dbRecords: StoredJobRecord[] = [];
-        for (const row of data as ProjectRow[]) {
+        for (const row of projectRows) {
           const mapped = mapRowToProject(row);
+          const resolved = mergeJobQuoteVersions(
+            row.id,
+            versionRowsByJob.get(row.id) || [],
+            mapped.embeddedQuotes
+          );
+          const project = { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus };
           const rec: StoredJobRecord = {
-            project: mapped.project,
+            project,
             updatedAt: mapped.updatedAt,
             source: 'supabase'
           };
-          this.jobs.set(mapped.project.id, rec);
-          for (const eq of mapped.embeddedQuotes) {
+          this.jobs.set(project.id, rec);
+          for (const eq of resolved.quotes) {
             this.quotes.set(eq.id, {
               quote: eq,
               updatedAt: eq.auditTrail?.[0]?.timestamp || mapped.updatedAt
@@ -245,13 +275,27 @@ export class McpStore {
         .maybeSingle();
       if (!error && data) {
         const mapped = mapRowToProject(data as ProjectRow);
+        let versionRows: JobQuoteVersionRow[] = [];
+        try {
+          const { data: versionData, error: versionError } = await this.supabaseClient
+            .from('job_quote_versions')
+            .select('*')
+            .eq('job_id', jobId);
+          if (!versionError && Array.isArray(versionData)) {
+            versionRows = versionData as JobQuoteVersionRow[];
+          }
+        } catch {
+          // The table may not exist yet. Fall back to the metadata blob below.
+        }
+        const resolved = mergeJobQuoteVersions(jobId, versionRows, mapped.embeddedQuotes);
+        const project = { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus };
         const rec: StoredJobRecord = {
-          project: mapped.project,
+          project,
           updatedAt: mapped.updatedAt,
           source: 'supabase'
         };
-        this.jobs.set(mapped.project.id, rec);
-        for (const eq of mapped.embeddedQuotes) {
+        this.jobs.set(project.id, rec);
+        for (const eq of resolved.quotes) {
           this.quotes.set(eq.id, {
             quote: eq,
             updatedAt: eq.auditTrail?.[0]?.timestamp || mapped.updatedAt
@@ -455,6 +499,24 @@ export class McpStore {
     if (cleanQuote.projectId) {
       const parentJob = await this.getJob(cleanQuote.projectId);
       if (parentJob) {
+        // Stage 1: full quote version goes to the new table and the old blob
+        // stays in step through saveJob below. A missing table must not stop
+        // the quote or the blob write.
+        if (this.supabaseClient && isUuid(cleanQuote.projectId)) {
+          try {
+            const { error: versionError } = await this.supabaseClient
+              .from('job_quote_versions')
+              .upsert(
+                quoteToJobQuoteVersionRow(cleanQuote.projectId, cleanQuote) as JobQuoteVersionInsert,
+                { onConflict: 'job_id,quote_id' }
+              );
+            if (versionError) {
+              // Old blob still receives the quote through saveJob.
+            }
+          } catch {
+            // Old blob still receives the quote through saveJob.
+          }
+        }
         await this.saveJob({ project: parentJob.project });
         if (this.supabaseClient && isUuid(cleanQuote.projectId)) {
           const { data: existingMeta } = await this.supabaseClient

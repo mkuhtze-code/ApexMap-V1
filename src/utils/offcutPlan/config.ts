@@ -16,7 +16,7 @@ export const OFFCUT_PLAN_LIMITS = [
   'A kept offcut is used on the next face first. If not needed there, reuse later in the same plan counts as same-day reuse. Unused pieces at or above the minimum size stay as spares. The plan does not model calendar days.',
   'Hidden-fixing profiles (for example tray profiles) start at the first sheet on one end and lay one direction across the face. The first sheet sets the line for the whole face. Mid-face starts and back-lay are not allowed.',
   'Long-run (pierced or exposed fixing) profiles may back-lay from a full sheet part way along the face and work out to the ends.',
-  'Hip offcuts carry to the opposite hip on the next face in install order when the profile and pitch match.',
+  'Hip offcuts carry to the opposite hip on the next face in install order, face to face, when the profile and pitch match. The last face does not wrap back to the first face. Offcuts reuse later only as same-day reuse, or stay as spares.',
   'Kept offcuts reuse only within the same material, gauge, profile, direction and lap edge.',
   'The plan is deterministic. It is a practical nested plan, not a proven global optimum.'
 ];

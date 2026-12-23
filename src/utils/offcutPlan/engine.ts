@@ -646,7 +646,8 @@ export function planOffcuts(
   });
 
   // Hip chain: the exit hip of a face pairs with the entry hip of the next
-  // face in install order. The last face wraps back to the first face entry.
+  // face in install order, face to face. The last face also pairs with the
+  // first face entry for same-day reuse, but that wrap pair is not a chain link.
   const faceIds: string[] = [];
   const faceSeqById = new Map<string, number>();
   for (const n of needs) {
@@ -660,6 +661,8 @@ export function planOffcuts(
     if (!need.hipRole || need.hipRole === 'body' || faceIds.length < 2) return undefined;
     const idx = faceIds.indexOf(need.faceId);
     if (idx < 0) return undefined;
+    // Face to face in install order. The last face wraps to the first only for
+    // same-day reuse. Only forward consecutive faces become chain links.
     return need.hipRole === 'exit'
       ? faceIds[(idx + 1) % faceIds.length]
       : faceIds[(idx - 1 + faceIds.length) % faceIds.length];
@@ -817,8 +820,44 @@ export function planOffcuts(
     const sourceNeedId = it.sourcePieceId.startsWith('piece-') ? it.sourcePieceId.slice(6) : '';
     const pairedNeedId = pairOfNeed.get(sourceNeedId);
     if (pairedNeedId) {
+      const pairedNeed = needById.get(pairedNeedId);
+      // Reserve only for a forward next-face partner. A wrap-around same-day
+      // pair is not a chain link and does not hold a piece to the last face.
+      const forwardPartner = partnerFaceFor(
+        needById.get(sourceNeedId) || ({
+          id: sourceNeedId,
+          faceId: it.sourceFaceId,
+          faceCode: it.sourceFaceCode,
+          faceName: '',
+          faceColor: '',
+          faceSequence: 0,
+          colIndex: 0,
+          polygon: it.piece,
+          drawing: it.piece,
+          direction: 'LTR',
+          poolKey: it.poolKey,
+          hipRole: it.sourceHipRole
+        })
+      );
       const pi = orderIndexById.get(pairedNeedId);
-      if (pi !== undefined && pi > oi) return true;
+      if (pairedNeed && forwardPartner && pairedNeed.faceId === forwardPartner && pi !== undefined && pi > oi) {
+        return true;
+      }
+      if (pairedNeed && pi !== undefined && pi > oi) {
+        // Wrap-around same-day pair: hold only when no earlier need can use it.
+        // Offcuts that fit the next face or an earlier face are used there first.
+        for (let j = oi + 1; j < pi; j++) {
+          const pending = order[j];
+          const key = `${it.keptId}|${pending.id}`;
+          let fits = fitReserveCache.get(key);
+          if (fits === undefined) {
+            fits = fitsNeed(pending, it.piece, it.xf, it.poolKey);
+            fitReserveCache.set(key, fits);
+          }
+          if (fits) return false;
+        }
+        return true;
+      }
     }
     const idx = faceIndexById.get(it.sourceFaceId);
     if (idx === undefined) return false;
@@ -846,8 +885,9 @@ export function planOffcuts(
 
   // Pre-pair each face's exit hip with the next face's entry hip: the old
   // install-sequence rule (2A exit -> 1D entry, 1D exit -> 4C entry, and so
-  // on around the roof, last face back to the first face). Each pair shares
-  // one sheet: cut the first piece, keep the offcut for the partner.
+  // on face to face in lay order). Each pair shares one sheet: cut the first
+  // piece, keep the offcut for the partner. The last-to-first pair is a
+  // same-day pair only; the Roof lay chain lists forward links only.
   const needById = new Map(needs.map((n) => [n.id, n]));
   const orderIndexById = new Map(order.map((n, i) => [n.id, i]));
   const pairOfNeed = new Map<string, string>();
@@ -917,6 +957,8 @@ export function planOffcuts(
     return best;
   };
 
+  // Pair every face exit with the next face entry, plus the first face entry
+  // with the last face exit as a same-day pairing (not a chain link).
   for (let fi = 0; fi < faceIds.length; fi++) {
     const faceId = faceIds[fi];
     const nextFaceId = faceIds[(fi + 1) % faceIds.length];

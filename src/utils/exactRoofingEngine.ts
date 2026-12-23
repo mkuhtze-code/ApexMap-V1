@@ -29,7 +29,8 @@ import {
   SheetOrderMode,
   EaveHeightConstraintConflict
 } from '../types/exactRoofing';
-import type { OffcutSiteOverride } from '../types/offcutPlan';
+import type { OffcutConfig, OffcutSiteOverride } from '../types/offcutPlan';
+import { resolveProfileRule } from './offcutPlan/config';
 import {
   getPinnedEdgeHeightM,
   isEdgeEaveHeightPinned,
@@ -5055,6 +5056,9 @@ export function generateCuttingLayout(
     startEdgeId?: string;
     /** Per-job start, access, weather, wind or priority override. */
     siteOverride?: OffcutSiteOverride;
+    /** Offcut settings, used to check whether the profile allows a lay direction change. */
+    offcutConfig?: OffcutConfig;
+    offcutProfileKey?: string;
     assets?: RoofAsset[];
     pitchBreaks?: PitchBreakLine[];
     sheetOrderMode?: SheetOrderMode;
@@ -5097,10 +5101,33 @@ export function generateCuttingLayout(
     });
     if (match) resolvedStart = match.id;
   }
-  const { orderedPlanes: orderedMain, startPlaneId, startEdgeId } = orderPlanesInInstallationSequence(
+  const { orderedPlanes: ringOrder, startPlaneId, startEdgeId } = orderPlanesInInstallationSequence(
     sequencePlanes,
     resolvedStart
   );
+  // A saved leading-hand face order reorders the install sequence only. Hip
+  // entry/exit roles still follow the physical perimeter ring.
+  const savedFaceOrder = options?.siteOverride?.faceOrder;
+  let orderedMain = ringOrder;
+  if (Array.isArray(savedFaceOrder) && savedFaceOrder.length > 0) {
+    const rank = new Map<string, number>();
+    savedFaceOrder.forEach((key, idx) => {
+      const clean = String(key || '').trim().toLowerCase();
+      if (clean && !rank.has(clean)) rank.set(clean, idx);
+    });
+    const rankOf = (p: RoofPlane) => {
+      const keys = [p.code, p.id].map((k) => String(k || '').trim().toLowerCase());
+      const found = keys.map((k) => rank.get(k)).filter((n): n is number => n !== undefined);
+      return found.length > 0 ? Math.min(...found) : Number.MAX_SAFE_INTEGER;
+    };
+    orderedMain = [...ringOrder].sort(
+      (a, b) => rankOf(a) - rankOf(b) || ringOrder.indexOf(a) - ringOrder.indexOf(b)
+    );
+    orderedMain.forEach((p, idx) => {
+      p.sequenceIndex = idx + 1;
+      p.isStartEdge = idx === 0;
+    });
+  }
 
   const extraPlanes = [...upperBreakPlanes, ...virtualAssetPlanes];
   const orderedPlanes =
@@ -5135,7 +5162,29 @@ export function generateCuttingLayout(
     }
   >();
 
-  orderedMain.forEach((plane, k) => {
+  const profileRule = options?.offcutConfig
+    ? resolveProfileRule(options.offcutConfig, options.offcutProfileKey)
+    : undefined;
+  // A lay direction change is allowed only when the profile record says the
+  // sheet may be laid either way (for example a symmetric corrugate profile).
+  const allowLayDirectionOverride = profileRule ? profileRule.symmetric === true : true;
+  const layDirectionOverrideFor = (plane: RoofPlane): 'LTR' | 'RTL' | undefined => {
+    if (!allowLayDirectionOverride) return undefined;
+    const map = options?.siteOverride?.layDirectionByFace;
+    if (!map) return undefined;
+    const keys = new Set(
+      [plane.code, plane.id].map((k) => String(k || '').trim().toLowerCase()).filter(Boolean)
+    );
+    for (const [key, dir] of Object.entries(map)) {
+      if (!keys.has(key.trim().toLowerCase())) continue;
+      if (dir === 'LTR' || dir === 'RTL') return dir;
+    }
+    return undefined;
+  };
+  const layDirFor = (plane: RoofPlane): 1 | -1 =>
+    layDirectionOverrideFor(plane) === 'RTL' ? -1 : 1;
+
+  ringOrder.forEach((plane, k) => {
     const poly = plane.developedPolygon;
     const p0 = plane.planPolygon[0] || { x: 0, y: 0 };
     const p1 = plane.planPolygon[1] || p0;
@@ -5145,7 +5194,7 @@ export function generateCuttingLayout(
     // Keep wrap-around neighbour lookup and opposite-hip chain roles within this roof level's sub-ring.
     // These roles decide which hip offcuts feed which face. They do not set lay direction.
     const levelKey = plane.levelId || 'level-1';
-    const levelPeers = orderedMain.filter((m) => (m.levelId || 'level-1') === levelKey);
+    const levelPeers = ringOrder.filter((m) => (m.levelId || 'level-1') === levelKey);
     const localIdx = levelPeers.findIndex((m) => m.id === plane.id);
     const nPeers = levelPeers.length;
 
@@ -5155,7 +5204,7 @@ export function generateCuttingLayout(
         entryCorner: p0,
         exitCorner: p1,
         entryAtU0: true,
-        layDir: 1,
+        layDir: layDirFor(plane),
         uMin,
         uMax
       });
@@ -5186,7 +5235,8 @@ export function generateCuttingLayout(
       exitCorner: entryAtU0 ? p1 : p0,
       entryAtU0,
       // Owner rule: every face lays one way only. No parity flip between faces.
-      layDir: 1,
+      // A saved per-face direction is used only when the profile allows it.
+      layDir: layDirFor(plane),
       uMin,
       uMax
     });
@@ -5210,7 +5260,7 @@ export function generateCuttingLayout(
           entryCorner: lowerProg.entryAtU0 ? p0 : p1,
           exitCorner: lowerProg.entryAtU0 ? p1 : p0,
           entryAtU0: lowerProg.entryAtU0,
-          layDir: 1,
+          layDir: layDirFor(plane),
           uMin,
           uMax
         });
@@ -5223,7 +5273,7 @@ export function generateCuttingLayout(
       entryCorner: p0,
       exitCorner: p1,
       entryAtU0: true,
-      layDir: 1,
+      layDir: layDirFor(plane),
       uMin,
       uMax
     });

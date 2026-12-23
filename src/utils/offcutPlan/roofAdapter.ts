@@ -383,7 +383,9 @@ export function buildRoofOffcutLayout(
     }
   });
 
-  // Hip chain: every offcut carried across a shared hip to the opposite face.
+  // Hip chain: the exit-hip offcut carries to the entry (opposite) hip of the
+  // NEXT face in install order, face to face. Only forward consecutive links
+  // are chain links. Wrap-around reuse on the last face stays as same-day reuse.
   const codeByFace = new Map(base.sections.map((s) => [s.planeId, s.code]));
   const nameByFace = new Map(base.sections.map((s) => [s.planeId, s.name]));
   const seqByFace = new Map(base.sections.map((s) => [s.planeId, s.sequenceIndex ?? 0]));
@@ -391,11 +393,16 @@ export function buildRoofOffcutLayout(
   for (const p of result.pieces) {
     if (!p.fromOffcut || !p.chainLabel || !p.sourceFaceId || !p.sourceHipRole || !p.need.hipRole) continue;
     if (
-      p.sourceHipRole === 'body' ||
-      p.need.hipRole === 'body' ||
-      p.sourceFaceId === p.need.faceId ||
-      p.sourceHipRole === p.need.hipRole
+      p.sourceHipRole !== 'exit' ||
+      p.need.hipRole !== 'entry' ||
+      p.sourceFaceId === p.need.faceId
     ) {
+      continue;
+    }
+    const srcSeq = seqByFace.get(p.sourceFaceId);
+    const tgtSeq = seqByFace.get(p.need.faceId);
+    if (srcSeq === undefined || tgtSeq === undefined || tgtSeq !== srcSeq + 1) {
+      // Same-day wrap reuse (last face to first, or first to last) is not a chain link.
       continue;
     }
     const srcCode = p.sourceFaceCode || codeByFace.get(p.sourceFaceId) || p.sourceFaceId;

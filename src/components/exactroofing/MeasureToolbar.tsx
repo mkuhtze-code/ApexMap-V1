@@ -30,6 +30,7 @@ export type MeasureViewTab =
   | 'measure_check'
   | 'view_3d'
   | 'layout_results'
+  | 'roof_lay'
   | 'wall_plan'
   | 'flashing_workshop';
 
@@ -74,6 +75,7 @@ const VIEW_TABS: { id: MeasureViewTab; label: string; icon: React.FC<{ className
 ];
 
 const MORE_VIEWS: { id: MeasureViewTab; label: string }[] = [
+  { id: 'roof_lay', label: 'Roof lay' },
   { id: 'layout_results', label: 'Sheet cuts' },
   { id: 'wall_plan', label: 'Wall openings' },
   { id: 'flashing_workshop', label: 'Flashings workshop' }

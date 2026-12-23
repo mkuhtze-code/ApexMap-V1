@@ -49,6 +49,7 @@ import {
   stampQuotePriceBookRevision
 } from './utils/priceBookGate';
 import { PriceBookStop } from './components/PriceBookStop';
+import { OPEN_FLASHING_DRAWINGS_EVENT } from './utils/flashingDrawings';
 import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { AppTopBar } from './components/AppTopBar';
@@ -601,6 +602,7 @@ export default function App() {
         tabParam === 'flashing_designer' ||
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
+        tabParam === 'flashing_drawings' ||
         tabParam === 'settings' ||
         tabParam === 'account' ||
         tabParam === 'signin' ||
@@ -1091,6 +1093,16 @@ export default function App() {
     };
     window.addEventListener(OPEN_BACK_OFFICE_EVENT, openBackOffice);
     return () => window.removeEventListener(OPEN_BACK_OFFICE_EVENT, openBackOffice);
+  }, []);
+
+  useEffect(() => {
+    const openFlashingDrawings = () => {
+      setIsClientPortalMode(false);
+      setSettingsInitialSection('flashing_drawings');
+      setActiveTab('settings');
+    };
+    window.addEventListener(OPEN_FLASHING_DRAWINGS_EVENT, openFlashingDrawings);
+    return () => window.removeEventListener(OPEN_FLASHING_DRAWINGS_EVENT, openFlashingDrawings);
   }, []);
 
   useEffect(() => {
@@ -1820,6 +1832,7 @@ export default function App() {
     inventory: 'Coil & Stock',
     flashing_library: 'Flashing Library',
     flashing_orders: 'Flashing Orders',
+    flashing_drawings: 'Flashing Drawings',
     flashing_designer: 'Flashing Designer',
     automations: 'Email Automations',
     admin_learning: 'Aerial Learning',
@@ -2252,6 +2265,7 @@ export default function App() {
                 activeTab === 'wall_profiles' ||
                 activeTab === 'flashing_library' ||
                 activeTab === 'flashing_orders' ||
+                activeTab === 'flashing_drawings' ||
                 activeTab === 'inventory' ||
                 activeTab === 'automations') && (
                 <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>

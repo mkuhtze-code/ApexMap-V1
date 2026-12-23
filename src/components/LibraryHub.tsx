@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, PenTool, ClipboardList, Boxes, Send, Layers } from 'lucide-react';
+import { ArrowLeft, BookOpen, PenTool, ClipboardList, Boxes, Send, Layers, FileCheck } from 'lucide-react';
 import {
   AccessoryStock,
   CoilStock,
@@ -11,6 +11,7 @@ import {
 } from '../types/crm';
 import { PricingCatalogueManager } from './PricingCatalogueManager';
 import { FlashingWorkshop } from './FlashingWorkshop';
+import { FlashingDrawingsPage } from './FlashingDrawingsPage';
 import { InventoryManager } from './InventoryManager';
 import { EmailAutomations } from './EmailAutomations';
 import { WallProfileLibraryManager } from './exactroofing/WallProfileLibraryManager';
@@ -20,6 +21,7 @@ export type LibrarySubTab =
   | 'wall_profiles'
   | 'flashing_library'
   | 'flashing_orders'
+  | 'flashing_drawings'
   | 'inventory'
   | 'automations';
 
@@ -48,6 +50,7 @@ const SECTIONS: { key: LibrarySubTab; label: string; icon: React.FC<{ className?
   { key: 'wall_profiles', label: 'Suppliers & Profiles', icon: Layers },
   { key: 'flashing_library', label: 'Flashing Workshop', icon: PenTool },
   { key: 'flashing_orders', label: 'Flashing Orders', icon: ClipboardList },
+  { key: 'flashing_drawings', label: 'Flashing Drawings', icon: FileCheck },
   { key: 'inventory', label: 'Inventory & Coils', icon: Boxes },
   { key: 'automations', label: 'Automations', icon: Send }
 ];
@@ -149,6 +152,10 @@ export const LibraryHub: React.FC<Props> = ({
           projects={projects}
           activeMemberName={activeMemberName}
         />
+      )}
+
+      {section === 'flashing_drawings' && (
+        <FlashingDrawingsPage activeMemberName={activeMemberName} embedded />
       )}
 
       {section === 'inventory' && (

@@ -39,6 +39,7 @@ import {
   summarizeWorkshopOrderRollup
 } from '../../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../../utils/flashingShopPackPdf';
+import { loadFlashingDrawingSignOffs } from '../../utils/flashingDrawings';
 import {
   buildQuoteSpreadsheetFromRoofBom,
   exportOrderPackToCsv,
@@ -668,6 +669,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     siteAddress: project?.siteAddress || 'Site Measure',
     generatedBy: profile?.full_name || activeMemberName,
     brand: resolveBusinessDocumentBrand(companySettings),
+    drawingSignOffs: loadFlashingDrawingSignOffs(),
     profiles: libraryProfiles,
     lines: flashingOrderLines
   });

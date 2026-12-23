@@ -15,9 +15,19 @@ import {
   RotateCcw,
   MapPin,
   Search,
-  FileText
+  FileText,
+  FileCheck
 } from 'lucide-react';
 import { FlashingDesigner } from './FlashingDesigner';
+import { FlashingDrawingSvg } from './FlashingDrawingSvg';
+import {
+  flashingDrawingCode,
+  flashingDrawingPlaceholder,
+  loadFlashingDrawingSignOffs,
+  OPEN_FLASHING_DRAWINGS_EVENT,
+  reviewFlashingDrawing,
+  type FlashingDrawingSignOffMap
+} from '../utils/flashingDrawings';
 import { FlashingProfile, Project, FlashingGirthTier } from '../types/crm';
 import { RoofFlashingAssignment } from '../types/exactRoofing';
 import {
@@ -207,6 +217,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
   const [orders, setOrders] = useState<FlashingOrderLine[]>(() => readStoredArray<FlashingOrderLine>(ORDER_STORAGE_KEY));
   const [designerOpen, setDesignerOpen] = useState(false);
+  const [drawingSignOffs, setDrawingSignOffs] = useState<FlashingDrawingSignOffMap>(() =>
+    loadFlashingDrawingSignOffs()
+  );
   const [workingProfiles, setWorkingProfiles] = useState<FlashingProfile[]>([]);
   const [initialProfileId, setInitialProfileId] = useState<string | null>(null);
   const [designerInstance, setDesignerInstance] = useState(0);
@@ -240,6 +253,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
   useEffect(() => {
     localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(orders));
   }, [orders]);
+
+  useEffect(() => {
+    const refreshSignOffs = () => setDrawingSignOffs(loadFlashingDrawingSignOffs());
+    window.addEventListener('focus', refreshSignOffs);
+    window.addEventListener('storage', refreshSignOffs);
+    return () => {
+      window.removeEventListener('focus', refreshSignOffs);
+      window.removeEventListener('storage', refreshSignOffs);
+    };
+  }, []);
 
   const baseProject = project || projects[0];
   const visibleOrders = project ? orders.filter((line) => line.projectId === project.id) : orders;
@@ -514,6 +537,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         siteAddress: targetProj?.siteAddress,
         generatedBy: authProfile?.full_name || activeMemberName,
         brand,
+        drawingSignOffs,
         profiles: mergedLibrary,
         lines: visibleOrders.map((o) => {
           const prof = mergedLibrary.find((p) => p.id === o.profileId);
@@ -663,6 +687,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         clientName: targetProj?.clientName,
         siteAddress: targetProj?.siteAddress,
         generatedBy: activeMemberName,
+        drawingSignOffs,
         profiles: [profile],
         lines: [
           {
@@ -910,6 +935,21 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <X className="h-3.5 w-3.5" /> Back
             </button>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent(OPEN_FLASHING_DRAWINGS_EVENT))
+            }
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+              isDark
+                ? 'border-line bg-surface text-ink-2 hover:text-ink hover:bg-raised'
+                : 'border-line text-muted hover:text-ink hover:bg-raised'
+            }`}
+            title="Review and sign off flashing detail drawings"
+          >
+            <FileCheck className="w-3.5 h-3.5" />
+            <span>Flashing drawings</span>
+          </button>
           {view === 'library' && (
             <button
               type="button"
@@ -1560,12 +1600,31 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <div className={`divide-y ${isDark ? 'divide-line' : 'divide-line'}`}>
                 {visibleOrders.map((line) => {
                   const orderedProfile = mergedLibrary.find((p) => p.id === line.profileId);
+                  const drawingReview = orderedProfile
+                    ? reviewFlashingDrawing(orderedProfile, drawingSignOffs)
+                    : null;
+                  const drawingApproved = drawingReview?.status === 'approved';
+                  const drawingPlaceholder = orderedProfile
+                    ? flashingDrawingPlaceholder(orderedProfile)
+                    : null;
                   return (
                     <div key={line.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-24 sm:w-32 shrink-0">
-                          {orderedProfile ? (
-                            <ProfileThumbnail profile={orderedProfile} dark={isDark} />
+                        <div className={drawingApproved ? 'w-40 sm:w-56 shrink-0' : 'w-32 sm:w-44 shrink-0'}>
+                          {orderedProfile && drawingApproved ? (
+                            <FlashingDrawingSvg profile={orderedProfile} compact />
+                          ) : orderedProfile && drawingPlaceholder ? (
+                            <div
+                              className={`rounded-lg border border-dashed border-line-strong px-3 py-4 text-center ${isDark ? 'bg-surface' : 'bg-raised'}`}
+                              data-testid={`flashing-schedule-placeholder-${orderedProfile.id}`}
+                            >
+                              <div className="font-mono text-[10px] font-bold text-cobalt">
+                                {drawingPlaceholder.code}
+                              </div>
+                              <div className="mt-1 text-[11px] font-semibold leading-snug text-muted">
+                                {drawingPlaceholder.text}
+                              </div>
+                            </div>
                           ) : (
                             <div className={`h-16 rounded-lg flex items-center justify-center text-xs ${isDark ? 'bg-surface text-muted' : 'bg-raised text-muted'}`}>
                               Profile
@@ -1587,6 +1646,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               {line.totalLinearMetres} lm
                             </strong>
                           </p>
+                          {orderedProfile && !drawingApproved && drawingPlaceholder && (
+                            <p className={`text-[11px] font-semibold mt-0.5 ${isDark ? 'text-warning' : 'text-warning'}`}>
+                              {drawingPlaceholder.code} · {drawingPlaceholder.text}
+                            </p>
+                          )}
                           {line.notes && (
                             <p className={`text-[11px] mt-0.5 break-words ${isDark ? 'text-muted' : 'text-muted'}`}>
                               {line.notes}
@@ -1673,8 +1737,27 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
             {/* Profile Large Cross-Section Drawing & Unfolded Blank Strip */}
             <div className="p-3 bg-raised rounded-xl border border-line space-y-3">
-              <div className="flex flex-col items-center">
-                <ProfileThumbnail profile={cutSheetModalProfile.profile} large />
+              <div className="flex flex-col items-center w-full">
+                {reviewFlashingDrawing(cutSheetModalProfile.profile, drawingSignOffs).status ===
+                'approved' ? (
+                  <FlashingDrawingSvg
+                    profile={cutSheetModalProfile.profile}
+                    className="w-full max-w-xl"
+                  />
+                ) : (
+                  <div
+                    className="w-full max-w-xl rounded-xl border border-dashed border-line-strong bg-surface px-4 py-8 text-center"
+                    data-testid="flashing-cut-sheet-placeholder"
+                  >
+                    <div className="font-mono text-xs font-bold text-cobalt">
+                      {flashingDrawingCode(cutSheetModalProfile.profile)}
+                    </div>
+                    <div className="mt-1 text-sm font-bold text-ink">Drawing awaiting sign-off</div>
+                    <div className="mt-1 text-[11px] text-muted">
+                      Approve this drawing in Flashing drawings to print the detail here.
+                    </div>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-[11px] tabular-nums">
                   <span className="text-muted">
                     Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm}mm</strong>

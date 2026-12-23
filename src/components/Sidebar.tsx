@@ -42,6 +42,7 @@ export type NavTab =
   | 'flashing_designer'
   | 'flashing_library'
   | 'flashing_orders'
+  | 'flashing_drawings'
   | 'inventory'
   | 'catalogue'
   | 'wall_profiles'

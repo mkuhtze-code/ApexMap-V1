@@ -12,6 +12,11 @@ import {
 } from './exactRoofingFlashingBridge';
 import type { BusinessDocumentBrand } from '../lib/businessDetails';
 import { drawPdfBrandFooter, embedPdfBrandLogo } from './pdfBranding';
+import {
+  flashingDrawingPlaceholder,
+  reviewFlashingDrawing,
+  type FlashingDrawingSignOffMap
+} from './flashingDrawings';
 
 export interface ShopPackOrderLineInput {
   profileId: string;
@@ -39,6 +44,8 @@ export interface GenerateFlashingShopPackPdfParams {
   brand?: BusinessDocumentBrand | null;
   profiles: FlashingProfile[];
   lines: ShopPackOrderLineInput[];
+  /** Per-preset drawing sign-off. Without approval the PDF prints a placeholder. */
+  drawingSignOffs?: FlashingDrawingSignOffMap;
 }
 
 /**
@@ -109,6 +116,7 @@ function drawProfileSectionCard(params: {
   profile: FlashingProfile;
   fontRegular: Awaited<ReturnType<PDFDocument['embedFont']>>;
   fontBold: Awaited<ReturnType<PDFDocument['embedFont']>>;
+  drawingSignOffs?: FlashingDrawingSignOffMap;
   orderSummary: {
     pieces: number;
     totalLm: number;
@@ -120,7 +128,7 @@ function drawProfileSectionCard(params: {
     notes: string[];
   };
 }) {
-  const { page, topY, profile, fontRegular, fontBold, orderSummary } = params;
+  const { page, topY, profile, fontRegular, fontBold, orderSummary, drawingSignOffs } = params;
   const marginX = 36;
   const cardW = 595.28 - marginX * 2; // A4 width 595.28
   const cardH = 345;
@@ -215,7 +223,43 @@ function drawProfileSectionCard(params: {
     borderWidth: 0.75
   });
 
-  const pts = computeProfileVertices(profile);
+  const drawingReview = reviewFlashingDrawing(profile, drawingSignOffs || {});
+  const drawingApproved = drawingReview.status === 'approved';
+  if (!drawingApproved) {
+    // Plain placeholder until the owner signs off the detail drawing.
+    const placeholder = flashingDrawingPlaceholder(profile);
+    page.drawRectangle({
+      x: boxX + 10,
+      y: boxBottomY + 18,
+      width: boxW - 20,
+      height: boxH - 36,
+      borderColor: rgb(0.72, 0.77, 0.84),
+      borderWidth: 0.75,
+      color: rgb(0.99, 0.995, 1)
+    });
+    page.drawText(truncateText(placeholder.code, 28), {
+      x: boxX + 20,
+      y: boxBottomY + boxH / 2 + 14,
+      size: 10,
+      font: fontBold,
+      color: rgb(0.1, 0.16, 0.26)
+    });
+    page.drawText(placeholder.text, {
+      x: boxX + 20,
+      y: boxBottomY + boxH / 2 - 2,
+      size: 9,
+      font: fontRegular,
+      color: rgb(0.35, 0.42, 0.52)
+    });
+    page.drawText('No approved detail drawing on this schedule.', {
+      x: boxX + 20,
+      y: boxBottomY + boxH / 2 - 16,
+      size: 6.8,
+      font: fontRegular,
+      color: rgb(0.45, 0.52, 0.62)
+    });
+  }
+  const pts = drawingApproved ? computeProfileVertices(profile) : [];
   if (pts.length >= 2) {
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
@@ -771,6 +815,7 @@ export async function generateFlashingShopPackPdf(
       profile: cards[i].profile,
       fontRegular,
       fontBold,
+      drawingSignOffs: params.drawingSignOffs,
       orderSummary: cards[i]
     });
 
@@ -781,6 +826,7 @@ export async function generateFlashingShopPackPdf(
         profile: cards[i + 1].profile,
         fontRegular,
         fontBold,
+        drawingSignOffs: params.drawingSignOffs,
         orderSummary: cards[i + 1]
       });
     }

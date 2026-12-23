@@ -1,0 +1,249 @@
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, PenTool, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import type { FlashingProfile } from '../types/crm';
+import { DEFAULT_ARCHITECTURAL_PROFILES } from '../utils/sheetMetalGeometry';
+import {
+  loadFlashingDrawingSignOffs,
+  recordFlashingDrawingDecision,
+  reviewFlashingDrawing,
+  saveFlashingDrawingSignOffs,
+  type FlashingDrawingSignOffMap
+} from '../utils/flashingDrawings';
+import { FlashingDrawingSvg } from './FlashingDrawingSvg';
+
+interface Props {
+  activeMemberName: string;
+  /** Optional compact header when embedded in the back office. */
+  embedded?: boolean;
+}
+
+const LIBRARY_STORAGE_KEY = 'archtech_flashing_library';
+
+function readStoredLibrary(): FlashingProfile[] {
+  try {
+    const raw = localStorage.getItem(LIBRARY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as FlashingProfile[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatReviewedAt(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('en-NZ', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedded = false }) => {
+  const profiles = useMemo<FlashingProfile[]>(() => {
+    const byId = new Map<string, FlashingProfile>();
+    DEFAULT_ARCHITECTURAL_PROFILES.forEach((profile) => byId.set(profile.id, profile));
+    // Future supplier profiles saved in the flashing library get a drawing too.
+    readStoredLibrary().forEach((profile) => {
+      if (profile?.id && profile.segments?.length && !byId.has(profile.id)) {
+        byId.set(profile.id, profile);
+      }
+    });
+    return Array.from(byId.values());
+  }, []);
+
+  const [signOffs, setSignOffs] = useState<FlashingDrawingSignOffMap>(() =>
+    loadFlashingDrawingSignOffs()
+  );
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  const reviews = useMemo(
+    () =>
+      profiles.map((profile) => ({
+        profile,
+        review: reviewFlashingDrawing(profile, signOffs)
+      })),
+    [profiles, signOffs]
+  );
+
+  const approvedCount = reviews.filter((item) => item.review.status === 'approved').length;
+  const rejectedCount = reviews.filter((item) => item.review.status === 'rejected').length;
+  const waitingCount = reviews.length - approvedCount;
+
+  const decide = (
+    profile: FlashingProfile,
+    status: 'approved' | 'rejected',
+    currentComment: string
+  ) => {
+    const next = recordFlashingDrawingDecision(profile, signOffs, {
+      status,
+      comment: drafts[profile.id] ?? currentComment,
+      reviewedBy: activeMemberName || 'Owner'
+    });
+    setSignOffs(next);
+    saveFlashingDrawingSignOffs(next);
+    setDrafts((prev) => ({
+      ...prev,
+      [profile.id]: (drafts[profile.id] ?? currentComment).trim()
+    }));
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            {!embedded && (
+              <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <PenTool className="h-3.5 w-3.5" /> Flashing drawings
+              </div>
+            )}
+            <h1 className="text-lg font-bold tracking-tight text-ink sm:text-xl">
+              Flashing drawings
+            </h1>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+              Review each maker detail drawing. Approve it to use it in the flashing schedule and
+              PDF. Reject it to keep it out. A geometry change sends a drawing back to not
+              reviewed.
+            </p>
+          </div>
+          <div className="grid shrink-0 grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg border border-line bg-paper px-3 py-2">
+              <div className="font-mono text-lg font-bold tabular-nums text-warning">
+                {waitingCount}
+              </div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Waiting
+              </div>
+            </div>
+            <div className="rounded-lg border border-line bg-paper px-3 py-2">
+              <div className="font-mono text-lg font-bold tabular-nums text-success">
+                {approvedCount}
+              </div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Approved
+              </div>
+            </div>
+            <div className="rounded-lg border border-line bg-paper px-3 py-2">
+              <div className="font-mono text-lg font-bold tabular-nums text-danger">
+                {rejectedCount}
+              </div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Rejected
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 rounded-lg border border-line bg-paper px-3 py-2 text-[11px] leading-relaxed text-muted">
+          {profiles.length} drawings are read from the saved flashing presets and profile geometry.
+          Every drawing is a clean vector profile section, to a stated scale, with millimetre
+          dimensions. No images or photos.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {reviews.map(({ profile, review }) => {
+          const commentValue = drafts[profile.id] ?? review.comment;
+          const status = review.status;
+          const statusClass =
+            status === 'approved'
+              ? 'border-success/30 bg-success-tint text-success'
+              : status === 'rejected'
+              ? 'border-danger/30 bg-danger-tint text-danger'
+              : 'border-line bg-raised text-muted';
+          const StatusIcon =
+            status === 'approved' ? CheckCircle2 : status === 'rejected' ? XCircle : ShieldAlert;
+          return (
+            <article
+              key={profile.id}
+              className="rounded-xl border border-line bg-surface p-3 sm:p-4"
+              data-testid={`flashing-drawing-${profile.id}`}
+            >
+              <FlashingDrawingSvg profile={profile} />
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${statusClass}`}
+                  data-testid={`flashing-drawing-status-${profile.id}`}
+                >
+                  <StatusIcon className="h-3.5 w-3.5" />
+                  {status === 'not reviewed'
+                    ? 'Not reviewed'
+                    : status === 'approved'
+                    ? 'Approved'
+                    : 'Rejected'}
+                </span>
+                {review.reviewedBy && status !== 'not reviewed' && (
+                  <span className="text-[11px] text-muted">
+                    {review.status === 'approved' ? 'Approved' : 'Rejected'} by{' '}
+                    <strong className="font-semibold text-ink-2">{review.reviewedBy}</strong>
+                    {review.reviewedAt ? ` · ${formatReviewedAt(review.reviewedAt)}` : ''}
+                  </span>
+                )}
+              </div>
+
+              {review.geometryChanged && (
+                <p
+                  className="mt-2 flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning-tint px-2.5 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+                  data-testid={`flashing-drawing-geometry-changed-${profile.id}`}
+                >
+                  <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  Geometry changed since the last sign-off. This drawing is back to not reviewed.
+                  Approve it again to use the new shape.
+                </p>
+              )}
+
+              {review.comment && (
+                <p className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-2 text-[11px] leading-relaxed text-ink-2">
+                  <span className="font-semibold">Last comment:</span> {review.comment}
+                </p>
+              )}
+
+              <label className="mt-3 block text-[11px] font-semibold text-ink-2">
+                Comment
+                <textarea
+                  value={commentValue}
+                  onChange={(event) =>
+                    setDrafts((prev) => ({ ...prev, [profile.id]: event.target.value }))
+                  }
+                  rows={2}
+                  placeholder="Add a note for the owner record (optional)"
+                  className="mt-1 w-full resize-y rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-cobalt focus:outline-none"
+                  data-testid={`flashing-drawing-comment-${profile.id}`}
+                />
+              </label>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => decide(profile, 'approved', review.comment)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cobalt px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-cobalt-hover cursor-pointer"
+                  data-testid={`flashing-drawing-approve-${profile.id}`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => decide(profile, 'rejected', review.comment)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/40 bg-surface px-3.5 py-2 text-xs font-bold text-danger transition-colors hover:bg-danger-tint cursor-pointer"
+                  data-testid={`flashing-drawing-reject-${profile.id}`}
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Reject
+                </button>
+                <span className="ml-auto text-[10px] text-muted">
+                  Signed as {activeMemberName || 'Owner'}
+                </span>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

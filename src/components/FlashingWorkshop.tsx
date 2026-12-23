@@ -63,6 +63,8 @@ import {
   priceBookBlockedMessage
 } from '../utils/priceBookGate';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { loadSharedFlashingDrawingSignOffs } from '../lib/flashingDrawingSignOffs';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 
@@ -220,6 +222,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
   const [drawingSignOffs, setDrawingSignOffs] = useState<FlashingDrawingSignOffMap>(() =>
     loadFlashingDrawingSignOffs()
   );
+  const [drawingTableAvailable, setDrawingTableAvailable] = useState<boolean>(true);
   const [workingProfiles, setWorkingProfiles] = useState<FlashingProfile[]>([]);
   const [initialProfileId, setInitialProfileId] = useState<string | null>(null);
   const [designerInstance, setDesignerInstance] = useState(0);
@@ -255,10 +258,19 @@ export const FlashingWorkshop: React.FC<Props> = ({
   }, [orders]);
 
   useEffect(() => {
-    const refreshSignOffs = () => setDrawingSignOffs(loadFlashingDrawingSignOffs());
+    let cancelled = false;
+    const refreshSignOffs = () => {
+      void loadSharedFlashingDrawingSignOffs(supabase).then((result) => {
+        if (cancelled) return;
+        setDrawingSignOffs(result.signOffs);
+        setDrawingTableAvailable(result.tableAvailable);
+      });
+    };
+    refreshSignOffs();
     window.addEventListener('focus', refreshSignOffs);
     window.addEventListener('storage', refreshSignOffs);
     return () => {
+      cancelled = true;
       window.removeEventListener('focus', refreshSignOffs);
       window.removeEventListener('storage', refreshSignOffs);
     };
@@ -526,7 +538,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
   };
 
-  const buildWorkshopPackPayload = () => {
+  const buildWorkshopPackPayload = (signOffsOverride?: FlashingDrawingSignOffMap) => {
     const targetProj = project || baseProject;
     return {
       targetProj,
@@ -537,7 +549,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         siteAddress: targetProj?.siteAddress,
         generatedBy: authProfile?.full_name || activeMemberName,
         brand,
-        drawingSignOffs,
+        drawingSignOffs: signOffsOverride || drawingSignOffs,
         profiles: mergedLibrary,
         lines: visibleOrders.map((o) => {
           const prof = mergedLibrary.find((p) => p.id === o.profileId);
@@ -601,7 +613,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
     if (visibleOrders.length === 0 || isExportingPdf) return;
     setIsExportingPdf(true);
     try {
-      const { targetProj, params } = buildWorkshopPackPayload();
+      const shared = await loadSharedFlashingDrawingSignOffs(supabase);
+      setDrawingSignOffs(shared.signOffs);
+      setDrawingTableAvailable(shared.tableAvailable);
+      const { targetProj, params } = buildWorkshopPackPayload(shared.signOffs);
       const pdfBytes = await generateFlashingShopPackPdf(params);
       const filename = `${(targetProj?.projectNumber || 'APEX').replace(/\s+/g, '_')}_Flashing_Shop_Pack.pdf`;
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
@@ -652,7 +667,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
     }
     setIsSavingPdfToDrive(true);
     try {
-      const { params } = buildWorkshopPackPayload();
+      const shared = await loadSharedFlashingDrawingSignOffs(supabase);
+      setDrawingSignOffs(shared.signOffs);
+      setDrawingTableAvailable(shared.tableAvailable);
+      const { params } = buildWorkshopPackPayload(shared.signOffs);
       const dateStamp = new Date().toISOString().slice(0, 10);
       const prefix = (targetProj.projectNumber || 'APEX').replace(/\s+/g, '_');
 
@@ -681,13 +699,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
     try {
       const targetProj = project || baseProject;
       const { profile, pieceCount, pieceLengthLm, orderNotes: sheetNotes } = cutSheetModalProfile;
+      const shared = await loadSharedFlashingDrawingSignOffs(supabase);
+      setDrawingSignOffs(shared.signOffs);
+      setDrawingTableAvailable(shared.tableAvailable);
       const pdfBytes = await generateFlashingShopPackPdf({
         projectNumber: targetProj?.projectNumber,
         projectTitle: targetProj?.title,
         clientName: targetProj?.clientName,
         siteAddress: targetProj?.siteAddress,
         generatedBy: activeMemberName,
-        drawingSignOffs,
+        drawingSignOffs: shared.signOffs,
         profiles: [profile],
         lines: [
           {
@@ -1580,6 +1601,18 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <span className={`font-mono tabular-nums ${isDark ? 'text-muted' : 'text-muted'}`}>
                   {visibleOrders.reduce((acc, l) => acc + l.totalLinearMetres, 0).toFixed(1)} Total Linear Metres
                 </span>
+                {!drawingTableAvailable && (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      isDark
+                        ? 'border-warning/40 bg-surface text-warning'
+                        : 'border-warning/30 bg-warning-tint text-warning'
+                    }`}
+                    data-testid="flashing-schedule-local-signoff"
+                  >
+                    Sign-off is only on this device
+                  </span>
+                )}
               </div>
               <button
                 type="button"

@@ -58,7 +58,8 @@ import {
 import { PriceBookStop } from './PriceBookStop';
 import { getMergedFlashingLibrary } from '../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../utils/flashingShopPackPdf';
-import { loadFlashingDrawingSignOffs } from '../utils/flashingDrawings';
+import { loadSharedFlashingDrawingSignOffs } from '../lib/flashingDrawingSignOffs';
+import { supabase } from '../lib/supabase';
 import { generateCrewJobPackPdf } from '../utils/crewJobPackPdf';
 import type { LongRunFlashingItem, RoofFacet } from '../types/longrun';
 import { buildEnvelopeSnapshot } from '../utils/envelopeSnapshot';
@@ -530,6 +531,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
 
   const handleDownloadFlashingPdf = async () => {
     if (!orderPack) return;
+    const sharedSignOffs = await loadSharedFlashingDrawingSignOffs(supabase);
     const pdfBytes = await generateFlashingShopPackPdf({
       projectNumber: project.projectNumber,
       projectTitle: project.title,
@@ -537,7 +539,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
       siteAddress: project.siteAddress,
       generatedBy: activeMemberName,
       brand,
-      drawingSignOffs: loadFlashingDrawingSignOffs(),
+      drawingSignOffs: sharedSignOffs.signOffs,
       profiles: libraryProfiles,
       lines: orderPack.flashings.map((fl) => ({
         profileId: fl.profile_id,

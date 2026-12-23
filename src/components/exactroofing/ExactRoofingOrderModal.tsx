@@ -39,7 +39,9 @@ import {
   summarizeWorkshopOrderRollup
 } from '../../utils/exactRoofingFlashingBridge';
 import { generateFlashingShopPackPdf } from '../../utils/flashingShopPackPdf';
-import { loadFlashingDrawingSignOffs } from '../../utils/flashingDrawings';
+import { loadFlashingDrawingSignOffs, type FlashingDrawingSignOffMap } from '../../utils/flashingDrawings';
+import { loadSharedFlashingDrawingSignOffs } from '../../lib/flashingDrawingSignOffs';
+import { supabase } from '../../lib/supabase';
 import {
   buildQuoteSpreadsheetFromRoofBom,
   exportOrderPackToCsv,
@@ -662,14 +664,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
     }
   };
 
-  const buildExactFlashingPackParams = () => ({
+  const buildExactFlashingPackParams = (signOffs: FlashingDrawingSignOffMap = loadFlashingDrawingSignOffs()) => ({
     projectNumber: project?.projectNumber || resolvedOrderPack.projectNumber,
     projectTitle: project?.title || 'ExactRoofing Flashing Schedule',
     clientName: project?.clientName || 'N/A',
     siteAddress: project?.siteAddress || 'Site Measure',
     generatedBy: profile?.full_name || activeMemberName,
     brand: resolveBusinessDocumentBrand(companySettings),
-    drawingSignOffs: loadFlashingDrawingSignOffs(),
+    drawingSignOffs: signOffs,
     profiles: libraryProfiles,
     lines: flashingOrderLines
   });
@@ -720,7 +722,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
   const handleDownloadFlashingShopPackPdf = async () => {
     if (flashingOrderLines.length === 0) return;
     try {
-      const pdfBytes = await generateFlashingShopPackPdf(buildExactFlashingPackParams());
+      const sharedSignOffs = await loadSharedFlashingDrawingSignOffs(supabase);
+      const pdfBytes = await generateFlashingShopPackPdf(
+        buildExactFlashingPackParams(sharedSignOffs.signOffs)
+      );
       const blobPart = new Uint8Array(pdfBytes);
       const filename = `ApexMap_FlashingShopPack_${project?.projectNumber || 'ROOF'}_${new Date()
         .toISOString()

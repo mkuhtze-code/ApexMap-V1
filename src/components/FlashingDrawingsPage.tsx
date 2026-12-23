@@ -1,14 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { CheckCircle2, PenTool, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, PenTool, RotateCcw, ShieldAlert, WifiOff, XCircle } from 'lucide-react';
 import type { FlashingProfile } from '../types/crm';
 import { DEFAULT_ARCHITECTURAL_PROFILES } from '../utils/sheetMetalGeometry';
 import {
   loadFlashingDrawingSignOffs,
-  recordFlashingDrawingDecision,
   reviewFlashingDrawing,
-  saveFlashingDrawingSignOffs,
   type FlashingDrawingSignOffMap
 } from '../utils/flashingDrawings';
+import {
+  loadSharedFlashingDrawingSignOffs,
+  saveSharedFlashingDrawingDecision
+} from '../lib/flashingDrawingSignOffs';
+import { supabase } from '../lib/supabase';
 import { FlashingDrawingSvg } from './FlashingDrawingSvg';
 
 interface Props {
@@ -60,6 +63,24 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
     loadFlashingDrawingSignOffs()
   );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [tableAvailable, setTableAvailable] = useState<boolean>(true);
+  const [localOnlyProfileIds, setLocalOnlyProfileIds] = useState<string[]>([]);
+  const [signOffNotice, setSignOffNotice] = useState<string>('');
+  const [savingProfileId, setSavingProfileId] = useState<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    loadSharedFlashingDrawingSignOffs(supabase).then((result) => {
+      if (cancelled) return;
+      setSignOffs(result.signOffs);
+      setTableAvailable(result.tableAvailable);
+      setLocalOnlyProfileIds(result.localOnlyProfileIds);
+      setSignOffNotice('');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const reviews = useMemo(
     () =>
@@ -74,22 +95,35 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
   const rejectedCount = reviews.filter((item) => item.review.status === 'rejected').length;
   const waitingCount = reviews.length - approvedCount;
 
-  const decide = (
+  const decide = async (
     profile: FlashingProfile,
     status: 'approved' | 'rejected',
     currentComment: string
   ) => {
-    const next = recordFlashingDrawingDecision(profile, signOffs, {
-      status,
-      comment: drafts[profile.id] ?? currentComment,
-      reviewedBy: activeMemberName || 'Owner'
-    });
-    setSignOffs(next);
-    saveFlashingDrawingSignOffs(next);
-    setDrafts((prev) => ({
-      ...prev,
-      [profile.id]: (drafts[profile.id] ?? currentComment).trim()
-    }));
+    const comment = (drafts[profile.id] ?? currentComment).trim();
+    setSavingProfileId(profile.id);
+    try {
+      const result = await saveSharedFlashingDrawingDecision(supabase, profile, signOffs, {
+        status,
+        comment,
+        reviewedBy: activeMemberName || 'Owner'
+      });
+      setSignOffs(result.signOffs);
+      setTableAvailable(result.tableAvailable);
+      setDrafts((prev) => ({ ...prev, [profile.id]: comment }));
+      setLocalOnlyProfileIds((prev) => {
+        if (result.savedToTable) return prev.filter((id) => id !== profile.id);
+        return prev.includes(profile.id) ? prev : [...prev, profile.id];
+      });
+      setSignOffNotice(
+        result.savedToTable
+          ? ''
+          : result.error ||
+              'This sign-off is only on this device. The shared sign-off table could not be written.'
+      );
+    } finally {
+      setSavingProfileId('');
+    }
   };
 
   return (
@@ -143,6 +177,35 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
           Every drawing is a clean vector profile section, to a stated scale, with millimetre
           dimensions. No images or photos.
         </p>
+        {!tableAvailable && (
+          <div
+            className="mt-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+            data-testid="flashing-signoff-local-only"
+          >
+            <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              Sign-off is only on this device. The shared sign-off table is not available yet.
+              Approved drawings on this device still print here, but other devices will not see
+              them until the table is ready.
+            </span>
+          </div>
+        )}
+        {tableAvailable && localOnlyProfileIds.length > 0 && (
+          <div
+            className="mt-3 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+            data-testid="flashing-signoff-local-records"
+          >
+            {localOnlyProfileIds.length} sign-off{localOnlyProfileIds.length === 1 ? ' is' : 's are'}{' '}
+            only on this device. They were kept from the browser copy. Approve or reject again to
+            share them with every device.
+          </div>
+        )}
+        {signOffNotice && tableAvailable === false && (
+          <p className="mt-2 text-[11px] font-semibold text-warning">{signOffNotice}</p>
+        )}
+        {signOffNotice && tableAvailable === true && (
+          <p className="mt-2 text-[11px] font-semibold text-warning">{signOffNotice}</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -220,8 +283,9 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => decide(profile, 'approved', review.comment)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cobalt px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-cobalt-hover cursor-pointer"
+                  onClick={() => void decide(profile, 'approved', review.comment)}
+                  disabled={savingProfileId === profile.id}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cobalt px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-cobalt-hover disabled:opacity-50 cursor-pointer"
                   data-testid={`flashing-drawing-approve-${profile.id}`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -229,8 +293,9 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
                 </button>
                 <button
                   type="button"
-                  onClick={() => decide(profile, 'rejected', review.comment)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/40 bg-surface px-3.5 py-2 text-xs font-bold text-danger transition-colors hover:bg-danger-tint cursor-pointer"
+                  onClick={() => void decide(profile, 'rejected', review.comment)}
+                  disabled={savingProfileId === profile.id}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/40 bg-surface px-3.5 py-2 text-xs font-bold text-danger transition-colors hover:bg-danger-tint disabled:opacity-50 cursor-pointer"
                   data-testid={`flashing-drawing-reject-${profile.id}`}
                 >
                   <XCircle className="h-3.5 w-3.5" />

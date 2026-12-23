@@ -259,6 +259,8 @@ export interface CutPiece {
   minV?: number;
   maxV?: number;
   splitFromAssetId?: string;
+  /** True when this piece is one part of a run split for end laps. */
+  splitFromRun?: boolean;
   note?: string;
 }
 
@@ -336,7 +338,12 @@ export interface LayoutResult {
   pieces: CutPiece[];
   sections: SectionSummary[];
   pairingLinks: SectionPairingLink[];
+  /** True waste only (scrap plus kerf); kept spares are not waste. */
   wastePercent: number;
+  /** Kept spares that are not used on this roof and are not waste. */
+  keptSpareCount?: number;
+  keptSpareLm?: number;
+  keptSpareAreaM2?: number;
   totalOrderedArea: number;
   totalRoofArea: number;
   totalOrderedMetres: number;
@@ -621,7 +628,11 @@ export interface RoofBomSummary {
   totalNetRoofLm: number;
   savedOffcutLm: number;
   totalOffcutsReused?: number;
+  /** True waste only (scrap plus kerf); kept spares are not waste. */
   wastePercent: number;
+  /** Kept spare offcuts, shown separately from true waste. */
+  keptSpareCount?: number;
+  keptSpareLm?: number;
   sheetGroups: RoofBomSheetGroup[];
   totalCutPiecesCount: number;
   flashingAssignments: RoofFlashingAssignment[];

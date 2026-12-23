@@ -2911,6 +2911,9 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 <div className="text-base font-bold text-ink font-mono mt-0.5">
                   {100 - layout.wastePercent}%
                 </div>
+                <div className="text-[11px] text-muted">
+                  {layout.wastePercent}% true waste · {layout.keptSpareCount ?? 0} spares kept
+                </div>
               </div>
               {isInstalling ? (
                 <div className="bg-surface border border-line p-3 rounded-xl">

@@ -1,3 +1,4 @@
+import { DEFAULT_ROOF_SHEET_SPEC } from '../constants/roofSheetSpec';
 import {
   Point2D,
   Point3D,
@@ -5050,7 +5051,7 @@ export function orderPlanesInInstallationSequence(
 
 export function generateCuttingLayout(
   planesInput: RoofPlane[],
-  sheetSpec: SheetSpec = { coverWidth: 0.762, maxLength: 6.0, endLap: 0.15, overhang: 0.05 },
+  sheetSpec: SheetSpec = DEFAULT_ROOF_SHEET_SPEC,
   options?: {
     startPlaneId?: string;
     startEdgeId?: string;
@@ -5064,8 +5065,8 @@ export function generateCuttingLayout(
     sheetOrderMode?: SheetOrderMode;
   }
 ): LayoutResult {
-  const cover = sheetSpec.coverWidth || 0.762;
-  const maxLen = sheetSpec.maxLength || 6.0;
+  const cover = sheetSpec.coverWidth || DEFAULT_ROOF_SHEET_SPEC.coverWidth;
+  const maxLen = sheetSpec.maxLength || DEFAULT_ROOF_SHEET_SPEC.maxLength;
   const sheetOrderMode: SheetOrderMode = options?.sheetOrderMode || 'practical';
 
   const dedupedInput = deduplicateRoofPlanes(planesInput);
@@ -5296,6 +5297,11 @@ export function generateCuttingLayout(
     midLength: number; // centerline run length including overhang
     geomMidLength: number; // centerline length inside developedPolygon (no overhang)
     planeMaxCutLen: number;
+    /** Part number when a run longer than stock is split into pieces (0-based). */
+    splitPart?: number;
+    splitParts?: number;
+    /** Net covered centreline length for this piece (excludes end-lap overlap). */
+    coverageMidLength: number;
     hasOrderedOverride?: boolean;
     targetOrderedLen?: number;
     isTriangularRake: boolean;
@@ -5489,39 +5495,115 @@ export function generateCuttingLayout(
           }
         }
 
-        const planCenter = developedToPlanPoint(
-          { x: uMid, y: (vBot + vTop) / 2 },
-          eaveP1,
-          eaveP2,
-          plane.pitchDeg,
-          runDir
-        );
+        const endLap = Math.max(0, sheetSpec.endLap ?? 0);
+        // A run longer than stock gets a proper end lap at every joint. Each
+        // piece is listed separately in the cut list. Sum of piece lengths
+        // minus the lap overlaps equals the covered run length.
+        const needsSplit =
+          !hasOverride && rawLongLen > maxLen + 0.001 && maxLen > endLap + 0.05;
+        interface RunPiece {
+          part: number;
+          parts: number;
+          cutLength: number;
+          shortLength: number;
+          midLength: number;
+          coverageMidLength: number;
+          minV: number;
+          maxV: number;
+        }
+        const runPieces: RunPiece[] = [];
+        if (needsSplit) {
+          const totalCut = rawLongLen + endLap;
+          let parts = Math.max(2, 1 + Math.ceil((rawLongLen - maxLen - 0.0005) / (maxLen - endLap)));
+          const cuts: number[] = [];
+          for (let i = 0; i < parts - 1; i++) cuts.push(maxLen);
+          let last = +(totalCut - maxLen * (parts - 1)).toFixed(3);
+          if (last < 0.2) {
+            // Avoid a sliver by trimming the full pieces evenly.
+            const trim = (0.2 - last) / (parts - 1);
+            for (let i = 0; i < parts - 1; i++) cuts[i] = +(maxLen - trim).toFixed(3);
+            last = +(totalCut - cuts.reduce((sum, n) => sum + n, 0)).toFixed(3);
+            if (last <= 0.02) {
+              parts += 1;
+              cuts.length = 0;
+              for (let i = 0; i < parts - 1; i++) cuts.push(maxLen);
+              last = +(totalCut - maxLen * (parts - 1)).toFixed(3);
+            }
+          }
+          cuts.push(last);
+          const taperLong = Math.max(0, rawLongLen - rawShortLen);
+          const taperMid = Math.max(0, rawLongLen - rawMidLen);
+          let covered = 0;
+          let vCursor = vBot;
+          cuts.forEach((cut, i) => {
+            const exposed = i === 0 ? cut : Math.max(0, cut - endLap);
+            const ratio = totalCut > 0 ? cut / totalCut : 1;
+            const pieceCovered = i === parts - 1 ? Math.max(0, rawLongLen - covered) : exposed;
+            const pMinV = vCursor;
+            const pMaxV = Math.min(vTop, vCursor + cut);
+            vCursor = pMaxV;
+            covered += pieceCovered;
+            runPieces.push({
+              part: i,
+              parts,
+              cutLength: +cut.toFixed(3),
+              shortLength: +Math.max(0.02, cut - taperLong * ratio).toFixed(3),
+              midLength: +Math.max(0.02, cut - taperMid * ratio).toFixed(3),
+              coverageMidLength: rawLongLen > 0 ? rawMidLen * (pieceCovered / rawLongLen) : 0,
+              minV: pMinV,
+              maxV: pMaxV
+            });
+          });
+        } else {
+          runPieces.push({
+            part: 0,
+            parts: 1,
+            cutLength: effectiveLongLen,
+            shortLength: effectiveShortLen,
+            midLength: effectiveMidLen,
+            coverageMidLength: effectiveMidLen,
+            minV: vBot,
+            maxV: vTop
+          });
+        }
 
-        allNeededPieces.push({
-          planeId: plane.id,
-          planeName: plane.name || `Section ${plane.code || plane.id.slice(-4)}`,
-          sequenceIndex: plane.sequenceIndex || 1,
-          seqPos: prog.seqPos,
-          colIndex: c + 1,
-          segIndex: segIdx,
-          uCenter: +uMid.toFixed(2),
-          colWidth,
-          minV: +vBot.toFixed(2),
-          maxV: +vTop.toFixed(2),
-          cutLength: effectiveLongLen,
-          shortLength: effectiveShortLen,
-          midLength: effectiveMidLen,
-          geomMidLength: geomMidLen,
-          planeMaxCutLen,
-          hasOrderedOverride: hasOverride,
-          targetOrderedLen: hasOverride ? targetOrderedLen : undefined,
-          isTriangularRake: isRake,
-          splitFromAssetId: splitAssetId,
-          zoneRole,
-          isLeftRake,
-          pitchDeg: plane.pitchDeg,
-          underlapSide: plane.underlapSide,
-          planCenter
+        runPieces.forEach((rp) => {
+          const planCenter = developedToPlanPoint(
+            { x: uMid, y: (rp.minV + rp.maxV) / 2 },
+            eaveP1,
+            eaveP2,
+            plane.pitchDeg,
+            runDir
+          );
+
+          allNeededPieces.push({
+            planeId: plane.id,
+            planeName: plane.name || `Section ${plane.code || plane.id.slice(-4)}`,
+            sequenceIndex: plane.sequenceIndex || 1,
+            seqPos: prog.seqPos,
+            colIndex: c + 1,
+            segIndex: segIdx,
+            ...(rp.parts > 1 ? { splitPart: rp.part, splitParts: rp.parts } : {}),
+            uCenter: +uMid.toFixed(2),
+            colWidth,
+            minV: +rp.minV.toFixed(2),
+            maxV: +rp.maxV.toFixed(2),
+            cutLength: rp.cutLength,
+            shortLength: rp.shortLength,
+            midLength: rp.midLength,
+            geomMidLength: geomMidLen,
+            coverageMidLength: +rp.coverageMidLength.toFixed(3),
+            planeMaxCutLen,
+            hasOrderedOverride: hasOverride,
+            targetOrderedLen: hasOverride ? targetOrderedLen : undefined,
+            isTriangularRake: isRake,
+            splitFromAssetId: splitAssetId,
+            zoneRole,
+            isLeftRake,
+            pitchDeg: plane.pitchDeg,
+            underlapSide: plane.underlapSide,
+            planCenter
+          });
         });
       }
     );
@@ -5588,6 +5670,14 @@ export function generateCuttingLayout(
     return +(Math.min(capMm, rounded10Mm) / 1000).toFixed(3);
   };
   const KERF_LIN = 0.02;
+  const pieceIdFor = (item: NeededSheetStrip): string =>
+    item.splitParts && item.splitParts > 1
+      ? `piece-${item.planeId}-${item.colIndex}-${item.segIndex}-p${(item.splitPart ?? 0) + 1}`
+      : `piece-${item.planeId}-${item.colIndex}-${item.segIndex}`;
+  const splitNoteFor = (item: NeededSheetStrip): string =>
+    item.splitParts && item.splitParts > 1
+      ? ` · piece ${(item.splitPart ?? 0) + 1} of ${item.splitParts} (${Math.round((sheetSpec.endLap ?? 0) * 1000)} mm end lap)`
+      : '';
 
   const derivedOrSplitPlaneIds = new Set(
     orderedPlanes
@@ -5712,7 +5802,7 @@ export function generateCuttingLayout(
             : `Opposite hip 180° offcut (${Math.round(p2.cutLength * 1000)}mm) from ${p1.planeName}`;
 
         const piece1: CutPiece = {
-          id: `piece-${p1.planeId}-${p1.colIndex}-${p1.segIndex}`,
+          id: pieceIdFor(p1),
           parentSheetId: parentId,
           length: p1.cutLength,
           width: p1.colWidth,
@@ -5726,11 +5816,12 @@ export function generateCuttingLayout(
           minV: p1.minV,
           maxV: p1.maxV,
           splitFromAssetId: p1.splitFromAssetId,
-          note: cutNote1
+          splitFromRun: Boolean(p1.splitParts && p1.splitParts > 1),
+          note: cutNote1 + splitNoteFor(p1)
         };
 
         const piece2: CutPiece = {
-          id: `piece-${p2.planeId}-${p2.colIndex}-${p2.segIndex}`,
+          id: pieceIdFor(p2),
           parentSheetId: parentId,
           length: p2.cutLength,
           width: p2.colWidth,
@@ -5744,7 +5835,8 @@ export function generateCuttingLayout(
           minV: p2.minV,
           maxV: p2.maxV,
           splitFromAssetId: p2.splitFromAssetId,
-          note: cutNote2
+          splitFromRun: Boolean(p2.splitParts && p2.splitParts > 1),
+          note: cutNote2 + splitNoteFor(p2)
         };
 
         if (p1.planeId !== p2.planeId) {
@@ -5840,7 +5932,7 @@ export function generateCuttingLayout(
           const cutMm = Math.round(item.cutLength * 1000);
 
           const repressedPiece: CutPiece = {
-            id: `piece-${item.planeId}-${item.colIndex}-${item.segIndex}`,
+            id: pieceIdFor(item),
             parentSheetId: donorParent.id,
             length: item.cutLength,
             width: item.colWidth,
@@ -5854,6 +5946,7 @@ export function generateCuttingLayout(
             minV: item.minV,
             maxV: item.maxV,
             splitFromAssetId: item.splitFromAssetId,
+          splitFromRun: Boolean(item.splitParts && item.splitParts > 1),
             note: `Cut ${cutMm}mm from tail of Stock #${donorParent.sheetNumber} (${stockMm}mm)`
           };
 
@@ -5929,7 +6022,7 @@ export function generateCuttingLayout(
             : `Direct run sheet #${sheetNum}`;
 
         const piece: CutPiece = {
-          id: `piece-${item.planeId}-${item.colIndex}-${item.segIndex}`,
+          id: pieceIdFor(item),
           parentSheetId: parentId,
           length: item.cutLength,
           width: item.colWidth,
@@ -5943,7 +6036,8 @@ export function generateCuttingLayout(
           minV: item.minV,
           maxV: item.maxV,
           splitFromAssetId: item.splitFromAssetId,
-          note: pieceNote
+          splitFromRun: Boolean(item.splitParts && item.splitParts > 1),
+          note: pieceNote + splitNoteFor(item)
         };
 
         const parentSheet: ParentSheet = {
@@ -6317,7 +6411,7 @@ export function generateCuttingLayout(
           : `Opposite hip 180° offcut from ${p1.planeName}`;
 
       const piece1: CutPiece = {
-        id: `piece-${p1.planeId}-${p1.colIndex}-${p1.segIndex}`,
+        id: pieceIdFor(p1),
         parentSheetId: parentId,
         length: p1.cutLength,
         width: p1.colWidth,
@@ -6335,7 +6429,7 @@ export function generateCuttingLayout(
       };
 
       const piece2: CutPiece = {
-        id: `piece-${p2.planeId}-${p2.colIndex}-${p2.segIndex}`,
+        id: pieceIdFor(p2),
         parentSheetId: parentId,
         length: p2.cutLength,
         width: p2.colWidth,
@@ -6397,7 +6491,7 @@ export function generateCuttingLayout(
         length: piece1.length,
         isOffcut: false,
         orientation: 'normal',
-        note: piece1Note,
+        note: piece1Note + splitNoteFor(p1),
         color
       });
 
@@ -6588,7 +6682,7 @@ export function generateCuttingLayout(
         const cutFrom = quantizeMm(donorParent.length - donorMeta.linearRemaining);
 
         const repressedPiece: CutPiece = {
-          id: `piece-${item.planeId}-${item.colIndex}-${item.segIndex}`,
+          id: pieceIdFor(item),
           parentSheetId: donorParent.id,
           length: item.cutLength,
           width: item.colWidth,
@@ -6602,6 +6696,7 @@ export function generateCuttingLayout(
           minV: item.minV,
           maxV: item.maxV,
           splitFromAssetId: item.splitFromAssetId,
+          splitFromRun: Boolean(item.splitParts && item.splitParts > 1),
           note: `Repressed from leftover tail of Stock #${donorParent.sheetNumber} (${primary?.facetName || 'Main'})`
         };
 
@@ -6649,7 +6744,7 @@ export function generateCuttingLayout(
       const orderLength = quantizeMm(item.cutLength);
 
       const piece: CutPiece = {
-        id: `piece-${item.planeId}-${item.colIndex}-${item.segIndex}`,
+        id: pieceIdFor(item),
         parentSheetId: parentId,
         length: item.cutLength,
         width: item.colWidth,
@@ -6663,9 +6758,9 @@ export function generateCuttingLayout(
         minV: item.minV,
         maxV: item.maxV,
         splitFromAssetId: item.splitFromAssetId,
-        note: item.splitFromAssetId
+        note: (item.splitFromAssetId
           ? `Cut around opening (#${sheetNumberCounter})`
-          : `Direct run sheet #${sheetNumberCounter}`
+          : `Direct run sheet #${sheetNumberCounter}`) + splitNoteFor(item)
       };
 
       const naturalDrop = +Math.max(0, orderLength - item.midLength).toFixed(3);
@@ -6697,14 +6792,14 @@ export function generateCuttingLayout(
         length: piece.length,
         isOffcut: false,
         orientation: 'normal',
-        note: `Ordered blank #${parentSheet.sheetNumber}`,
+        note: `Ordered blank #${parentSheet.sheetNumber}` + splitNoteFor(item),
         color
       });
     }
   }
 
   // Calculate Reconciled Metrics (Honest & Reconciled 100% with ParentSheet[] and Roof Geometry)
-  const totalRoofMetres = +allNeededPieces.reduce((sum, p) => sum + p.midLength, 0).toFixed(2);
+  const totalRoofMetres = +allNeededPieces.reduce((sum, p) => sum + p.coverageMidLength, 0).toFixed(2);
   const totalOrderedMetres = +parentSheets.reduce((sum, s) => sum + s.length, 0).toFixed(2);
 
   // Compute net developed roof area strictly over deduplicated non-virtual structural planes minus apertures

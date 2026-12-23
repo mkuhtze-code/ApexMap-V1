@@ -38,6 +38,7 @@ import type {
   WallPlan
 } from '../types/exactRoofing';
 import { syncPlanesWithEaveHeightConstraints } from './eaveHeightSolver';
+import { DEFAULT_ROOF_SHEET_SPEC } from '../constants/roofSheetSpec';
 import {
   deduplicateRoofPlanes,
   getAssignableRoofLinesMultiLevel
@@ -79,12 +80,7 @@ import { syncWallPlanWithRoof } from './wallCladdingEngine';
  *   8. Evaluate completeness (`evaluateTakeoffCompleteness`) with eave, flashing, pitch & dirty-face conflicts
  */
 
-export const DEFAULT_ROOF_SHEET_SPEC: SheetSpec = {
-  coverWidth: 0.762,
-  maxLength: 6.0,
-  endLap: 0.15,
-  overhang: 0.05
-};
+export { DEFAULT_ROOF_SHEET_SPEC };
 
 export function extractLevelsFromSnapshot(
   snapshot: ExactRoofModelSnapshot | undefined | null

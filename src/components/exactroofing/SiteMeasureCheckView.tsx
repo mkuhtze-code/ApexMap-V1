@@ -649,7 +649,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
               </span>
             </h3>
             <p className="text-xs text-muted font-mono tabular-nums mt-0.5">
-              {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · Waste {bom.wastePercent}% · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} lm saved)
+              {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · True waste {bom.wastePercent}% · {bom.keptSpareCount ?? 0} spares kept · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} lm saved)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

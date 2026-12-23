@@ -339,13 +339,13 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                   </div>
                 </div>
                 <div className="rounded-md border border-line bg-raised p-2.5">
-                  <div className="text-xs font-semibold text-ink-2">Waste</div>
+                  <div className="text-xs font-semibold text-ink-2">True waste</div>
                   <div className="font-mono text-2xl font-medium tabular-nums text-ink">
                     {enginePlan.wastePercent.toFixed(1)}%
                   </div>
                   <div className="text-xs text-muted">
-                    {enginePlan.roofAreaM2.toFixed(1)} m² roof · {enginePlan.orderedAreaM2.toFixed(1)} m²
-                    ordered
+                    Scrap + kerf · {enginePlan.keptSpareCount ?? enginePlan.keptOffcutCount} spares kept
+                    {enginePlan.keptSpareLm != null ? ` (${enginePlan.keptSpareLm.toFixed(1)} lm)` : ''}
                   </div>
                 </div>
               </div>

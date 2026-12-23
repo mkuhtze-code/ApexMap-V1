@@ -30,7 +30,6 @@ import {
   RotateCcw,
   RotateCw,
   Scissors,
-  Settings,
   Shield,
   Sparkles,
   X
@@ -99,12 +98,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
   // Roll-former Cut List Drawer / Slide-up
   const [showCutListDrawer, setShowCutListDrawer] = useState<boolean>(false);
 
-  // Settings modal & Mobile pop-out menus
-  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
-  const [coverWidthMm, setCoverWidthMm] = useState<number>(762);
-  const [symmetricProfile, setSymmetricProfile] = useState<boolean>(false);
-  const [maxBlankLengthM, setMaxBlankLengthM] = useState<number>(6.0);
-  const [eaveOverhangMm, setEaveOverhangMm] = useState<number>(50);
+  // Mobile pop-out menus
 
   const [isMobileStatsOpen, setIsMobileStatsOpen] = useState<boolean>(false);
   const [isMobileLayersOpen, setIsMobileLayersOpen] = useState<boolean>(false);
@@ -114,6 +108,9 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
   const { isMobile } = useDeviceDetection();
   const activeOrderMode: SheetOrderMode = sheetOrderMode ?? layout.sheetOrderMode ?? 'practical';
   const hasOffcutPlan = layout.offcutPlan?.mode === 'engine';
+  const coverWidthMm = layout.offcutPlan?.sheets?.[0]?.widthMm || 762;
+  const keptSpareCount = layout.keptSpareCount ?? layout.offcutPlan?.keptSpareCount ?? 0;
+  const keptSpareLm = layout.keptSpareLm ?? layout.offcutPlan?.keptSpareLm ?? 0;
 
   // Dynamic ResizeObserver so mobile portrait screen fills edge-to-edge without letterboxing
   const svgViewportRef = useRef<HTMLDivElement>(null);
@@ -1601,7 +1598,9 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         <div className="text-sm font-extrabold text-white font-mono tabular-nums truncate">
                           {100 - layout.wastePercent}%
                         </div>
-                        <div className="text-[11px] text-slate-400">Yield</div>
+                        <div className="text-[11px] text-slate-400">
+                          Yield · {keptSpareCount} spares
+                        </div>
                       </div>
                     </>
                   )}
@@ -1754,19 +1753,6 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     </span>
                   </button>
                 ))}
-                {!measureLocked && lifecycleStage !== 'installing' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMobileLayersOpen(false);
-                      setShowSettingsModal(true);
-                    }}
-                    className="w-full min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer mt-1"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    <span>Sheet &amp; Cover Specs</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -2219,15 +2205,6 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                 <p className="text-xs text-slate-400 font-medium">{projectName}</p>
               </div>
 
-              {!measureLocked && (
-                <button
-                  onClick={() => setShowSettingsModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-750 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                >
-                  <Settings className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Settings</span>
-                </button>
-              )}
             </div>
           )}
 
@@ -2290,7 +2267,10 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     {100 - layout.wastePercent}%
                   </div>
                   <div className="text-xs text-slate-400 font-semibold mt-1">
-                    Yield ({layout.wastePercent}% waste)
+                    Yield ({layout.wastePercent}% true waste)
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {keptSpareCount} spares kept ({keptSpareLm.toFixed(1)} lm) — not waste
                   </div>
                 </div>
 
@@ -2452,8 +2432,14 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="font-sans text-slate-400">Natural waste</span>
+                    <span className="font-sans text-slate-400">True waste (scrap + kerf)</span>
                     <span className="text-slate-300">{layout.wastePercent}%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-sans text-slate-400">Kept spares (not waste)</span>
+                    <span className="text-emerald-300">
+                      {keptSpareCount} pcs · {keptSpareLm.toFixed(1)} lm
+                    </span>
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed pt-1 border-t border-slate-800/80">
@@ -2991,104 +2977,6 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
         </div>
       )}
 
-      {/* 8. SETTINGS MODAL / PORTAL */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-800 text-white w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Settings className="w-5 h-5 text-blue-400" />
-                <h3 className="font-bold text-base text-white">Roofing Layout Settings</h3>
-              </div>
-              <button
-                onClick={() => setShowSettingsModal(false)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-400 font-bold block mb-1">
-                  Effective Cover Width (mm)
-                </label>
-                <select
-                  value={coverWidthMm}
-                  onChange={(e) => setCoverWidthMm(+e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-bold"
-                >
-                  <option value={762}>762mm (Standard Corrugate / Custom Orb)</option>
-                  <option value={770}>770mm (Trapezoidal / Trimform)</option>
-                  <option value={500}>500mm (Standing Seam / Architectural Tray)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-slate-400 font-bold block mb-1">
-                  Profile Handedness / Symmetry
-                </label>
-                <div className="flex items-center gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                  <input
-                    type="checkbox"
-                    id="symCheck"
-                    checked={symmetricProfile}
-                    onChange={(e) => setSymmetricProfile(e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-0"
-                  />
-                  <label htmlFor="symCheck" className="text-slate-300 font-semibold cursor-pointer">
-                    Symmetric Flute (Permits 180° Offcut Rotation)
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-slate-400 font-bold block mb-1">
-                  Maximum Blank Length (m)
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={maxBlankLengthM}
-                  onChange={(e) => setMaxBlankLengthM(+e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-mono font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-400 font-bold block mb-1">
-                  Eave Gutter Overhang (mm)
-                </label>
-                <input
-                  type="number"
-                  step="5"
-                  value={eaveOverhangMm}
-                  onChange={(e) => setEaveOverhangMm(+e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white font-mono font-bold"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end gap-2">
-              <button
-                onClick={() => setShowSettingsModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => {
-                  setShowSettingsModal(false);
-                  onRegenerateLayout?.();
-                }}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-md"
-              >
-                Apply &amp; Recompute
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {offcutSheet && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex items-end justify-center md:items-center"

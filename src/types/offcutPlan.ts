@@ -310,7 +310,10 @@ export interface OffcutPlanSummary {
   sheetsUsed: number;
   sheetsWithoutReuse: number;
   sheetsSaved: number;
+  /** True waste only: scrap plus kerf. Kept spares are not waste. */
   wastePercent: number;
+  /** True waste area in m2 (scrap + kerf). */
+  wasteAreaM2?: number;
   roofAreaM2: number;
   orderedAreaM2: number;
   reusedPieceCount: number;
@@ -320,9 +323,15 @@ export interface OffcutPlanSummary {
   keptForNextFaceCount?: number;
   /** Offcuts kept for same-day reuse, not on the next face. */
   keptForSameDayCount?: number;
-  /** Offcuts held as spares. */
+  /** Offcuts held as spares. Spares are kept, not waste. */
   keptSpareCount?: number;
+  /** Total length of kept spares, metres. */
+  keptSpareLm?: number;
+  /** Total area of kept spares, m2. */
+  keptSpareAreaM2?: number;
   scrapCount: number;
+  /** Scrap area in m2, separate from kept spares. */
+  scrapAreaM2?: number;
   sheets: OffcutPlanSheet[];
   offcuts: OffcutPlanOffcut[];
   balance: OffcutPlanBalance;

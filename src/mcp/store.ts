@@ -4,11 +4,14 @@ import { INITIAL_PROJECTS, INITIAL_QUOTES } from '../data/initialData';
 import type { JobWorkflowStage, Project, Quote } from '../types/crm';
 import type {
   Database,
+  JobActivityLogRow,
+  JobInvoiceRow,
   JobLayoutPlanRow,
   JobPurchaseOrderRow,
   JobQuoteVersionInsert,
   JobQuoteVersionRow,
   JobSalesOrderRow,
+  JobSiteSurveyRow,
   ProjectRow
 } from '../types/database';
 import {
@@ -17,6 +20,11 @@ import {
 } from '../lib/jobQuoteVersions';
 import { resolveProjectJobData, stage2StatusAfterWrite } from '../lib/jobPlansAndOrders';
 import { mirrorJobStage2ToJob } from '../server/jobPlansAndOrdersStore';
+import {
+  resolveProjectStage3Data,
+  stage3StatusAfterWrite
+} from '../lib/jobActivityInvoicesSurveys';
+import { mirrorJobStage3ToJob } from '../server/jobStage3Store';
 import type { ExactRoofModelSnapshot } from '../types/exactRoofing';
 import {
   McpError,
@@ -69,6 +77,9 @@ function projectToMetadata(
     layoutPlanRevisionStatus: _lprs,
     salesOrdersRevisionStatus: _sors,
     purchaseOrdersRevisionStatus: _pors,
+    activityLogRevisionStatus: _alrs,
+    invoicesRevisionStatus: _irs,
+    siteSurveyRevisionStatus: _ssrs,
     ...rest
   } = project;
   return {
@@ -237,6 +248,9 @@ export class McpStore {
         const layoutRowsByJob = new Map<string, JobLayoutPlanRow[]>();
         const salesRowsByJob = new Map<string, JobSalesOrderRow[]>();
         const purchaseRowsByJob = new Map<string, JobPurchaseOrderRow[]>();
+        const activityRowsByJob = new Map<string, JobActivityLogRow[]>();
+        const invoiceRowsByJob = new Map<string, JobInvoiceRow[]>();
+        const surveyRowsByJob = new Map<string, JobSiteSurveyRow[]>();
         if (jobIds.length > 0) {
           const collect = async <T extends { job_id: string }>(
             table: string,
@@ -262,7 +276,10 @@ export class McpStore {
             collect('job_quote_versions', versionRowsByJob),
             collect('job_layout_plans', layoutRowsByJob),
             collect('job_sales_orders', salesRowsByJob),
-            collect('job_purchase_orders', purchaseRowsByJob)
+            collect('job_purchase_orders', purchaseRowsByJob),
+            collect('job_activity_log', activityRowsByJob),
+            collect('job_invoices', invoiceRowsByJob),
+            collect('job_site_surveys', surveyRowsByJob)
           ]);
         }
         const dbRecords: StoredJobRecord[] = [];
@@ -279,7 +296,12 @@ export class McpStore {
             salesOrderRows: salesRowsByJob.get(row.id) || [],
             purchaseOrderRows: purchaseRowsByJob.get(row.id) || []
           });
-          const project = stage2.project;
+          const stage3 = resolveProjectStage3Data(stage2.project, {
+            activityRows: activityRowsByJob.get(row.id) || [],
+            invoiceRows: invoiceRowsByJob.get(row.id) || [],
+            surveyRows: surveyRowsByJob.get(row.id) || []
+          });
+          const project = stage3.project;
           const rec: StoredJobRecord = {
             project,
             updatedAt: mapped.updatedAt,
@@ -316,6 +338,9 @@ export class McpStore {
         let layoutRows: JobLayoutPlanRow[] = [];
         let salesOrderRows: JobSalesOrderRow[] = [];
         let purchaseOrderRows: JobPurchaseOrderRow[] = [];
+        let activityRows: JobActivityLogRow[] = [];
+        let invoiceRows: JobInvoiceRow[] = [];
+        let surveyRows: JobSiteSurveyRow[] = [];
         const loose = this.supabaseClient as unknown as {
           from: (table: string) => any;
         };
@@ -331,18 +356,34 @@ export class McpStore {
           }
           return [];
         };
-        [versionRows, layoutRows, salesOrderRows, purchaseOrderRows] = await Promise.all([
+        [
+          versionRows,
+          layoutRows,
+          salesOrderRows,
+          purchaseOrderRows,
+          activityRows,
+          invoiceRows,
+          surveyRows
+        ] = await Promise.all([
           readTable<JobQuoteVersionRow>('job_quote_versions'),
           readTable<JobLayoutPlanRow>('job_layout_plans'),
           readTable<JobSalesOrderRow>('job_sales_orders'),
-          readTable<JobPurchaseOrderRow>('job_purchase_orders')
+          readTable<JobPurchaseOrderRow>('job_purchase_orders'),
+          readTable<JobActivityLogRow>('job_activity_log'),
+          readTable<JobInvoiceRow>('job_invoices'),
+          readTable<JobSiteSurveyRow>('job_site_surveys')
         ]);
         const resolved = mergeJobQuoteVersions(jobId, versionRows, mapped.embeddedQuotes);
         const quoteProject = { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus };
-        const project = resolveProjectJobData(quoteProject, {
+        const stage2 = resolveProjectJobData(quoteProject, {
           layoutRows,
           salesOrderRows,
           purchaseOrderRows
+        });
+        const project = resolveProjectStage3Data(stage2.project, {
+          activityRows,
+          invoiceRows,
+          surveyRows
         }).project;
         const rec: StoredJobRecord = {
           project,
@@ -412,8 +453,13 @@ export class McpStore {
       if (!error && data) {
         const mapped = mapRowToProject(data as ProjectRow);
         const mirrored = await mirrorJobStage2ToJob(this.supabaseClient, id, cleanProject);
+        const mirroredStage3 = await mirrorJobStage3ToJob(this.supabaseClient, id, cleanProject);
         const rec: StoredJobRecord = {
-          project: { ...mapped.project, ...stage2StatusAfterWrite(cleanProject, mirrored) },
+          project: {
+            ...mapped.project,
+            ...stage2StatusAfterWrite(cleanProject, mirrored),
+            ...stage3StatusAfterWrite(cleanProject, mirroredStage3)
+          },
           updatedAt: mapped.updatedAt,
           source: 'supabase'
         };
@@ -472,8 +518,17 @@ export class McpStore {
       if (!error && data) {
         const mapped = mapRowToProject(data as ProjectRow);
         const mirrored = await mirrorJobStage2ToJob(this.supabaseClient, cleanProject.id, cleanProject);
+        const mirroredStage3 = await mirrorJobStage3ToJob(
+          this.supabaseClient,
+          cleanProject.id,
+          cleanProject
+        );
         const rec: StoredJobRecord = {
-          project: { ...mapped.project, ...stage2StatusAfterWrite(cleanProject, mirrored) },
+          project: {
+            ...mapped.project,
+            ...stage2StatusAfterWrite(cleanProject, mirrored),
+            ...stage3StatusAfterWrite(cleanProject, mirroredStage3)
+          },
           updatedAt: mapped.updatedAt,
           source: 'supabase'
         };

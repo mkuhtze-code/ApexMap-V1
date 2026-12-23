@@ -995,6 +995,12 @@ export const ClientPortal: React.FC<Props> = ({
                 Invoiced {formatNZD(totalInvoiced)} · Paid {formatNZD(totalPaid)} · Balance{' '}
                 {formatNZD(balanceRemaining)}
               </div>
+              {project.invoicesRevisionStatus === 'revision unknown' && projectInvoices.length > 0 && (
+                <div className="text-[11px] font-semibold text-warning mt-0.5">
+                  Revision unknown — invoices are still in the old job record. The table backfill
+                  has not reached this job yet.
+                </div>
+              )}
             </div>
             {openSections.money ? (
               <ChevronUp className="w-4 h-4 text-muted" />

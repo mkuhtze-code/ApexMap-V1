@@ -115,11 +115,13 @@ import {
   createProjectWithFoundation,
   fetchJobPlansAndOrders,
   fetchJobQuoteVersions,
+  fetchJobStage3Rows,
   fetchVisibleProjects,
   isUuid,
   persistJobQuoteVersion,
   resolveProjectJobDataForJob,
   resolveProjectQuoteVersions,
+  resolveProjectStage3DataForJob,
   updateProjectWithEvents,
   upsertQuoteMeta
 } from './lib/projectsRepository';
@@ -921,9 +923,10 @@ export default function App() {
       if (res.source === 'supabase') {
         const mergedProjects = applyOfflineQueueOverlay(res.projects);
         const jobIds = mergedProjects.map((p) => p.id);
-        const [versionResult, stage2Result] = await Promise.all([
+        const [versionResult, stage2Result, stage3Result] = await Promise.all([
           fetchJobQuoteVersions(jobIds),
-          fetchJobPlansAndOrders(jobIds)
+          fetchJobPlansAndOrders(jobIds),
+          fetchJobStage3Rows(jobIds)
         ]);
         if (cancelled) return;
         const versionRowsByJob = new Map<string, typeof versionResult.rows>();
@@ -950,6 +953,24 @@ export default function App() {
           list.push(row);
           purchaseRowsByJob.set(row.job_id, list);
         }
+        const activityRowsByJob = new Map<string, typeof stage3Result.activityRows>();
+        for (const row of stage3Result.activityRows) {
+          const list = activityRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          activityRowsByJob.set(row.job_id, list);
+        }
+        const invoiceRowsByJob = new Map<string, typeof stage3Result.invoiceRows>();
+        for (const row of stage3Result.invoiceRows) {
+          const list = invoiceRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          invoiceRowsByJob.set(row.job_id, list);
+        }
+        const surveyRowsByJob = new Map<string, typeof stage3Result.surveyRows>();
+        for (const row of stage3Result.surveyRows) {
+          const list = surveyRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          surveyRowsByJob.set(row.job_id, list);
+        }
         const remoteQuotes: Quote[] = [];
         const hydratedProjects = mergedProjects.map((project) => {
           const resolved = resolveProjectQuoteVersions(
@@ -962,7 +983,12 @@ export default function App() {
             salesOrderRows: salesRowsByJob.get(project.id) || [],
             purchaseOrderRows: purchaseRowsByJob.get(project.id) || []
           });
-          return stage2.project;
+          const stage3 = resolveProjectStage3DataForJob(stage2.project, {
+            activityRows: activityRowsByJob.get(project.id) || [],
+            invoiceRows: invoiceRowsByJob.get(project.id) || [],
+            surveyRows: surveyRowsByJob.get(project.id) || []
+          });
+          return stage3.project;
         });
         setProjects(hydratedProjects);
         if (remoteQuotes.length > 0) {

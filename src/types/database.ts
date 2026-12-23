@@ -336,6 +336,30 @@ export type JobPurchaseOrderInsert = {
   updated_at?: string;
 };
 
+export type FlashingDrawingSignOffRow = {
+  id: string;
+  preset_id: string;
+  state: 'not_reviewed' | 'approved' | 'rejected';
+  comment: string;
+  signed_off_by: string;
+  signed_off_at: string | null;
+  geometry_fingerprint: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FlashingDrawingSignOffInsert = {
+  id?: string;
+  preset_id: string;
+  state: 'not_reviewed' | 'approved' | 'rejected';
+  comment?: string;
+  signed_off_by?: string;
+  signed_off_at?: string | null;
+  geometry_fingerprint?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type JobActivityLogRow = {
   id: string;
   job_id: string;
@@ -806,6 +830,19 @@ export type Database = {
           received_at?: string | null;
           cancelled_at?: string | null;
           payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      flashing_drawing_signoffs: {
+        Row: FlashingDrawingSignOffRow;
+        Insert: FlashingDrawingSignOffInsert;
+        Update: {
+          state?: 'not_reviewed' | 'approved' | 'rejected';
+          comment?: string;
+          signed_off_by?: string;
+          signed_off_at?: string | null;
+          geometry_fingerprint?: string;
           updated_at?: string;
         };
         Relationships: [];

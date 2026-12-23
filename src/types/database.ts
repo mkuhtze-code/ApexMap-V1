@@ -336,6 +336,124 @@ export type JobPurchaseOrderInsert = {
   updated_at?: string;
 };
 
+export type JobActivityLogRow = {
+  id: string;
+  job_id: string;
+  entry_id: string;
+  type: string;
+  title: string;
+  details: string | null;
+  author: string | null;
+  entity_id: string | null;
+  entity_type: string | null;
+  occurred_at: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobActivityLogInsert = {
+  id?: string;
+  job_id: string;
+  entry_id: string;
+  type?: string;
+  title: string;
+  details?: string | null;
+  author?: string | null;
+  entity_id?: string | null;
+  entity_type?: string | null;
+  occurred_at?: string | null;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type JobInvoiceRow = {
+  id: string;
+  job_id: string;
+  invoice_id: string;
+  invoice_number: string;
+  quote_id: string | null;
+  quote_version: number | null;
+  claim_stage: string | null;
+  status: string;
+  date_issued: string | null;
+  due_date: string | null;
+  paid_at: string | null;
+  amount_nzd: number;
+  gst_nzd: number;
+  total_nzd: number;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobInvoiceInsert = {
+  id?: string;
+  job_id: string;
+  invoice_id: string;
+  invoice_number: string;
+  quote_id?: string | null;
+  quote_version?: number | null;
+  claim_stage?: string | null;
+  status?: string;
+  date_issued?: string | null;
+  due_date?: string | null;
+  paid_at?: string | null;
+  amount_nzd?: number;
+  gst_nzd?: number;
+  total_nzd?: number;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type JobSiteSurveyRow = {
+  id: string;
+  job_id: string;
+  record_id: string;
+  source_key: string;
+  survey_number: string;
+  status: string;
+  survey_date: string | null;
+  surveyor_name: string | null;
+  pitch_deg: number | null;
+  ridge_length_lm: number | null;
+  eaves_length_lm: number | null;
+  barge_length_lm: number | null;
+  valley_length_lm: number | null;
+  pan_tray_count: number | null;
+  longest_tray_lm: number | null;
+  moisture_content_percent: number | null;
+  signed_off: boolean | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobSiteSurveyInsert = {
+  id?: string;
+  job_id: string;
+  record_id: string;
+  source_key?: string;
+  survey_number?: string;
+  status?: string;
+  survey_date?: string | null;
+  surveyor_name?: string | null;
+  pitch_deg?: number | null;
+  ridge_length_lm?: number | null;
+  eaves_length_lm?: number | null;
+  barge_length_lm?: number | null;
+  valley_length_lm?: number | null;
+  pan_tray_count?: number | null;
+  longest_tray_lm?: number | null;
+  moisture_content_percent?: number | null;
+  signed_off?: boolean | null;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type McpApiKeyRow = {
   id: string;
   name: string;
@@ -687,6 +805,65 @@ export type Database = {
           sent_at?: string | null;
           received_at?: string | null;
           cancelled_at?: string | null;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_activity_log: {
+        Row: JobActivityLogRow;
+        Insert: JobActivityLogInsert;
+        Update: {
+          type?: string;
+          title?: string;
+          details?: string | null;
+          author?: string | null;
+          entity_id?: string | null;
+          entity_type?: string | null;
+          occurred_at?: string | null;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_invoices: {
+        Row: JobInvoiceRow;
+        Insert: JobInvoiceInsert;
+        Update: {
+          invoice_number?: string;
+          quote_id?: string | null;
+          quote_version?: number | null;
+          claim_stage?: string | null;
+          status?: string;
+          date_issued?: string | null;
+          due_date?: string | null;
+          paid_at?: string | null;
+          amount_nzd?: number;
+          gst_nzd?: number;
+          total_nzd?: number;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_site_surveys: {
+        Row: JobSiteSurveyRow;
+        Insert: JobSiteSurveyInsert;
+        Update: {
+          source_key?: string;
+          survey_number?: string;
+          status?: string;
+          survey_date?: string | null;
+          surveyor_name?: string | null;
+          pitch_deg?: number | null;
+          ridge_length_lm?: number | null;
+          eaves_length_lm?: number | null;
+          barge_length_lm?: number | null;
+          valley_length_lm?: number | null;
+          pan_tray_count?: number | null;
+          longest_tray_lm?: number | null;
+          moisture_content_percent?: number | null;
+          signed_off?: boolean | null;
           payload?: Record<string, unknown>;
           updated_at?: string;
         };

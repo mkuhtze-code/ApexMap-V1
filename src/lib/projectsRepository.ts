@@ -3,11 +3,14 @@ import { JobWorkflowStage, Project, Quote, QuoteRevisionStatus } from '../types/
 import {
   AppRoleName,
   ApprovalRow,
+  JobActivityLogRow,
+  JobInvoiceRow,
   JobLayoutPlanRow,
   JobPurchaseOrderRow,
   JobQuoteVersionInsert,
   JobQuoteVersionRow,
   JobSalesOrderRow,
+  JobSiteSurveyRow,
   OperationalEventType,
   ProfileRow,
   ProjectEventRow,
@@ -16,6 +19,15 @@ import {
   QuoteMetaRow,
   RoleRow
 } from '../types/database';
+import {
+  JOB_ACTIVITY_LOG_TABLE,
+  JOB_INVOICES_TABLE,
+  JOB_SITE_SURVEYS_TABLE,
+  resolveProjectStage3Data,
+  stage3StatusAfterWrite,
+  type ResolvedProjectStage3Data
+} from './jobActivityInvoicesSurveys';
+import { mirrorJobStage3ToJob } from '../server/jobStage3Store';
 import {
   JOB_LAYOUT_PLANS_TABLE,
   JOB_PURCHASE_ORDERS_TABLE,
@@ -127,6 +139,9 @@ function projectToMetadata(project: Project): Record<string, unknown> {
     layoutPlanRevisionStatus: _lprs,
     salesOrdersRevisionStatus: _sors,
     purchaseOrdersRevisionStatus: _pors,
+    activityLogRevisionStatus: _alrs,
+    invoicesRevisionStatus: _irs,
+    siteSurveyRevisionStatus: _ssrs,
     ...rest
   } = project;
   return rest as Record<string, unknown>;
@@ -353,9 +368,15 @@ export async function createProjectWithFoundation(opts: {
   // Read the new row through the cost-safe view, never through a raw RETURNING payload.
   const safeInsertedRow = await fetchSafeProjectRow(normalizedProject.id);
   const mirrored = await mirrorJobStage2ToJob(supabase, normalizedProject.id, normalizedProject);
+  const mirroredStage3 = await mirrorJobStage3ToJob(
+    supabase,
+    normalizedProject.id,
+    normalizedProject
+  );
   const savedProject = {
     ...(safeInsertedRow ? mapRowToProject(safeInsertedRow) : normalizedProject),
-    ...stage2StatusAfterWrite(normalizedProject, mirrored)
+    ...stage2StatusAfterWrite(normalizedProject, mirrored),
+    ...stage3StatusAfterWrite(normalizedProject, mirroredStage3)
   };
 
   // Add creator to project_members
@@ -478,10 +499,11 @@ export async function updateProjectWithEvents(opts: {
     });
   }
 
-  // Stage 2: copy the plan and order blobs into their tables. A missing table
-  // never blocks the metadata save above; the flags say when the blob is
-  // still the only copy.
+  // Stage 2 and 3: copy the plan, order, activity, invoice and survey blobs
+  // into their tables. A missing table never blocks the metadata save above;
+  // the flags say when the blob is still the only copy.
   const mirrored = await mirrorJobStage2ToJob(supabase, opts.updated.id, opts.updated);
+  const mirroredStage3 = await mirrorJobStage3ToJob(supabase, opts.updated.id, opts.updated);
 
   // Read back through the cost-safe view so a direct write never returns raw costs.
   const safeUpdatedRow = await fetchSafeProjectRow(opts.updated.id);
@@ -489,7 +511,8 @@ export async function updateProjectWithEvents(opts: {
   return {
     project: {
       ...baseProject,
-      ...stage2StatusAfterWrite(opts.updated, mirrored)
+      ...stage2StatusAfterWrite(opts.updated, mirrored),
+      ...stage3StatusAfterWrite(opts.updated, mirroredStage3)
     },
     dbSaved: true
   };
@@ -1138,6 +1161,61 @@ export function resolveProjectJobDataForJob(
   }
 ): ResolvedProjectJobData {
   return resolveProjectJobData(project, rows);
+}
+
+/** Read stage 3 rows for the visible jobs. A missing table is treated as empty. */
+export async function fetchJobStage3Rows(projectIds: string[]): Promise<{
+  activityRows: JobActivityLogRow[];
+  invoiceRows: JobInvoiceRow[];
+  surveyRows: JobSiteSurveyRow[];
+  tablesAvailable: { activity: boolean; invoices: boolean; surveys: boolean };
+}> {
+  const ids = Array.from(new Set((projectIds || []).filter((id) => isUuid(id))));
+  const empty = {
+    activityRows: [] as JobActivityLogRow[],
+    invoiceRows: [] as JobInvoiceRow[],
+    surveyRows: [] as JobSiteSurveyRow[],
+    tablesAvailable: { activity: false, invoices: false, surveys: false }
+  };
+  if (ids.length === 0 || !isSupabaseConfigured || !supabase) return empty;
+
+  const [activityRes, invoiceRes, surveyRes] = await Promise.all([
+    supabase.from(JOB_ACTIVITY_LOG_TABLE).select('*').in('job_id', ids),
+    supabase.from(JOB_INVOICES_TABLE).select('*').in('job_id', ids),
+    supabase.from(JOB_SITE_SURVEYS_TABLE).select('*').in('job_id', ids)
+  ]);
+
+  return {
+    activityRows:
+      !activityRes.error && Array.isArray(activityRes.data)
+        ? (activityRes.data as JobActivityLogRow[])
+        : [],
+    invoiceRows:
+      !invoiceRes.error && Array.isArray(invoiceRes.data)
+        ? (invoiceRes.data as JobInvoiceRow[])
+        : [],
+    surveyRows:
+      !surveyRes.error && Array.isArray(surveyRes.data)
+        ? (surveyRes.data as JobSiteSurveyRow[])
+        : [],
+    tablesAvailable: {
+      activity: !activityRes.error,
+      invoices: !invoiceRes.error,
+      surveys: !surveyRes.error
+    }
+  };
+}
+
+/** Resolve a job's activity, invoices and surveys: table rows first, blob fallback second. */
+export function resolveProjectStage3DataForJob(
+  project: Project,
+  rows: {
+    activityRows?: JobActivityLogRow[];
+    invoiceRows?: JobInvoiceRow[];
+    surveyRows?: JobSiteSurveyRow[];
+  }
+): ResolvedProjectStage3Data {
+  return resolveProjectStage3Data(project, rows);
 }
 
 /** Extract blob quotes for callers that still need the legacy shape. */

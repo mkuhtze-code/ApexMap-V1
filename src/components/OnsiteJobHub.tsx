@@ -1355,6 +1355,12 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   <div>
                     <h2 className="text-sm font-bold text-ink">Live Job Activity Stream</h2>
                     <p className="text-xs text-muted">Real-time notes, photos, measures &amp; work tallies</p>
+                    {selectedProject?.activityLogRevisionStatus === 'revision unknown' && (
+                      <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                        Revision unknown — activity is still in the old job record. The table
+                        backfill has not reached this job yet.
+                      </p>
+                    )}
                   </div>
 
                   {/* Filter Chips */}
@@ -1613,6 +1619,12 @@ export const OnsiteJobHub: React.FC<Props> = ({
             <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-ink">Verified Site Measurements</h3>
+                {selectedProject?.siteSurveyRevisionStatus === 'revision unknown' && (
+                  <p className="mt-0.5 text-[11px] font-semibold text-amber-700">
+                    Revision unknown — survey records are still in the old job record. The table
+                    backfill has not reached this job yet.
+                  </p>
+                )}
                 <p className="text-xs text-muted">
                   {(surveyRecord.lineItems || []).length} lines · Total lineal:{' '}
                   {(

@@ -4784,6 +4784,12 @@ export const QuoteBuilder: React.FC<Props> = ({
 
             {/* Option A: Site Survey Measures */}
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              {activeTakeoffProject?.siteSurveyRevisionStatus === 'revision unknown' && (
+                <p className="text-[11px] font-semibold text-amber-700">
+                  Revision unknown — survey records are still in the old job record. The table
+                  backfill has not reached this job yet.
+                </p>
+              )}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-bold text-slate-900">
                   <Ruler className="w-4 h-4 text-sky-600" />

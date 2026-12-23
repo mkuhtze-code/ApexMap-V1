@@ -1193,6 +1193,12 @@ export const ProjectProgress: React.FC<Props> = ({
                     {jobActivityEntries.length} entr{jobActivityEntries.length === 1 ? 'y' : 'ies'}
                   </span>
                 </div>
+                {selectedProject.activityLogRevisionStatus === 'revision unknown' && (
+                  <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                    Revision unknown — activity is still in the old job record. The table backfill
+                    has not reached this job yet.
+                  </p>
+                )}
 
                 {jobActivityEntries.length > 0 ? (
                   <ol className="mt-3 space-y-3.5 border-l border-line pl-3.5">

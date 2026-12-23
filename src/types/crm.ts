@@ -514,6 +514,10 @@ export interface Project {
   layoutPlanRevisionStatus?: JobDataRevisionStatus;
   salesOrdersRevisionStatus?: JobDataRevisionStatus;
   purchaseOrdersRevisionStatus?: JobDataRevisionStatus;
+  /** Stage 3 job data move: set when activity, invoices or surveys are only in projects.metadata. */
+  activityLogRevisionStatus?: JobDataRevisionStatus;
+  invoicesRevisionStatus?: JobDataRevisionStatus;
+  siteSurveyRevisionStatus?: JobDataRevisionStatus;
   /** Per-job site override, such as a start face chosen for site conditions. */
   siteOverride?: import('./offcutPlan').OffcutSiteOverride;
   roofMapFacets?: any[];

@@ -11,15 +11,19 @@ import type { CrewRecord } from '../lib/teamTypes';
 import type { Project, ProjectVariation, Quote, QuoteStatus } from '../types/crm';
 import type {
   ClientQuoteRow,
+  JobActivityLogRow,
+  JobInvoiceRow,
   JobLayoutPlanRow,
   JobPurchaseOrderRow,
   JobQuoteVersionRow,
   JobSalesOrderRow,
+  JobSiteSurveyRow,
   ProjectRow,
   QuoteMetaRow
 } from '../types/database';
 import { mergeJobQuoteVersions } from '../lib/jobQuoteVersions';
 import { resolveProjectJobData } from '../lib/jobPlansAndOrders';
+import { resolveProjectStage3Data } from '../lib/jobActivityInvoicesSurveys';
 import type { ClientVariationView } from '../utils/variationPayload';
 import { collectStoredQuotes } from './quoteFactsBackfill';
 import { getServerSupabaseAdmin } from './serverSupabase';
@@ -324,7 +328,10 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     quoteVersionsRes,
     layoutPlansRes,
     salesOrdersRes,
-    purchaseOrdersRes
+    purchaseOrdersRes,
+    activityLogRes,
+    invoicesRes,
+    siteSurveysRes
   ] = await Promise.all([
     admin.from('projects').select('*'),
     admin.from('quotes_meta').select('*'),
@@ -338,7 +345,10 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     loose.from('job_quote_versions').select('*'),
     loose.from('job_layout_plans').select('*'),
     loose.from('job_sales_orders').select('*'),
-    loose.from('job_purchase_orders').select('*')
+    loose.from('job_purchase_orders').select('*'),
+    loose.from('job_activity_log').select('*'),
+    loose.from('job_invoices').select('*'),
+    loose.from('job_site_surveys').select('*')
   ]);
 
   if (projectsRes.error) {
@@ -375,6 +385,15 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
   const purchaseRowsByJob = groupByJob<JobPurchaseOrderRow>(
     !purchaseOrdersRes?.error ? purchaseOrdersRes?.data : []
   );
+  const activityRowsByJob = groupByJob<JobActivityLogRow>(
+    !activityLogRes?.error ? activityLogRes?.data : []
+  );
+  const invoiceRowsByJob = groupByJob<JobInvoiceRow>(
+    !invoicesRes?.error ? invoicesRes?.data : []
+  );
+  const surveyRowsByJob = groupByJob<JobSiteSurveyRow>(
+    !siteSurveysRes?.error ? siteSurveysRes?.data : []
+  );
   const embeddedQuotes: Quote[] = [];
   let projects: Project[] = projectRows.map((row): Project => {
     const mapped = mapProjectRowForDashboard(row);
@@ -384,14 +403,19 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
       mapped.embeddedQuotes
     );
     embeddedQuotes.push(...resolved.quotes);
-    return resolveProjectJobData(
+    const stage2 = resolveProjectJobData(
       { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus },
       {
         layoutRows: layoutRowsByJob.get(row.id) || [],
         salesOrderRows: salesRowsByJob.get(row.id) || [],
         purchaseOrderRows: purchaseRowsByJob.get(row.id) || []
       }
-    ).project;
+    );
+    return resolveProjectStage3Data(stage2.project, {
+      activityRows: activityRowsByJob.get(row.id) || [],
+      invoiceRows: invoiceRowsByJob.get(row.id) || [],
+      surveyRows: surveyRowsByJob.get(row.id) || []
+    }).project;
   });
 
   if (!variationsRes?.error && Array.isArray(variationsRes?.data)) {
@@ -417,6 +441,16 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
   if (meta.missingAcceptedFacts > 0) {
     notes.push(
       `${meta.missingAcceptedFacts} accepted quote${meta.missingAcceptedFacts === 1 ? '' : 's'} have no sell or cost saved on the server. Gross profit may be missing data, not a real zero.`
+    );
+  }
+  const unknownInvoiceJobs = projects.filter(
+    (project) =>
+      project.invoicesRevisionStatus === 'revision unknown' &&
+      (project.invoices?.length || 0) > 0
+  ).length;
+  if (unknownInvoiceJobs > 0) {
+    notes.push(
+      `${unknownInvoiceJobs} job${unknownInvoiceJobs === 1 ? '' : 's'} still show invoices from the job blob only. Their invoice revision is unknown until the stage 3 backfill runs.`
     );
   }
 

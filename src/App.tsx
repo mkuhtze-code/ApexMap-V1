@@ -113,10 +113,12 @@ import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
 import { OpsField } from './components/ops/OpsField';
 import {
   createProjectWithFoundation,
+  fetchJobPlansAndOrders,
   fetchJobQuoteVersions,
   fetchVisibleProjects,
   isUuid,
   persistJobQuoteVersion,
+  resolveProjectJobDataForJob,
   resolveProjectQuoteVersions,
   updateProjectWithEvents,
   upsertQuoteMeta
@@ -918,13 +920,35 @@ export default function App() {
       if (cancelled) return;
       if (res.source === 'supabase') {
         const mergedProjects = applyOfflineQueueOverlay(res.projects);
-        const versionResult = await fetchJobQuoteVersions(mergedProjects.map((p) => p.id));
+        const jobIds = mergedProjects.map((p) => p.id);
+        const [versionResult, stage2Result] = await Promise.all([
+          fetchJobQuoteVersions(jobIds),
+          fetchJobPlansAndOrders(jobIds)
+        ]);
         if (cancelled) return;
         const versionRowsByJob = new Map<string, typeof versionResult.rows>();
         for (const row of versionResult.rows) {
           const list = versionRowsByJob.get(row.job_id) || [];
           list.push(row);
           versionRowsByJob.set(row.job_id, list);
+        }
+        const layoutRowsByJob = new Map<string, typeof stage2Result.layoutRows>();
+        for (const row of stage2Result.layoutRows) {
+          const list = layoutRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          layoutRowsByJob.set(row.job_id, list);
+        }
+        const salesRowsByJob = new Map<string, typeof stage2Result.salesOrderRows>();
+        for (const row of stage2Result.salesOrderRows) {
+          const list = salesRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          salesRowsByJob.set(row.job_id, list);
+        }
+        const purchaseRowsByJob = new Map<string, typeof stage2Result.purchaseOrderRows>();
+        for (const row of stage2Result.purchaseOrderRows) {
+          const list = purchaseRowsByJob.get(row.job_id) || [];
+          list.push(row);
+          purchaseRowsByJob.set(row.job_id, list);
         }
         const remoteQuotes: Quote[] = [];
         const hydratedProjects = mergedProjects.map((project) => {
@@ -933,7 +957,12 @@ export default function App() {
             versionRowsByJob.get(project.id) || []
           );
           remoteQuotes.push(...resolved.quotes);
-          return resolved.project;
+          const stage2 = resolveProjectJobDataForJob(resolved.project, {
+            layoutRows: layoutRowsByJob.get(project.id) || [],
+            salesOrderRows: salesRowsByJob.get(project.id) || [],
+            purchaseOrderRows: purchaseRowsByJob.get(project.id) || []
+          });
+          return stage2.project;
         });
         setProjects(hydratedProjects);
         if (remoteQuotes.length > 0) {

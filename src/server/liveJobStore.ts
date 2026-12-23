@@ -9,6 +9,7 @@ import type { Project, Quote } from '../types/crm';
 import type { ProjectRow } from '../types/database';
 import { openLiveJobCardOnAcceptance } from '../utils/liveJobCard';
 import { mapProjectRowForDashboard } from './homeDashboardStore';
+import { mirrorJobStage2ToJob } from './jobPlansAndOrdersStore';
 import { getServerSupabaseAdmin } from './serverSupabase';
 
 export interface OpenedJobUpdate {
@@ -59,6 +60,10 @@ export function buildOpenedJobUpdate(
     assignedProfileId: _assignedProfileId,
     assignedCrewId: _assignedCrewId,
     createdBy: _createdBy,
+    quoteRevisionStatus: _quoteRevisionStatus,
+    layoutPlanRevisionStatus: _layoutPlanRevisionStatus,
+    salesOrdersRevisionStatus: _salesOrdersRevisionStatus,
+    purchaseOrdersRevisionStatus: _purchaseOrdersRevisionStatus,
     ...projectMeta
   } = opened;
   const existingMeta =
@@ -122,6 +127,9 @@ export async function persistAcceptedJobForProject(
       .update(update.updates)
       .eq('id', projectId);
     if (updateError) return false;
+    // Stage 2: keep the new plan/order tables in step. Best effort so a
+    // missing table never undoes an accepted quote.
+    await mirrorJobStage2ToJob(db, projectId, update.project);
     const { error: eventError } = await loose.from('events').insert({
       project_id: projectId,
       actor_id: null,

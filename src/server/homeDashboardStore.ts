@@ -9,8 +9,17 @@
 import type { CompanySettings } from '../lib/companySettings';
 import type { CrewRecord } from '../lib/teamTypes';
 import type { Project, ProjectVariation, Quote, QuoteStatus } from '../types/crm';
-import type { ClientQuoteRow, JobQuoteVersionRow, ProjectRow, QuoteMetaRow } from '../types/database';
+import type {
+  ClientQuoteRow,
+  JobLayoutPlanRow,
+  JobPurchaseOrderRow,
+  JobQuoteVersionRow,
+  JobSalesOrderRow,
+  ProjectRow,
+  QuoteMetaRow
+} from '../types/database';
 import { mergeJobQuoteVersions } from '../lib/jobQuoteVersions';
+import { resolveProjectJobData } from '../lib/jobPlansAndOrders';
 import type { ClientVariationView } from '../utils/variationPayload';
 import { collectStoredQuotes } from './quoteFactsBackfill';
 import { getServerSupabaseAdmin } from './serverSupabase';
@@ -312,7 +321,10 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     variationsRes,
     crewsRes,
     clientQuotesRes,
-    quoteVersionsRes
+    quoteVersionsRes,
+    layoutPlansRes,
+    salesOrdersRes,
+    purchaseOrdersRes
   ] = await Promise.all([
     admin.from('projects').select('*'),
     admin.from('quotes_meta').select('*'),
@@ -323,7 +335,10 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
       .limit(2000),
     loose.from('crews').select('*'),
     loose.from('client_quotes').select('quote_id, payload'),
-    loose.from('job_quote_versions').select('*')
+    loose.from('job_quote_versions').select('*'),
+    loose.from('job_layout_plans').select('*'),
+    loose.from('job_sales_orders').select('*'),
+    loose.from('job_purchase_orders').select('*')
   ]);
 
   if (projectsRes.error) {
@@ -341,6 +356,25 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
     list.push(versionRow);
     versionRowsByJob.set(versionRow.job_id, list);
   }
+  const groupByJob = <T extends { job_id: string }>(rows: unknown): Map<string, T[]> => {
+    const map = new Map<string, T[]>();
+    if (!Array.isArray(rows)) return map;
+    for (const row of rows as T[]) {
+      const list = map.get(row.job_id) || [];
+      list.push(row);
+      map.set(row.job_id, list);
+    }
+    return map;
+  };
+  const layoutRowsByJob = groupByJob<JobLayoutPlanRow>(
+    !layoutPlansRes?.error ? layoutPlansRes?.data : []
+  );
+  const salesRowsByJob = groupByJob<JobSalesOrderRow>(
+    !salesOrdersRes?.error ? salesOrdersRes?.data : []
+  );
+  const purchaseRowsByJob = groupByJob<JobPurchaseOrderRow>(
+    !purchaseOrdersRes?.error ? purchaseOrdersRes?.data : []
+  );
   const embeddedQuotes: Quote[] = [];
   let projects: Project[] = projectRows.map((row): Project => {
     const mapped = mapProjectRowForDashboard(row);
@@ -350,7 +384,14 @@ export async function loadStoredHomeDashboardData(): Promise<StoredHomeDashboard
       mapped.embeddedQuotes
     );
     embeddedQuotes.push(...resolved.quotes);
-    return { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus };
+    return resolveProjectJobData(
+      { ...mapped.project, quoteRevisionStatus: resolved.revisionStatus },
+      {
+        layoutRows: layoutRowsByJob.get(row.id) || [],
+        salesOrderRows: salesRowsByJob.get(row.id) || [],
+        purchaseOrderRows: purchaseRowsByJob.get(row.id) || []
+      }
+    ).project;
   });
 
   if (!variationsRes?.error && Array.isArray(variationsRes?.data)) {

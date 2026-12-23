@@ -720,6 +720,15 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   {sourceLabel}
                 </SourceStamp>
               ) : null}
+              {project.layoutPlanRevisionStatus === 'revision unknown' && (
+                <p
+                  className="mt-1.5 text-[11px] font-semibold text-warning"
+                  data-testid="layout-plan-revision-unknown"
+                >
+                  Revision unknown — this layout plan is still read from the old job record. The
+                  table backfill has not reached this job yet.
+                </p>
+              )}
             </div>
 
             {bom ? (

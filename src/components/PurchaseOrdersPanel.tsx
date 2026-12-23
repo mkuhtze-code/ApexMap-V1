@@ -339,6 +339,15 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
             <p className="text-[11px] text-muted">
               Supplier POs from take-off counts. Numbers come from the server.
             </p>
+            {project.purchaseOrdersRevisionStatus === 'revision unknown' && (
+              <p
+                className="mt-1 text-[11px] font-semibold text-warning"
+                data-testid="purchase-orders-revision-unknown"
+              >
+                Revision unknown — these purchase orders are still read from the old job record. The
+                table backfill has not reached this job yet.
+              </p>
+            )}
           </div>
           <button
             type="button"

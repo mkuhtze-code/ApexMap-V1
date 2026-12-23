@@ -429,6 +429,7 @@ export interface AcceptedQuoteSnapshot {
 }
 
 export type QuoteRevisionStatus = 'known' | 'revision unknown';
+export type JobDataRevisionStatus = 'known' | 'revision unknown';
 
 export interface Project {
   id: string;
@@ -509,6 +510,10 @@ export interface Project {
   roofPlanModel?: any;
   /** Stage 1 job data move: set when quote versions are only in projects.metadata. */
   quoteRevisionStatus?: QuoteRevisionStatus;
+  /** Stage 2 job data move: set when plans or orders are only in projects.metadata. */
+  layoutPlanRevisionStatus?: JobDataRevisionStatus;
+  salesOrdersRevisionStatus?: JobDataRevisionStatus;
+  purchaseOrdersRevisionStatus?: JobDataRevisionStatus;
   /** Per-job site override, such as a start face chosen for site conditions. */
   siteOverride?: import('./offcutPlan').OffcutSiteOverride;
   roofMapFacets?: any[];
@@ -1466,6 +1471,10 @@ export interface OnsiteMaterialOrder {
   /** Branch freight for this order, from the supplier register. */
   freightNZD?: number;
   trspoReference?: string;
+  /** Legacy blob totals kept for old records; new totals are computed from items. */
+  subtotalExGst?: number;
+  gst?: number;
+  totalIncGst?: number;
 }
 
 export interface SiteScheduleEvent {

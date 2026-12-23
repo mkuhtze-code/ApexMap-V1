@@ -206,6 +206,136 @@ export type JobQuoteVersionInsert = {
   updated_at?: string;
 };
 
+export type JobLayoutPlanRow = {
+  id: string;
+  job_id: string;
+  plan_id: string;
+  revision: string;
+  status: string;
+  stage: string;
+  sheet_count: number;
+  roof_area_m2: number | null;
+  start_face_code: string | null;
+  saved_at: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobLayoutPlanInsert = {
+  id?: string;
+  job_id: string;
+  plan_id: string;
+  revision: string;
+  status?: string;
+  stage?: string;
+  sheet_count?: number;
+  roof_area_m2?: number | null;
+  start_face_code?: string | null;
+  saved_at?: string;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type JobSalesOrderRow = {
+  id: string;
+  job_id: string;
+  order_id: string;
+  order_number: string;
+  client_name: string | null;
+  quote_id: string | null;
+  quote_number: string | null;
+  status: string;
+  order_date: string | null;
+  required_date: string | null;
+  revision: string | null;
+  gst_percent: number;
+  subtotal_nzd: number;
+  gst_nzd: number;
+  total_nzd: number;
+  deposit_nzd: number;
+  sent_at: string | null;
+  accepted_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobSalesOrderInsert = {
+  id?: string;
+  job_id: string;
+  order_id: string;
+  order_number: string;
+  client_name?: string | null;
+  quote_id?: string | null;
+  quote_number?: string | null;
+  status?: string;
+  order_date?: string | null;
+  required_date?: string | null;
+  revision?: string | null;
+  gst_percent?: number;
+  subtotal_nzd?: number;
+  gst_nzd?: number;
+  total_nzd?: number;
+  deposit_nzd?: number;
+  sent_at?: string | null;
+  accepted_at?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  cancelled_at?: string | null;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type JobPurchaseOrderRow = {
+  id: string;
+  job_id: string;
+  order_id: string;
+  order_number: string;
+  supplier: string | null;
+  status: string;
+  order_date: string | null;
+  required_by_date: string | null;
+  revision: string | null;
+  gst_percent: number;
+  subtotal_nzd: number;
+  gst_nzd: number;
+  total_nzd: number;
+  sent_at: string | null;
+  received_at: string | null;
+  cancelled_at: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JobPurchaseOrderInsert = {
+  id?: string;
+  job_id: string;
+  order_id: string;
+  order_number: string;
+  supplier?: string | null;
+  status?: string;
+  order_date?: string | null;
+  required_by_date?: string | null;
+  revision?: string | null;
+  gst_percent?: number;
+  subtotal_nzd?: number;
+  gst_nzd?: number;
+  total_nzd?: number;
+  sent_at?: string | null;
+  received_at?: string | null;
+  cancelled_at?: string | null;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type McpApiKeyRow = {
   id: string;
   name: string;
@@ -491,6 +621,72 @@ export type Database = {
           version?: number;
           status?: string;
           total_nzd?: number;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_layout_plans: {
+        Row: JobLayoutPlanRow;
+        Insert: JobLayoutPlanInsert;
+        Update: {
+          plan_id?: string;
+          revision?: string;
+          status?: string;
+          stage?: string;
+          sheet_count?: number;
+          roof_area_m2?: number | null;
+          start_face_code?: string | null;
+          saved_at?: string;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_sales_orders: {
+        Row: JobSalesOrderRow;
+        Insert: JobSalesOrderInsert;
+        Update: {
+          order_number?: string;
+          client_name?: string | null;
+          quote_id?: string | null;
+          quote_number?: string | null;
+          status?: string;
+          order_date?: string | null;
+          required_date?: string | null;
+          revision?: string | null;
+          gst_percent?: number;
+          subtotal_nzd?: number;
+          gst_nzd?: number;
+          total_nzd?: number;
+          deposit_nzd?: number;
+          sent_at?: string | null;
+          accepted_at?: string | null;
+          started_at?: string | null;
+          completed_at?: string | null;
+          cancelled_at?: string | null;
+          payload?: Record<string, unknown>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      job_purchase_orders: {
+        Row: JobPurchaseOrderRow;
+        Insert: JobPurchaseOrderInsert;
+        Update: {
+          order_number?: string;
+          supplier?: string | null;
+          status?: string;
+          order_date?: string | null;
+          required_by_date?: string | null;
+          revision?: string | null;
+          gst_percent?: number;
+          subtotal_nzd?: number;
+          gst_nzd?: number;
+          total_nzd?: number;
+          sent_at?: string | null;
+          received_at?: string | null;
+          cancelled_at?: string | null;
           payload?: Record<string, unknown>;
           updated_at?: string;
         };

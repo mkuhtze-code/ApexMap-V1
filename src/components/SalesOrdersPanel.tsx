@@ -494,6 +494,15 @@ export const SalesOrdersPanel: React.FC<Props> = ({ project, linkedQuote, onUpda
             Raised from an accepted quote. Each order has its own dates, lines, GST, deposit and
             payment schedule.
           </p>
+          {project.salesOrdersRevisionStatus === 'revision unknown' && (
+            <p
+              className="mt-1 text-[11px] font-semibold text-amber-700"
+              data-testid="sales-orders-revision-unknown"
+            >
+              Revision unknown — these sales orders are still read from the old job record. The
+              table backfill has not reached this job yet.
+            </p>
+          )}
         </div>
         {acceptedQuote && (
           <button

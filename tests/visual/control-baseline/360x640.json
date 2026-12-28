@@ -1,0 +1,29 @@
+{
+  "field": {
+    "tinyTextElements": 2
+  },
+  "jobs": {
+    "tinyTextElements": 12
+  },
+  "job": {
+    "targetUnder44": 15,
+    "tinyTextElements": 16
+  },
+  "measure": {
+    "targetUnder44": 20,
+    "targetUnder44Both": 2,
+    "tinyTextElements": 78
+  },
+  "quote": {
+    "tinyTextElements": 4
+  },
+  "more-sheet": {
+    "tinyTextElements": 4
+  },
+  "new-enquiry": {
+    "targetUnder44": 13,
+    "targetUnder44Both": 2,
+    "formControlWithoutLabel": 8,
+    "tinyTextElements": 3
+  }
+}

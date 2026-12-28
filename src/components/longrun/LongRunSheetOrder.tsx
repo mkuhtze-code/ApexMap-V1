@@ -20,20 +20,27 @@ import {
 import { usePriceBookRuntime } from '../../hooks/usePriceBookGate';
 import { PriceBookStop } from '../PriceBookStop';
 import {
+  ActionMenu,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  ModalFooter,
+  Select
+} from '../../ui/primitives';
+import {
   ShoppingCart,
   Plus,
-  Trash2,
-  Printer,
   Copy,
   Check,
   Truck,
   Layers,
-  Sparkles,
-  Info,
-  Calendar,
-  AlertCircle,
   Scissors,
-  CheckCircle2
+  FileText,
+  RefreshCw
 } from 'lucide-react';
 
 interface Props {
@@ -72,6 +79,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
   );
   const [copiedNotice, setCopiedNotice] = useState(false);
   const [showManifestModal, setShowManifestModal] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
 
   // New Sheet Modal / Quick Add Form state
   const [targetFacetId, setTargetFacetId] = useState<string>(facets[0]?.id || '');
@@ -110,7 +118,12 @@ export const LongRunSheetOrder: React.FC<Props> = ({
 
     for (let i = 0; i < newSheetCount; i++) {
       const idx = existingCount + i + 1;
-      const prefix = targetFacet.facetType === 'hip_rake' ? 'H' : targetFacet.facetType === 'valley_junction' ? 'V' : 'G';
+      const prefix =
+        targetFacet.facetType === 'hip_rake'
+          ? 'H'
+          : targetFacet.facetType === 'valley_junction'
+            ? 'V'
+            : 'G';
       newSheets.push({
         id: `sh-custom-${Date.now()}-${i}`,
         sheetNumber: `${prefix}-${idx < 10 ? '0' + idx : idx}`,
@@ -145,16 +158,6 @@ export const LongRunSheetOrder: React.FC<Props> = ({
 
     onUpdateFacets(updated);
     setNewSheetCount(1);
-  };
-
-  // Handle removing a sheet
-  const handleRemoveSheet = (sheetId: string) => {
-    const updated = facets.map((f) => ({
-      ...f,
-      sheets: f.sheets.filter((s) => s.id !== sheetId),
-      sheetCount: f.sheets.filter((s) => s.id !== sheetId).length
-    }));
-    onUpdateFacets(updated);
   };
 
   // Copy manifest to clipboard
@@ -232,434 +235,474 @@ export const LongRunSheetOrder: React.FC<Props> = ({
       deliveryEta: `${deliveryUrgency} · Req: ${requiredDate}`
     };
 
+    setDispatching(true);
     onDispatchOrder(newOrder);
+    setDispatching(false);
     setShowManifestModal(false);
   };
 
+  const hasSheets = allOrderedSheets.length > 0;
+
+  const choiceClass = (active: boolean) =>
+    `min-h-11 cursor-pointer rounded-lg border p-2.5 text-left transition-colors ${
+      active
+        ? 'border-cobalt bg-cobalt-tint text-ink'
+        : 'border-line bg-surface text-ink-2 hover:bg-raised hover:text-ink'
+    }`;
+
   return (
-    <div className="space-y-4">
+    <div
+      data-testid="longrun-sheet-order-surface"
+      className="space-y-3 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+    >
       {dispatchStop && (
         <PriceBookStop
           result={dispatchStop}
           action="Building this long-run order is stopped until the shared price book has a price for every product it needs."
         />
       )}
-      {/* Configuration Header Card: Profile, Gauge, Color, Supplier */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
-              <ShoppingCart className="w-5 h-5 text-sky-400" />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Long-Run Roofing Sheet Order Schedule
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Direct roll-former cutting schedule with pack staging and offcut deduction
-              </p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <button
+      {/* Purpose, job line and one primary action */}
+      <Card>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold leading-6 text-ink md:text-lg md:leading-7">
+              Long-Run Roofing Sheet Order Schedule
+            </h2>
+            <p className="mt-0.5 text-xs leading-4 text-muted lg:text-[11px]">
+              Check the roll-former lengths, gauge and colour, then send one order.
+            </p>
+            <p className="mt-1.5 text-[13px] leading-[18px] text-ink-2">
+              {project.projectNumber} · {profileDef.name} · {colorName}, {gauge}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <ActionMenu
+              label="Export"
+              menuLabel="Sheet order export actions"
+              items={[
+                {
+                  id: 'copy-cut-schedule',
+                  label: copiedNotice ? 'Copied cut schedule' : 'Copy cut schedule',
+                  icon: copiedNotice ? (
+                    <Check className="h-4 w-4 text-success" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  ),
+                  onSelect: handleCopyManifest
+                },
+                {
+                  id: 'copy-order-text',
+                  label: 'Copy order text',
+                  icon: <FileText className="h-4 w-4" />,
+                  onSelect: handleCopyManifest
+                }
+              ]}
+            />
+            <Button
+              variant="primary"
               onClick={() => setShowManifestModal(true)}
-              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              disabled={!hasSheets}
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Review Order Manifest</span>
-            </button>
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              <span>Review order manifest</span>
+            </Button>
           </div>
         </div>
+      </Card>
 
-        {/* Profile Selector */}
-        <div className="space-y-1.5">
-          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            1. Select Long-Run Roofing Profile
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {Object.values(LONGRUN_PROFILES).map((prof) => {
-              const active = profileKey === prof.key;
-              return (
-                <button
-                  key={prof.key}
-                  onClick={() => onChangeProfileKey(prof.key)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    active
-                      ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                      : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-slate-800'
-                  }`}
-                >
-                  <div className="text-xs font-bold leading-snug">{prof.name}</div>
-                  <div className={`text-[10px] mt-1 ${active ? 'text-slate-300' : 'text-slate-500'}`}>
-                    Cover: <strong className={active ? 'text-white' : 'text-slate-700'}>{prof.coverMm} mm</strong> · Min pitch: {prof.minPitchDeg} °
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {!hasSheets ? (
+        <EmptyState
+          title="No sheets to order yet."
+          description="Build the roof model in Measure, or add a sheet run to a roof plane below."
+          icon={<Scissors className="h-5 w-5" aria-hidden="true" />}
+        />
+      ) : null}
 
-        {/* Gauge & Color Selection */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-          {/* Steel Gauge */}
+      {/* Profile, gauge, colour and supplier choices */}
+      <Card>
+        <CardHeader
+          title="Sheet specification"
+          meta={`${stats.totalSheetsOrdered} sheets ordered · ${Number(stats.linealMetresOrdered).toFixed(2)} m long-run`}
+        />
+        <div className="space-y-3">
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              2. Steel Base Metal Thickness (Gauge)
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => onChangeGauge('0.40mm')}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  gauge === '0.40mm'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
-                }`}
-              >
-                <div className="text-xs font-bold">0.40mm BMT (Standard)</div>
-                <div className={`text-[10px] ${gauge === '0.40mm' ? 'text-slate-300' : 'text-slate-500'}`}>
-                  Standard residential inland long-run
-                </div>
-              </button>
-
-              <button
-                onClick={() => onChangeGauge('0.55mm')}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  gauge === '0.55mm'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
-                }`}
-              >
-                <div className="text-xs font-bold">0.55mm BMT (Heavy Duty)</div>
-                <div className={`text-[10px] ${gauge === '0.55mm' ? 'text-slate-300' : 'text-slate-500'}`}>
-                  Required for coastal marine &amp; high wind
-                </div>
-              </button>
+            <div className="text-xs font-semibold text-ink-2">
+              1. Select long-run roofing profile
             </div>
-          </div>
-
-          {/* Color Selector */}
-          <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              3. Color Finish ({colorName})
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              {COLORSTEEL_COLORS.slice(0, 8).map((col) => {
-                const isSelected = colorName === col.name;
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.values(LONGRUN_PROFILES).map((prof) => {
+                const active = profileKey === prof.key;
                 return (
                   <button
-                    key={col.name}
-                    onClick={() => onChangeColorName(col.name)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                    }`}
+                    key={prof.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeProfileKey(prof.key)}
+                    className={choiceClass(active)}
                   >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
-                      style={{ backgroundColor: col.hex }}
-                    />
-                    <span>{col.name}</span>
+                    <div className="text-xs font-semibold leading-snug">{prof.name}</div>
+                    <div className="mt-1 text-[11px] leading-4 text-muted">
+                      Cover <span className="font-mono tabular-nums">{prof.coverMm} mm</span> ·
+                      Min pitch <span className="font-mono tabular-nums">{prof.minPitchDeg} °</span>
+                    </div>
                   </button>
                 );
               })}
             </div>
           </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-ink-2">
+                2. Steel base metal thickness (gauge)
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  aria-pressed={gauge === '0.40mm'}
+                  onClick={() => onChangeGauge('0.40mm')}
+                  className={choiceClass(gauge === '0.40mm')}
+                >
+                  <div className="text-xs font-semibold">0.40mm BMT (Standard)</div>
+                  <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                    Standard residential inland long-run
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={gauge === '0.55mm'}
+                  onClick={() => onChangeGauge('0.55mm')}
+                  className={choiceClass(gauge === '0.55mm')}
+                >
+                  <div className="text-xs font-semibold">0.55mm BMT (Heavy Duty)</div>
+                  <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                    Required for coastal marine &amp; high wind
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-ink-2">
+                3. Colour finish <span className="font-normal text-muted">({colorName})</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {COLORSTEEL_COLORS.slice(0, 8).map((col) => {
+                  const isSelected = colorName === col.name;
+                  return (
+                    <button
+                      key={col.name}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onChangeColorName(col.name)}
+                      className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        isSelected
+                          ? 'border-cobalt bg-cobalt-tint text-ink'
+                          : 'border-line bg-surface text-ink-2 hover:bg-raised hover:text-ink'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/20"
+                        style={{ backgroundColor: col.hex }}
+                      />
+                      <span>{col.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-3">
+            <Field label="Roll-former supplier" htmlFor="lr-sheet-supplier">
+              <Select
+                id="lr-sheet-supplier"
+                value={supplier}
+                onChange={(e) => setSupplier(e.target.value)}
+              >
+                <option value="The Roofing Store (Albany)">The Roofing Store (Albany Branch)</option>
+                <option value="The Roofing Store (Highbrook)">
+                  The Roofing Store (Highbrook Branch)
+                </option>
+                <option value="The Roofing Store (East Tamaki)">
+                  The Roofing Store (East Tamaki)
+                </option>
+                <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
+                <option value="Dimond Roofing (Penrose)">Dimond Roofing (Penrose)</option>
+                <option value="Metalcraft Roofing (Auckland)">Metalcraft Roofing</option>
+                <option value="Roofing Industries (Albany)">Roofing Industries</option>
+              </Select>
+            </Field>
+
+            <Field label="Production urgency" htmlFor="lr-sheet-urgency">
+              <Select
+                id="lr-sheet-urgency"
+                value={deliveryUrgency}
+                onChange={(e) => setDeliveryUrgency(e.target.value as any)}
+              >
+                <option value="Urgent Roll & Run (48h)">Urgent Roll &amp; Run (48 Hours)</option>
+                <option value="Standard Delivery (3-5 Days)">Standard Delivery (3-5 Days)</option>
+                <option value="Same-Day Site Delivery">Same-Day Priority HIAB</option>
+              </Select>
+            </Field>
+
+            <Field label="Required onsite date" htmlFor="lr-sheet-required-date">
+              <Input
+                id="lr-sheet-required-date"
+                type="date"
+                value={requiredDate}
+                onChange={(e) => setRequiredDate(e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+          </div>
         </div>
+      </Card>
 
-        {/* Supplier & Delivery Staging */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Roll-former Supplier</label>
-            <select
-              value={supplier}
-              onChange={(e) => setSupplier(e.target.value)}
-              className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
-            >
-              <option value="The Roofing Store (Albany)">The Roofing Store (Albany Branch)</option>
-              <option value="The Roofing Store (Highbrook)">The Roofing Store (Highbrook Branch)</option>
-              <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
-              <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
-              <option value="Dimond Roofing (Penrose)">Dimond Roofing (Penrose)</option>
-              <option value="Metalcraft Roofing (Auckland)">Metalcraft Roofing</option>
-              <option value="Roofing Industries (Albany)">Roofing Industries</option>
-            </select>
+      {/* Summary strip */}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <Card padded={false} className="p-3">
+          <div className="text-[11px] font-semibold text-muted">Sheets to roll</div>
+          <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
+            {stats.totalSheetsOrdered} <span className="text-xs font-normal text-muted">pcs</span>
           </div>
-
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Production Urgency</label>
-            <select
-              value={deliveryUrgency}
-              onChange={(e) => setDeliveryUrgency(e.target.value as any)}
-              className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
-            >
-              <option value="Urgent Roll & Run (48h)">Urgent Roll &amp; Run (48 Hours)</option>
-              <option value="Standard Delivery (3-5 Days)">Standard Delivery (3-5 Days)</option>
-              <option value="Same-Day Site Delivery">Same-Day Priority HIAB</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Required Onsite Date</label>
-            <input
-              type="date"
-              value={requiredDate}
-              onChange={(e) => setRequiredDate(e.target.value)}
-              className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 font-mono"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Sheet Schedule Summary & Offcut Deduction Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Total Sheets to Roll</div>
-          <div className="text-xl font-mono font-extrabold text-slate-900 mt-0.5">
-            {stats.totalSheetsOrdered} <span className="text-xs font-normal text-slate-500">pcs</span>
-          </div>
-          <div className="text-[10px] text-emerald-600 font-medium">
+          <div className="text-[11px] text-success">
             +{stats.offcutsReusedCount} sourced from offcuts
           </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Total Lineal Metres</div>
-          <div className="text-xl font-mono font-extrabold text-slate-900 mt-0.5">
-            {stats.linealMetresOrdered} <span className="text-xs font-normal text-slate-500">lm</span>
+        </Card>
+        <Card padded={false} className="p-3">
+          <div className="text-[11px] font-semibold text-muted">Lineal metres</div>
+          <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
+            {Number(stats.linealMetresOrdered).toFixed(2)}{' '}
+            <span className="text-xs font-normal text-muted">m</span>
           </div>
-          <div className="text-[10px] text-slate-500">
-            Net roof cover: ~{(stats.linealMetresInstalled * (profileDef.coverMm / 1000)).toFixed(1)} m²
+          <div className="text-[11px] text-muted">
+            Net roof cover ~{(stats.linealMetresInstalled * (profileDef.coverMm / 1000)).toFixed(1)} m²
           </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Max Transport Pack</div>
-          <div className="text-xl font-mono font-extrabold text-slate-900 mt-0.5">
-            {(longestSheetMm / 1000).toFixed(2)} <span className="text-xs font-normal text-slate-500">m</span>
+        </Card>
+        <Card padded={false} className="p-3">
+          <div className="text-[11px] font-semibold text-muted">Max transport pack</div>
+          <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-ink">
+            {(longestSheetMm / 1000).toFixed(2)}{' '}
+            <span className="text-xs font-normal text-muted">m</span>
           </div>
-          <div className="text-[10px] text-sky-600 font-medium">HIAB Rig Access OK (&lt;12 m)</div>
-        </div>
-
-        <div className="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-xs">
-          <div className="text-[10px] font-bold uppercase text-emerald-800">Offcut Optimization</div>
-          <div className="text-xl font-mono font-extrabold text-emerald-950 mt-0.5">
-            -${stats.estimatedDollarSavingsNZD} <span className="text-xs font-normal text-emerald-700">NZD</span>
+          <div className="text-[11px] text-cobalt">HIAB rig access OK (&lt;12 m)</div>
+        </Card>
+        <Card padded={false} className="p-3">
+          <div className="text-[11px] font-semibold text-muted">Offcut savings</div>
+          <div className="mt-0.5 font-mono text-xl font-semibold tabular-nums text-success">
+            -${stats.estimatedDollarSavingsNZD}{' '}
+            <span className="text-xs font-normal text-muted">NZD</span>
           </div>
-          <div className="text-[10px] text-emerald-700 font-medium">
-            {stats.linealMetresSaved} lm steel scrap saved!
+          <div className="text-[11px] text-muted">
+            {stats.linealMetresSaved} m steel scrap saved
           </div>
-        </div>
+        </Card>
       </div>
 
-      {/* Rollformer Cut Length Grouping Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-bold text-slate-900">Roll-Former Factory Cut Schedule</h4>
-            <p className="text-[11px] text-slate-500">Lengths grouped for the coil roll-former machine operator</p>
+      {/* Desktop: cut schedule beside add/hardware; phone stacks. */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start">
+        <Card padded={false}>
+          <div className="p-3 md:p-4">
+            <CardHeader
+              className="mb-0"
+              title="Roll-former factory cut schedule"
+              meta="Lengths grouped for the coil roll-former operator"
+              action={
+                <span className="font-mono text-xs tabular-nums text-ink-2">
+                  {stats.totalSheetsOrdered} sheets
+                </span>
+              }
+            />
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopyManifest}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              {copiedNotice ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedNotice ? 'Copied Schedule!' : 'Copy Cut Schedule'}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {sortedLengths.map((len) => {
-            const count = lengthGroups[len];
-            const lm = ((len * count) / 1000).toFixed(2);
-            return (
-              <div key={len} className="p-3.5 hover:bg-slate-50/70 flex items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-sm font-extrabold text-slate-900 bg-slate-100 px-3 py-1 rounded-xl">
-                    {count} sheets
-                  </span>
-                  <div>
-                    <span className="font-mono font-bold text-slate-900 text-sm">
-                      {(len / 1000).toFixed(3)} m ({len} mm)
-                    </span>
-                    <div className="text-[10px] text-slate-500">
-                      Standard cut length · {profileDef.name} ({gauge})
+          {sortedLengths.length === 0 ? (
+            <div className="border-t border-line px-3 py-6 text-center text-xs text-muted md:px-4">
+              No sheet lengths on this order yet. Add a sheet run below.
+            </div>
+          ) : (
+            <div className="divide-y divide-line border-t border-line">
+              {sortedLengths.map((len) => {
+                const count = lengthGroups[len];
+                const lm = ((len * count) / 1000).toFixed(2);
+                return (
+                  <div
+                    key={len}
+                    className="flex items-start justify-between gap-3 px-3 py-2.5 text-xs md:px-4"
+                  >
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="shrink-0 rounded bg-raised px-2 py-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                        {count} ×
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-mono text-sm font-semibold tabular-nums text-ink">
+                          {(len / 1000).toFixed(2)} m{' '}
+                          <span className="text-xs font-normal text-muted">({len} mm)</span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                          {profileDef.name} · {gauge} · standard cut length
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <div className="font-semibold text-ink">{lm} m</div>
+                      <div className="text-[11px] text-muted">
+                        ~{((Number(lm) * profileDef.coverMm) / 1000).toFixed(1)} m² cover
+                      </div>
                     </div>
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
 
-                <div className="text-right font-mono">
-                  <span className="font-bold text-slate-900">{lm} lm</span>
-                  <div className="text-[10px] text-slate-500">~{((Number(lm) * profileDef.coverMm) / 1000).toFixed(1)} m² cover</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Quick Add Custom Sheets to Roof Plane */}
-      <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
-        <div className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
-          <Plus className="w-4 h-4 text-sky-600" />
-          <span>Add Custom Sheet Run to Roof Plane</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Target Facet / Plane</label>
-            <select
-              value={targetFacetId}
-              onChange={(e) => setTargetFacetId(e.target.value)}
-              className="mt-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
-            >
-              {facets.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name} ({f.pitchDeg} °)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Cut Length (mm)</label>
-            <input
-              type="number"
-              step="50"
-              value={newSheetLengthMm}
-              onChange={(e) => setNewSheetLengthMm(Number(e.target.value))}
-              className="mt-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-900"
+        <div className="space-y-3">
+          <Card>
+            <CardHeader
+              title="Add a sheet run"
+              meta="Adds a custom cut length to a roof plane."
             />
-          </div>
-
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase">Quantity (Sheets)</label>
-            <input
-              type="number"
-              min="1"
-              value={newSheetCount}
-              onChange={(e) => setNewSheetCount(Number(e.target.value))}
-              className="mt-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-900"
-            />
-          </div>
-
-          <div className="flex items-end">
-            <button
-              onClick={handleAddSheets}
-              className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add to Schedule</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Hardware & Fixings Auto-Pack */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
-          <Layers className="w-4 h-4 text-sky-600" />
-          <span>Automatic Hardware, Screws &amp; Underlay Requisition</span>
-        </h4>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-            <div className="text-[10px] font-bold text-slate-400 uppercase">Roofing Fasteners</div>
-            <div className="font-mono text-base font-extrabold text-slate-900">
-              {hardware.totalScrews} screws ({hardware.screwBoxCount} boxes)
-            </div>
-            <div className="text-[10px] text-slate-500 leading-tight">
-              {hardware.screwDescription} (Class 4/5 w/ EPDM washer)
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-            <div className="text-[10px] font-bold text-slate-400 uppercase">Synthetic Underlay</div>
-            <div className="font-mono text-base font-extrabold text-slate-900">
-              {hardware.underlayRolls} rolls (50 m² each)
-            </div>
-            <div className="text-[10px] text-slate-500 leading-tight">
-              Self-supporting heavy-duty breathable membrane (150mm taped laps)
-            </div>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-            <div className="text-[10px] font-bold text-slate-400 uppercase">Profiled Foam Closures</div>
-            <div className="font-mono text-base font-extrabold text-slate-900">
-              {hardware.foamInfillPairs} pairs (Eaves &amp; Ridge)
-            </div>
-            <div className="text-[10px] text-slate-500 leading-tight">
-              Prevents bird &amp; wind-driven rain ingress into flutes
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* REVIEW & DISPATCH MODAL */}
-      {showManifestModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Ready to Send Long-Run Order to {supplier}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Project: {project.projectNumber} · {project.title}
-                </p>
-              </div>
-              <button
-                onClick={() => setShowManifestModal(false)}
-                className="text-slate-400 hover:text-slate-700 text-sm font-bold"
+            <div className="space-y-3">
+              <Field label="Target roof plane" htmlFor="lr-sheet-facet">
+                <Select
+                  id="lr-sheet-facet"
+                  value={targetFacetId}
+                  onChange={(e) => setTargetFacetId(e.target.value)}
+                  disabled={facets.length === 0}
+                >
+                  {facets.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name} ({f.pitchDeg} °)
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Cut length (mm)" htmlFor="lr-sheet-length">
+                <Input
+                  id="lr-sheet-length"
+                  type="number"
+                  step="50"
+                  value={newSheetLengthMm}
+                  onChange={(e) => setNewSheetLengthMm(Number(e.target.value))}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label="Quantity (sheets)" htmlFor="lr-sheet-count">
+                <Input
+                  id="lr-sheet-count"
+                  type="number"
+                  min="1"
+                  value={newSheetCount}
+                  onChange={(e) => setNewSheetCount(Number(e.target.value))}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={handleAddSheets}
+                disabled={facets.length === 0}
               >
-                ✕
-              </button>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add to schedule</span>
+              </Button>
+              {facets.length === 0 ? (
+                <p className="text-xs text-muted">No roof planes yet. Build the roof model in Measure first.</p>
+              ) : null}
             </div>
+          </Card>
 
-            <pre className="bg-slate-900 text-slate-200 p-4 rounded-xl font-mono text-[11px] leading-relaxed overflow-x-auto whitespace-pre-wrap max-h-72">
-              {generateSupplierOrderText(
-                project,
-                facets,
-                [],
-                profileKey,
-                gauge,
-                colorName,
-                supplier
+          <Card>
+            <CardHeader
+              title={
+                <span className="inline-flex items-center gap-1.5">
+                  <Layers className="h-4 w-4 text-cobalt" aria-hidden="true" />
+                  Automatic hardware and underlay
+                </span>
+              }
+              meta="Pack quantities follow the sheets above."
+            />
+            <div className="space-y-2 text-xs">
+              <div className="rounded-lg border border-line bg-raised p-3">
+                <div className="text-[11px] font-semibold text-muted">Roofing fasteners</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+                  {hardware.totalScrews} screws ({hardware.screwBoxCount} boxes)
+                </div>
+                <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                  {hardware.screwDescription} (Class 4/5 w/ EPDM washer)
+                </div>
+              </div>
+              <div className="rounded-lg border border-line bg-raised p-3">
+                <div className="text-[11px] font-semibold text-muted">Synthetic underlay</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+                  {hardware.underlayRolls} rolls (50 m² each)
+                </div>
+                <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                  Self-supporting breathable membrane (150 mm taped laps)
+                </div>
+              </div>
+              <div className="rounded-lg border border-line bg-raised p-3">
+                <div className="text-[11px] font-semibold text-muted">Profiled foam closures</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+                  {hardware.foamInfillPairs} pairs (eaves &amp; ridge)
+                </div>
+                <div className="mt-0.5 text-[11px] leading-4 text-muted">
+                  Keeps birds and wind-driven rain out of the flutes.
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {/* Review and dispatch modal */}
+      <Modal
+        open={showManifestModal}
+        onClose={() => setShowManifestModal(false)}
+        title={`Ready to send long-run order to ${supplier}`}
+        description={`${project.projectNumber} · ${project.title}`}
+        icon={<ShoppingCart className="h-4 w-4 text-cobalt" aria-hidden="true" />}
+        size="lg"
+      >
+        <pre className="max-h-72 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-3 font-mono text-[11px] leading-relaxed text-ink">
+          {generateSupplierOrderText(project, facets, [], profileKey, gauge, colorName, supplier)}
+        </pre>
+        <ModalFooter className="sm:justify-between">
+          <Button variant="secondary" onClick={handleCopyManifest} className="w-full sm:w-auto">
+            {copiedNotice ? (
+              <Check className="h-4 w-4 text-success" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{copiedNotice ? 'Copied to clipboard' : 'Copy order text'}</span>
+          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              variant="secondary"
+              onClick={() => setShowManifestModal(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleDispatchOfficialOrder}
+              loading={dispatching}
+              loadingLabel="Saving order..."
+              className="w-full sm:w-auto"
+            >
+              {dispatching ? (
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Truck className="h-4 w-4" aria-hidden="true" />
               )}
-            </pre>
-
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-              <button
-                onClick={handleCopyManifest}
-                className="w-full sm:w-auto px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                {copiedNotice ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedNotice ? 'Copied to Clipboard!' : 'Copy Order Text'}</span>
-              </button>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  onClick={() => setShowManifestModal(false)}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleDispatchOfficialOrder}
-                  className="flex-1 sm:flex-initial px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <Truck className="w-4 h-4" />
-                  <span>Save ready to send</span>
-                </button>
-              </div>
-            </div>
+              <span>Save ready to send</span>
+            </Button>
           </div>
-        </div>
-      )}
+        </ModalFooter>
+      </Modal>
     </div>
   );
 };

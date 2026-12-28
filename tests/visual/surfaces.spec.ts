@@ -1127,3 +1127,128 @@ test('Flashing surfaces: light chrome, plain rules, AI modal and phone tap targe
   if (phone) await expectPhoneTargets(page, 'AI Copilot modal', '[role="dialog"]');
   await aiDialog.getByRole('button', { name: /Close/i }).first().evaluate((el) => (el as HTMLButtonElement).click());
 });
+
+test('Phase 7 Order, cut pack, production order, coil and stock at every size', async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
+  const phone = isPhone(testInfo.project.name);
+  await seedLocalFixture(page);
+  await openRichJob(page);
+
+  // Order: decision screen, one Export menu, one primary action, phone-safe.
+  await selectJobTool(page, 'Order');
+  const orderSurface = page.locator('[data-testid="takeoff-order-surface"]');
+  await expect(orderSurface).toBeVisible();
+  await expect(orderSurface.getByRole('heading', { name: 'Order', exact: true })).toBeVisible();
+  await expect(orderSurface.getByRole('button', { name: 'Open Measure', exact: true })).toBeVisible();
+  await expect(orderSurface.getByText('No roof model saved yet.', { exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-order.png');
+  if (phone) await expectPhoneTargets(page, 'Order screen', '[data-testid="takeoff-order-surface"]');
+
+  // Site Commercials: production orders and cut pack share one commercial flow.
+  await selectJobTool(page, 'Site');
+  await page.getByRole('button', { name: /Field Sheet/ }).first().click();
+  await settlePage(page);
+  await page.getByRole('tab', { name: 'Commercials', exact: true }).click();
+  await settlePage(page);
+  await page.waitForTimeout(500);
+
+  // Production order: long-run sheet schedule.
+  const sheetOrder = page.locator('[data-testid="longrun-sheet-order-surface"]');
+  await expect(sheetOrder).toBeVisible();
+  await expect(sheetOrder).toContainText('Long-Run Roofing Sheet Order Schedule');
+  await expect(sheetOrder.getByRole('button', { name: 'Review order manifest', exact: true })).toBeVisible();
+  await expect(sheetOrder.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+  await sheetOrder.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-production-sheets.png');
+  if (phone) await expectPhoneTargets(page, 'Production order sheets', '[data-testid="longrun-sheet-order-surface"]');
+
+  // Production order: flashing folding schedule.
+  const flashingOrder = page.locator('[data-testid="longrun-flashing-order-surface"]');
+  await expect(flashingOrder).toBeVisible();
+  await expect(flashingOrder).toContainText('Flashings order');
+  await expect(flashingOrder).toContainText('fold schedule with 150 mm laps');
+  await expect(flashingOrder.getByRole('button', { name: 'Add flashing', exact: true })).toBeVisible();
+  await flashingOrder.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-production-flashings.png');
+  if (phone) await expectPhoneTargets(page, 'Production order flashings', '[data-testid="longrun-flashing-order-surface"]');
+
+  // Cut pack: calm crew list is the default; Needs attention sits at the top.
+  const cutPack = page.locator('[data-testid="cut-pack-surface"]');
+  await expect(cutPack).toBeVisible();
+  await expect(cutPack.getByRole('heading', { name: 'Cut pack', exact: true })).toBeVisible();
+  await expect(cutPack.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+  await expect(cutPack.getByRole('region', { name: 'Needs attention' })).toBeVisible();
+  await expect(cutPack.locator('table')).toHaveCount(0);
+  await cutPack.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-cutpack-sheets.png');
+  if (phone) await expectPhoneTargets(page, 'Cut pack sheets', '[data-testid="cut-pack-surface"]');
+
+  // Cut pack full nine-column table sits behind a clear toggle, never the default.
+  await cutPack.getByRole('button', { name: 'Full table', exact: true }).click();
+  await page.waitForTimeout(250);
+  await expect(cutPack.locator('table')).toBeVisible();
+  await expect(cutPack.locator('table thead th')).toHaveCount(9);
+  await cutPack.locator('table').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-cutpack-fulltable.png');
+  if (phone) await expectPhoneTargets(page, 'Cut pack full table', '[data-testid="cut-pack-surface"]');
+  await cutPack.getByRole('button', { name: 'Hide full table', exact: true }).click();
+  await expect(cutPack.locator('table')).toHaveCount(0);
+
+  // Cut pack flashing cuts view.
+  await cutPack.getByRole('tab', { name: /Flashing cuts/ }).click();
+  await page.waitForTimeout(250);
+  await expect(cutPack.getByText(/Girth/).first()).toBeVisible();
+  await cutPack.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(200);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-cutpack-flashings.png');
+  if (phone) await expectPhoneTargets(page, 'Cut pack flashings', '[data-testid="cut-pack-surface"]');
+
+  // Cut pack with nothing to cut: clear empty state, no dead list.
+  await page.evaluate(() => {
+    localStorage.setItem('archtech_lr_facets_proj-1', '[]');
+    localStorage.setItem('archtech_lr_flashings_proj-1', '[]');
+  });
+  await selectJobTool(page, 'Order');
+  await selectJobTool(page, 'Site');
+  await page.getByRole('button', { name: /Field Sheet/ }).first().click();
+  await settlePage(page);
+  await page.getByRole('tab', { name: 'Commercials', exact: true }).click();
+  await settlePage(page);
+  const emptyCutPack = page.locator('[data-testid="cut-pack-surface"]');
+  await expect(emptyCutPack.getByText('Nothing to cut yet.')).toBeVisible();
+  await emptyCutPack.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(300);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-cutpack-empty.png');
+  if (phone) await expectPhoneTargets(page, 'Cut pack empty', '[data-testid="cut-pack-surface"]');
+
+  // Coil and stock: light surface, one primary action, spaced units, empty accessories state.
+  await page.goto('/?tab=inventory');
+  await settlePage(page);
+  await page.waitForTimeout(500);
+  const coilStock = page.locator('[data-testid="coil-stock-surface"]');
+  await expect(coilStock).toBeVisible();
+  await expect(coilStock.getByRole('heading', { name: 'Coil & Stock', exact: true })).toBeVisible();
+  await expect(coilStock.getByRole('button', { name: 'Receive Master Coil Delivery', exact: true })).toBeVisible();
+  await expect(coilStock).toContainText('1,350.00 m');
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-coil-stock.png');
+  if (phone) await expectPhoneTargets(page, 'Coil and stock', '[data-testid="coil-stock-surface"]');
+
+  await coilStock.getByRole('button', { name: /Clips, Underlay & Fixings/ }).click();
+  await page.waitForTimeout(250);
+  await expect(coilStock.getByText('No clips, underlay or fixings yet.')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p7-coil-stock-accessories.png');
+  if (phone) await expectPhoneTargets(page, 'Coil and stock accessories', '[data-testid="coil-stock-surface"]');
+});

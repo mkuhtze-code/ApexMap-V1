@@ -11,8 +11,7 @@ import {
   Receipt,
   RefreshCw,
   Send,
-  Trash2,
-  X
+  Trash2
 } from 'lucide-react';
 import type { OnsiteMaterialOrder, Project } from '../types/crm';
 import type { CompanySettings } from '../lib/companySettings';
@@ -56,6 +55,7 @@ import {
   priceBookBlockedMessage
 } from '../utils/priceBookGate';
 import { PriceBookStop } from './PriceBookStop';
+import { Button, Card, Modal, ModalFooter } from '../ui/primitives';
 
 interface Props {
   project: Project;
@@ -74,7 +74,7 @@ interface LineForm {
 }
 
 const inputClass =
-  'w-full min-h-[44px] rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none';
+  'w-full min-h-11 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-line focus:outline-none md:min-h-9';
 const labelClass = 'block text-xs font-semibold text-muted mb-1';
 
 function toLineForm(line: DraftLineInput): LineForm {
@@ -331,8 +331,11 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 space-y-3">
+    <div
+      className="space-y-3 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+      data-testid="purchase-orders-surface"
+    >
+      <Card className="space-y-3 p-3 sm:p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-ink">Purchase orders</h3>
@@ -356,14 +359,14 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
               setCreateOpen(true);
               setError(null);
             }}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-surface px-3.5 py-2.5 text-xs font-bold text-ink hover:bg-raised"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-surface px-3.5 py-2.5 text-xs font-bold text-ink hover:bg-raised"
           >
             <Plus className="h-4 w-4" />
             <span>New PO</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success bg-success-tint px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success bg-success-tint px-3 py-2">
           <span className="text-[11px] font-semibold text-success">
             Real material cost on this job (received, ex GST)
           </span>
@@ -373,18 +376,18 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
         </div>
 
         {notice && (
-          <div className="rounded-xl border border-success bg-success-tint px-3 py-2 text-xs font-medium text-success">
+          <div className="rounded-lg border border-success bg-success-tint px-3 py-2 text-xs font-medium text-success">
             {notice}
           </div>
         )}
         {error && (
-          <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
+          <div className="rounded-lg border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
             {error}
           </div>
         )}
 
         {orders.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-xs text-muted">
+          <div className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-xs text-muted">
             No purchase orders on this job yet. Tap New PO to start one from the current take-off counts.
           </div>
         ) : (
@@ -408,7 +411,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
               return (
                 <div
                   key={order.id}
-                  className="rounded-xl border border-line bg-white p-3 space-y-2"
+                  className="rounded-lg border border-line bg-surface p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -450,7 +453,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setDetailOrderId(order.id)}
-                      className="min-h-[40px] rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised"
+                      className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised"
                     >
                       Open
                     </button>
@@ -458,7 +461,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       type="button"
                       onClick={() => handlePdf(order)}
                       disabled={busyPdfId === order.id}
-                      className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:opacity-50"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       <span>{busyPdfId === order.id ? 'Making PDF...' : 'PDF'}</span>
@@ -470,7 +473,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                           setEditingOrder(order);
                           setCreateOpen(true);
                         }}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -480,7 +483,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setSendOrderId(order.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-cobalt px-3 text-[11px] font-bold text-white hover:bg-cobalt-hover"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-cobalt px-3 text-[11px] font-bold text-white hover:bg-cobalt-hover"
                       >
                         <Send className="h-3.5 w-3.5" />
                         <span>Record send</span>
@@ -490,7 +493,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setReceiveOrderId(order.id)}
-                        className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-3 text-[11px] font-bold ${
+                        className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-[11px] font-bold ${
                           (order.status === 'Received' || order.status === 'Received On Site') && cost <= 0
                             ? 'border border-warning bg-warning-tint text-warning'
                             : 'bg-cobalt text-white hover:bg-cobalt-hover'
@@ -521,7 +524,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
             })}
           </div>
         )}
-      </div>
+      </Card>
 
       {createOpen && (
         <PurchaseOrderFormModal
@@ -732,30 +735,16 @@ const PurchaseOrderFormModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
-          <div>
-            <h3 className="text-sm font-bold">
-              {initialOrder ? `Edit ${initialOrder.orderNumber}` : 'New purchase order'}
-            </h3>
-            <p className="text-[11px] text-muted">
-              {project.projectNumber} · {project.siteAddress || project.title}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close purchase order form"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={initialOrder ? `Edit ${initialOrder.orderNumber}` : 'New purchase order'}
+      description={`${project.projectNumber} · ${project.siteAddress || project.title}`}
+    >
+        <div className="space-y-4">
           {error && (
-            <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
+            <div className="rounded-lg border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
               {error}
             </div>
           )}
@@ -805,10 +794,10 @@ const PurchaseOrderFormModal: React.FC<{
               <button
                 type="button"
                 onClick={() => setDeliveryDestination('site')}
-                className={`min-h-[52px] rounded-xl border px-3 py-2 text-left text-xs font-bold ${
+                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs font-bold ${
                   deliveryDestination === 'site'
-                    ? 'border-line bg-surface text-ink'
-                    : 'border-line-strong bg-white text-ink'
+                    ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                    : 'border-line-strong bg-surface text-ink'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
@@ -826,10 +815,10 @@ const PurchaseOrderFormModal: React.FC<{
               <button
                 type="button"
                 onClick={() => setDeliveryDestination('yard')}
-                className={`min-h-[52px] rounded-xl border px-3 py-2 text-left text-xs font-bold ${
+                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs font-bold ${
                   deliveryDestination === 'yard'
-                    ? 'border-line bg-surface text-ink'
-                    : 'border-line-strong bg-white text-ink'
+                    ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                    : 'border-line-strong bg-surface text-ink'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
@@ -854,7 +843,7 @@ const PurchaseOrderFormModal: React.FC<{
                 type="button"
                 onClick={handleUseTakeoff}
                 disabled={!hasTakeoffCounts}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>
@@ -869,7 +858,7 @@ const PurchaseOrderFormModal: React.FC<{
             </p>
 
             {lines.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-line-strong px-3 py-4 text-center text-xs text-muted">
+              <div className="rounded-lg border border-dashed border-line-strong px-3 py-4 text-center text-xs text-muted">
                 No lines yet. Tap “Start from take-off counts” or add a line manually.
               </div>
             ) : (
@@ -881,7 +870,7 @@ const PurchaseOrderFormModal: React.FC<{
                   return (
                     <div
                       key={line.id}
-                      className="space-y-2 rounded-xl border border-line bg-raised p-3"
+                      className="space-y-2 rounded-lg border border-line bg-raised p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-muted">
@@ -891,7 +880,7 @@ const PurchaseOrderFormModal: React.FC<{
                           type="button"
                           onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
                           aria-label={`Remove line ${index + 1}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-muted hover:text-danger"
+                          className="inline-flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-danger"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -970,7 +959,7 @@ const PurchaseOrderFormModal: React.FC<{
             <button
               type="button"
               onClick={() => setLines((prev) => [...prev, blankLine()])}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-white text-xs font-bold text-ink hover:bg-raised"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong bg-surface text-xs font-bold text-ink hover:bg-raised"
             >
               <Plus className="h-4 w-4" />
               <span>Add line</span>
@@ -984,11 +973,11 @@ const PurchaseOrderFormModal: React.FC<{
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
               placeholder="Delivery notes, access, site contact..."
-              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
             />
           </label>
 
-          <div className="rounded-xl border border-line bg-raised p-3 text-xs space-y-1">
+          <div className="rounded-lg border border-line bg-raised p-3 text-xs space-y-1">
             <div className="flex justify-between text-muted">
               <span>Subtotal ex GST</span>
               <span className="font-mono tabular-nums">{formatNZDWithDecimals(subtotal)}</span>
@@ -1004,29 +993,20 @@ const PurchaseOrderFormModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line bg-white p-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink"
-          >
+        <ModalFooter>
+          <Button variant="secondary" onClick={onClose} className="w-full sm:w-auto">
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={handleSubmit}
-            disabled={saving}
-            className="min-h-[44px] flex-[2] rounded-xl bg-surface px-3 text-xs font-bold text-ink hover:bg-raised disabled:opacity-60"
+            loading={saving}
+            loadingLabel="Saving..."
+            className="w-full sm:w-auto"
           >
-            {saving
-              ? 'Saving...'
-              : initialOrder
-                ? 'Save changes'
-                : 'Save draft (server number)'}
-          </button>
-        </div>
-      </div>
-    </div>
+            {initialOrder ? 'Save changes' : 'Save draft (server number)'}
+          </Button>
+        </ModalFooter>
+    </Modal>
   );
 };
 
@@ -1076,32 +1056,22 @@ const PurchaseOrderDetailModal: React.FC<{
   const pendingCost = purchaseOrderCostPending(order);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
-          <div className="min-w-0">
-            <h3 className="flex flex-wrap items-center gap-2 text-sm font-bold">
-              <span className="font-mono">{order.orderNumber}</span>
-              <StatusChip order={order} />
-              {pendingCost && <CostPendingChip />}
-            </h3>
-            <p className="truncate text-[11px] text-muted">
-              {order.supplier} · {project.projectNumber}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close purchase order"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-mono">{order.orderNumber}</span>
+          <StatusChip order={order} />
+          {pendingCost && <CostPendingChip />}
+        </span>
+      }
+      description={`${order.supplier} · ${project.projectNumber}`}
+    >
+        <div className="space-y-4">
           {stale && (
-            <div className="flex items-start gap-1.5 rounded-xl border border-warning bg-warning-tint px-3 py-2 text-[11px] text-warning">
+            <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-3 py-2 text-[11px] text-warning">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Take-off counts changed since this PO was saved. The PO keeps its saved lines.
@@ -1110,11 +1080,11 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-line bg-raised p-2.5">
+            <div className="rounded-lg border border-line bg-raised p-2.5">
               <div className="text-xs font-bold uppercase text-muted">Ordered</div>
               <div className="mt-0.5 font-semibold">{formatDate(order.orderDate)}</div>
             </div>
-            <div className="rounded-xl border border-line bg-raised p-2.5">
+            <div className="rounded-lg border border-line bg-raised p-2.5">
               <div className="text-xs font-bold uppercase text-muted">Required by</div>
               <div className="mt-0.5 font-semibold">
                 {order.requiredByDate ? formatDate(order.requiredByDate) : 'Not set'}
@@ -1122,7 +1092,7 @@ const PurchaseOrderDetailModal: React.FC<{
             </div>
           </div>
 
-          <div className="rounded-xl border border-line p-3 text-xs space-y-1">
+          <div className="rounded-lg border border-line p-3 text-xs space-y-1">
             <div className="font-bold text-ink">Delivery</div>
             <div className="flex items-start gap-1.5 text-muted">
               {order.deliveryDestination === 'yard' ? (
@@ -1142,7 +1112,7 @@ const PurchaseOrderDetailModal: React.FC<{
           </div>
 
           {order.sentAt && (
-            <div className="rounded-xl border border-cobalt bg-cobalt p-3 text-xs text-cobalt space-y-0.5">
+            <div className="rounded-lg border border-cobalt bg-cobalt p-3 text-xs text-cobalt space-y-0.5">
               <div className="font-bold">Send record</div>
               <div>
                 Sent by {order.sentBy} to {order.sentTo}
@@ -1159,7 +1129,7 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           {order.status === 'Cancelled' && (
-            <div className="rounded-xl border border-line bg-raised p-3 text-xs text-ink">
+            <div className="rounded-lg border border-line bg-raised p-3 text-xs text-ink">
               Cancelled by {order.cancelledBy}
               {order.cancelledAt ? ` on ${formatDate(order.cancelledAt.slice(0, 10))}` : ''}
               {order.cancelReason ? ` · ${order.cancelReason}` : ''}
@@ -1168,7 +1138,7 @@ const PurchaseOrderDetailModal: React.FC<{
 
           <div>
             <div className="mb-1.5 text-xs font-bold text-ink">Lines</div>
-            <div className="divide-y divide-line rounded-xl border border-line">
+            <div className="divide-y divide-line rounded-lg border border-line">
               {order.items.map((item) => {
                 const qtyReceived = received[item.id] || 0;
                 return (
@@ -1193,7 +1163,7 @@ const PurchaseOrderDetailModal: React.FC<{
             </div>
           </div>
 
-          <div className="rounded-xl border border-line bg-raised p-3 text-xs space-y-1">
+          <div className="rounded-lg border border-line bg-raised p-3 text-xs space-y-1">
             <div className="flex justify-between text-muted">
               <span>Subtotal ex GST</span>
               <span className="font-mono tabular-nums">
@@ -1224,7 +1194,7 @@ const PurchaseOrderDetailModal: React.FC<{
               {(order.receipts || []).map((receipt) => (
                 <div
                   key={receipt.id}
-                  className="rounded-xl border border-line bg-white p-3 text-xs space-y-1"
+                  className="rounded-lg border border-line bg-surface p-3 text-xs space-y-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
@@ -1260,48 +1230,37 @@ const PurchaseOrderDetailModal: React.FC<{
           )}
 
           {order.status === 'Received' && cost <= 0 && (
-            <div className="rounded-xl border border-warning bg-warning-tint px-3 py-2 text-xs text-warning">
+            <div className="rounded-lg border border-warning bg-warning-tint px-3 py-2 text-xs text-warning">
               Received with no supplier invoice cost yet. Add cost so back costing can read it.
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-white p-3">
-          <button
-            type="button"
-            onClick={onPdf}
-            disabled={makePdfBusy}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink disabled:opacity-50"
-          >
+        <ModalFooter className="flex-wrap">
+          <Button variant="secondary" onClick={onPdf} loading={makePdfBusy} loadingLabel="Making PDF...">
             <FileDown className="h-4 w-4" />
-            <span>{makePdfBusy ? 'Making PDF...' : 'PDF'}</span>
-          </button>
+            <span>PDF</span>
+          </Button>
           {canEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 text-xs font-bold text-ink"
-            >
+            <Button variant="secondary" onClick={onEdit}>
               <Pencil className="h-4 w-4" />
               <span>Edit</span>
-            </button>
+            </Button>
+          )}
+          {order.status !== 'Cancelled' && order.status !== 'Received' && (
+            <Button variant="danger" onClick={onCancel}>
+              <Ban className="h-4 w-4" />
+              <span>Cancel</span>
+            </Button>
           )}
           {canSend && (
-            <button
-              type="button"
-              onClick={onSend}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-cobalt px-3 text-xs font-bold text-white hover:bg-cobalt-hover"
-            >
+            <Button onClick={onSend} className="flex-1">
               <Send className="h-4 w-4" />
               <span>Record send</span>
-            </button>
+            </Button>
           )}
           {canReceive && !((order.status === 'Received' || order.status === 'Received On Site') && cost > 0) && (
-            <button
-              type="button"
-              onClick={onReceive}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-cobalt px-3 text-xs font-bold text-white hover:bg-cobalt-hover"
-            >
+            <Button variant={canSend ? 'secondary' : 'primary'} onClick={onReceive} className="flex-1">
               <PackageCheck className="h-4 w-4" />
               <span>
                 {order.status === 'Part received'
@@ -1310,21 +1269,10 @@ const PurchaseOrderDetailModal: React.FC<{
                     ? 'Add cost'
                     : 'Record receipt'}
               </span>
-            </button>
+            </Button>
           )}
-          {order.status !== 'Cancelled' && order.status !== 'Received' && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger bg-white px-3 text-xs font-bold text-danger"
-            >
-              <Ban className="h-4 w-4" />
-              <span>Cancel</span>
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+        </ModalFooter>
+    </Modal>
   );
 };
 
@@ -1344,30 +1292,19 @@ const SendPurchaseOrderModal: React.FC<{
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl border border-line bg-white p-4 text-ink shadow-none sm:rounded-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold">Record send</h3>
-            <p className="text-[11px] text-muted">
-              {order.orderNumber} · {order.supplier}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close send record"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-raised"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="mt-2 rounded-xl border border-cobalt bg-cobalt px-3 py-2 text-[11px] text-cobalt">
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      title="Record send"
+      description={`${order.orderNumber} · ${order.supplier}`}
+    >
+        <p className="rounded-lg border border-cobalt bg-cobalt-tint px-3 py-2 text-[11px] text-cobalt">
           Apex does not email the supplier. Send the PO PDF in your own email or portal first, then
           record how and who you sent it to.
         </p>
         {error && (
-          <div className="mt-2 rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
+          <div className="mt-2 rounded-lg border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
             {error}
           </div>
         )}
@@ -1402,30 +1339,21 @@ const SendPurchaseOrderModal: React.FC<{
               onChange={(event) => setNote(event.target.value)}
               rows={2}
               placeholder="Reference or person you spoke to"
-              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
             />
           </label>
         </div>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
+        <ModalFooter>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button
             onClick={() => {
               setError(onSave({ channel, sentTo, note }));
             }}
-            className="min-h-[44px] flex-[2] rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Save send record
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+    </Modal>
   );
 };
 
@@ -1485,28 +1413,16 @@ const ReceivePurchaseOrderModal: React.FC<{
   });
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
-      <div className="flex max-h-[96vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-white text-ink shadow-none sm:rounded-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 text-ink">
-          <div>
-            <h3 className="text-sm font-bold">Record receipt</h3>
-            <p className="text-[11px] text-muted">
-              {order.orderNumber} · {order.supplier}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close receipt form"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title="Record receipt"
+      description={`${order.orderNumber} · ${order.supplier}`}
+    >
+        <div className="space-y-3 text-xs">
           {error && (
-            <div className="rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
+            <div className="rounded-lg border border-danger bg-danger-tint px-3 py-2 text-xs font-medium text-danger">
               {error}
             </div>
           )}
@@ -1541,7 +1457,7 @@ const ReceivePurchaseOrderModal: React.FC<{
               const already = received[item.id] || 0;
               const remaining = Math.max(0, Number(item.quantity) - already);
               return (
-                <div key={item.id} className="rounded-xl border border-line bg-raised p-3 space-y-2">
+                <div key={item.id} className="rounded-lg border border-line bg-raised p-3 space-y-2">
                   <div>
                     <div className="font-semibold text-ink">{item.itemDescription}</div>
                     <div className="text-[11px] text-muted">
@@ -1591,7 +1507,7 @@ const ReceivePurchaseOrderModal: React.FC<{
             })}
           </div>
 
-          <div className="rounded-xl border border-line bg-raised p-3 space-y-1">
+          <div className="rounded-lg border border-line bg-raised p-3 space-y-1">
             <div className="flex justify-between text-muted">
               <span>Receipt cost ex GST</span>
               <span className="font-mono font-bold tabular-nums">
@@ -1617,16 +1533,9 @@ const ReceivePurchaseOrderModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line bg-white p-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
+        <ModalFooter>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button
             onClick={() => {
               const lines = order.items
                 .map((item) => ({
@@ -1647,13 +1556,11 @@ const ReceivePurchaseOrderModal: React.FC<{
               });
               if (saveError) setError(saveError);
             }}
-            className="min-h-[44px] flex-[2] rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Save receipt
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+    </Modal>
   );
 };
 
@@ -1669,14 +1576,15 @@ const CancelPurchaseOrderModal: React.FC<{
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl border border-line bg-white p-4 text-ink shadow-none sm:rounded-xl">
-        <h3 className="text-sm font-bold">Cancel {order.orderNumber}?</h3>
-        <p className="mt-1 text-xs text-muted">
-          Cancelled POs stay on the job for the record. They cannot be sent or receive goods.
-        </p>
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      title={`Cancel ${order.orderNumber}?`}
+      description="Cancelled POs stay on the job for the record. They cannot be sent or receive goods."
+    >
         {error && (
-          <div className="mt-2 rounded-xl border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
+          <div className="mt-2 rounded-lg border border-danger bg-danger-tint px-3 py-2 text-xs text-danger">
             {error}
           </div>
         )}
@@ -1687,29 +1595,21 @@ const CancelPurchaseOrderModal: React.FC<{
             onChange={(event) => setReason(event.target.value)}
             rows={2}
             placeholder="e.g. Supplier could not meet the date"
-            className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
+            className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-line focus:outline-none"
           />
         </label>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] flex-1 rounded-xl border border-line-strong bg-white text-xs font-bold text-ink"
-          >
-            Keep PO
-          </button>
-          <button
-            type="button"
+        <ModalFooter>
+          <Button variant="secondary" onClick={onClose}>Keep PO</Button>
+          <Button
+            variant="danger"
             onClick={() => {
               const saveError = onSave(reason);
               if (saveError) setError(saveError);
             }}
-            className="min-h-[44px] flex-1 rounded-xl bg-cobalt text-xs font-bold text-white hover:bg-cobalt-hover"
           >
             Cancel PO
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </ModalFooter>
+    </Modal>
   );
 };

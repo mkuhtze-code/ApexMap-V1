@@ -1,18 +1,40 @@
 import React, { useState } from 'react';
 import { CoilStock, AccessoryStock, Project } from '../types/crm';
 import { formatNZD } from '../utils/formatters';
-import { 
-  Layers, 
-  AlertTriangle, 
-  Plus, 
-  Search, 
-  ArrowDownToLine, 
-  Check, 
-  Package, 
-  MapPin, 
-  ShieldAlert,
-  Boxes
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  Boxes,
+  Layers,
+  MapPin,
+  Package,
+  Plus,
+  Search
 } from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  ModalFooter,
+  SegmentedControl,
+  Select,
+  StatusChip,
+  Table,
+  TableFrame,
+  Td,
+  Th
+} from '../ui/primitives';
+
+function formatMetres(value: number): string {
+  return `${value.toLocaleString('en-NZ', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })} m`;
+}
 
 interface Props {
   coils: CoilStock[];
@@ -29,7 +51,7 @@ export const InventoryManager: React.FC<Props> = ({
   projects,
   onUpdateCoil,
   onAddCoil,
-  onUpdateAccessory,
+  onUpdateAccessory
 }) => {
   const [activeTab, setActiveTab] = useState<'coils' | 'accessories'>('coils');
   const [searchTerm, setSearchTerm] = useState('');
@@ -55,23 +77,27 @@ export const InventoryManager: React.FC<Props> = ({
     minThresholdMetres: 250
   });
 
-  const filteredCoils = coils.filter(c => 
-    c.coilNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.material.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.colorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.locationBay.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredCoils = coils.filter(
+    (c) =>
+      c.coilNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.material.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.colorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.locationBay.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredAccessories = accessories.filter(a =>
-    a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    a.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    a.specification.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredAccessories = accessories.filter(
+    (a) =>
+      a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      a.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      a.specification.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const totalCoilLinearMetres = coils.reduce((acc, c) => acc + c.totalLinearMetres, 0);
   const totalAllocatedMetres = coils.reduce((acc, c) => acc + c.allocatedLinearMetres, 0);
   const totalAvailableMetres = totalCoilLinearMetres - totalAllocatedMetres;
-  const lowStockCoilsCount = coils.filter(c => (c.totalLinearMetres - c.allocatedLinearMetres) <= c.minThresholdMetres).length;
+  const lowStockCoilsCount = coils.filter(
+    (c) => c.totalLinearMetres - c.allocatedLinearMetres <= c.minThresholdMetres
+  ).length;
 
   const handleAllocateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +142,8 @@ export const InventoryManager: React.FC<Props> = ({
     const created: CoilStock = {
       id: `coil-${Date.now()}`,
       coilNumber: newCoilForm.coilNumber || `NZS-${Date.now()}`,
-      material: newCoilForm.material || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+      material:
+        newCoilForm.material || 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
       colorName: newCoilForm.colorName || 'FlaxPod / Slate',
       colorHex: newCoilForm.colorHex || '#272a2b',
       thicknessMm: Number(newCoilForm.thicknessMm) || 0.55,
@@ -135,384 +162,748 @@ export const InventoryManager: React.FC<Props> = ({
     setSelectedCoil(created);
   };
 
+  const hasSearch = searchTerm.trim().length > 0;
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner KPI strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-white p-5 rounded-lg border border-slate-200">
-        <div>
-          <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Raw Coil Stock</span>
-          <p className="text-2xl font-bold text-slate-900 mt-1 font-mono tabular-nums">
-            {totalCoilLinearMetres.toLocaleString()} m
-          </p>
-          <span className="text-xs text-slate-500">COLORSTEEL, VMZinc, Copper</span>
+    <div
+      data-testid="coil-stock-surface"
+      className="space-y-3 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+    >
+      {/* Header: purpose, one primary action, tight stock summary */}
+      <Card className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold leading-6 text-ink">Coil &amp; Stock</h2>
+            <p className="mt-0.5 text-xs leading-4 text-muted lg:text-[11px]">
+              See what coil and stock you hold, what is allocated, and what is free to quote.
+            </p>
+          </div>
+          {activeTab === 'coils' ? (
+            <Button
+              size="md"
+              onClick={() => setIsNewCoilOpen(true)}
+              className="w-full sm:w-auto"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Receive Master Coil Delivery</span>
+            </Button>
+          ) : null}
         </div>
 
-        <div>
-          <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Allocated to Active Jobs</span>
-          <p className="text-2xl font-bold text-sky-800 mt-1 font-mono tabular-nums">
-            {totalAllocatedMetres.toLocaleString()} m
-          </p>
-          <span className="text-xs text-slate-500">Committed to roll-forming</span>
-        </div>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="rounded-md border border-line bg-raised px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+              Total raw coil stock
+            </div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-ink">
+              {formatMetres(totalCoilLinearMetres)}
+            </div>
+            <div className="text-[11px] leading-4 text-muted">
+              COLORSTEEL, VMZinc, Copper
+            </div>
+          </div>
 
-        <div>
-          <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Net Available for Quoting</span>
-          <p className="text-2xl font-bold text-emerald-800 mt-1 font-mono tabular-nums">
-            {totalAvailableMetres.toLocaleString()} m
-          </p>
-          <span className="text-xs text-slate-500">Unreserved linear stock</span>
-        </div>
+          <div className="rounded-md border border-line bg-raised px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+              Allocated to active jobs
+            </div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-cobalt">
+              {formatMetres(totalAllocatedMetres)}
+            </div>
+            <div className="text-[11px] leading-4 text-muted">Committed to roll-forming</div>
+          </div>
 
-        <div>
-          <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Low Stock Warnings</span>
-          <p className="text-2xl font-bold text-amber-700 mt-1 font-mono tabular-nums flex items-center gap-1.5">
-            {lowStockCoilsCount}
-            {lowStockCoilsCount > 0 && <AlertTriangle className="w-4 h-4 text-amber-600 inline" />}
-          </p>
-          <span className="text-xs text-slate-500">Below minimum buffer threshold</span>
-        </div>
-      </div>
+          <div className="rounded-md border border-line bg-raised px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+              Net available for quoting
+            </div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-success">
+              {formatMetres(totalAvailableMetres)}
+            </div>
+            <div className="text-[11px] leading-4 text-muted">Unreserved linear stock</div>
+          </div>
 
-      {/* Control bar: search, category switch, receive new coil */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search coil number, alloy, color, bay location..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+          <div className="rounded-md border border-line bg-raised px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+              Low stock warnings
+            </div>
+            <div
+              className={`mt-0.5 flex items-center gap-1.5 font-mono text-lg font-semibold tabular-nums leading-6 ${
+                lowStockCoilsCount > 0 ? 'text-warning' : 'text-ink'
+              }`}
+            >
+              {lowStockCoilsCount}
+              {lowStockCoilsCount > 0 && (
+                <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
+              )}
+            </div>
+            <div className="text-[11px] leading-4 text-muted">
+              Below minimum buffer threshold
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card padded={false}>
+        <div className="flex flex-col gap-2 border-b border-line p-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search coil number, alloy, color, bay location..."
+                aria-label="Search coil and stock"
+                className="pl-9"
+              />
+            </div>
+            <SegmentedControl
+              label="Stock type"
+              value={activeTab}
+              onChange={(id) => setActiveTab(id as 'coils' | 'accessories')}
+              fullWidth
+              className="sm:w-auto"
+              options={[
+                { id: 'coils', label: `Master Coils & Metal (${coils.length})` },
+                {
+                  id: 'accessories',
+                  label: `Clips, Underlay & Fixings (${accessories.length})`
+                }
+              ]}
             />
           </div>
-
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          {hasSearch ? (
             <button
-              onClick={() => setActiveTab('coils')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                activeTab === 'coils' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="self-start rounded-md px-2 py-1.5 text-xs font-semibold text-cobalt hover:bg-raised lg:self-auto"
             >
-              Master Coils & Metal ({coils.length})
+              Clear search
             </button>
-            <button
-              onClick={() => setActiveTab('accessories')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                activeTab === 'accessories' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Clips, Underlay & Fixings ({accessories.length})
-            </button>
-          </div>
+          ) : null}
         </div>
 
-        {activeTab === 'coils' && (
-          <button
-            onClick={() => setIsNewCoilOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Receive Master Coil Delivery
-          </button>
-        )}
-      </div>
-
-      {/* Coils Table View */}
-      {activeTab === 'coils' ? (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider">
-              <tr>
-                <th scope="col" className="px-4 py-3">Coil ID & Material</th>
-                <th scope="col" className="px-4 py-3">Color Swatch</th>
-                <th scope="col" className="px-4 py-3">Dimensions</th>
-                <th scope="col" className="px-4 py-3 text-right">Total Length</th>
-                <th scope="col" className="px-4 py-3 text-right">Allocated</th>
-                <th scope="col" className="px-4 py-3 text-right">Available</th>
-                <th scope="col" className="px-4 py-3">Yard Bay</th>
-                <th scope="col" className="px-4 py-3 text-right">Quick Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredCoils.map((coil) => {
-                const available = coil.totalLinearMetres - coil.allocatedLinearMetres;
-                const isLow = available <= coil.minThresholdMetres;
-
-                return (
-                  <tr
-                    key={coil.id}
-                    onClick={() => setSelectedCoil(coil)}
-                    className="hover:bg-slate-50/80 cursor-pointer transition-colors"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="font-mono font-bold text-slate-900">{coil.coilNumber}</div>
-                      <div className="text-[11px] text-slate-500">{coil.material}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="w-4 h-4 rounded-xs border border-slate-400 shrink-0"
-                          style={{ backgroundColor: coil.colorHex }}
-                        />
-                        <span className="text-slate-800 font-medium">{coil.colorName}</span>
+        {activeTab === 'coils' ? (
+          filteredCoils.length === 0 ? (
+            <div className="p-3">
+              <EmptyState
+                icon={<Layers className="h-5 w-5" aria-hidden="true" />}
+                title={coils.length === 0 ? 'No coil stock yet.' : 'No coils match this search.'}
+                description={
+                  coils.length === 0
+                    ? 'Receive a master coil delivery to start tracking lengths, allocations and low stock.'
+                    : 'Clear the search to see every coil in stock.'
+                }
+                action={
+                  coils.length === 0 ? (
+                    <Button onClick={() => setIsNewCoilOpen(true)}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Receive Master Coil Delivery</span>
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                      Clear search
+                    </Button>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {/* Phone card list: readable rows and 44px actions */}
+              <div className="divide-y divide-line md:hidden">
+                {filteredCoils.map((coil) => {
+                  const available =
+                    coil.totalLinearMetres - coil.allocatedLinearMetres;
+                  const isLow = available <= coil.minThresholdMetres;
+                  const isSelected = selectedCoil?.id === coil.id;
+                  return (
+                    <div
+                      key={coil.id}
+                      className={`space-y-2 px-3 py-3 ${
+                        isSelected ? 'bg-cobalt-tint/40' : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[13px] font-semibold text-ink">
+                            {coil.coilNumber}
+                          </div>
+                          <div className="text-xs leading-4 text-ink-2">{coil.material}</div>
+                        </div>
+                        {isLow ? (
+                          <StatusChip tone="due">Low stock</StatusChip>
+                        ) : (
+                          <StatusChip tone="done">In stock</StatusChip>
+                        )}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 font-mono">
-                      <div>{coil.thicknessMm} mm gauge</div>
-                      <div className="text-[11px] text-slate-400">{coil.slitWidthMm} mm slit width</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-900">
-                      {coil.totalLinearMetres} m
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sky-800">
-                      {coil.allocatedLinearMetres} m
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold">
-                      <span className={isLow ? 'text-amber-700' : 'text-emerald-700'}>
-                        {available} m
-                      </span>
-                      {isLow && (
-                        <span className="block text-[10px] text-amber-700 font-sans">Low stock</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 text-[11px]">
-                      {coil.locationBay}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        <button
+                      <div className="flex items-center gap-2 text-xs text-ink-2">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-sm border border-line-strong"
+                          style={{ backgroundColor: coil.colorHex }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-ink">{coil.colorName}</span>
+                        <span aria-hidden="true" className="text-muted">
+                          ·
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {coil.thicknessMm} mm gauge
+                        </span>
+                        <span aria-hidden="true" className="text-muted">
+                          ·
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {coil.slitWidthMm} mm slit
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-xs">
+                        <div>
+                          <div className="text-[11px] text-muted">Total</div>
+                          <div className="font-mono font-semibold tabular-nums text-ink">
+                            {formatMetres(coil.totalLinearMetres)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-muted">Allocated</div>
+                          <div className="font-mono font-semibold tabular-nums text-cobalt">
+                            {formatMetres(coil.allocatedLinearMetres)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-muted">Available</div>
+                          <div
+                            className={`font-mono font-semibold tabular-nums ${
+                              isLow ? 'text-warning' : 'text-success'
+                            }`}
+                          >
+                            {formatMetres(available)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-muted">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{coil.locationBay}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          variant="secondary"
                           onClick={() => {
                             setSelectedCoil(coil);
                             setIsAllocateOpen(true);
                           }}
-                          className="px-2 py-1 text-[11px] font-medium text-slate-800 bg-slate-100 rounded hover:bg-slate-200 transition-colors"
                         >
                           Allocate
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          variant="secondary"
                           onClick={() => handleQuickReceiveCoil(coil, 300)}
-                          title="Simulate receiving 300m delivery"
-                          className="px-2 py-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 rounded hover:bg-emerald-100 transition-colors"
+                        >
+                          <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
+                          <span>+300 m</span>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop: table + selected coil detail side by side */}
+              <div
+                className={`hidden md:grid ${
+                  selectedCoil
+                    ? 'md:grid-cols-[minmax(0,1fr)_280px] lg:grid-cols-[minmax(0,1fr)_320px]'
+                    : 'md:grid-cols-1'
+                }`}
+              >
+                <div className={`min-w-0 ${selectedCoil ? 'md:border-r md:border-line' : ''}`}>
+                  <TableFrame className="rounded-none border-0">
+                    <Table>
+                      <thead>
+                        <tr>
+                          <Th>Coil ID &amp; material</Th>
+                          <Th>Colour</Th>
+                          <Th>Dimensions</Th>
+                          <Th align="right">Total</Th>
+                          <Th align="right">Allocated</Th>
+                          <Th align="right">Available</Th>
+                          <Th>Yard bay</Th>
+                          <Th align="right">Actions</Th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredCoils.map((coil) => {
+                          const available =
+                            coil.totalLinearMetres - coil.allocatedLinearMetres;
+                          const isLow = available <= coil.minThresholdMetres;
+                          return (
+                            <tr
+                              key={coil.id}
+                              onClick={() => setSelectedCoil(coil)}
+                              className={`cursor-pointer hover:bg-raised/70 ${
+                                selectedCoil?.id === coil.id ? 'bg-cobalt-tint/40' : ''
+                              }`}
+                            >
+                              <Td>
+                                <div className="font-mono font-semibold text-ink">
+                                  {coil.coilNumber}
+                                </div>
+                                <div className="text-[11px] text-muted">{coil.material}</div>
+                              </Td>
+                              <Td>
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="h-4 w-4 shrink-0 rounded-sm border border-line-strong"
+                                    style={{ backgroundColor: coil.colorHex }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium text-ink">{coil.colorName}</span>
+                                </div>
+                              </Td>
+                              <Td className="font-mono text-ink-2">
+                                <div>{coil.thicknessMm} mm gauge</div>
+                                <div className="text-[11px] text-muted">
+                                  {coil.slitWidthMm} mm slit width
+                                </div>
+                              </Td>
+                              <Td align="right" className="whitespace-nowrap font-mono tabular-nums text-ink">
+                                {formatMetres(coil.totalLinearMetres)}
+                              </Td>
+                              <Td align="right" className="whitespace-nowrap font-mono tabular-nums text-cobalt">
+                                {formatMetres(coil.allocatedLinearMetres)}
+                              </Td>
+                              <Td align="right" className="whitespace-nowrap">
+                                <span
+                                  className={`font-mono font-semibold tabular-nums ${
+                                    isLow ? 'text-warning' : 'text-success'
+                                  }`}
+                                >
+                                  {formatMetres(available)}
+                                </span>
+                                {isLow ? (
+                                  <span className="block text-[11px] font-semibold text-warning">
+                                    Low stock
+                                  </span>
+                                ) : null}
+                              </Td>
+                              <Td className="text-[11px] text-ink-2">{coil.locationBay}</Td>
+                              <Td align="right">
+                                <div
+                                  className="flex items-center justify-end gap-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedCoil(coil);
+                                      setIsAllocateOpen(true);
+                                    }}
+                                  >
+                                    Allocate
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleQuickReceiveCoil(coil, 300)}
+                                    aria-label={`Receive 300 m to ${coil.coilNumber}`}
+                                  >
+                                    +300 m
+                                  </Button>
+                                </div>
+                              </Td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </Table>
+                  </TableFrame>
+                </div>
+
+                {selectedCoil ? (
+                <aside className="p-3" aria-label="Selected coil">
+                  <div className="space-y-3">
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                          Selected coil
+                        </div>
+                        <div className="mt-0.5 font-mono text-sm font-semibold text-ink">
+                          {selectedCoil.coilNumber}
+                        </div>
+                        <div className="text-xs text-ink-2">{selectedCoil.material}</div>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-ink-2">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-sm border border-line-strong"
+                          style={{ backgroundColor: selectedCoil.colorHex }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-ink">{selectedCoil.colorName}</span>
+                      </div>
+                      <dl className="divide-y divide-line rounded-md border border-line bg-raised text-xs">
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <dt className="text-muted">Available</dt>
+                          <dd className="font-mono font-semibold tabular-nums text-ink">
+                            {formatMetres(
+                              selectedCoil.totalLinearMetres -
+                                selectedCoil.allocatedLinearMetres
+                            )}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <dt className="text-muted">Allocated</dt>
+                          <dd className="font-mono tabular-nums text-cobalt">
+                            {formatMetres(selectedCoil.allocatedLinearMetres)}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <dt className="text-muted">Weight</dt>
+                          <dd className="font-mono tabular-nums text-ink">
+                            {selectedCoil.weightKg.toLocaleString()} kg
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <dt className="text-muted">Bay</dt>
+                          <dd className="text-right text-ink-2">{selectedCoil.locationBay}</dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <dt className="text-muted">Supplier</dt>
+                          <dd className="text-right text-ink-2">{selectedCoil.supplier}</dd>
+                        </div>
+                      </dl>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setIsAllocateOpen(true)}
+                        >
+                          Allocate
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleQuickReceiveCoil(selectedCoil, 300)}
                         >
                           +300 m
-                        </button>
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        /* Accessories Table View */
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider">
-              <tr>
-                <th scope="col" className="px-4 py-3">Accessory Item & Category</th>
-                <th scope="col" className="px-4 py-3">NZBC Specification & Standard</th>
-                <th scope="col" className="px-4 py-3 text-right">On Hand</th>
-                <th scope="col" className="px-4 py-3 text-right">Min Threshold</th>
-                <th scope="col" className="px-4 py-3 text-right">Unit Cost</th>
-                <th scope="col" className="px-4 py-3 text-right">Restock</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+                    </div>
+                </aside>
+                ) : null}
+              </div>
+            </>
+          )
+        ) : filteredAccessories.length === 0 ? (
+          <div className="p-3">
+            <EmptyState
+              icon={<Package className="h-5 w-5" aria-hidden="true" />}
+              title={
+                accessories.length === 0
+                  ? 'No clips, underlay or fixings yet.'
+                  : 'No stock items match this search.'
+              }
+              description={
+                accessories.length === 0
+                  ? 'Stock lines appear here with on-hand quantities, minimum thresholds and unit cost.'
+                  : 'Clear the search to see every accessory in stock.'
+              }
+              action={
+                accessories.length > 0 ? (
+                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                    Clear search
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <>
+            {/* Phone accessory list */}
+            <div className="divide-y divide-line md:hidden">
               {filteredAccessories.map((acc) => {
                 const isLow = acc.quantityOnHand <= acc.minStockLevel;
                 return (
-                  <tr key={acc.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{acc.name}</div>
-                      <div className="text-[11px] text-slate-500">{acc.category}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 max-w-xs">
-                      {acc.specification}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold">
-                      <span className={isLow ? 'text-amber-700' : 'text-slate-900'}>
-                        {acc.quantityOnHand} {acc.unit}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-500">
-                      {acc.minStockLevel} {acc.unit}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-900">
-                      {formatNZD(acc.unitCostNZD)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => handleRestockAccessory(acc, 10)}
-                        className="px-2 py-1 text-[11px] font-medium text-slate-800 bg-slate-100 rounded hover:bg-slate-200 transition-colors"
-                      >
-                        +10 Units
-                      </button>
-                    </td>
-                  </tr>
+                  <div key={acc.id} className="space-y-2 px-3 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-ink">{acc.name}</div>
+                        <div className="text-xs text-muted">{acc.category}</div>
+                      </div>
+                      {isLow ? <StatusChip tone="due">Low stock</StatusChip> : null}
+                    </div>
+                    <p className="text-xs leading-4 text-ink-2">{acc.specification}</p>
+                    <div className="grid grid-cols-3 gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-xs">
+                      <div>
+                        <div className="text-[11px] text-muted">On hand</div>
+                        <div
+                          className={`font-mono font-semibold tabular-nums ${
+                            isLow ? 'text-warning' : 'text-ink'
+                          }`}
+                        >
+                          {acc.quantityOnHand} {acc.unit}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-muted">Min</div>
+                        <div className="font-mono tabular-nums text-ink-2">
+                          {acc.minStockLevel} {acc.unit}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-muted">Unit cost</div>
+                        <div className="font-mono tabular-nums text-ink">
+                          {formatNZD(acc.unitCostNZD)}
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      fullWidth
+                      onClick={() => handleRestockAccessory(acc, 10)}
+                    >
+                      +10 Units
+                    </Button>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Allocate Coil Modal */}
-      {isAllocateOpen && selectedCoil && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Allocate Coil to Architectural Project</h3>
-            <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs space-y-1">
-              <div><strong className="text-slate-900">Coil ID:</strong> {selectedCoil.coilNumber}</div>
-              <div><strong className="text-slate-900">Material:</strong> {selectedCoil.material} ({selectedCoil.colorName})</div>
-              <div><strong className="text-slate-900">Available:</strong> {selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres} m</div>
             </div>
 
-            <form onSubmit={handleAllocateSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Select Project</label>
-                <select
-                  value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded text-slate-900"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.projectNumber} · {p.title} ({p.roofAreaM2} m²)
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {/* Desktop accessories table */}
+            <div className="hidden md:block">
+              <TableFrame className="rounded-none border-0">
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Accessory item &amp; category</Th>
+                      <Th>NZBC specification &amp; standard</Th>
+                      <Th align="right">On hand</Th>
+                      <Th align="right">Min threshold</Th>
+                      <Th align="right">Unit cost</Th>
+                      <Th align="right">Restock</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAccessories.map((acc) => {
+                      const isLow = acc.quantityOnHand <= acc.minStockLevel;
+                      return (
+                        <tr key={acc.id} className="hover:bg-raised/70">
+                          <Td>
+                            <div className="font-semibold text-ink">{acc.name}</div>
+                            <div className="text-[11px] text-muted">{acc.category}</div>
+                          </Td>
+                          <Td className="max-w-xs text-ink-2">{acc.specification}</Td>
+                          <Td align="right">
+                            <span
+                              className={`font-mono font-semibold tabular-nums ${
+                                isLow ? 'text-warning' : 'text-ink'
+                              }`}
+                            >
+                              {acc.quantityOnHand} {acc.unit}
+                            </span>
+                            {isLow ? (
+                              <span className="block text-[11px] font-semibold text-warning">
+                                Low stock
+                              </span>
+                            ) : null}
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums text-muted">
+                            {acc.minStockLevel} {acc.unit}
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums text-ink">
+                            {formatNZD(acc.unitCostNZD)}
+                          </Td>
+                          <Td align="right">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleRestockAccessory(acc, 10)}
+                            >
+                              +10 Units
+                            </Button>
+                          </Td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </TableFrame>
+            </div>
+          </>
+        )}
+      </Card>
 
+      {/* Allocate Coil Modal */}
+      <Modal
+        open={isAllocateOpen && Boolean(selectedCoil)}
+        onClose={() => setIsAllocateOpen(false)}
+        title="Allocate Coil to Architectural Project"
+        description="Reserve coil length for a job. Stock numbers update immediately."
+        icon={<Layers className="h-4 w-4 text-cobalt" aria-hidden="true" />}
+        size="md"
+      >
+        {selectedCoil ? (
+          <form onSubmit={handleAllocateSubmit} className="space-y-3">
+            <div className="space-y-1 rounded-md border border-line bg-raised p-3 text-xs">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Linear Metres to Allocate</label>
-                <input
-                  type="number"
-                  min="1"
-                  max={selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres}
-                  value={allocateMetres}
-                  onChange={(e) => setAllocateMetres(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded font-mono text-slate-900"
-                />
+                <span className="font-semibold text-ink">Coil ID:</span>{' '}
+                <span className="font-mono text-ink-2">{selectedCoil.coilNumber}</span>
               </div>
+              <div>
+                <span className="font-semibold text-ink">Material:</span>{' '}
+                <span className="text-ink-2">
+                  {selectedCoil.material} ({selectedCoil.colorName})
+                </span>
+              </div>
+              <div>
+                <span className="font-semibold text-ink">Available:</span>{' '}
+                <span className="font-mono tabular-nums text-ink">
+                  {formatMetres(
+                    selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres
+                  )}
+                </span>
+              </div>
+            </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAllocateOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded"
-                >
-                  Confirm Allocation
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <Field label="Select Project" htmlFor="allocate-coil-project">
+              <Select
+                id="allocate-coil-project"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.projectNumber} · {p.title} ({p.roofAreaM2} m²)
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Linear Metres to Allocate" htmlFor="allocate-coil-metres">
+              <Input
+                id="allocate-coil-metres"
+                type="number"
+                min="1"
+                max={selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres}
+                value={allocateMetres}
+                onChange={(e) => setAllocateMetres(Number(e.target.value))}
+                className="font-mono"
+              />
+            </Field>
+
+            <ModalFooter>
+              <Button variant="secondary" onClick={() => setIsAllocateOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Confirm Allocation</Button>
+            </ModalFooter>
+          </form>
+        ) : null}
+      </Modal>
 
       {/* Receive New Coil Modal */}
-      {isNewCoilOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Receive New Coil Delivery</h3>
-            <form onSubmit={handleCreateCoilSubmit} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Coil Serial Number</label>
-                  <input
-                    type="text"
-                    required
-                    value={newCoilForm.coilNumber}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, coilNumber: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Metal / Brand</label>
-                  <select
-                    value={newCoilForm.material}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, material: e.target.value as any })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                  >
-                    <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">Kiwicolour® Vitor+ PVDF (The Roofing Store)</option>
-                    <option value="Kiwicolour® Zenex+ Extreme Coastal">Kiwicolour® Zenex+ Extreme Coastal</option>
-                    <option value="UniCote® Lux Architectural Pattern">UniCote® Lux Architectural Pattern</option>
-                    <option value="The Roofing Store MagnaFlow®">The Roofing Store MagnaFlow®</option>
-                    <option value="Architectural Copper (0.6mm)">Architectural Copper (0.6mm)</option>
-                    <option value="Terne-Coated Stainless Steel">Terne-Coated Stainless Steel</option>
-                    <option value="VMZinc® Anthra-Zinc">VMZinc® Anthra-Zinc</option>
-                    <option value="Weathering Steel (CORTEN)">Weathering Steel (CORTEN)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Color Name</label>
-                  <input
-                    type="text"
-                    value={newCoilForm.colorName}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, colorName: e.target.value })}
-                    placeholder="e.g. FlaxPod (CB01)"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Slit Width (mm)</label>
-                  <input
-                    type="number"
-                    value={newCoilForm.slitWidthMm}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, slitWidthMm: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Linear Metres</label>
-                  <input
-                    type="number"
-                    value={newCoilForm.totalLinearMetres}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, totalLinearMetres: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-medium mb-1">Yard Location Bay</label>
-                  <input
-                    type="text"
-                    value={newCoilForm.locationBay}
-                    onChange={(e) => setNewCoilForm({ ...newCoilForm, locationBay: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setIsNewCoilOpen(false)}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 font-semibold text-white bg-slate-900 rounded"
-                >
-                  Register Coil in Inventory
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={isNewCoilOpen}
+        onClose={() => setIsNewCoilOpen(false)}
+        title="Receive New Coil Delivery"
+        description="Register a coil so it can be allocated and counted as available stock."
+        icon={<ArrowDownToLine className="h-4 w-4 text-cobalt" aria-hidden="true" />}
+        size="lg"
+      >
+        <form onSubmit={handleCreateCoilSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Coil Serial Number" htmlFor="new-coil-number" required>
+              <Input
+                id="new-coil-number"
+                type="text"
+                required
+                value={newCoilForm.coilNumber}
+                onChange={(e) => setNewCoilForm({ ...newCoilForm, coilNumber: e.target.value })}
+                className="font-mono"
+              />
+            </Field>
+            <Field label="Metal / Brand" htmlFor="new-coil-material">
+              <Select
+                id="new-coil-material"
+                value={newCoilForm.material}
+                onChange={(e) =>
+                  setNewCoilForm({ ...newCoilForm, material: e.target.value as any })
+                }
+              >
+                <option value="Kiwicolour® Vitor+ PVDF (The Roofing Store)">
+                  Kiwicolour® Vitor+ PVDF (The Roofing Store)
+                </option>
+                <option value="Kiwicolour® Zenex+ Extreme Coastal">
+                  Kiwicolour® Zenex+ Extreme Coastal
+                </option>
+                <option value="UniCote® Lux Architectural Pattern">
+                  UniCote® Lux Architectural Pattern
+                </option>
+                <option value="The Roofing Store MagnaFlow®">
+                  The Roofing Store MagnaFlow®
+                </option>
+                <option value="Architectural Copper (0.6mm)">
+                  Architectural Copper (0.6mm)
+                </option>
+                <option value="Terne-Coated Stainless Steel">
+                  Terne-Coated Stainless Steel
+                </option>
+                <option value="VMZinc® Anthra-Zinc">VMZinc® Anthra-Zinc</option>
+                <option value="Weathering Steel (CORTEN)">Weathering Steel (CORTEN)</option>
+              </Select>
+            </Field>
+            <Field label="Color Name" htmlFor="new-coil-color">
+              <Input
+                id="new-coil-color"
+                type="text"
+                value={newCoilForm.colorName}
+                onChange={(e) => setNewCoilForm({ ...newCoilForm, colorName: e.target.value })}
+                placeholder="e.g. FlaxPod (CB01)"
+              />
+            </Field>
+            <Field label="Slit Width (mm)" htmlFor="new-coil-slit">
+              <Input
+                id="new-coil-slit"
+                type="number"
+                value={newCoilForm.slitWidthMm}
+                onChange={(e) =>
+                  setNewCoilForm({ ...newCoilForm, slitWidthMm: Number(e.target.value) })
+                }
+                className="font-mono"
+              />
+            </Field>
+            <Field label="Linear Metres" htmlFor="new-coil-length">
+              <Input
+                id="new-coil-length"
+                type="number"
+                value={newCoilForm.totalLinearMetres}
+                onChange={(e) =>
+                  setNewCoilForm({ ...newCoilForm, totalLinearMetres: Number(e.target.value) })
+                }
+                className="font-mono"
+              />
+            </Field>
+            <Field label="Yard Location Bay" htmlFor="new-coil-bay">
+              <Input
+                id="new-coil-bay"
+                type="text"
+                value={newCoilForm.locationBay}
+                onChange={(e) => setNewCoilForm({ ...newCoilForm, locationBay: e.target.value })}
+              />
+            </Field>
           </div>
-        </div>
-      )}
+
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setIsNewCoilOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Register Coil in Inventory</Button>
+          </ModalFooter>
+        </form>
+      </Modal>
     </div>
   );
 };

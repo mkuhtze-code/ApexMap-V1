@@ -31,6 +31,7 @@ import {
   UserPreferences
 } from '../lib/userPreferences';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { Button, PageHeader } from '../ui/primitives';
 import { resolveAuthority } from '../lib/teamAuthority';
 
 interface AccountPageProps {
@@ -149,72 +150,63 @@ export const AccountPage: React.FC<AccountPageProps> = ({
     : 'Active local workspace session';
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Account &amp; Preferences
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Personal identity, connected Google workspace services, session security, and CAD defaults.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          {onOpenSettings && (
-            <button
+    <div
+      className="mx-auto max-w-5xl space-y-4 pb-8 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_summary]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_textarea]:min-w-11"
+      data-testid="account-page"
+    >
+      {/* One header bar per screen */}
+      <PageHeader
+        title="Account & Preferences"
+        description="Personal identity, connected Google workspace services, session security, and CAD defaults."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenSettings && (
+              <Button type="button" variant="secondary" size="sm" onClick={onOpenSettings}>
+                <Settings className="h-4 w-4" />
+                <span>Settings</span>
+              </Button>
+            )}
+            {canManageUsers(activeRole) && onOpenAdminUsers && (
+              <Button type="button" variant="secondary" size="sm" onClick={onOpenAdminUsers}>
+                <Users className="h-4 w-4" />
+                <span>Manage Users</span>
+              </Button>
+            )}
+            <Button
               type="button"
-              onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                signOutAll();
+              }}
             >
-              <Settings className="w-3.5 h-3.5 text-slate-500" />
-              <span>Settings</span>
-            </button>
-          )}
-          {canManageUsers(activeRole) && onOpenAdminUsers && (
-            <button
-              type="button"
-              onClick={onOpenAdminUsers}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Users className="w-3.5 h-3.5 text-slate-500" />
-              <span>Manage Users</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              signOutAll();
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <LogOut className="w-3.5 h-3.5 text-slate-600" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out</span>
+            </Button>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Profile + Auth */}
         <div className="lg:col-span-7 space-y-6">
           {/* Profile Details */}
-          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
+          <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 space-y-5">
             <div className="flex items-center gap-3.5">
               {avatarSrc ? (
                 <img
                   src={avatarSrc}
                   alt={displayName}
-                  className="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0"
+                  className="w-12 h-12 rounded-full object-cover border border-line shrink-0"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                <div className="w-12 h-12 rounded-full bg-cobalt text-white flex items-center justify-center font-bold text-sm shrink-0">
                   {initials}
                 </div>
               )}
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-slate-900 truncate">{displayName}</h2>
-                <p className="text-xs text-slate-500 truncate">
+                <h2 className="text-base font-bold text-ink truncate">{displayName}</h2>
+                <p className="text-xs text-muted truncate">
                   {email} · {ROLE_LABELS[activeRole]}
                 </p>
               </div>
@@ -223,7 +215,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-ink-2 mb-1">
                     Full Name
                   </label>
                   <input
@@ -231,11 +223,11 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Your full name"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 focus:border-slate-900 rounded-lg text-slate-900 focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-surface border border-line focus:border-line rounded-lg text-ink focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-ink-2 mb-1">
                     Phone Number
                   </label>
                   <input
@@ -243,22 +235,22 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     value={prefs.phone}
                     onChange={(e) => setPrefs((prev) => ({ ...prev, phone: e.target.value }))}
                     placeholder="+64 21 000 0000"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 focus:border-slate-900 rounded-lg text-slate-900 focus:outline-none"
+                    className="w-full px-3 py-2 text-xs bg-surface border border-line focus:border-line rounded-lg text-ink focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-ink-2 mb-1">
                   Account Email
                 </label>
                 <input
                   type="email"
                   value={email}
                   readOnly
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed"
+                  className="w-full px-3 py-2 text-xs bg-raised border border-line rounded-lg text-muted cursor-not-allowed"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-xs text-muted mt-1">
                   Email identity is managed by your workspace authentication provider.
                 </p>
               </div>
@@ -267,8 +259,8 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                 <div className="text-xs">
                   {profileNotice && (
                     <span
-                      className={`inline-flex items-center gap-1 font-medium ${
-                        profileNotice.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                      role="status" className={`inline-flex items-center gap-1 font-medium ${
+                        profileNotice.type === 'ok' ? 'text-success' : 'text-danger'
                       }`}
                     >
                       {profileNotice.type === 'ok' && <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -276,31 +268,33 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     </span>
                   )}
                 </div>
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
+                  size="sm"
                   disabled={savingProfile}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="shrink-0"
                 >
                   {savingProfile ? 'Saving...' : 'Save Profile'}
-                </button>
+                </Button>
               </div>
             </form>
           </section>
 
           {/* Connected Workspace Auth & Google Drive */}
-          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-slate-600" />
-              <h2 className="text-sm font-bold text-slate-900">
+              <HardDrive className="w-4 h-4 text-ink-2" />
+              <h2 className="text-sm font-bold text-ink">
                 Authentication &amp; Google Drive
               </h2>
             </div>
 
-            <div className="divide-y divide-slate-100 text-xs">
+            <div className="divide-y divide-line text-xs">
               <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900">Workspace Database Sign-In</div>
-                  <div className="text-slate-500 mt-0.5">
+                  <div className="font-semibold text-ink">Workspace Database Sign-In</div>
+                  <div className="text-muted mt-0.5">
                     {supabaseConfigured
                       ? supabaseUser
                         ? `Signed in · ${supabaseUser.email}`
@@ -318,12 +312,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       }
                       connectSupabaseGoogle();
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Sign in
                   </button>
                 ) : (
-                  <span className="text-[11px] font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+                  <span className="text-xs font-semibold text-success whitespace-nowrap shrink-0">
                     {supabaseUser ? 'Connected' : 'Local Preview'}
                   </span>
                 )}
@@ -331,14 +325,14 @@ export const AccountPage: React.FC<AccountPageProps> = ({
 
               <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900">Google Drive Job Folders</div>
-                  <div className="text-slate-500 mt-0.5">
+                  <div className="font-semibold text-ink">Google Drive Job Folders</div>
+                  <div className="text-muted mt-0.5">
                     {driveConnected && !needsDriveAuth
                       ? `Connected · ${googleUser?.email || googleUser?.displayName || 'Authorized session'}`
                       : 'Connect Google Drive to sync job folders, quotes, and shop packs.'}
                   </div>
                   {driveAuthError && (
-                    <div className="text-[11px] text-rose-600 mt-1">{driveAuthError}</div>
+                    <div className="text-xs text-danger mt-1">{driveAuthError}</div>
                   )}
                 </div>
 
@@ -348,7 +342,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     onClick={() => {
                       disconnectGoogleDrive();
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-sunken hover:bg-sunken text-ink-2 font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Disconnect Drive
                   </button>
@@ -367,20 +361,20 @@ export const AccountPage: React.FC<AccountPageProps> = ({
           </section>
 
           {/* Preferences */}
-          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-slate-600" />
-                <h2 className="text-sm font-bold text-slate-900">Workspace &amp; CAD Defaults</h2>
+                <Sliders className="w-4 h-4 text-ink-2" />
+                <h2 className="text-sm font-bold text-ink">Workspace &amp; CAD Defaults</h2>
               </div>
               {prefsNotice && (
-                <span className="text-[11px] font-medium text-emerald-700">{prefsNotice}</span>
+                <span className="text-xs font-medium text-success">{prefsNotice}</span>
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-ink-2 mb-1">
                   Interface Density
                 </label>
                 <select
@@ -391,7 +385,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       e.target.value === 'compact' ? 'compact' : 'comfortable'
                     )
                   }
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 cursor-pointer"
+                  className="w-full px-3 py-2 text-xs bg-surface border border-line rounded-lg text-ink cursor-pointer"
                 >
                   <option value="comfortable">Comfortable</option>
                   <option value="compact">Compact</option>
@@ -399,7 +393,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-ink-2 mb-1">
                   Default Roof Pitch (°)
                 </label>
                 <input
@@ -414,12 +408,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       handlePrefChange('defaultPitchDeg', num);
                     }
                   }}
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg text-slate-900"
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-surface border border-line rounded-lg text-ink"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-ink-2 mb-1">
                   Pitch Display Units
                 </label>
                 <select
@@ -430,7 +424,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                       e.target.value === 'slope_ratio' ? 'slope_ratio' : 'deg'
                     )
                   }
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 cursor-pointer"
+                  className="w-full px-3 py-2 text-xs bg-surface border border-line rounded-lg text-ink cursor-pointer"
                 >
                   <option value="deg">Degrees (°)</option>
                   <option value="slope_ratio">Slope Ratio (1:N)</option>
@@ -438,35 +432,35 @@ export const AccountPage: React.FC<AccountPageProps> = ({
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 space-y-2.5 text-xs">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="pt-2 border-t border-line space-y-2.5 text-xs">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Notification Alerts
               </div>
               <label className="flex items-center justify-between gap-3 py-1 cursor-pointer">
-                <span className="text-slate-700">Approval queue &amp; QA sign-off alerts</span>
+                <span className="text-ink-2">Approval queue &amp; QA sign-off alerts</span>
                 <input
                   type="checkbox"
                   checked={prefs.emailApprovalAlerts}
                   onChange={(e) => handlePrefChange('emailApprovalAlerts', e.target.checked)}
-                  className="w-4 h-4 accent-sky-700 rounded cursor-pointer"
+                  className="w-4 h-4 accent-cobalt rounded cursor-pointer"
                 />
               </label>
               <label className="flex items-center justify-between gap-3 py-1 cursor-pointer">
-                <span className="text-slate-700">Field site-visit photo &amp; log updates</span>
+                <span className="text-ink-2">Field site-visit photo &amp; log updates</span>
                 <input
                   type="checkbox"
                   checked={prefs.siteUpdateAlerts}
                   onChange={(e) => handlePrefChange('siteUpdateAlerts', e.target.checked)}
-                  className="w-4 h-4 accent-sky-700 rounded cursor-pointer"
+                  className="w-4 h-4 accent-cobalt rounded cursor-pointer"
                 />
               </label>
               <label className="flex items-center justify-between gap-3 py-1 cursor-pointer">
-                <span className="text-slate-700">Flashing workshop cut-list notifications</span>
+                <span className="text-ink-2">Flashing workshop cut-list notifications</span>
                 <input
                   type="checkbox"
                   checked={prefs.flashingWorkshopAlerts}
                   onChange={(e) => handlePrefChange('flashingWorkshopAlerts', e.target.checked)}
-                  className="w-4 h-4 accent-sky-700 rounded cursor-pointer"
+                  className="w-4 h-4 accent-cobalt rounded cursor-pointer"
                 />
               </label>
             </div>
@@ -475,15 +469,15 @@ export const AccountPage: React.FC<AccountPageProps> = ({
 
         {/* Right Column: Role & Session Info */}
         <div className="lg:col-span-5 space-y-6">
-          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-slate-600" />
-              <h2 className="text-sm font-bold text-slate-900">Active Role &amp; Permissions</h2>
+              <Shield className="w-4 h-4 text-ink-2" />
+              <h2 className="text-sm font-bold text-ink">Active Role &amp; Permissions</h2>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1">
-              <div className="text-xs font-bold text-slate-900">{ROLE_LABELS[activeRole]}</div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+            <div className="p-3.5 rounded-lg bg-raised border border-line space-y-1">
+              <div className="text-xs font-bold text-ink">{ROLE_LABELS[activeRole]}</div>
+              <p className="text-xs text-ink-2 leading-relaxed">
                 {ROLE_DESCRIPTIONS[activeRole]}
               </p>
             </div>
@@ -491,12 +485,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             <div className="space-y-2 text-xs">
               {capabilities.map((cap) => (
                 <div key={cap.label} className="flex items-center justify-between py-1">
-                  <span className={cap.enabled ? 'text-slate-800 font-medium' : 'text-slate-400'}>
+                  <span className={cap.enabled ? 'text-ink font-medium' : 'text-muted'}>
                     {cap.label}
                   </span>
                   <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      cap.enabled ? 'text-emerald-700' : 'text-slate-400'
+                    className={`font-mono text-xs font-semibold ${
+                      cap.enabled ? 'text-success' : 'text-muted'
                     }`}
                   >
                     {cap.enabled ? 'Allowed' : 'Restricted'}
@@ -506,15 +500,15 @@ export const AccountPage: React.FC<AccountPageProps> = ({
             </div>
 
             {isLocalFallbackMode && (
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-3 border-t border-line space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-muted">
                   Local Preview · Role Switcher
                 </label>
                 <select
                   aria-label="Preview role"
                   value={activeRole}
                   onChange={(e) => setDemoRole(e.target.value as AppRoleName)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 cursor-pointer"
+                  className="w-full px-3 py-2 text-xs font-medium bg-surface border border-line rounded-lg text-ink cursor-pointer"
                 >
                   {ASSIGNABLE_ROLES.map((roleKey) => (
                     <option key={roleKey} value={roleKey}>
@@ -522,23 +516,23 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-muted">
                   Available only in local preview mode to test role-gated navigation and approval gates.
                 </p>
               </div>
             )}
           </section>
 
-          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-3">
+          <section className="bg-surface border border-line rounded-lg p-5 sm:p-6 space-y-3">
             <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-slate-600" />
-              <h2 className="text-sm font-bold text-slate-900">Session &amp; Security</h2>
+              <KeyRound className="w-4 h-4 text-ink-2" />
+              <h2 className="text-sm font-bold text-ink">Session &amp; Security</h2>
             </div>
 
-            <dl className="divide-y divide-slate-100 text-xs">
+            <dl className="divide-y divide-line text-xs">
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Auth Provider</dt>
-                <dd className="font-medium text-slate-900 text-right">
+                <dt className="text-muted">Auth Provider</dt>
+                <dd className="font-medium text-ink text-right">
                   {supabaseUser
                     ? supabaseUser.app_metadata?.provider === 'google'
                       ? 'Google / Supabase Auth'
@@ -547,20 +541,20 @@ export const AccountPage: React.FC<AccountPageProps> = ({
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Account ID</dt>
-                <dd className="font-mono text-[11px] text-slate-700 truncate max-w-[190px]">
+                <dt className="text-muted">Account ID</dt>
+                <dd className="font-mono text-xs text-ink-2 truncate max-w-[190px]">
                   {userId}
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Account Status</dt>
-                <dd className="font-semibold text-emerald-700">
+                <dt className="text-muted">Account Status</dt>
+                <dd className="font-semibold text-success">
                   {profile?.is_active !== false ? 'Active' : 'Inactive'}
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Last Sign-In</dt>
-                <dd className="font-mono text-[11px] text-slate-700 tabular-nums text-right">
+                <dt className="text-muted">Last Sign-In</dt>
+                <dd className="font-mono text-xs text-ink-2 tabular-nums text-right">
                   {lastSignInText}
                 </dd>
               </div>

@@ -15,6 +15,7 @@ import { FlashingDrawingsPage } from './FlashingDrawingsPage';
 import { InventoryManager } from './InventoryManager';
 import { EmailAutomations } from './EmailAutomations';
 import { WallProfileLibraryManager } from './exactroofing/WallProfileLibraryManager';
+import { PageHeader, Tabs } from '../ui/primitives';
 
 export type LibrarySubTab =
   | 'catalogue'
@@ -86,50 +87,38 @@ export const LibraryHub: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            {onBackToJob && (
-              <button
-                type="button"
-                onClick={onBackToJob}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 mb-1 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Job</span>
-              </button>
-            )}
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Library &amp; Setup
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Master pricing rates, suppliers and profiles, flashing library, coil stock, and client email templates.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto">
-          {SECTIONS.map((item) => {
+    <div
+      className="mx-auto max-w-6xl space-y-4 pb-16 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_summary]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_textarea]:min-w-11 sm:pb-8"
+      data-testid="library-hub"
+    >
+      <div className="space-y-3">
+        {onBackToJob && (
+          <button
+            type="button"
+            onClick={onBackToJob}
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink md:min-h-0 cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back to Job</span>
+          </button>
+        )}
+        <PageHeader
+          title="Library & Setup"
+          description="Master pricing rates, suppliers and profiles, flashing library, coil stock, and client email templates."
+        />
+        <Tabs
+          label="Library sections"
+          value={section}
+          onChange={(id) => handleSelect(id as LibrarySubTab)}
+          items={SECTIONS.map((item) => {
             const Icon = item.icon;
-            const active = section === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleSelect(item.key)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-slate-900' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
-              </button>
-            );
+            return {
+              id: item.key,
+              label: item.label,
+              icon: <Icon className="h-4 w-4" />
+            };
           })}
-        </div>
+        />
       </div>
 
       {section === 'catalogue' && (

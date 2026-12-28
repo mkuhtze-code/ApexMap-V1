@@ -62,6 +62,7 @@ import {
   UserPreferences
 } from '../lib/userPreferences';
 import { ROUNDING_MODE_LABELS, RoundingMode } from '../lib/commercial';
+import { Button, Card } from '../ui/primitives';
 import { SettingsHome } from './settings/SettingsHome';
 import { BusinessDetailsSection } from './settings/BusinessDetailsSection';
 import { FlashingDrawingsPage } from './FlashingDrawingsPage';
@@ -409,8 +410,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   if (!canView) {
     return (
       <div className="max-w-2xl mx-auto py-12">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-          <div className="flex items-center gap-2 text-amber-700 font-semibold text-sm">
+        <div className="bg-surface border border-line rounded-lg p-6 space-y-3">
+          <div className="flex items-center gap-2 text-warning font-semibold text-sm">
             <ShieldAlert className="w-4 h-4" />
             <span>Settings are available to staff operators only.</span>
           </div>
@@ -418,7 +419,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               type="button"
               onClick={onReturnToJobs}
-              className="px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+              className="px-3 py-2 rounded-lg bg-cobalt text-white text-xs font-semibold cursor-pointer"
             >
               Back to Workspace
             </button>
@@ -718,67 +719,71 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const enabledDeliveryMethods = draftCompany.delivery.methods.filter((m) => m.enabled);
 
   return (
-    <div className="max-w-6xl mx-auto pb-16 sm:pb-8 space-y-4">
-      {/* Slim Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <div
+      className="mx-auto max-w-6xl space-y-4 pb-16 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_summary]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_textarea]:min-w-11 sm:pb-8"
+      data-testid="settings-page"
+    >
+      {/* One header bar per screen */}
+      <Card className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
           {mobileView === 'detail' && (
-            <button
-              type="button"
-              onClick={() => setMobileView('menu')}
-              className="min-h-[44px] px-2.5 -ml-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>All settings</span>
-            </button>
+            <div className="shrink-0 md:hidden">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setMobileView('menu')}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>All settings</span>
+              </Button>
+            </div>
           )}
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
+            <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">
               {mobileView === 'menu' ? 'Settings' : currentSectionMeta.label}
             </h1>
-            <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted">
               <span>{ROLE_LABELS[activeRole]}</span>
-              <span className="text-slate-300">·</span>
+              <span aria-hidden="true">·</span>
               <span>{companySource === 'supabase' ? 'Synced workspace config' : 'Local workspace config'}</span>
               {isDirty && (
                 <>
-                  <span className="text-slate-300">·</span>
-                  <span className="text-amber-700 font-semibold">Unsaved changes</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-warning">Unsaved changes</span>
                 </>
               )}
             </div>
           </div>
         </div>
 
-        <div className="hidden md:flex items-center gap-2 shrink-0">
+        <div className="hidden shrink-0 items-center gap-2 md:flex">
           {saveNotice && (
             <span
+              role="status"
               className={`text-xs font-medium ${
-                saveNotice.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                saveNotice.type === 'ok' ? 'text-success' : 'text-danger'
               }`}
             >
               {saveNotice.text}
             </span>
           )}
-          <button
-            type="button"
-            onClick={handleResetActiveSection}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+          <Button type="button" variant="secondary" size="sm" onClick={handleResetActiveSection}>
+            <RotateCcw className="h-4 w-4" />
             <span>Reset section</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="sm"
             onClick={handleSave}
             disabled={!isDirty || saving || (companyDirty && !companyValidation.ok)}
-            className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="h-4 w-4" />
             <span>{saving ? 'Saving...' : 'Save changes'}</span>
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {mobileView === 'menu' ? (
         <SettingsHome
@@ -795,7 +800,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {/* Left Navigation (Always visible md+; Mobile visible when mobileView === 'menu') */}
         <nav
           aria-label="Settings sections"
-          className="hidden md:block bg-white border border-slate-200 rounded-xl p-1.5 space-y-0.5"
+          className="hidden space-y-0.5 rounded-lg border border-line bg-surface p-1.5 md:block"
         >
           {visibleSections.map((sec) => {
             const Icon = sec.icon;
@@ -807,19 +812,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onClick={() => handleSelectSection(sec.id)}
                 className={`w-full min-h-[48px] md:min-h-[40px] px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                   active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-cobalt text-white'
+                    : 'text-ink-2 hover:bg-sunken hover:text-ink'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${active ? 'text-sky-400' : 'text-slate-400'}`}
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-muted'}`}
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{sec.label}</div>
                     <div
-                      className={`text-[11px] truncate tabular-nums ${
-                        active ? 'text-slate-300' : 'text-slate-400'
+                      className={`truncate text-xs tabular-nums ${
+                        active ? 'text-white/80' : 'text-muted'
                       }`}
                     >
                       {sectionSummary(sec.id)}
@@ -827,8 +832,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </div>
                 <ChevronRight
-                  className={`w-4 h-4 md:hidden shrink-0 ${
-                    active ? 'text-slate-300' : 'text-slate-400'
+                  className={`h-4 w-4 shrink-0 md:hidden ${
+                    active ? 'text-white/80' : 'text-muted'
                   }`}
                 />
               </button>
@@ -836,20 +841,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           })}
 
           {!isAdmin && (
-            <div className="px-3 py-2.5 mt-1 border-t border-slate-100 text-[11px] text-slate-500">
+            <div className="px-3 py-2.5 mt-1 border-t border-line text-xs text-muted">
               Company defaults are managed by Admin users.
             </div>
           )}
 
           {isAdmin && onOpenUsersAdmin && (
-            <div className="pt-1.5 mt-1.5 border-t border-slate-100 space-y-0.5">
+            <div className="pt-1.5 mt-1.5 border-t border-line space-y-0.5">
               <button
                 type="button"
                 onClick={onOpenUsersAdmin}
-                className="w-full min-h-[44px] md:min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-between cursor-pointer"
+                className="w-full min-h-[44px] md:min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium text-ink-2 hover:text-ink hover:bg-sunken flex items-center justify-between cursor-pointer"
               >
                 <span>Team</span>
-                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-muted" />
               </button>
             </div>
           )}
@@ -859,43 +864,46 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <section
           className={`${
             mobileView === 'detail' ? 'block' : 'hidden md:block'
-          } bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5 text-xs`}
+          } rounded-lg border border-line bg-surface p-4 text-xs sm:p-5 space-y-5`}
+          data-testid="settings-detail"
         >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-            <h2 className="text-sm font-bold text-slate-900">{currentSectionMeta.label}</h2>
-            <button
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+            <h2 className="text-sm font-bold text-ink">{currentSectionMeta.label}</h2>
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={handleResetActiveSection}
-              className="md:hidden min-h-[36px] px-2.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="md:hidden"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="h-4 w-4" />
               <span>Reset</span>
-            </button>
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg bg-raised border border-line p-2.5">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">What it changes</div>
-              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">What it changes</div>
+              <div className="text-xs text-ink-2 leading-snug mt-0.5">
                 {SECTION_FACTS[activeSection].changes}
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Default</div>
-              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">Default</div>
+              <div className="text-xs text-ink-2 leading-snug mt-0.5">
                 {SECTION_FACTS[activeSection].fallback}
               </div>
             </div>
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Who can edit</div>
-              <div className="text-[11px] text-slate-700 leading-snug mt-0.5">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">Who can edit</div>
+              <div className="text-xs text-ink-2 leading-snug mt-0.5">
                 {SECTION_FACTS[activeSection].editor}
               </div>
             </div>
           </div>
 
           {companyDirty && !companyValidation.ok && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
+            <div className="p-3 rounded-lg bg-danger-tint border border-danger/30 text-danger space-y-1">
               {companyValidation.errors.map((err) => (
                 <div key={err}>{err}</div>
               ))}
@@ -924,16 +932,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Full Name</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Full Name</label>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-slate-800"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-line"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Phone</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Phone</label>
                   <input
                     type="tel"
                     value={draftPersonal.phone}
@@ -941,14 +949,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       setDraftPersonal((p) => ({ ...p, phone: e.target.value }))
                     }
                     placeholder="+64 21 000 0000"
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-800"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink font-mono tabular-nums focus:outline-none focus:border-line"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">UI Density</label>
+                  <label className="block font-semibold text-ink-2 mb-1">UI Density</label>
                   <select
                     value={draftPersonal.uiDensity}
                     onChange={(e) =>
@@ -957,14 +965,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         uiDensity: e.target.value === 'compact' ? 'compact' : 'comfortable'
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     <option value="comfortable">Comfortable</option>
                     <option value="compact">Compact</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Personal Default Pitch (°)
                   </label>
                   <input
@@ -982,11 +990,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }));
                       }
                     }}
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Pitch Units</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Pitch Units</label>
                   <select
                     value={draftPersonal.pitchUnit}
                     onChange={(e) =>
@@ -995,7 +1003,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         pitchUnit: e.target.value === 'slope_ratio' ? 'slope_ratio' : 'deg'
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     <option value="deg">Degrees (°)</option>
                     <option value="slope_ratio">Slope Ratio (1:N)</option>
@@ -1003,57 +1011,57 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Notifications
                 </div>
                 <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 py-1 cursor-pointer">
-                  <span className="text-slate-700">Approval queue &amp; QA sign-off alerts</span>
+                  <span className="text-ink-2">Approval queue &amp; QA sign-off alerts</span>
                   <input
                     type="checkbox"
                     checked={draftPersonal.emailApprovalAlerts}
                     onChange={(e) =>
                       setDraftPersonal((p) => ({ ...p, emailApprovalAlerts: e.target.checked }))
                     }
-                    className="w-4 h-4 accent-sky-700 cursor-pointer"
+                    className="w-4 h-4 accent-cobalt cursor-pointer"
                   />
                 </label>
                 <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 py-1 cursor-pointer">
-                  <span className="text-slate-700">Field site-visit photo &amp; log updates</span>
+                  <span className="text-ink-2">Field site-visit photo &amp; log updates</span>
                   <input
                     type="checkbox"
                     checked={draftPersonal.siteUpdateAlerts}
                     onChange={(e) =>
                       setDraftPersonal((p) => ({ ...p, siteUpdateAlerts: e.target.checked }))
                     }
-                    className="w-4 h-4 accent-sky-700 cursor-pointer"
+                    className="w-4 h-4 accent-cobalt cursor-pointer"
                   />
                 </label>
                 <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 py-1 cursor-pointer">
-                  <span className="text-slate-700">Flashing workshop cut-list alerts</span>
+                  <span className="text-ink-2">Flashing workshop cut-list alerts</span>
                   <input
                     type="checkbox"
                     checked={draftPersonal.flashingWorkshopAlerts}
                     onChange={(e) =>
                       setDraftPersonal((p) => ({ ...p, flashingWorkshopAlerts: e.target.checked }))
                     }
-                    className="w-4 h-4 accent-sky-700 cursor-pointer"
+                    className="w-4 h-4 accent-cobalt cursor-pointer"
                   />
                 </label>
               </div>
 
               {onOpenAccount && (
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                  <span className="text-slate-500">
+                <div className="pt-3 border-t border-line flex items-center justify-between gap-3">
+                  <span className="text-muted">
                     Google Drive folders, workspace session &amp; role info
                   </span>
                   <button
                     type="button"
                     onClick={onOpenAccount}
-                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line hover:bg-raised text-ink font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <span>Account &amp; Drive</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                    <ExternalLink className="w-3.5 h-3.5 text-muted" />
                   </button>
                 </div>
               )}
@@ -1063,13 +1071,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 2. COMPANY PROFILE */}
           {activeSection === 'company' && isAdmin && (
             <div className="space-y-5">
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+              <div className="p-2.5 rounded-lg bg-raised border border-line text-xs text-ink-2">
                 Trading name is edited once in Business details and used on every document.
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Workmanship Warranty (years)
                   </label>
                   <input
@@ -1086,11 +1094,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     LBP Supervisor Name
                   </label>
                   <input
@@ -1105,11 +1113,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">LBP Licence No.</label>
+                  <label className="block font-semibold text-ink-2 mb-1">LBP Licence No.</label>
                   <input
                     type="text"
                     value={draftCompany.companyProfile.lbpNumber}
@@ -1119,14 +1127,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         companyProfile: { ...c.companyProfile, lbpNumber: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 font-mono"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Default Region</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Default Region</label>
                   <select
                     value={draftCompany.companyProfile.defaultRegion}
                     onChange={(e) =>
@@ -1135,7 +1143,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         companyProfile: { ...c.companyProfile, defaultRegion: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     {draftCompany.companyProfile.regionsServed.map((r) => (
                       <option key={r} value={r}>
@@ -1145,7 +1153,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Wind Zone
                   </label>
                   <select
@@ -1159,7 +1167,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     {WIND_ZONES.map((z) => (
                       <option key={z} value={z}>
@@ -1169,7 +1177,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Exposure Zone
                   </label>
                   <select
@@ -1183,7 +1191,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     {EXPOSURE_ZONES.map((z) => (
                       <option key={z} value={z}>
@@ -1194,15 +1202,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Regions Served
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {draftCompany.companyProfile.regionsServed.map((region) => (
                     <span
                       key={region}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-medium"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sunken border border-line text-ink font-medium"
                     >
                       <span>{region}</span>
                       {draftCompany.companyProfile.regionsServed.length > 1 && (
@@ -1226,7 +1234,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               };
                             })
                           }
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          className="text-muted hover:text-danger cursor-pointer"
                           aria-label={`Remove ${region}`}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1241,7 +1249,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     value={newRegionText}
                     onChange={(e) => setNewRegionText(e.target.value)}
                     placeholder="Add NZ region (e.g. Hawkes Bay)"
-                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-slate-200 rounded-lg text-slate-900"
+                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-line rounded-lg text-ink"
                   />
                   <button
                     type="button"
@@ -1258,7 +1266,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }));
                       setNewRegionText('');
                     }}
-                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-raised hover:bg-sunken text-ink font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add</span>
@@ -1273,7 +1281,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Stage on New Job
                   </label>
                   <select
@@ -1287,7 +1295,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink cursor-pointer"
                   >
                     {STAGE_ORDER.map((stage) => (
                       <option key={stage} value={stage}>
@@ -1298,8 +1306,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Visible Board Columns
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1331,23 +1339,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                         className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer ${
                           checked
-                            ? 'bg-slate-900 text-white border-slate-900 font-semibold'
-                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                            ? 'bg-cobalt text-white border-line font-semibold'
+                            : 'bg-surface text-ink-2 border-line hover:bg-raised'
                         }`}
                       >
                         <span className="truncate">{STAGE_META[stage].shortLabel}</span>
-                        {checked && <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+                        {checked && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Job Types &amp; Categories
                 </div>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                <div className="divide-y divide-line border border-line rounded-lg">
                   {draftCompany.jobsPipeline.jobTypes.map((jt) => (
                     <div
                       key={jt.id}
@@ -1369,7 +1377,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             }))
                           }
                           aria-label={`Enable ${jt.label}`}
-                          className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0"
+                          className="w-4 h-4 accent-cobalt cursor-pointer shrink-0"
                         />
                         <input
                           type="text"
@@ -1385,7 +1393,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               }
                             }))
                           }
-                          className="min-w-0 flex-1 px-2.5 py-1.5 border border-slate-200 rounded-md text-slate-900"
+                          className="min-w-0 flex-1 px-2.5 py-1.5 border border-line rounded-md text-ink"
                         />
                       </div>
                       <div className="flex items-center gap-2">
@@ -1404,7 +1412,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               }
                             }))
                           }
-                          className="px-2.5 py-1.5 border border-slate-200 rounded-md bg-white text-slate-800 cursor-pointer"
+                          className="px-2.5 py-1.5 border border-line rounded-md bg-surface text-ink cursor-pointer"
                         >
                           {PROJECT_CATEGORIES.map((cat) => (
                             <option key={cat} value={cat}>
@@ -1412,7 +1420,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             </option>
                           ))}
                         </select>
-                        <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap">
+                        <label className="inline-flex items-center gap-1 text-xs text-ink-2 cursor-pointer whitespace-nowrap">
                           <input
                             type="checkbox"
                             checked={Boolean(jt.isReRoof)}
@@ -1429,7 +1437,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 }
                               }))
                             }
-                            className="accent-sky-700"
+                            className="accent-cobalt"
                           />
                           <span>Re-roof</span>
                         </label>
@@ -1443,7 +1451,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     value={newJobTypeLabel}
                     onChange={(e) => setNewJobTypeLabel(e.target.value)}
                     placeholder="Add custom job type (e.g. Heritage Zinc)"
-                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-slate-200 rounded-lg text-slate-900"
+                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-line rounded-lg text-ink"
                   />
                   <button
                     type="button"
@@ -1469,7 +1477,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }));
                       setNewJobTypeLabel('');
                     }}
-                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-raised hover:bg-sunken text-ink font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add</span>
@@ -1483,7 +1491,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {activeSection === 'schedule' && isAdmin && (
             <div className="space-y-5">
               <div>
-                <div className="font-semibold text-slate-700 mb-2">Working Week</div>
+                <div className="font-semibold text-ink-2 mb-2">Working Week</div>
                 <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
                   {WORKING_DAY_LABELS.map((d) => {
                     const enabled = draftCompany.schedule.workingDays[d.key];
@@ -1505,8 +1513,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                         className={`min-h-[44px] sm:min-h-[36px] rounded-lg border font-semibold cursor-pointer ${
                           enabled
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                            ? 'bg-cobalt text-white border-line'
+                            : 'bg-raised text-muted border-line hover:bg-sunken'
                         }`}
                       >
                         {d.shortLabel}
@@ -1518,7 +1526,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Day Start</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Day Start</label>
                   <input
                     type="time"
                     value={draftCompany.schedule.dayStart}
@@ -1528,11 +1536,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         schedule: { ...c.schedule, dayStart: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Day End</label>
+                  <label className="block font-semibold text-ink-2 mb-1">Day End</label>
                   <input
                     type="time"
                     value={draftCompany.schedule.dayEnd}
@@ -1542,11 +1550,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         schedule: { ...c.schedule, dayEnd: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Block (hrs)
                   </label>
                   <input
@@ -1564,11 +1572,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default View
                   </label>
                   <select
@@ -1582,7 +1590,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     <option value="week_grid">Week Grid</option>
                     <option value="crew_lanes">Crew Lanes</option>
@@ -1591,15 +1599,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Crew Labels
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {draftCompany.schedule.crewLabels.map((crew) => (
                     <span
                       key={crew}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-medium"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sunken border border-line text-ink font-medium"
                     >
                       <span>{crew}</span>
                       <button
@@ -1613,7 +1621,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             }
                           }))
                         }
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="text-muted hover:text-danger cursor-pointer"
                         aria-label={`Remove ${crew}`}
                       >
                         <Trash2 className="w-3 h-3" />
@@ -1627,7 +1635,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     value={newCrewText}
                     onChange={(e) => setNewCrewText(e.target.value)}
                     placeholder="Add crew label (e.g. Crew Charlie)"
-                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-slate-200 rounded-lg"
+                    className="flex-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 border border-line rounded-lg"
                   />
                   <button
                     type="button"
@@ -1643,7 +1651,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }));
                       setNewCrewText('');
                     }}
-                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-raised hover:bg-sunken font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add</span>
@@ -1651,11 +1659,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Schedule Event Types
                 </div>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                <div className="divide-y divide-line border border-line rounded-lg">
                   {draftCompany.schedule.eventTypes.map((et) => (
                     <div key={et.id} className="p-2.5 flex items-center gap-3">
                       <input
@@ -1672,7 +1680,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             }
                           }))
                         }
-                        className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0"
+                        className="w-4 h-4 accent-cobalt cursor-pointer shrink-0"
                       />
                       <input
                         type="text"
@@ -1688,9 +1696,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             }
                           }))
                         }
-                        className="flex-1 px-2.5 py-1 border border-slate-200 rounded-md"
+                        className="flex-1 px-2.5 py-1 border border-line rounded-md"
                       />
-                      <span className="font-mono text-[11px] text-slate-400 hidden sm:inline">
+                      <span className="font-mono text-xs text-muted hidden sm:inline">
                         {et.id}
                       </span>
                     </div>
@@ -1705,7 +1713,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Lead Time (days)
                   </label>
                   <input
@@ -1722,11 +1730,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Max Practical Run (m)
                   </label>
                   <input
@@ -1744,11 +1752,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Booking Offset (days)
                   </label>
                   <input
@@ -1765,13 +1773,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-ink-2 mb-1">
                   Workshop Location / Bay
                 </label>
                 <input
@@ -1783,12 +1791,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       rollForming: { ...c.rollForming, workshopLocation: e.target.value }
                     }))
                   }
-                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-ink-2 mb-1">
                   Coil Handling &amp; Tray Unload Notes Default
                 </label>
                 <textarea
@@ -1800,12 +1808,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       rollForming: { ...c.rollForming, coilHandlingNotesDefault: e.target.value }
                     }))
                   }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 border border-line rounded-lg"
                 />
               </div>
 
-              <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 pt-2 border-t border-slate-100 cursor-pointer">
-                <span className="text-slate-700 font-medium">
+              <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 pt-2 border-t border-line cursor-pointer">
+                <span className="text-ink-2 font-medium">
                   Require scheduled roll-forming date before dispatching order packs
                 </span>
                 <input
@@ -1820,7 +1828,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }
                     }))
                   }
-                  className="w-4 h-4 accent-sky-700 cursor-pointer"
+                  className="w-4 h-4 accent-cobalt cursor-pointer"
                 />
               </label>
             </div>
@@ -1831,7 +1839,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Delivery Method
                   </label>
                   <select
@@ -1842,7 +1850,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         delivery: { ...c.delivery, defaultMethodId: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     {enabledDeliveryMethods.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -1852,7 +1860,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Site Access Note
                   </label>
                   <input
@@ -1864,16 +1872,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         delivery: { ...c.delivery, defaultSiteAccessNote: e.target.value }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="pt-2 border-t border-line space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                   Delivery Methods &amp; Lead Times
                 </div>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                <div className="divide-y divide-line border border-line rounded-lg">
                   {draftCompany.delivery.methods.map((method) => (
                     <div key={method.id} className="p-3 space-y-2.5">
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2 justify-between">
@@ -1902,7 +1910,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               })
                             }
                             aria-label={`Enable ${method.label}`}
-                            className="w-4 h-4 accent-sky-700 cursor-pointer shrink-0"
+                            className="w-4 h-4 accent-cobalt cursor-pointer shrink-0"
                           />
                           <input
                             type="text"
@@ -1918,7 +1926,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 }
                               }))
                             }
-                            className="flex-1 min-w-0 px-2.5 py-1.5 border border-slate-200 rounded-md font-semibold text-slate-900"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 border border-line rounded-md font-semibold text-ink"
                           />
                         </div>
 
@@ -1942,7 +1950,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 }
                               }))
                             }
-                            className="px-2 py-1.5 border border-slate-200 rounded-md bg-white cursor-pointer"
+                            className="px-2 py-1.5 border border-line rounded-md bg-surface cursor-pointer"
                           >
                             {ORDER_URGENCY_OPTIONS.map((urg) => (
                               <option key={urg} value={urg}>
@@ -1975,14 +1983,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   }
                                 }))
                               }
-                              className="w-16 px-2 py-1.5 border border-slate-200 rounded-md font-mono tabular-nums text-right"
+                              className="w-16 px-2 py-1.5 border border-line rounded-md font-mono tabular-nums text-right"
                             />
-                            <span className="text-slate-500">d</span>
+                            <span className="text-muted">d</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4 pl-6 text-[11px] text-slate-600">
+                      <div className="flex flex-wrap items-center gap-4 pl-6 text-xs text-ink-2">
                         <input
                           type="text"
                           value={method.carrierHint}
@@ -1998,7 +2006,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             }))
                           }
                           placeholder="Carrier / dispatch hint"
-                          className="flex-1 min-w-[160px] px-2 py-1 border border-slate-200 rounded-md text-slate-700"
+                          className="flex-1 min-w-[160px] px-2 py-1 border border-line rounded-md text-ink-2"
                         />
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
                           <input
@@ -2017,7 +2025,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 }
                               }))
                             }
-                            className="accent-sky-700"
+                            className="accent-cobalt"
                           />
                           <span>Requires crane booking</span>
                         </label>
@@ -2038,7 +2046,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 }
                               }))
                             }
-                            className="accent-sky-700"
+                            className="accent-cobalt"
                           />
                           <span>Requires access note</span>
                         </label>
@@ -2053,12 +2061,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {/* 7. CATALOGUE & COMMERCIAL */}
           {activeSection === 'catalogue' && isAdmin && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-3.5 rounded-lg bg-raised border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-ink">
                     Rates, Profiles &amp; Flashing Price Book
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-muted">
                     Manage wholesale coil rates, flashing girth tiers, and labour multipliers in Price Book.
                   </div>
                 </div>
@@ -2066,7 +2074,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCatalogue}
-                    className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <span>Open Price Book</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -2076,7 +2084,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Roofing Profile
                   </label>
                   <select
@@ -2090,7 +2098,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     {PROFILE_OPTIONS.map((p) => (
                       <option key={p} value={p}>
@@ -2101,7 +2109,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Coil Material
                   </label>
                   <select
@@ -2115,7 +2123,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     {MATERIAL_OPTIONS.map((m) => (
                       <option key={m} value={m}>
@@ -2126,7 +2134,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Supplier Branch
                   </label>
                   <select
@@ -2140,7 +2148,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     {supplierBranchOptions.map((s) => (
                       <option key={s} value={s}>
@@ -2152,17 +2160,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               {/* Commercial defaults: GST, validity, numbering, margins */}
-              <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="pt-3 border-t border-line space-y-3">
                 <div>
-                  <div className="font-semibold text-slate-900">Commercial defaults</div>
-                  <div className="text-slate-500">
+                  <div className="font-semibold text-ink">Commercial defaults</div>
+                  <div className="text-muted">
                     Quote numbering, margin, deposit and rounding used by every quote and proposal. GST rate, quote validity and default quote terms live in Business details.
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Deposit (%)</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Deposit (%)</label>
                     <input
                       type="number"
                       min={0}
@@ -2170,22 +2178,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       step={1}
                       value={draftCompany.commercial.depositPercent}
                       onChange={(e) => updateCommercial({ depositPercent: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Quote Number Prefix</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Quote Number Prefix</label>
                     <input
                       type="text"
                       value={draftCompany.commercial.quoteNumberPrefix}
                       onChange={(e) => updateCommercial({ quoteNumberPrefix: e.target.value })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Next Quote Number</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Next Quote Number</label>
                     <input
                       type="number"
                       min={1}
@@ -2193,16 +2201,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       step={1}
                       value={draftCompany.commercial.quoteNumberNext}
                       onChange={(e) => updateCommercial({ quoteNumberNext: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Price Rounding</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Price Rounding</label>
                     <select
                       value={draftCompany.commercial.roundingMode}
                       onChange={(e) => updateCommercial({ roundingMode: e.target.value as RoundingMode })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                     >
                       {(Object.keys(ROUNDING_MODE_LABELS) as RoundingMode[]).map((mode) => (
                         <option key={mode} value={mode}>
@@ -2213,7 +2221,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Default Markup (%)</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Default Markup (%)</label>
                     <input
                       type="number"
                       min={0}
@@ -2221,12 +2229,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       step={0.5}
                       value={draftCompany.commercial.defaultMarkupPercent}
                       onChange={(e) => updateCommercial({ defaultMarkupPercent: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Default Margin (%)</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Default Margin (%)</label>
                     <input
                       type="number"
                       min={0}
@@ -2234,7 +2242,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       step={0.5}
                       value={draftCompany.commercial.defaultMarginPercent}
                       onChange={(e) => updateCommercial({ defaultMarginPercent: Number(e.target.value) })}
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface"
                     />
                   </div>
 
@@ -2243,18 +2251,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       type="checkbox"
                       checked={draftCompany.commercial.showCents}
                       onChange={(e) => updateCommercial({ showCents: e.target.checked })}
-                      className="w-4 h-4 accent-slate-900 cursor-pointer"
+                      className="w-4 h-4 accent-cobalt cursor-pointer"
                     />
-                    <span className="text-slate-700 font-semibold">Show cents on quote totals</span>
+                    <span className="text-ink-2 font-semibold">Show cents on quote totals</span>
                   </label>
                 </div>
               </div>
 
               {/* Proposal defaults: inclusions, exclusions, milestones and terms */}
-              <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="pt-3 border-t border-line space-y-3">
                 <div>
-                  <div className="font-semibold text-slate-900">Proposal defaults</div>
-                  <div className="text-slate-500">
+                  <div className="font-semibold text-ink">Proposal defaults</div>
+                  <div className="text-muted">
                     These values fill every new proposal. Each quote keeps its own copy, so you can
                     adjust one quote after it is saved.
                   </div>
@@ -2262,13 +2270,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Default template</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Default template</label>
                     <select
                       value={draftCompany.proposal.template}
                       onChange={(e) =>
                         updateProposal({ template: e.target.value as CompanySettings['proposal']['template'] })
                       }
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                     >
                       {PROPOSAL_TEMPLATE_OPTIONS.map((option) => (
                         <option key={option} value={option}>
@@ -2279,7 +2287,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Default detail level</label>
+                    <label className="block font-semibold text-ink-2 mb-1">Default detail level</label>
                     <select
                       value={draftCompany.proposal.detailLevel}
                       onChange={(e) =>
@@ -2287,7 +2295,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           detailLevel: e.target.value as CompanySettings['proposal']['detailLevel']
                         })
                       }
-                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                      className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                     >
                       {PROPOSAL_DETAIL_OPTIONS.map((option) => (
                         <option key={option} value={option}>
@@ -2300,33 +2308,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
+                    <label className="block font-semibold text-ink-2 mb-1">
                       Inclusions (one per line)
                     </label>
                     <textarea
                       rows={6}
                       value={draftCompany.proposal.inclusions.join('\n')}
                       onChange={(e) => updateProposal({ inclusions: linesToItems(e.target.value) })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                      className="w-full px-3 py-2 border border-line rounded-lg bg-surface text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
+                    <label className="block font-semibold text-ink-2 mb-1">
                       Exclusions (one per line)
                     </label>
                     <textarea
                       rows={6}
                       value={draftCompany.proposal.exclusions.join('\n')}
                       onChange={(e) => updateProposal({ exclusions: linesToItems(e.target.value) })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                      className="w-full px-3 py-2 border border-line rounded-lg bg-surface text-xs"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <label className="block font-semibold text-slate-700">Payment milestones</label>
+                    <label className="block font-semibold text-ink-2">Payment milestones</label>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={
@@ -2348,7 +2356,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             });
                           }
                         }}
-                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs cursor-pointer"
+                        className="min-h-[40px] px-3 border border-line rounded-lg bg-surface text-xs cursor-pointer"
                       >
                         <option value="custom">Custom</option>
                         {MILESTONE_PRESETS.map((preset) => (
@@ -2360,8 +2368,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       <span
                         className={`text-xs font-mono font-semibold ${
                           Math.abs(milestonePercentTotal(draftCompany.proposal.paymentMilestones) - 100) < 0.01
-                            ? 'text-emerald-700'
-                            : 'text-red-600'
+                            ? 'text-success'
+                            : 'text-danger'
                         }`}
                       >
                         Total {milestonePercentTotal(draftCompany.proposal.paymentMilestones)}%
@@ -2379,7 +2387,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         aria-label="Milestone name"
                         value={milestone.stage}
                         onChange={(e) => updateMilestone(index, { stage: e.target.value })}
-                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs font-semibold"
+                        className="min-h-[40px] px-3 border border-line rounded-lg bg-surface text-xs font-semibold"
                       />
                       <input
                         type="number"
@@ -2389,20 +2397,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         step={1}
                         value={milestone.percentage}
                         onChange={(e) => updateMilestone(index, { percentage: Number(e.target.value) })}
-                        className="min-h-[40px] px-2 border border-slate-200 rounded-lg bg-white text-xs"
+                        className="min-h-[40px] px-2 border border-line rounded-lg bg-surface text-xs"
                       />
                       <input
                         type="text"
                         aria-label="Milestone description"
                         value={milestone.description}
                         onChange={(e) => updateMilestone(index, { description: e.target.value })}
-                        className="min-h-[40px] px-3 border border-slate-200 rounded-lg bg-white text-xs"
+                        className="min-h-[40px] px-3 border border-line rounded-lg bg-surface text-xs"
                       />
                       <button
                         type="button"
                         onClick={() => removeMilestone(index)}
                         aria-label="Remove milestone"
-                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 hover:border-red-300 cursor-pointer"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-line text-muted hover:text-danger hover:border-danger/30 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -2412,24 +2420,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={addMilestone}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-line-strong text-ink-2 text-xs font-semibold hover:bg-raised cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add milestone
                   </button>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                <div className="p-2.5 rounded-lg bg-raised border border-line text-xs text-ink-2">
                   Default quote terms are edited once in Business details and printed on every proposal.
                 </div>
               </div>
 
               {/* Supplier register: branches, lead days and freight */}
-              <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="pt-3 border-t border-line space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-slate-900">Suppliers, branches &amp; freight</div>
-                    <div className="text-slate-500">
+                    <div className="font-semibold text-ink">Suppliers, branches &amp; freight</div>
+                    <div className="text-muted">
                       Branch names become the supplier options on material orders. Lead days and freight
                       travel with each branch.
                     </div>
@@ -2437,7 +2445,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     type="button"
                     onClick={addSupplier}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-cobalt text-white text-xs font-semibold hover:bg-cobalt-hover cursor-pointer shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add supplier
@@ -2445,13 +2453,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 {draftCompany.supplierRegister.length === 0 && (
-                  <div className="text-xs text-slate-500 border border-dashed border-slate-300 rounded-lg p-4 text-center">
+                  <div className="text-xs text-muted border border-dashed border-line-strong rounded-lg p-4 text-center">
                     No suppliers yet. Add one to set branch lead days and freight.
                   </div>
                 )}
 
                 {draftCompany.supplierRegister.map((supplier) => (
-                  <div key={supplier.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                  <div key={supplier.id} className="rounded-lg border border-line bg-raised p-3 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="text"
@@ -2464,9 +2472,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             )
                           )
                         }
-                        className="flex-1 min-w-[160px] min-h-[40px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold"
+                        className="flex-1 min-w-[160px] min-h-[40px] px-3 rounded-lg border border-line bg-surface text-xs font-semibold"
                       />
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={supplier.active}
@@ -2477,14 +2485,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               )
                             )
                           }
-                          className="w-4 h-4 accent-slate-900 cursor-pointer"
+                          className="w-4 h-4 accent-cobalt cursor-pointer"
                         />
                         Active
                       </label>
                       <button
                         type="button"
                         onClick={() => addBranch(supplier.id)}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-line-strong bg-surface text-xs font-semibold text-ink-2 hover:bg-sunken cursor-pointer"
                       >
                         Add branch
                       </button>
@@ -2492,41 +2500,41 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         type="button"
                         onClick={() => removeSupplier(supplier.id)}
                         aria-label={`Remove ${supplier.name || 'supplier'}`}
-                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface text-muted hover:text-danger hover:border-danger/30 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
                     {supplier.branches.length === 0 && (
-                      <div className="text-[11px] text-slate-500">No branches yet.</div>
+                      <div className="text-xs text-muted">No branches yet.</div>
                     )}
 
                     {supplier.branches.map((branch) => (
                       <div
                         key={branch.id}
-                        className="rounded-md border border-slate-200 bg-white p-2 space-y-2"
+                        className="rounded-md border border-line bg-surface p-2 space-y-2"
                       >
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          <label className="col-span-2 sm:col-span-1 text-[10px] font-semibold text-slate-500">
+                          <label className="col-span-2 sm:col-span-1 text-xs font-semibold text-muted">
                             Branch name
                             <input
                               type="text"
                               value={branch.name}
                               onChange={(e) => updateBranch(supplier.id, branch.id, { name: e.target.value })}
-                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs text-slate-800"
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-line text-xs text-ink"
                             />
                           </label>
-                          <label className="text-[10px] font-semibold text-slate-500">
+                          <label className="text-xs font-semibold text-muted">
                             Region
                             <input
                               type="text"
                               value={branch.region}
                               onChange={(e) => updateBranch(supplier.id, branch.id, { region: e.target.value })}
-                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs text-slate-800"
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-line text-xs text-ink"
                             />
                           </label>
-                          <label className="text-[10px] font-semibold text-slate-500">
+                          <label className="text-xs font-semibold text-muted">
                             Lead days
                             <input
                               type="number"
@@ -2536,12 +2544,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               onChange={(e) =>
                                 updateBranch(supplier.id, branch.id, { leadTimeDays: Number(e.target.value) })
                               }
-                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-line text-xs font-mono tabular-nums"
                             />
                           </label>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
-                          <label className="text-[10px] font-semibold text-slate-500">
+                          <label className="text-xs font-semibold text-muted">
                             Freight ($)
                             <input
                               type="number"
@@ -2551,10 +2559,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               onChange={(e) =>
                                 updateBranch(supplier.id, branch.id, { freightNZD: Number(e.target.value) })
                               }
-                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-line text-xs font-mono tabular-nums"
                             />
                           </label>
-                          <label className="text-[10px] font-semibold text-slate-500">
+                          <label className="text-xs font-semibold text-muted">
                             Free freight over ($)
                             <input
                               type="number"
@@ -2566,16 +2574,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   freeFreightOverNZD: Number(e.target.value)
                                 })
                               }
-                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-slate-200 text-xs font-mono tabular-nums"
+                              className="mt-0.5 w-full min-h-[36px] px-2 rounded border border-line text-xs font-mono tabular-nums"
                             />
                           </label>
                           <div className="flex items-center gap-2 min-h-[36px]">
-                            <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 cursor-pointer">
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={branch.pickup}
                                 onChange={(e) => updateBranch(supplier.id, branch.id, { pickup: e.target.checked })}
-                                className="w-4 h-4 accent-slate-900 cursor-pointer"
+                                className="w-4 h-4 accent-cobalt cursor-pointer"
                               />
                               Pickup
                             </label>
@@ -2583,7 +2591,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               type="button"
                               onClick={() => removeBranch(supplier.id, branch.id)}
                               aria-label={`Remove branch ${branch.name || ''}`}
-                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded border border-slate-200 text-slate-400 hover:text-rose-700 hover:border-rose-300 cursor-pointer"
+                              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded border border-line text-muted hover:text-danger hover:border-danger/30 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -2596,9 +2604,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               {/* Colour list */}
-              <div className="pt-3 border-t border-slate-200 space-y-2">
-                <div className="font-semibold text-slate-900">Colour list</div>
-                <div className="text-slate-500">
+              <div className="pt-3 border-t border-line space-y-2">
+                <div className="font-semibold text-ink">Colour list</div>
+                <div className="text-muted">
                   One colour per line. These colours appear in the job colour picker and on quotes.
                 </div>
                 <textarea
@@ -2620,7 +2628,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }
                     }))
                   }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white font-mono text-xs"
+                  className="w-full px-3 py-2 border border-line rounded-lg bg-surface font-mono text-xs"
                 />
               </div>
             </div>
@@ -2631,7 +2639,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Company Default Pitch (°)
                   </label>
                   <input
@@ -2649,12 +2657,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg font-mono tabular-nums"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg font-mono tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Geometry Pitch Units
                   </label>
                   <select
@@ -2669,7 +2677,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     <option value="deg">Degrees (°)</option>
                     <option value="slope_ratio">Slope Ratio (1:N)</option>
@@ -2677,7 +2685,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-2 mb-1">
                     Default Profile Family
                   </label>
                   <select
@@ -2691,7 +2699,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 border border-line rounded-lg bg-surface cursor-pointer"
                   >
                     <option value="Standing Seam">Standing Seam</option>
                     <option value="Corrugate">Corrugate</option>
@@ -2700,9 +2708,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="pt-2 border-t border-line space-y-2">
                 <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 py-1 cursor-pointer">
-                  <span className="text-slate-700 font-medium">
+                  <span className="text-ink-2 font-medium">
                     Warn on strict NZ E2/AS1 minimum pitch compliance checks
                   </span>
                   <input
@@ -2717,12 +2725,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-4 h-4 accent-sky-700 cursor-pointer"
+                    className="w-4 h-4 accent-cobalt cursor-pointer"
                   />
                 </label>
 
                 <label className="min-h-[44px] sm:min-h-0 flex items-center justify-between gap-3 py-1 cursor-pointer">
-                  <span className="text-slate-700 font-medium">
+                  <span className="text-ink-2 font-medium">
                     Include scaffolding &amp; edge protection allowance by default on new quotes
                   </span>
                   <input
@@ -2737,13 +2745,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }
                       }))
                     }
-                    className="w-4 h-4 accent-sky-700 cursor-pointer"
+                    className="w-4 h-4 accent-cobalt cursor-pointer"
                   />
                 </label>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-ink-2 mb-1">
                   Weather-Tight Sequence Default Note
                 </label>
                 <textarea
@@ -2758,7 +2766,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       }
                     }))
                   }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 border border-line rounded-lg"
                 />
               </div>
             </div>
@@ -2776,31 +2784,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Mobile Sticky Save Bar (<= 15% height, only when dirty) */}
       {(isDirty || saveNotice) && (
-        <div className="md:hidden fixed bottom-[calc(58px+env(safe-area-inset-bottom))] inset-x-0 z-30 bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
+        <div className="md:hidden fixed bottom-[calc(58px+env(safe-area-inset-bottom))] inset-x-0 z-30 bg-surface border-t border-line px-3 py-2 flex items-center justify-between gap-2 ">
           <div className="text-xs truncate">
             {saveNotice ? (
               <span
                 className={
                   saveNotice.type === 'ok'
-                    ? 'text-emerald-700 font-semibold'
-                    : 'text-rose-600 font-semibold'
+                    ? 'text-success font-semibold'
+                    : 'text-danger font-semibold'
                 }
               >
                 {saveNotice.text}
               </span>
             ) : (
-              <span className="text-amber-700 font-semibold">Unsaved changes</span>
+              <span className="text-warning font-semibold">Unsaved changes</span>
             )}
           </div>
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="sm"
             onClick={handleSave}
             disabled={!isDirty || saving || (companyDirty && !companyValidation.ok)}
-            className="min-h-[44px] px-4 rounded-lg bg-slate-900 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="shrink-0"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="h-4 w-4" />
             <span>{saving ? 'Saving...' : 'Save'}</span>
-          </button>
+          </Button>
         </div>
       )}
     </div>

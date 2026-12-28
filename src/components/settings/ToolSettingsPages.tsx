@@ -62,12 +62,12 @@ const PROFILE_FAMILIES: DefaultProfileFamily[] = [
 ];
 
 const inputClass =
-  'w-full min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-800';
+  'w-full min-h-[44px] px-3 rounded-lg border border-line bg-surface text-sm text-ink focus:outline-none focus:border-line';
 const monoClass = `${inputClass} font-mono tabular-nums`;
 
 function WhoCanEdit() {
   return (
-    <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 shrink-0">
+    <span className="text-xs font-semibold uppercase tracking-wide text-muted shrink-0">
       Who can edit: Owner / Admin
     </span>
   );
@@ -83,13 +83,13 @@ function FieldRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5 py-2.5 border-b border-slate-100 last:border-b-0">
+    <div className="space-y-1.5 py-2.5 border-b border-line last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <label className="text-xs font-semibold text-slate-800">{label}</label>
+        <label className="text-xs font-semibold text-ink">{label}</label>
         <WhoCanEdit />
       </div>
       {children}
-      <p className="text-[11px] leading-snug text-slate-500">{help}</p>
+      <p className="text-xs leading-snug text-muted">{help}</p>
     </div>
   );
 }
@@ -106,9 +106,9 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="space-y-1.5 py-2.5 border-b border-slate-100 last:border-b-0">
+    <div className="space-y-1.5 py-2.5 border-b border-line last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-        <label className="text-xs font-semibold text-slate-800">{label}</label>
+        <label className="text-xs font-semibold text-ink">{label}</label>
         <WhoCanEdit />
       </div>
       <button
@@ -118,31 +118,31 @@ function ToggleRow({
         onClick={() => onChange(!checked)}
         className={`min-h-[44px] w-full rounded-lg border px-3 flex items-center justify-between gap-3 cursor-pointer ${
           checked
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-            : 'border-slate-200 bg-slate-50 text-slate-700'
+            ? 'border-success/30 bg-success-tint text-success'
+            : 'border-line bg-raised text-ink-2'
         }`}
       >
         <span className="text-sm font-semibold">{checked ? 'On' : 'Off'}</span>
         <span
           className={`h-6 w-11 rounded-full p-0.5 transition-colors ${
-            checked ? 'bg-emerald-600' : 'bg-slate-300'
+            checked ? 'bg-success-tint' : 'bg-line-strong'
           }`}
         >
           <span
-            className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+            className={`block h-5 w-5 rounded-full bg-surface  transition-transform ${
               checked ? 'translate-x-5' : 'translate-x-0'
             }`}
           />
         </span>
       </button>
-      <p className="text-[11px] leading-snug text-slate-500">{help}</p>
+      <p className="text-xs leading-snug text-muted">{help}</p>
     </div>
   );
 }
 
 function SectionIntro({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-snug text-slate-600">
+    <p className="rounded-lg border border-line bg-raised px-3 py-2 text-xs leading-snug text-ink-2">
       {children}
     </p>
   );
@@ -528,7 +528,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
                     }
                     className={monoClass}
                   />
-                  <label className="flex min-h-[44px] shrink-0 items-center gap-2 text-xs text-slate-700">
+                  <label className="flex min-h-[44px] shrink-0 items-center gap-2 text-xs text-ink-2">
                     <input
                       type="checkbox"
                       checked={rule.symmetric === true}
@@ -799,7 +799,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             rows={3}
             value={tools.ordering.poNotes}
             onChange={(event) => updateToolOrdering({ poNotes: event.target.value })}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-800"
+            className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-sm text-ink focus:outline-none focus:border-line"
           />
         </FieldRow>
       </div>
@@ -827,8 +827,8 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
                   onClick={() => togglePipelineStage(stage)}
                   className={`min-h-[40px] px-2.5 rounded-lg border text-left text-xs cursor-pointer ${
                     checked
-                      ? 'border-sky-200 bg-sky-50 text-sky-900 font-semibold'
-                      : 'border-slate-200 bg-white text-slate-600'
+                      ? 'border-cobalt bg-cobalt-tint text-cobalt font-semibold'
+                      : 'border-line bg-surface text-ink-2'
                   }`}
                 >
                   {STAGE_META[stage].label}
@@ -892,7 +892,7 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
                   .filter(Boolean)
               });
             }}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-800"
+            className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-sm text-ink focus:outline-none focus:border-line"
           />
         </FieldRow>
       </div>
@@ -905,10 +905,10 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
         Prefixes and next numbers for quotes, jobs, purchase orders, sales orders and invoices.
         The server issues the next number. Existing numbers do not change.
       </SectionIntro>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Quote prefix</label>
+            <label className="text-xs font-semibold text-ink">Quote prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -918,11 +918,11 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateQuoting({ quoteNumberPrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">Starts every new quote number.</p>
+          <p className="text-xs leading-snug text-muted">Starts every new quote number.</p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Next quote number</label>
+            <label className="text-xs font-semibold text-ink">Next quote number</label>
             <WhoCanEdit />
           </div>
           <input
@@ -934,13 +934,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateQuoting({ quoteNumberNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Job prefix</label>
+            <label className="text-xs font-semibold text-ink">Job prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -950,11 +950,11 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ jobPrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">Starts every new job number.</p>
+          <p className="text-xs leading-snug text-muted">Starts every new job number.</p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Next job number</label>
+            <label className="text-xs font-semibold text-ink">Next job number</label>
             <WhoCanEdit />
           </div>
           <input
@@ -966,13 +966,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ jobNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Purchase order prefix</label>
+            <label className="text-xs font-semibold text-ink">Purchase order prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -982,13 +982,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ poPrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">
+          <p className="text-xs leading-snug text-muted">
             Starts every new purchase order number.
           </p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">
+            <label className="text-xs font-semibold text-ink">
               Next purchase order number
             </label>
             <WhoCanEdit />
@@ -1002,13 +1002,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ poNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Sales order prefix</label>
+            <label className="text-xs font-semibold text-ink">Sales order prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1018,13 +1018,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ soPrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">
+          <p className="text-xs leading-snug text-muted">
             Starts every new sales order number.
           </p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Next sales order number</label>
+            <label className="text-xs font-semibold text-ink">Next sales order number</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1036,13 +1036,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ soNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Invoice prefix</label>
+            <label className="text-xs font-semibold text-ink">Invoice prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1052,13 +1052,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ invoicePrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">
+          <p className="text-xs leading-snug text-muted">
             Starts every new invoice number.
           </p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Next invoice number</label>
+            <label className="text-xs font-semibold text-ink">Next invoice number</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1070,13 +1070,13 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ invoiceNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-slate-100">
+      <div className="grid grid-cols-2 gap-3 py-2.5 border-b border-line">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Variation prefix</label>
+            <label className="text-xs font-semibold text-ink">Variation prefix</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1086,11 +1086,11 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ variationPrefix: event.target.value })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">Starts every new variation number.</p>
+          <p className="text-xs leading-snug text-muted">Starts every new variation number.</p>
         </div>
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <label className="text-xs font-semibold text-slate-800">Next variation number</label>
+            <label className="text-xs font-semibold text-ink">Next variation number</label>
             <WhoCanEdit />
           </div>
           <input
@@ -1102,36 +1102,36 @@ export const ToolSettingsPages: React.FC<Props> = ({ section, draft, onChange })
             onChange={(event) => updateToolNumbering({ variationNext: Number(event.target.value) })}
             className={monoClass}
           />
-          <p className="text-[11px] leading-snug text-slate-500">The number after the prefix.</p>
+          <p className="text-xs leading-snug text-muted">The number after the prefix.</p>
         </div>
       </div>
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <div className="rounded-lg border border-line bg-raised p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">
             Next number preview
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">
             {previewLoading ? 'Checking server...' : 'Read only'}
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
           {preview.map((row) => (
-            <div key={row.key} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            <div key={row.key} className="rounded-lg border border-line bg-surface px-2.5 py-2">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                 {row.label}
               </div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+              <div className="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums">
                 {row.value}
               </div>
             </div>
           ))}
         </div>
         {previewError ? (
-          <p className="text-[11px] leading-snug text-amber-700">
+          <p className="text-xs leading-snug text-warning">
             {previewError}
           </p>
         ) : (
-          <p className="text-[11px] leading-snug text-slate-500">
+          <p className="text-xs leading-snug text-muted">
             The server issues the real next number when a document is saved. It starts after the
             highest existing number. Issued numbers are never reused.
           </p>

@@ -1668,3 +1668,184 @@ test('Phase 9 Site, approvals, Site context and Field Sheet at every size', asyn
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('p9-site-visits-empty.png');
 });
+
+test('Phase 10 Library, Settings, Account, Team and Auth at every size', async ({ page }, testInfo) => {
+  test.setTimeout(420_000);
+  const phone = isPhone(testInfo.project.name);
+  const proposalCss = readFileSync(path.join(root, 'src/styles/proposal.css'));
+  const proposalCssHash = createHash('sha256').update(proposalCss).digest('hex');
+  const frozenHash = readFileSync(path.join(root, 'scripts/fixtures/frozen-proposal-css.sha256'), 'utf8').trim().split(/\s+/)[0];
+  expect(proposalCssHash).toBe(frozenHash);
+  expect(proposalCssHash).toBe('aa7debed26b9d38b69098a2302d32885603e6ef52f8dc860fe35c74e890e3b17');
+
+  await seedLocalFixture(page);
+
+  // Library hub: one header, shared tabs and the price book with live rows and money strings.
+  await page.goto('/?tab=catalogue');
+  await settlePage(page);
+  const hub = page.locator('[data-testid="library-hub"]');
+  await expect(hub).toBeVisible();
+  await expect(hub.getByRole('heading', { name: 'Library & Setup', exact: true, level: 1 })).toBeVisible();
+  for (const tab of ['Price Book', 'Suppliers & Profiles', 'Flashing Workshop', 'Flashing Orders', 'Flashing Drawings']) {
+    await expect(hub.getByRole('tab', { name: tab, exact: true })).toBeVisible();
+  }
+  const priceBook = page.locator('[data-testid="price-book"]');
+  await expect(priceBook).toBeVisible();
+  await priceBook.getByRole('tab', { name: /Price Book/ }).click();
+  await settlePage(page);
+  await expect(priceBook.locator('tbody tr').first()).toBeVisible();
+  expect(await priceBook.locator('tbody tr').count()).toBeGreaterThan(0);
+  await expect(priceBook.getByText(/\$\d/).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-price-book.png');
+  if (phone) await expectPhoneTargets(page, 'Price book', '[data-testid="library-hub"]');
+
+  // Price book search empty state says what to do next.
+  const priceSearch = priceBook.getByLabel('Search price book and codes');
+  await priceSearch.fill('zzzz no matching row');
+  await expect(priceBook.getByText('No items found matching your filter')).toBeVisible();
+  await expect(priceBook.getByText('Try clearing your search or add a new product to the price book.')).toBeVisible();
+  await priceSearch.fill('');
+  await expect(priceBook.locator('tbody tr').first()).toBeVisible();
+
+  // Suppliers and profiles: calm rows from the shared library manager.
+  await hub.getByRole('tab', { name: 'Suppliers & Profiles', exact: true }).click();
+  await settlePage(page);
+  const profiles = page.locator('[data-testid="supplier-profile-library"]');
+  await expect(profiles).toBeVisible();
+  await expect(profiles.getByRole('heading', { name: 'Walls & profiles', exact: true })).toBeVisible();
+  expect(await profiles.locator('[data-testid^="supplier-group-"]').count()).toBeGreaterThan(0);
+  expect(await profiles.locator('[data-testid^="profile-row-"]').count()).toBeGreaterThan(0);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-suppliers-profiles.png');
+  if (phone) await expectPhoneTargets(page, 'Suppliers and profiles', '[data-testid="library-hub"]');
+
+  // Flashing library: profiles list, search and empty filter state.
+  await hub.getByRole('tab', { name: 'Flashing Workshop', exact: true }).click();
+  await settlePage(page);
+  const flashingLibrary = page.locator('[data-testid="flashing-library"]');
+  await expect(flashingLibrary).toBeVisible();
+  await expect(flashingLibrary.getByRole('heading', { name: 'Profile Library & Custom CAD', exact: true })).toBeVisible();
+  expect(await flashingLibrary.locator('article').count()).toBeGreaterThan(0);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-flashing-library.png');
+  if (phone) await expectPhoneTargets(page, 'Flashing library', '[data-testid="library-hub"]');
+  const flashingSearch = flashingLibrary.getByLabel('Filter flashing profiles');
+  await flashingSearch.fill('zzzz no profile');
+  await expect(flashingLibrary.getByText('No flashing profiles match')).toBeVisible();
+  await flashingLibrary.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  await expect(flashingLibrary.locator('article').first()).toBeVisible();
+
+  // Flashing orders.
+  await hub.getByRole('tab', { name: 'Flashing Orders', exact: true }).click();
+  await settlePage(page);
+  const flashingOrders = page.locator('[data-testid="flashing-orders"]');
+  await expect(flashingOrders).toBeVisible();
+  await expect(flashingOrders.getByRole('heading', { name: 'Fabrication & Production Orders', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-flashing-orders.png');
+  if (phone) await expectPhoneTargets(page, 'Flashing orders', '[data-testid="library-hub"]');
+
+  // Flashing drawings.
+  await hub.getByRole('tab', { name: 'Flashing Drawings', exact: true }).click();
+  await settlePage(page);
+  const drawings = page.locator('[data-testid="flashing-drawings-page"]');
+  await expect(drawings).toBeVisible();
+  await expect(drawings.getByRole('heading', { name: 'Flashing drawings', exact: true })).toBeVisible();
+  expect(await drawings.locator('article').count()).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-flashing-drawings.png');
+  if (phone) await expectPhoneTargets(page, 'Flashing drawings', '[data-testid="library-hub"]');
+
+  // Settings home: shared search, grouped sections and all settings kept.
+  await page.goto('/?tab=settings');
+  await settlePage(page);
+  const settings = page.locator('[data-testid="settings-page"]');
+  await expect(settings).toBeVisible();
+  await expect(settings.getByRole('heading', { name: 'Settings', exact: true, level: 1 })).toBeVisible();
+  const settingsHome = page.locator('[data-testid="settings-home"]');
+  await expect(settingsHome).toBeVisible();
+  await expect(settingsHome.getByLabel('Search settings')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-settings-home.png');
+  if (phone) await expectPhoneTargets(page, 'Settings home', '[data-testid="settings-page"]');
+
+  // Settings search empty state.
+  await settingsHome.getByLabel('Search settings').fill('zzzz no setting');
+  await expect(settingsHome.getByText('No setting matches that search. Try GST, waste, supplier or job stages.')).toBeVisible();
+  await settingsHome.getByLabel('Search settings').fill('');
+
+  // Personal settings detail: all values intact.
+  await settingsHome.getByRole('button', { name: /Personal/ }).first().click();
+  await settlePage(page);
+  const detail = page.locator('[data-testid="settings-detail"]');
+  await expect(detail).toBeVisible();
+  await expect(detail.getByText('Full Name', { exact: true })).toBeVisible();
+  await expect(detail.locator('input[type="text"]').first()).toHaveValue('Marcus Kuhtze');
+  await expect(detail.getByText('Personal Default Pitch (°)')).toBeVisible();
+  await expect(detail.getByText('UI Density')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-settings-personal.png');
+  if (phone) await expectPhoneTargets(page, 'Settings personal', '[data-testid="settings-page"]');
+
+  // Business details section: labels and logo/bank fields kept.
+  const allSettings = page.getByRole('button', { name: 'All settings', exact: true });
+  if (await allSettings.isVisible().catch(() => false)) {
+    await allSettings.click();
+    await settlePage(page);
+    await settingsHome.getByRole('button', { name: /Business details/ }).first().click();
+  } else {
+    await settings.locator('nav').getByRole('button', { name: /Business details/ }).first().click();
+  }
+  await settlePage(page);
+  await expect(detail).toBeVisible();
+  await expect(detail.getByRole('heading', { name: 'Business details', exact: true })).toBeVisible();
+  await expect(detail.getByText('Trading name', { exact: false }).first()).toBeVisible();
+  await expect(detail.getByText('Bank account', { exact: false }).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-settings-business.png');
+  if (phone) await expectPhoneTargets(page, 'Settings business details', '[data-testid="settings-page"]');
+
+  // Account and preferences: header, profile fields and all settings kept.
+  await page.goto('/?tab=account');
+  await settlePage(page);
+  const account = page.locator('[data-testid="account-page"]');
+  await expect(account).toBeVisible();
+  await expect(account.getByRole('heading', { name: 'Account & Preferences', exact: true, level: 1 })).toBeVisible();
+  await expect(account.getByText('Full Name', { exact: true })).toBeVisible();
+  await expect(account.getByText('Phone Number', { exact: true })).toBeVisible();
+  await expect(account.getByText('Account Email', { exact: true })).toBeVisible();
+  await expect(account.getByRole('button', { name: 'Save Profile', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-account.png');
+  if (phone) await expectPhoneTargets(page, 'Account and preferences', '[data-testid="account-page"]');
+
+  // Team: header, stats, search, member rows and loading state.
+  await page.goto('/?tab=admin');
+  await settlePage(page);
+  const team = page.locator('[data-testid="team-page"]');
+  await expect(team).toBeVisible();
+  await expect(team.getByRole('heading', { name: 'Team', exact: true, level: 1 })).toBeVisible();
+  await expect(team.getByRole('button', { name: 'Add person', exact: true })).toBeVisible();
+  await expect(team.getByLabel('Search team')).toBeVisible();
+  await expect(team.getByText('Can see:', { exact: false }).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-team.png');
+  if (phone) await expectPhoneTargets(page, 'Team', '[data-testid="team-page"]');
+
+  // Sign in and auth: fields, labels, primary action and error state.
+  await page.goto('/?tab=signin');
+  await settlePage(page);
+  const auth = page.locator('[data-testid="auth-page"]');
+  await expect(auth).toBeVisible();
+  await expect(auth.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(auth.getByText('Archtech Workspace', { exact: true })).toBeVisible();
+  await expect(auth.getByLabel('Email')).toBeVisible();
+  await expect(auth.getByLabel('Password')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p10-auth.png');
+  if (phone) await expectPhoneTargets(page, 'Auth sign in', '[data-testid="auth-page"]');
+  await auth.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(auth.getByRole('alert')).toContainText('Enter your email address.');
+});

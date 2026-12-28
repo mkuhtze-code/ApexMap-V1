@@ -15,6 +15,7 @@ import {
 } from '../types/crm';
 import { formatNZDWithDecimals, formatNZD } from '../utils/formatters';
 import { getPriceBookRevision } from '../utils/priceBookGate';
+import { Button, Card, IconButton, SearchInput, Tabs } from '../ui/primitives';
 import { 
   Upload, 
   Download, 
@@ -730,34 +731,34 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
   if (!canEdit) {
     return (
-      <div className="bg-white p-5 sm:p-6 rounded-lg border border-slate-200 space-y-4">
+      <div className="bg-surface p-5 sm:p-6 rounded-lg border border-line space-y-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-slate-500" />
-          <h2 className="text-base font-bold text-slate-900">Pricing Catalogue (read only)</h2>
+          <ShieldCheck className="w-4 h-4 text-muted" />
+          <h2 className="text-base font-bold text-ink">Pricing Catalogue (read only)</h2>
         </div>
-        <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+        <p className="text-xs text-ink-2 max-w-2xl leading-relaxed">
           Company rates are visible to all staff, but only an Admin or an Estimator with cost access can change them.
           Ask an Admin if a rate, profile or material must change.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="text-slate-500">Profile rates</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.profileMaterialPrices.length}</div>
+          <div className="rounded-lg border border-line bg-raised p-3">
+            <div className="text-muted">Profile rates</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{catalogue.profileMaterialPrices.length}</div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="text-slate-500">Girth rates</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.flashingGirthMatrix.length}</div>
+          <div className="rounded-lg border border-line bg-raised p-3">
+            <div className="text-muted">Girth rates</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{catalogue.flashingGirthMatrix.length}</div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="text-slate-500">Price book items</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{(catalogue.priceBook || []).length}</div>
+          <div className="rounded-lg border border-line bg-raised p-3">
+            <div className="text-muted">Price book items</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{(catalogue.priceBook || []).length}</div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div className="text-slate-500">Labour rules</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{catalogue.labourMatrixRules.length}</div>
+          <div className="rounded-lg border border-line bg-raised p-3">
+            <div className="text-muted">Labour rules</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{catalogue.labourMatrixRules.length}</div>
           </div>
         </div>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-muted">
           Signed in as {ROLE_LABELS[activeRole]} · {getPriceBookRevision(catalogue).label}
         </p>
       </div>
@@ -765,79 +766,81 @@ export const PricingCatalogueManager: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner Header */}
-      <div className="bg-white p-5 rounded-lg border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+    <div
+      className="space-y-4 max-lg:[&_button]:min-h-11 max-lg:[&_a]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+      data-testid="price-book"
+    >
+      {/* Price book identity and actions */}
+      <Card className="flex flex-col justify-between gap-4 p-4 md:flex-row md:items-center md:p-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-muted">
             <span>Archtech Architectural Quoting Suite</span>
-            <span>·</span>
-            <span className="text-sky-800 font-semibold">The Roofing Store Matrix Engine</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-semibold text-cobalt">The Roofing Store Matrix Engine</span>
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mt-1">
-            Pricing Catalogue & Matrix Manager
+          <h2 className="mt-1 text-lg font-bold tracking-tight text-ink sm:text-xl">
+            Pricing Catalogue &amp; Matrix Manager
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="mt-0.5 text-xs text-muted">
             Configure roll-formed $/lm rates, flashing girth tiers, multi-factor labour multipliers, and hardware fixings
           </p>
         </div>
 
-        {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Hidden File Input */}
           <input
             type="file"
             ref={fileInputRef}
             onChange={handleFileUpload}
             accept=".csv,.json"
             className="hidden"
+            aria-label="Upload price file"
           />
-
-          <button
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
             onClick={handleDownloadTemplate}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
             title="Download CSV format template for this tab"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-sky-600" />
-            Download Sample CSV
-          </button>
-
-          <button
+            <FileSpreadsheet className="h-4 w-4" />
+            <span>Download Sample CSV</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
           >
-            <Upload className="w-3.5 h-3.5 text-slate-600" />
-            Upload Price File (CSV/JSON)
-          </button>
-
-          <button
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-600" />
-            Export Matrix CSV
-          </button>
-
-          <button
+            <Upload className="h-4 w-4" />
+            <span>Upload Price File (CSV/JSON)</span>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={handleExportCSV}>
+            <Download className="h-4 w-4" />
+            <span>Export Matrix CSV</span>
+          </Button>
+          <IconButton
+            label="Reset to Archtech / The Roofing Store factory rates"
+            variant="secondary"
+            size="sm"
             onClick={handleResetDefaults}
-            title="Reset to Archtech / The Roofing Store factory rates"
-            className="p-2 text-xs text-slate-500 hover:text-slate-800 border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
+            <RefreshCw className="h-4 w-4" />
+          </IconButton>
         </div>
-      </div>
+      </Card>
 
       {uploadFeedback && (
-        <div className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
+        <div
+          role={uploadFeedback.type === 'success' ? 'status' : 'alert'}
+          className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
           uploadFeedback.type === 'success' 
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
-            : 'bg-rose-50 border-rose-200 text-rose-800'
+            ? 'bg-success-tint border-success/30 text-success' 
+            : 'bg-danger-tint border-danger/30 text-danger'
         }`}>
           {uploadFeedback.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-danger shrink-0" />
           )}
           <span className="font-medium">{uploadFeedback.message}</span>
         </div>
@@ -846,79 +849,50 @@ export const PricingCatalogueManager: React.FC<Props> = ({
       {/* Control Bar: Tabs, Search, Add CTA */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
         {/* Tab Switcher */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
-          <button
-            onClick={() => { setActiveTab('dynamic_matrix'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'dynamic_matrix' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Calculator className="w-3.5 h-3.5 text-sky-600" />
-            <span>Dynamic Matrix</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 font-bold">
-              Modular
-            </span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('price_book'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'price_book' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-            <span>Price Book</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-200 text-slate-800 font-semibold">
-              {priceBookItems.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => { setActiveTab('profiles'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'profiles' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Profiles Matrix ({catalogue.profileMaterialPrices.length})
-          </button>
-          <button
-            onClick={() => { setActiveTab('flashings'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'flashings' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Flashing Girth Matrix ({catalogue.flashingGirthMatrix.length})
-          </button>
-          <button
-            onClick={() => { setActiveTab('labour'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'labour' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Labour Multipliers ({catalogue.labourMatrixRules.length})
-          </button>
-          <button
-            onClick={() => { setActiveTab('hardware'); setEditingRowId(null); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'hardware' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Hardware & Fixings ({catalogue.hardwareCatalogue.length})
-          </button>
-        </div>
+        <Tabs
+          label="Price book sections"
+          value={activeTab}
+          onChange={(id) => {
+            setActiveTab(id as typeof activeTab);
+            setEditingRowId(null);
+          }}
+          items={[
+            {
+              id: 'dynamic_matrix',
+              label: (
+                <>
+                  Dynamic Matrix
+                  <span className="rounded bg-cobalt-tint px-1.5 text-xs font-bold text-cobalt">Modular</span>
+                </>
+              ),
+              icon: <Calculator className="h-4 w-4" />
+            },
+            {
+              id: 'price_book',
+              label: (
+                <>
+                  Price Book
+                  <span className="rounded bg-sunken px-1.5 text-xs font-semibold tabular-nums text-ink">{priceBookItems.length}</span>
+                </>
+              ),
+              icon: <BookOpen className="h-4 w-4" />
+            },
+            { id: 'profiles', label: `Profiles Matrix (${catalogue.profileMaterialPrices.length})` },
+            { id: 'flashings', label: `Flashing Girth Matrix (${catalogue.flashingGirthMatrix.length})` },
+            { id: 'labour', label: `Labour Multipliers (${catalogue.labourMatrixRules.length})` },
+            { id: 'hardware', label: `Hardware & Fixings (${catalogue.hardwareCatalogue.length})` }
+          ]}
+        />
 
         {/* Right side search & Add Button */}
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-[200px]">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search price book & codes..."
-              className="w-full pl-8 pr-3 py-1 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-            />
-          </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchInput
+            className="w-full min-w-0 sm:min-w-[200px] sm:flex-1"
+            value={searchTerm}
+            onChange={setSearchTerm}
+            ariaLabel="Search price book and codes"
+            placeholder="Search price book & codes..."
+          />
 
           {activeTab === 'price_book' && (
             <button
@@ -937,7 +911,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 });
                 setIsAddPriceBookOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-cobalt rounded-md hover:bg-cobalt-hover transition-colors whitespace-nowrap cursor-pointer max-sm:w-full"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Product to Price Book
@@ -947,7 +921,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {activeTab === 'profiles' && (
             <button
               onClick={() => setIsAddProfileOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-cobalt rounded-md hover:bg-cobalt-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               Add Profile Rate
@@ -957,7 +931,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {activeTab === 'flashings' && (
             <button
               onClick={() => setIsAddFlashingOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-cobalt rounded-md hover:bg-cobalt-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               Add Girth Rate
@@ -967,7 +941,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {activeTab === 'hardware' && (
             <button
               onClick={() => setIsAddHardwareOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-cobalt rounded-md hover:bg-cobalt-hover transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3 h-3" />
               Add Hardware
@@ -977,14 +951,14 @@ export const PricingCatalogueManager: React.FC<Props> = ({
       </div>
 
       {matrixPushToast && (
-        <div className="p-3 bg-sky-50 border border-sky-300 text-sky-900 text-xs rounded-lg flex items-center justify-between gap-3 shadow-2xs font-medium">
+        <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-cobalt/30 bg-cobalt-tint p-3 text-xs font-medium text-cobalt">
           <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-sky-600 shrink-0" />
+            <Zap className="h-4 w-4 shrink-0 text-cobalt" />
             <span>{matrixPushToast}</span>
           </div>
           <button
             onClick={() => setMatrixPushToast(null)}
-            className="text-sky-700 hover:text-sky-900 font-bold px-1.5 cursor-pointer"
+            className="text-cobalt hover:text-cobalt-hover font-bold px-1.5 cursor-pointer"
           >
             ✕
           </button>
@@ -995,25 +969,25 @@ export const PricingCatalogueManager: React.FC<Props> = ({
       {activeTab === 'dynamic_matrix' && (
         <div className="space-y-4">
           {/* Engine Header & Principles Card */}
-          <div className="bg-slate-900 text-white p-4 sm:p-5 rounded-lg border border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-cobalt text-white p-4 sm:p-5 rounded-lg border border-line  flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded bg-sky-500/20 text-sky-300">
+                <span className="p-1 rounded bg-cobalt/20 text-cobalt">
                   <Calculator className="w-4 h-4" />
                 </span>
                 <h3 className="font-bold text-sm text-white">Modular Dynamic Pricing Matrix Engine</h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-success-tint/20 text-success font-bold border border-success/30/30">
                   Zero Item Code Overhead
                 </span>
               </div>
-              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+              <p className="text-xs text-muted max-w-2xl leading-relaxed">
                 Rates are computed in real time from physical sheet metal geometry and wholesale coil specifications. Changing <strong>Profile</strong>, <strong>Material</strong>, or <strong>Pan Size / Girth Band</strong> recalculates rates dynamically without altering takeoff quantities.
               </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-slate-400">
-                <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-sky-300">
+              <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-mono text-muted">
+                <span className="bg-cobalt px-2 py-0.5 rounded border border-line text-cobalt">
                   Trays: Profile + Material + Pan Size → $/lm
                 </span>
-                <span className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 text-amber-300">
+                <span className="bg-cobalt px-2 py-0.5 rounded border border-line text-warning">
                   Flashings: Type + Material + Girth Band → $/lm
                 </span>
               </div>
@@ -1023,23 +997,23 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handlePushRatesToOpenQuotes}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer shadow-xs"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-muted bg-warning-tint hover:bg-warning-tint rounded-lg transition-colors cursor-pointer "
                 title="Recalculate open quotes with updated matrix rates (Accepted quotes remain legally locked)"
               >
-                <Zap className="w-4 h-4 text-slate-950" />
+                <Zap className="w-4 h-4 text-muted" />
                 <span>Push Rates to Open Quotes</span>
               </button>
             </div>
           </div>
 
           {/* Sub-Tabs Navigation */}
-          <div className="flex items-center gap-1 border-b border-slate-200 pb-2 text-xs">
+          <div className="flex items-center gap-1 border-b border-line pb-2 text-xs">
             <button
               onClick={() => setMatrixSubTab('trays')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 matrixSubTab === 'trays'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-cobalt text-white '
+                  : 'text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -1050,8 +1024,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               onClick={() => setMatrixSubTab('flashings')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 matrixSubTab === 'flashings'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-cobalt text-white '
+                  : 'text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
             >
               <Tag className="w-3.5 h-3.5" />
@@ -1062,8 +1036,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               onClick={() => setMatrixSubTab('materials')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 matrixSubTab === 'materials'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-cobalt text-white '
+                  : 'text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
             >
               <DollarSign className="w-3.5 h-3.5" />
@@ -1074,8 +1048,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               onClick={() => setMatrixSubTab('calculator')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 matrixSubTab === 'calculator'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-cobalt text-white '
+                  : 'text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
             >
               <Calculator className="w-3.5 h-3.5" />
@@ -1086,8 +1060,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               onClick={() => setMatrixSubTab('audit')}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                 matrixSubTab === 'audit'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-cobalt text-white '
+                  : 'text-ink-2 hover:text-ink hover:bg-sunken'
               }`}
             >
               <History className="w-3.5 h-3.5" />
@@ -1099,14 +1073,14 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {matrixSubTab === 'trays' && (
             <div className="space-y-3">
               {/* Filter controls */}
-              <div className="p-3 bg-white rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="p-3 bg-surface rounded-lg border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-500 font-medium">Profile:</span>
+                    <span className="text-muted font-medium">Profile:</span>
                     <select
                       value={matrixFilterProfile}
                       onChange={(e) => setMatrixFilterProfile(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:outline-none"
+                      className="px-2.5 py-1 bg-raised border border-line-strong rounded text-ink font-medium focus:outline-none"
                     >
                       <option value="all">All Architectural Profiles ({MODULAR_TRAY_PROFILES.length})</option>
                       {MODULAR_TRAY_PROFILES.map(p => (
@@ -1116,11 +1090,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-500 font-medium">Material:</span>
+                    <span className="text-muted font-medium">Material:</span>
                     <select
                       value={matrixFilterMaterial}
                       onChange={(e) => setMatrixFilterMaterial(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:outline-none"
+                      className="px-2.5 py-1 bg-raised border border-line-strong rounded text-ink font-medium focus:outline-none"
                     >
                       <option value="all">All Coil Materials ({MODULAR_COIL_MATERIALS.length})</option>
                       {MODULAR_COIL_MATERIALS.map(m => (
@@ -1130,11 +1104,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-500 font-medium">Size Band:</span>
+                    <span className="text-muted font-medium">Size Band:</span>
                     <select
                       value={matrixFilterSizeBand}
                       onChange={(e) => setMatrixFilterSizeBand(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:outline-none"
+                      className="px-2.5 py-1 bg-raised border border-line-strong rounded text-ink font-medium focus:outline-none"
                     >
                       <option value="all">All Pan Width Bands ({PAN_SIZE_BANDS.length})</option>
                       {PAN_SIZE_BANDS.map(b => (
@@ -1144,15 +1118,15 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <span className="text-[11px] text-slate-500 font-mono">
+                <span className="text-xs text-muted font-mono">
                   Default Retail Markup: <strong>25.0%</strong>
                 </span>
               </div>
 
               {/* Trays Table */}
-              <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-2xs">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-xs font-sans">
-                  <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider font-mono">
+              <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+                <table className="min-w-full divide-y divide-line text-left text-xs font-sans">
+                  <thead className="bg-sunken text-ink-2 font-bold uppercase text-xs tracking-wider font-mono">
                     <tr>
                       <th className="py-2.5 px-3">Profile</th>
                       <th className="py-2.5 px-3">Material / Alloy</th>
@@ -1160,11 +1134,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                       <th className="py-2.5 px-3 text-right">Slit Width</th>
                       <th className="py-2.5 px-3 text-right">Usage Factor</th>
                       <th className="py-2.5 px-3 text-right">Wholesale Cost ($/lm)</th>
-                      <th className="py-2.5 px-3 text-right bg-slate-200/50 font-bold">Sell Rate ($/lm)</th>
-                      <th className="py-2.5 px-3 text-right text-emerald-800 font-bold">Effective $/m²</th>
+                      <th className="py-2.5 px-3 text-right bg-sunken font-bold">Sell Rate ($/lm)</th>
+                      <th className="py-2.5 px-3 text-right text-success font-bold">Effective $/m²</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-line bg-surface">
                     {MODULAR_TRAY_PROFILES.filter(p => matrixFilterProfile === 'all' || p.profile === matrixFilterProfile).flatMap(profile => {
                       const selectedMaterials = MODULAR_COIL_MATERIALS.filter(m => matrixFilterMaterial === 'all' || m.material === matrixFilterMaterial);
                       const selectedBands = PAN_SIZE_BANDS.filter(b => matrixFilterSizeBand === 'all' || b.band === matrixFilterSizeBand);
@@ -1177,30 +1151,30 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                           const sellM2 = Math.round(sellRate * calc.linearFactor * 100) / 100;
 
                           return (
-                            <tr key={`${profile.profile}-${material.material}-${band.band}`} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-2 px-3 font-semibold text-slate-900">
+                            <tr key={`${profile.profile}-${material.material}-${band.band}`} className="hover:bg-raised transition-colors">
+                              <td className="py-2 px-3 font-semibold text-ink">
                                 {profile.profile}
                               </td>
-                              <td className="py-2 px-3 text-slate-700">
+                              <td className="py-2 px-3 text-ink-2">
                                 <span className="font-medium">{material.material}</span>
-                                <span className="text-[10px] text-slate-400 font-mono block">{material.gaugeBand} · {material.code}</span>
+                                <span className="text-xs text-muted font-mono block">{material.gaugeBand} · {material.code}</span>
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                                {panMm} mm <span className="text-[10px] text-slate-400">({band.band})</span>
+                              <td className="py-2 px-3 text-right font-mono font-semibold text-ink">
+                                {panMm} mm <span className="text-xs text-muted">({band.band})</span>
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              <td className="py-2 px-3 text-right font-mono text-ink-2">
                                 {calc.slitWidthMm} mm
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              <td className="py-2 px-3 text-right font-mono text-ink-2">
                                 {calc.linearFactor} lm/m²
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              <td className="py-2 px-3 text-right font-mono text-ink-2">
                                 ${calc.ratePerLm.toFixed(2)}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 bg-slate-50/50">
+                              <td className="py-2 px-3 text-right font-mono font-bold text-ink bg-raised">
                                 ${sellRate.toFixed(2)}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                              <td className="py-2 px-3 text-right font-mono font-bold text-success">
                                 ${sellM2.toFixed(2)}
                               </td>
                             </tr>
@@ -1218,14 +1192,14 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {matrixSubTab === 'flashings' && (
             <div className="space-y-3">
               {/* Filter controls */}
-              <div className="p-3 bg-white rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="p-3 bg-surface rounded-lg border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-500 font-medium">Type:</span>
+                    <span className="text-muted font-medium">Type:</span>
                     <select
                       value={matrixFilterFlashingType}
                       onChange={(e) => setMatrixFilterFlashingType(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:outline-none"
+                      className="px-2.5 py-1 bg-raised border border-line-strong rounded text-ink font-medium focus:outline-none"
                     >
                       <option value="all">All Flashing Types ({MODULAR_FLASHING_TYPES.length})</option>
                       {MODULAR_FLASHING_TYPES.map(t => (
@@ -1235,11 +1209,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-500 font-medium">Material:</span>
+                    <span className="text-muted font-medium">Material:</span>
                     <select
                       value={matrixFilterMaterial}
                       onChange={(e) => setMatrixFilterMaterial(e.target.value)}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded text-slate-800 font-medium focus:outline-none"
+                      className="px-2.5 py-1 bg-raised border border-line-strong rounded text-ink font-medium focus:outline-none"
                     >
                       <option value="all">All Coil Materials ({MODULAR_COIL_MATERIALS.length})</option>
                       {MODULAR_COIL_MATERIALS.map(m => (
@@ -1249,26 +1223,26 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <span className="text-[11px] text-slate-500 font-mono">
+                <span className="text-xs text-muted font-mono">
                   Girth Tiers: 0-150mm up to 901-1200mm
                 </span>
               </div>
 
               {/* Flashings Table */}
-              <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-2xs">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-xs font-sans">
-                  <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider font-mono">
+              <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+                <table className="min-w-full divide-y divide-line text-left text-xs font-sans">
+                  <thead className="bg-sunken text-ink-2 font-bold uppercase text-xs tracking-wider font-mono">
                     <tr>
                       <th className="py-2.5 px-3">Flashing / Ridging Type</th>
                       <th className="py-2.5 px-3">Material</th>
                       <th className="py-2.5 px-3">Girth Tier</th>
                       <th className="py-2.5 px-3 text-right">Standard Folds</th>
                       <th className="py-2.5 px-3 text-right">Wholesale Cost ($/lm)</th>
-                      <th className="py-2.5 px-3 text-right bg-slate-200/50 font-bold">Sell Rate ($/lm)</th>
-                      <th className="py-2.5 px-3 text-right text-slate-600">Extra Fold Adder</th>
+                      <th className="py-2.5 px-3 text-right bg-sunken font-bold">Sell Rate ($/lm)</th>
+                      <th className="py-2.5 px-3 text-right text-ink-2">Extra Fold Adder</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-line bg-surface">
                     {MODULAR_FLASHING_TYPES.filter(t => matrixFilterFlashingType === 'all' || t.type === matrixFilterFlashingType).flatMap(typeDef => {
                       const selectedMaterials = MODULAR_COIL_MATERIALS.filter(m => matrixFilterMaterial === 'all' || m.material === matrixFilterMaterial);
                       const tiers: FlashingGirthTier[] = ['0-150mm', '151-300mm', '301-450mm', '451-600mm', '601-900mm', '901-1200mm'];
@@ -1279,26 +1253,26 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                           const sellRate = Math.round(calc.ratePerLm * 1.25 * 100) / 100;
 
                           return (
-                            <tr key={`${typeDef.type}-${material.material}-${tier}`} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-2 px-3 font-semibold text-slate-900">
+                            <tr key={`${typeDef.type}-${material.material}-${tier}`} className="hover:bg-raised transition-colors">
+                              <td className="py-2 px-3 font-semibold text-ink">
                                 {typeDef.type}
                               </td>
-                              <td className="py-2 px-3 text-slate-700">
+                              <td className="py-2 px-3 text-ink-2">
                                 {material.material}
                               </td>
-                              <td className="py-2 px-3 font-mono font-semibold text-slate-800">
+                              <td className="py-2 px-3 font-mono font-semibold text-ink">
                                 {tier}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              <td className="py-2 px-3 text-right font-mono text-ink-2">
                                 {typeDef.standardFolds} folds
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              <td className="py-2 px-3 text-right font-mono text-ink-2">
                                 ${calc.ratePerLm.toFixed(2)}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 bg-slate-50/50">
+                              <td className="py-2 px-3 text-right font-mono font-bold text-ink bg-raised">
                                 ${sellRate.toFixed(2)}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-500">
+                              <td className="py-2 px-3 text-right font-mono text-muted">
                                 +${material.extraFoldCostPerLm.toFixed(2)}/fold
                               </td>
                             </tr>
@@ -1314,18 +1288,18 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
           {/* SUB-TAB 3: COIL WHOLESALE RATES ($/m²) */}
           {matrixSubTab === 'materials' && (
-            <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-2xs space-y-3 p-4">
+            <div className="bg-surface rounded-lg border border-line overflow-hidden  space-y-3 p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="font-bold text-sm text-slate-900">Flat Sheet Wholesale Metal Rates ($/m²)</h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <h4 className="font-bold text-sm text-ink">Flat Sheet Wholesale Metal Rates ($/m²)</h4>
+                  <p className="text-xs text-muted mt-0.5">
                     Base cost of unformed metal coils from suppliers. All tray slit widths and flashing girths reference these values directly.
                   </p>
                 </div>
               </div>
 
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs font-sans">
-                <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider font-mono">
+              <table className="min-w-full divide-y divide-line text-left text-xs font-sans">
+                <thead className="bg-sunken text-ink-2 font-bold uppercase text-xs tracking-wider font-mono">
                   <tr>
                     <th className="py-2 px-3">Material Name</th>
                     <th className="py-2 px-3">Code</th>
@@ -1337,12 +1311,12 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                     <th className="py-2 px-3">Supplier</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
+                <tbody className="divide-y divide-line bg-surface">
                   {matrixState.coilMaterials.map((mat: any) => (
-                    <tr key={mat.material} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-2.5 px-3 font-bold text-slate-900">{mat.material}</td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-sky-800">{mat.code}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">{mat.gaugeBand}</td>
+                    <tr key={mat.material} className="hover:bg-raised transition-colors">
+                      <td className="py-2.5 px-3 font-bold text-ink">{mat.material}</td>
+                      <td className="py-2.5 px-3 font-mono font-semibold text-cobalt">{mat.code}</td>
+                      <td className="py-2.5 px-3 font-mono text-ink-2">{mat.gaugeBand}</td>
                       <td className="py-2.5 px-3 text-right font-mono">
                         <div className="inline-flex items-center gap-1 justify-end">
                           <span>$</span>
@@ -1351,14 +1325,14 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                             step="0.50"
                             defaultValue={mat.baseFlatSheetRatePerM2}
                             onBlur={(e) => handleUpdateMaterialRate(mat.material, parseFloat(e.target.value) || mat.baseFlatSheetRatePerM2)}
-                            className="w-20 px-1.5 py-0.5 border border-slate-300 rounded font-mono text-right font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                            className="w-20 px-1.5 py-0.5 border border-line-strong rounded font-mono text-right font-bold text-ink focus:outline-none focus:ring-1 focus:ring-line"
                           />
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-600">{mat.materialFactor.toFixed(2)}x</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-600">${mat.extraFoldCostPerLm.toFixed(2)}/lm</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-800">{mat.warrantyYears} yrs</td>
-                      <td className="py-2.5 px-3 text-slate-600 text-[11px]">{mat.supplier}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-ink-2">{mat.materialFactor.toFixed(2)}x</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-ink-2">${mat.extraFoldCostPerLm.toFixed(2)}/lm</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-ink">{mat.warrantyYears} yrs</td>
+                      <td className="py-2.5 px-3 text-ink-2 text-xs">{mat.supplier}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1370,24 +1344,24 @@ export const PricingCatalogueManager: React.FC<Props> = ({
           {matrixSubTab === 'calculator' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Tray Tester */}
-              <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-2xs space-y-4">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                  <span className="p-1 rounded bg-sky-100 text-sky-800">
+              <div className="bg-surface p-5 rounded-lg border border-line  space-y-4">
+                <div className="flex items-center gap-2 border-b border-line pb-3">
+                  <span className="rounded bg-cobalt-tint p-1 text-cobalt">
                     <Layers className="w-4 h-4" />
                   </span>
                   <div>
-                    <h4 className="font-bold text-sm text-slate-900">Tray / Profile Dynamic Calculator</h4>
-                    <span className="text-[10px] text-slate-400 font-mono">Profile + Material + Pan Size → Live Price</span>
+                    <h4 className="font-bold text-sm text-ink">Tray / Profile Dynamic Calculator</h4>
+                    <span className="text-xs text-muted font-mono">Profile + Material + Pan Size → Live Price</span>
                   </div>
                 </div>
 
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">1. Select Profile:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">1. Select Profile:</label>
                     <select
                       value={testProfile}
                       onChange={(e) => setTestProfile(e.target.value as any)}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                      className="w-full px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-medium"
                     >
                       {MODULAR_TRAY_PROFILES.map(p => (
                         <option key={p.profile} value={p.profile}>{p.profile}</option>
@@ -1396,11 +1370,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">2. Select Material:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">2. Select Material:</label>
                     <select
                       value={testMaterial}
                       onChange={(e) => setTestMaterial(e.target.value as any)}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                      className="w-full px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-medium"
                     >
                       {MODULAR_COIL_MATERIALS.map(m => (
                         <option key={m.material} value={m.material}>{m.material}</option>
@@ -1409,7 +1383,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">3. Pan Size (mm):</label>
+                    <label className="font-semibold text-ink-2 block mb-1">3. Pan Size (mm):</label>
                     <div className="flex items-center gap-2">
                       <input
                         type="number"
@@ -1418,7 +1392,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                         step="10"
                         value={testPanSizeMm}
                         onChange={(e) => setTestPanSizeMm(parseInt(e.target.value, 10) || 450)}
-                        className="w-32 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold"
+                        className="w-32 px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-mono font-bold"
                       />
                       <div className="flex items-center gap-1">
                         {[300, 350, 400, 450, 500].map(w => (
@@ -1426,8 +1400,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                             key={w}
                             type="button"
                             onClick={() => setTestPanSizeMm(w)}
-                            className={`px-2 py-1 rounded text-[11px] font-mono cursor-pointer ${
-                              testPanSizeMm === w ? 'bg-slate-900 text-white font-bold' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            className={`px-2 py-1 rounded text-xs font-mono cursor-pointer ${
+                              testPanSizeMm === w ? 'bg-cobalt text-white font-bold' : 'bg-sunken text-ink-2 hover:bg-sunken'
                             }`}
                           >
                             {w}
@@ -1443,35 +1417,35 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                     const sellLm = Math.round(result.ratePerLm * 1.25 * 100) / 100;
                     const sellM2 = Math.round(sellLm * result.linearFactor * 100) / 100;
                     return (
-                      <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 font-mono">
-                        <div className="flex justify-between text-slate-600">
+                      <div className="mt-4 p-4 rounded-lg bg-raised border border-line space-y-2 font-mono">
+                        <div className="flex justify-between text-ink-2">
                           <span>Slit Width Required:</span>
-                          <span className="font-bold text-slate-900">{result.slitWidthMm} mm</span>
+                          <span className="font-bold text-ink">{result.slitWidthMm} mm</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Linear Usage Factor:</span>
-                          <span className="font-bold text-slate-900">{result.linearFactor} lm/m²</span>
+                          <span className="font-bold text-ink">{result.linearFactor} lm/m²</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Coil Cost:</span>
-                          <span className="font-bold text-slate-900">${result.coilCostPerLm}/lm</span>
+                          <span className="font-bold text-ink">${result.coilCostPerLm}/lm</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Forming Labor:</span>
-                          <span className="font-bold text-slate-900">${result.formingCostPerLm}/lm</span>
+                          <span className="font-bold text-ink">${result.formingCostPerLm}/lm</span>
                         </div>
-                        <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
-                          <span className="font-bold text-slate-900">Wholesale Rate:</span>
-                          <span className="font-bold text-slate-900">${result.ratePerLm.toFixed(2)}/lm</span>
+                        <div className="pt-2 border-t border-line flex justify-between items-center text-sm">
+                          <span className="font-bold text-ink">Wholesale Rate:</span>
+                          <span className="font-bold text-ink">${result.ratePerLm.toFixed(2)}/lm</span>
                         </div>
-                        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex justify-between items-center">
+                        <div className="p-3 bg-success-tint border border-success/30 rounded-lg flex justify-between items-center">
                           <div>
-                            <span className="font-bold text-emerald-950 text-sm">Recommended Sell:</span>
-                            <span className="text-[10px] text-emerald-800 block">25% Gross Markup</span>
+                            <span className="font-bold text-success text-sm">Recommended Sell:</span>
+                            <span className="text-xs text-success block">25% Gross Markup</span>
                           </div>
                           <div className="text-right">
-                            <span className="font-bold text-emerald-900 text-base">${sellLm.toFixed(2)}/lm</span>
-                            <span className="text-xs text-emerald-700 block font-semibold">(${sellM2.toFixed(2)}/m²)</span>
+                            <span className="font-bold text-success text-base">${sellLm.toFixed(2)}/lm</span>
+                            <span className="text-xs text-success block font-semibold">(${sellM2.toFixed(2)}/m²)</span>
                           </div>
                         </div>
                       </div>
@@ -1481,24 +1455,24 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               </div>
 
               {/* Flashing Tester */}
-              <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-2xs space-y-4">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                  <span className="p-1 rounded bg-amber-100 text-amber-800">
+              <div className="bg-surface p-5 rounded-lg border border-line  space-y-4">
+                <div className="flex items-center gap-2 border-b border-line pb-3">
+                  <span className="p-1 rounded bg-warning-tint text-warning">
                     <Tag className="w-4 h-4" />
                   </span>
                   <div>
-                    <h4 className="font-bold text-sm text-slate-900">Flashing Dynamic Calculator</h4>
-                    <span className="text-[10px] text-slate-400 font-mono">Type + Material + Girth Tier → Live Price</span>
+                    <h4 className="font-bold text-sm text-ink">Flashing Dynamic Calculator</h4>
+                    <span className="text-xs text-muted font-mono">Type + Material + Girth Tier → Live Price</span>
                   </div>
                 </div>
 
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">1. Flashing Type:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">1. Flashing Type:</label>
                     <select
                       value={testFlashingType}
                       onChange={(e) => setTestFlashingType(e.target.value as any)}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                      className="w-full px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-medium"
                     >
                       {MODULAR_FLASHING_TYPES.map(t => (
                         <option key={t.type} value={t.type}>{t.type}</option>
@@ -1507,11 +1481,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">2. Material:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">2. Material:</label>
                     <select
                       value={testMaterial}
                       onChange={(e) => setTestMaterial(e.target.value as any)}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium"
+                      className="w-full px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-medium"
                     >
                       {MODULAR_COIL_MATERIALS.map(m => (
                         <option key={m.material} value={m.material}>{m.material}</option>
@@ -1520,11 +1494,11 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">3. Girth Tier:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">3. Girth Tier:</label>
                     <select
                       value={testFlashingGirth}
                       onChange={(e) => setTestFlashingGirth(e.target.value as any)}
-                      className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium font-mono"
+                      className="w-full px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-medium font-mono"
                     >
                       {(['0-150mm', '151-300mm', '301-450mm', '451-600mm', '601-900mm', '901-1200mm'] as FlashingGirthTier[]).map(g => (
                         <option key={g} value={g}>{g}</option>
@@ -1533,14 +1507,14 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">4. Folds Count:</label>
+                    <label className="font-semibold text-ink-2 block mb-1">4. Folds Count:</label>
                     <input
                       type="number"
                       min="2"
                       max="12"
                       value={testFoldsCount}
                       onChange={(e) => setTestFoldsCount(parseInt(e.target.value, 10) || 3)}
-                      className="w-24 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-mono font-bold"
+                      className="w-24 px-3 py-1.5 bg-raised border border-line-strong rounded-lg text-ink font-mono font-bold"
                     />
                   </div>
 
@@ -1549,33 +1523,33 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                     const result = calculateDynamicFlashingRate(testFlashingType, testMaterial, testFlashingGirth, testFoldsCount);
                     const sellLm = Math.round(result.ratePerLm * 1.25 * 100) / 100;
                     return (
-                      <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 font-mono">
-                        <div className="flex justify-between text-slate-600">
+                      <div className="mt-4 p-4 rounded-lg bg-raised border border-line space-y-2 font-mono">
+                        <div className="flex justify-between text-ink-2">
                           <span>Max Girth Allowance:</span>
-                          <span className="font-bold text-slate-900">{result.maxGirthMm} mm</span>
+                          <span className="font-bold text-ink">{result.maxGirthMm} mm</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Coil Strip Cost:</span>
-                          <span className="font-bold text-slate-900">${result.coilCostPerLm}/lm</span>
+                          <span className="font-bold text-ink">${result.coilCostPerLm}/lm</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Base Bending Fabrication:</span>
-                          <span className="font-bold text-slate-900">${result.baseBendingRatePerLm}/lm</span>
+                          <span className="font-bold text-ink">${result.baseBendingRatePerLm}/lm</span>
                         </div>
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-ink-2">
                           <span>Extra Fold Adder:</span>
-                          <span className="font-bold text-slate-900">${result.extraFoldCostPerLm}/lm</span>
+                          <span className="font-bold text-ink">${result.extraFoldCostPerLm}/lm</span>
                         </div>
-                        <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
-                          <span className="font-bold text-slate-900">Wholesale Rate:</span>
-                          <span className="font-bold text-slate-900">${result.ratePerLm.toFixed(2)}/lm</span>
+                        <div className="pt-2 border-t border-line flex justify-between items-center text-sm">
+                          <span className="font-bold text-ink">Wholesale Rate:</span>
+                          <span className="font-bold text-ink">${result.ratePerLm.toFixed(2)}/lm</span>
                         </div>
-                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex justify-between items-center">
+                        <div className="p-3 bg-warning-tint border border-warning/30 rounded-lg flex justify-between items-center">
                           <div>
-                            <span className="font-bold text-amber-950 text-sm">Recommended Sell:</span>
-                            <span className="text-[10px] text-amber-800 block">25% Gross Markup</span>
+                            <span className="font-bold text-warning text-sm">Recommended Sell:</span>
+                            <span className="text-xs text-warning block">25% Gross Markup</span>
                           </div>
-                          <span className="font-bold text-amber-950 text-base">${sellLm.toFixed(2)}/lm</span>
+                          <span className="font-bold text-warning text-base">${sellLm.toFixed(2)}/lm</span>
                         </div>
                       </div>
                     );
@@ -1587,21 +1561,21 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
           {/* SUB-TAB 5: AUDIT LOG */}
           {matrixSubTab === 'audit' && (
-            <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-2xs p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h4 className="font-bold text-sm text-slate-900">Dynamic Pricing Matrix Audit Log</h4>
-                <span className="text-xs text-slate-500 font-mono">Last modified: {matrixState.lastUpdated}</span>
+            <div className="bg-surface rounded-lg border border-line overflow-hidden  p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-line pb-2">
+                <h4 className="font-bold text-sm text-ink">Dynamic Pricing Matrix Audit Log</h4>
+                <span className="text-xs text-muted font-mono">Last modified: {matrixState.lastUpdated}</span>
               </div>
 
               <div className="space-y-2">
                 {(matrixState.auditLog || []).map((entry: any) => (
-                  <div key={entry.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span className="font-semibold text-slate-800">{entry.action}</span>
-                      <span className="font-mono text-[11px]">{entry.timestamp}</span>
+                  <div key={entry.id} className="p-3 rounded-lg bg-raised border border-line text-xs space-y-1">
+                    <div className="flex items-center justify-between text-muted">
+                      <span className="font-semibold text-ink">{entry.action}</span>
+                      <span className="font-mono text-xs">{entry.timestamp}</span>
                     </div>
-                    <p className="text-slate-700">{entry.details}</p>
-                    <span className="text-[10px] text-slate-400 font-mono">By: {entry.actor}</span>
+                    <p className="text-ink-2">{entry.details}</p>
+                    <span className="text-xs text-muted font-mono">By: {entry.actor}</span>
                   </div>
                 ))}
               </div>
@@ -1626,8 +1600,8 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   onClick={() => setSelectedPriceBookCategory(cat as any)}
                   className={`px-3 py-1.5 rounded-full whitespace-nowrap transition-all font-medium cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 text-white font-semibold shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
+                      ? 'bg-cobalt text-white font-semibold '
+                      : 'bg-surface border border-line text-ink-2 hover:border-line-strong'
                   }`}
                 >
                   {cat} ({count})
@@ -1638,43 +1612,43 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
           {/* Stats Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3 bg-white rounded-lg border border-slate-200">
-              <span className="text-slate-500 block">Filtered Products</span>
-              <span className="text-lg font-bold text-slate-900 font-mono mt-0.5 block">{filteredPriceBook.length}</span>
+            <div className="p-3 bg-surface rounded-lg border border-line">
+              <span className="text-muted block">Filtered Products</span>
+              <span className="text-lg font-bold text-ink font-mono mt-0.5 block">{filteredPriceBook.length}</span>
             </div>
-            <div className="p-3 bg-white rounded-lg border border-slate-200">
-              <span className="text-slate-500 block">Primary Supplier</span>
-              <span className="text-xs font-bold text-sky-800 mt-1 block truncate">The Roofing Store Ltd</span>
+            <div className="p-3 bg-surface rounded-lg border border-line">
+              <span className="text-muted block">Primary Supplier</span>
+              <span className="text-xs font-bold text-cobalt mt-1 block truncate">The Roofing Store Ltd</span>
             </div>
-            <div className="p-3 bg-white rounded-lg border border-slate-200">
-              <span className="text-slate-500 block">Default Trade Markup</span>
-              <span className="text-lg font-bold text-emerald-800 font-mono mt-0.5 block">+25% - 40%</span>
+            <div className="p-3 bg-surface rounded-lg border border-line">
+              <span className="text-muted block">Default Trade Markup</span>
+              <span className="text-lg font-bold text-success font-mono mt-0.5 block">+25% - 40%</span>
             </div>
-            <div className="p-3 bg-white rounded-lg border border-slate-200">
-              <span className="text-slate-500 block">Price Book Status</span>
-              <span className="text-xs font-bold text-slate-800 mt-1 block flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Synced & Active
+            <div className="p-3 bg-surface rounded-lg border border-line">
+              <span className="text-muted block">Price Book Status</span>
+              <span className="text-xs font-bold text-ink mt-1 block flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" /> Synced & Active
               </span>
             </div>
           </div>
 
           {/* Master Table */}
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-            <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+            <div className="p-3 bg-raised border-b border-line text-xs text-ink-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-sky-700" />
-                <span className="font-semibold text-slate-900">Archtech Trade Price Book & Product Catalogue</span>
-                <span className="text-slate-400">·</span>
+                <BookOpen className="w-4 h-4 text-cobalt" />
+                <span className="font-semibold text-ink">Archtech Trade Price Book & Product Catalogue</span>
+                <span className="text-muted">·</span>
                 <span>Click rate fields to edit inline</span>
               </div>
-              <span className="text-slate-500 font-mono text-[11px]">
+              <span className="text-muted font-mono text-xs">
                 Showing {filteredPriceBook.length} of {priceBookItems.length} items
               </span>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider">
+              <table className="min-w-full divide-y divide-line text-left text-xs">
+                <thead className="bg-raised text-ink-2 font-semibold uppercase tracking-wider">
                   <tr>
                     <th scope="col" className="px-4 py-3">Code & Product Name</th>
                     <th scope="col" className="px-4 py-3">Category</th>
@@ -1686,90 +1660,90 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                     <th scope="col" className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line">
                   {filteredPriceBook.map((item) => {
                     const isEditing = editingRowId === item.id;
                     const catColors: Record<string, string> = {
-                      'Roll-Formed Profiles': 'bg-sky-50 text-sky-800 border-sky-200',
-                      'Folded Flashings': 'bg-indigo-50 text-indigo-800 border-indigo-200',
-                      'Clips & Fixings': 'bg-amber-50 text-amber-800 border-amber-200',
-                      'Underlay & Membranes': 'bg-teal-50 text-teal-800 border-teal-200',
-                      'Fasteners': 'bg-slate-100 text-slate-800 border-slate-200',
-                      'Gutters & Downpipes': 'bg-cyan-50 text-cyan-800 border-cyan-200',
-                      'Consumables & Sundries': 'bg-emerald-50 text-emerald-800 border-emerald-200',
-                      'Freight & Cartage': 'bg-purple-50 text-purple-800 border-purple-200',
-                      'Labour & Compliance': 'bg-rose-50 text-rose-800 border-rose-200'
+                      'Roll-Formed Profiles': 'bg-cobalt-tint text-cobalt border-cobalt/30',
+                      'Folded Flashings': 'bg-sunken text-ink-2 border-line',
+                      'Clips & Fixings': 'bg-warning-tint text-warning border-warning/30',
+                      'Underlay & Membranes': 'bg-cobalt-tint text-cobalt border-cobalt/30',
+                      'Fasteners': 'bg-sunken text-ink border-line',
+                      'Gutters & Downpipes': 'bg-cobalt-tint text-cobalt border-cobalt/30',
+                      'Consumables & Sundries': 'bg-success-tint text-success border-success/30',
+                      'Freight & Cartage': 'bg-sunken text-ink-2 border-line',
+                      'Labour & Compliance': 'bg-danger-tint text-danger border-danger/30'
                     };
 
                     return (
-                      <tr key={item.id} className="hover:bg-slate-50/70 transition-colors group">
+                      <tr key={item.id} className="hover:bg-raised/70 transition-colors group">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900 group-hover:text-sky-700 transition-colors">
+                          <div className="font-semibold text-ink group-hover:text-cobalt-hover transition-colors">
                             {item.name}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500 mt-0.5 flex items-center gap-2">
-                            <span className="font-bold text-slate-700">{item.itemCode}</span>
+                          <div className="text-xs font-mono text-muted mt-0.5 flex items-center gap-2">
+                            <span className="font-bold text-ink-2">{item.itemCode}</span>
                             {item.specification && (
                               <>
                                 <span>·</span>
-                                <span className="line-clamp-1 text-slate-500 max-w-xs">{item.specification}</span>
+                                <span className="line-clamp-1 text-muted max-w-xs">{item.specification}</span>
                               </>
                             )}
                           </div>
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                            catColors[item.category] || 'bg-slate-50 text-slate-700 border-slate-200'
+                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                            catColors[item.category] || 'bg-raised text-ink-2 border-line'
                           }`}>
                             {item.category}
                           </span>
                         </td>
 
-                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-[11px]">
+                        <td className="px-4 py-3 text-ink-2 whitespace-nowrap text-xs">
                           {item.supplier}
                         </td>
 
-                        <td className="px-4 py-3 text-center font-mono text-slate-600 whitespace-nowrap">
+                        <td className="px-4 py-3 text-center font-mono text-ink-2 whitespace-nowrap">
                           {item.unit}
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-700">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-2">
                           {isEditing ? (
                             <input
                               type="number"
                               step="0.5"
                               value={item.costPriceNZD}
                               onChange={(e) => handleUpdatePriceBookItem(item.id, { costPriceNZD: Number(e.target.value) })}
-                              className="w-20 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                              className="w-20 px-1.5 py-0.5 border border-line-strong rounded text-right font-mono"
                             />
                           ) : (
                             <span>{formatNZDWithDecimals(item.costPriceNZD)}</span>
                           )}
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-2">
                           {isEditing ? (
                             <input
                               type="number"
                               step="1"
                               value={item.defaultMarkupPercent}
                               onChange={(e) => handleUpdatePriceBookItem(item.id, { defaultMarkupPercent: Number(e.target.value) })}
-                              className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono"
+                              className="w-16 px-1.5 py-0.5 border border-line-strong rounded text-right font-mono"
                             />
                           ) : (
-                            <span className="text-emerald-700 font-semibold">+{item.defaultMarkupPercent}%</span>
+                            <span className="text-success font-semibold">+{item.defaultMarkupPercent}%</span>
                           )}
                         </td>
 
-                        <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-slate-900">
+                        <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-ink">
                           {isEditing ? (
                             <input
                               type="number"
                               step="0.5"
                               value={item.sellPriceNZD}
                               onChange={(e) => handleUpdatePriceBookItem(item.id, { sellPriceNZD: Number(e.target.value) })}
-                              className="w-22 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono font-bold"
+                              className="w-22 px-1.5 py-0.5 border border-line-strong rounded text-right font-mono font-bold"
                             />
                           ) : (
                             <span>{formatNZDWithDecimals(item.sellPriceNZD)}</span>
@@ -1782,7 +1756,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                               onClick={() => setEditingRowId(isEditing ? null : item.id)}
                               title={isEditing ? 'Save Row' : 'Inline Quick Edit'}
                               className={`p-1 rounded cursor-pointer ${
-                                isEditing ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100'
+                                isEditing ? 'bg-success-tint text-white' : 'text-muted hover:text-ink hover:bg-sunken'
                               }`}
                             >
                               {isEditing ? <Check className="w-3.5 h-3.5" /> : <Edit2 className="w-3.5 h-3.5" />}
@@ -1791,7 +1765,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                             <button
                               onClick={() => handleStartEditPriceBook(item)}
                               title="Full Edit Details"
-                              className="p-1 text-slate-400 hover:text-sky-700 hover:bg-slate-100 rounded cursor-pointer"
+                              className="p-1 text-muted hover:text-cobalt-hover hover:bg-sunken rounded cursor-pointer"
                             >
                               <Tag className="w-3.5 h-3.5" />
                             </button>
@@ -1799,7 +1773,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                             <button
                               onClick={() => handleDuplicatePriceBookItem(item)}
                               title="Duplicate Item"
-                              className="p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded cursor-pointer"
+                              className="p-1 text-muted hover:text-ink hover:bg-sunken rounded cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" />
                             </button>
@@ -1807,7 +1781,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                             <button
                               onClick={() => handleDeletePriceBookItem(item.id)}
                               title="Delete Item"
-                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded cursor-pointer"
+                              className="p-1 text-muted hover:text-danger hover:bg-sunken rounded cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1820,16 +1794,16 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               </table>
 
               {filteredPriceBook.length === 0 && (
-                <div className="p-8 text-center text-slate-500">
-                  <BookOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                  <p className="font-semibold text-sm text-slate-700">No items found matching your filter</p>
-                  <p className="text-xs text-slate-500 mt-1">Try clearing your search or add a new product to the price book.</p>
+                <div role="status" className="p-8 text-center text-muted">
+                  <BookOpen className="w-8 h-8 text-muted mx-auto mb-2" />
+                  <p className="font-semibold text-sm text-ink-2">No items found matching your filter</p>
+                  <p className="text-xs text-muted mt-1">Try clearing your search or add a new product to the price book.</p>
                   <button
                     onClick={() => {
                       setSelectedPriceBookCategory('All');
                       setSearchTerm('');
                     }}
-                    className="mt-3 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 rounded hover:bg-slate-200 cursor-pointer"
+                    className="mt-3 px-3 py-1.5 text-xs font-semibold text-ink bg-sunken rounded hover:bg-sunken cursor-pointer"
                   >
                     Clear Filter
                   </button>
@@ -1842,18 +1816,18 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* TAB 1: Profile & Material Pricing Matrix (Per Linear Metre) */}
       {activeTab === 'profiles' && (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+        <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+          <div className="p-3 bg-raised border-b border-line text-xs text-ink-2 flex items-center justify-between">
             <span>
               All roll-formed and tray materials are priced per linear metre (lm). Pan width determines linear metre usage per m².
             </span>
-            <span className="font-mono text-slate-500">
+            <span className="font-mono text-muted">
               Formula: Area (m²) ÷ (Pan Width ÷ 1000) = Linear Metres (lm)
             </span>
           </div>
 
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider">
+          <table className="min-w-full divide-y divide-line text-left text-xs">
+            <thead className="bg-raised text-ink-2 font-semibold uppercase tracking-wider">
               <tr>
                 <th scope="col" className="px-4 py-3">Architectural Profile</th>
                 <th scope="col" className="px-4 py-3">Coil Material / Alloy (The Roofing Store)</th>
@@ -1863,17 +1837,17 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line">
               {filteredProfiles.map((item) => {
                 const isEditing = editingRowId === item.id;
                 const m2Effective = item.pricePerLm * (1000 / item.defaultPanWidthMm);
 
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                  <tr key={item.id} className="hover:bg-raised/70 transition-colors">
+                    <td className="px-4 py-3 font-semibold text-ink">
                       {item.profile}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="px-4 py-3 text-ink-2">
                       {item.material}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums">
@@ -1882,33 +1856,33 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                           type="number"
                           value={item.defaultPanWidthMm}
                           onChange={(e) => handleUpdateProfilePrice(item.id, { defaultPanWidthMm: Number(e.target.value) })}
-                          className="w-20 px-2 py-0.5 border border-slate-300 rounded text-right font-mono"
+                          className="w-20 px-2 py-0.5 border border-line-strong rounded text-right font-mono"
                         />
                       ) : (
                         <span>{item.defaultPanWidthMm} mm</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-slate-900">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-ink">
                       {isEditing ? (
                         <input
                           type="number"
                           step="0.5"
                           value={item.pricePerLm}
                           onChange={(e) => handleUpdateProfilePrice(item.id, { pricePerLm: Number(e.target.value) })}
-                          className="w-24 px-2 py-0.5 border border-slate-300 rounded text-right font-mono font-bold"
+                          className="w-24 px-2 py-0.5 border border-line-strong rounded text-right font-mono font-bold"
                         />
                       ) : (
                         <span>{formatNZDWithDecimals(item.pricePerLm)} / lm</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-500">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-muted">
                       ~{formatNZDWithDecimals(m2Effective)} / m²
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setEditingRowId(isEditing ? null : item.id)}
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                          isEditing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                          isEditing ? 'bg-cobalt text-white' : 'bg-sunken text-ink-2 hover:bg-sunken'
                         }`}
                       >
                         {isEditing ? 'Done' : 'Edit Rate'}
@@ -1924,18 +1898,18 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* TAB 2: Flashing Girth Matrix (Priced per lm by Girth Tier) */}
       {activeTab === 'flashings' && (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+        <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+          <div className="p-3 bg-raised border-b border-line text-xs text-ink-2 flex items-center justify-between">
             <span>
               Flashings are cut from coil flat sheets according to girth tiers (width in mm) and folded. Standard rates include up to 3 folds.
             </span>
-            <span className="font-mono text-slate-500">
+            <span className="font-mono text-muted">
               Formula: (Girth Tier Rate/lm + [Extra Folds × Fold Rate]) × Total Length (lm)
             </span>
           </div>
 
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider">
+          <table className="min-w-full divide-y divide-line text-left text-xs">
+            <thead className="bg-raised text-ink-2 font-semibold uppercase tracking-wider">
               <tr>
                 <th scope="col" className="px-4 py-3">Girth Tier (Flat Strip Width)</th>
                 <th scope="col" className="px-4 py-3">Coil Material</th>
@@ -1945,7 +1919,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <th scope="col" className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line">
               {filteredFlashings.map((item) => {
                 const isEditing = editingRowId === item.id;
                 let typicalUse = 'Drip edges, window head trims, small angles';
@@ -1956,47 +1930,47 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 if (item.girthTier === '901-1200mm') typicalUse = 'Jumbo commercial gutters, large facade fascias';
 
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-4 py-3 font-semibold text-slate-900 font-mono">
+                  <tr key={item.id} className="hover:bg-raised/70 transition-colors">
+                    <td className="px-4 py-3 font-semibold text-ink font-mono">
                       {item.girthTier}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">
+                    <td className="px-4 py-3 text-ink-2">
                       {item.material}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-slate-900">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-ink">
                       {isEditing ? (
                         <input
                           type="number"
                           step="0.5"
                           value={item.pricePerLm}
                           onChange={(e) => handleUpdateFlashingGirth(item.id, { pricePerLm: Number(e.target.value) })}
-                          className="w-24 px-2 py-0.5 border border-slate-300 rounded text-right font-mono font-bold"
+                          className="w-24 px-2 py-0.5 border border-line-strong rounded text-right font-mono font-bold"
                         />
                       ) : (
                         <span>{formatNZDWithDecimals(item.pricePerLm)} / lm</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-2">
                       {isEditing ? (
                         <input
                           type="number"
                           step="0.5"
                           value={item.extraFoldCostPerLm}
                           onChange={(e) => handleUpdateFlashingGirth(item.id, { extraFoldCostPerLm: Number(e.target.value) })}
-                          className="w-20 px-2 py-0.5 border border-slate-300 rounded text-right font-mono"
+                          className="w-20 px-2 py-0.5 border border-line-strong rounded text-right font-mono"
                         />
                       ) : (
                         <span>+{formatNZDWithDecimals(item.extraFoldCostPerLm)} / fold</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-500 text-[11px]">
+                    <td className="px-4 py-3 text-muted text-xs">
                       {typicalUse}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setEditingRowId(isEditing ? null : item.id)}
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                          isEditing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                          isEditing ? 'bg-cobalt text-white' : 'bg-sunken text-ink-2 hover:bg-sunken'
                         }`}
                       >
                         {isEditing ? 'Done' : 'Edit Rate'}
@@ -2012,38 +1986,38 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* TAB 3: Labour Pricing Matrix (Multipliers) */}
       {activeTab === 'labour' && (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+        <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+          <div className="p-3 bg-raised border-b border-line text-xs text-ink-2">
             Labour rates adapt dynamically according to profile installation difficulty, roof pitch gradient, building height access, and wind zone suction.
           </div>
 
           <div className="p-5 space-y-6">
             {catalogue.labourMatrixRules.map((rule) => (
-              <div key={rule.id} className="p-4 bg-slate-50/70 rounded-lg border border-slate-200 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div key={rule.id} className="p-4 bg-raised rounded-lg border border-line space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
                   <div>
-                    <span className="text-[11px] font-mono text-slate-500 uppercase">{rule.application} Scope</span>
-                    <h4 className="text-sm font-bold text-slate-900">{rule.profile}</h4>
+                    <span className="text-xs font-mono text-muted uppercase">{rule.application} Scope</span>
+                    <h4 className="text-sm font-bold text-ink">{rule.profile}</h4>
                   </div>
                   <div className="flex items-center gap-4 text-xs font-mono">
                     <div>
-                      <span className="text-slate-500 block">Base Rate / m²:</span>
+                      <span className="text-muted block">Base Rate / m²:</span>
                       <input
                         type="number"
                         step="1"
                         value={rule.baseRatePerM2}
                         onChange={(e) => handleUpdateLabourRule(rule.id, { baseRatePerM2: Number(e.target.value) })}
-                        className="w-24 px-2 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900 text-right"
+                        className="w-24 px-2 py-1 bg-surface border border-line-strong rounded font-bold text-ink text-right"
                       />
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Base Rate / lm:</span>
+                      <span className="text-muted block">Base Rate / lm:</span>
                       <input
                         type="number"
                         step="0.5"
                         value={rule.baseRatePerLm}
                         onChange={(e) => handleUpdateLabourRule(rule.id, { baseRatePerLm: Number(e.target.value) })}
-                        className="w-24 px-2 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900 text-right"
+                        className="w-24 px-2 py-1 bg-surface border border-line-strong rounded font-bold text-ink text-right"
                       />
                     </div>
                   </div>
@@ -2051,50 +2025,50 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
                 {/* Pitch Multipliers */}
                 <div>
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-2">
+                  <span className="text-xs font-bold text-ink uppercase tracking-wider block mb-2">
                     Pitch Gradient Multipliers
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Low (3 °–10 °)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.lowPitch3to10}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Low (3 °–10 °)</span>
+                      <span className="font-mono font-bold text-ink">{rule.pitchFactors.lowPitch3to10}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Standard (11 °–25 °)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.standardPitch11to25}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Standard (11 °–25 °)</span>
+                      <span className="font-mono font-bold text-ink">{rule.pitchFactors.standardPitch11to25}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Steep (26 °–35 °)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.steepPitch26to35}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Steep (26 °–35 °)</span>
+                      <span className="font-mono font-bold text-ink">{rule.pitchFactors.steepPitch26to35}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Extreme (&gt;35 °)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.extremePitchOver35}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Extreme (&gt;35 °)</span>
+                      <span className="font-mono font-bold text-ink">{rule.pitchFactors.extremePitchOver35}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Vertical Cladding (90 °)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.verticalCladding}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Vertical Cladding (90 °)</span>
+                      <span className="font-mono font-bold text-ink">{rule.pitchFactors.verticalCladding}x</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Access Multipliers */}
                 <div>
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block mb-2">
+                  <span className="text-xs font-bold text-ink uppercase tracking-wider block mb-2">
                     Height & Site Access Multipliers
                   </span>
                   <div className="grid grid-cols-3 gap-3 text-xs">
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Single Storey (Ground)</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.accessFactors.singleStorey}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Single Storey (Ground)</span>
+                      <span className="font-mono font-bold text-ink">{rule.accessFactors.singleStorey}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Two Storey Standard</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.accessFactors.twoStorey}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Two Storey Standard</span>
+                      <span className="font-mono font-bold text-ink">{rule.accessFactors.twoStorey}x</span>
                     </div>
-                    <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Three Storey / Cliffside</span>
-                      <span className="font-mono font-bold text-slate-900">{rule.accessFactors.threeStoreyOrCliff}x</span>
+                    <div className="p-2.5 bg-surface rounded border border-line">
+                      <span className="text-muted block text-xs">Three Storey / Cliffside</span>
+                      <span className="font-mono font-bold text-ink">{rule.accessFactors.threeStoreyOrCliff}x</span>
                     </div>
                   </div>
                 </div>
@@ -2106,13 +2080,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* TAB 4: Hardware, Fixings, Underlay & Consumables */}
       {activeTab === 'hardware' && (
-        <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-          <div className="p-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+        <div className="bg-surface rounded-lg border border-line overflow-hidden ">
+          <div className="p-3 bg-raised border-b border-line text-xs text-ink-2">
             Supplied items including TRS sliding expansion clips, synthetic underlay rolls, fasteners, and box gutters.
           </div>
 
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider">
+          <table className="min-w-full divide-y divide-line text-left text-xs">
+            <thead className="bg-raised text-ink-2 font-semibold uppercase tracking-wider">
               <tr>
                 <th scope="col" className="px-4 py-3">Hardware Item</th>
                 <th scope="col" className="px-4 py-3">Category</th>
@@ -2123,55 +2097,55 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line">
               {filteredHardware.map((item) => {
                 const isEditing = editingRowId === item.id;
                 const margin = ((item.defaultSellRateNZD - item.defaultCostNZD) / item.defaultSellRateNZD) * 100;
 
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <tr key={item.id} className="hover:bg-raised/70 transition-colors">
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{item.name}</div>
-                      <div className="text-[11px] text-slate-500 line-clamp-1">{item.specification}</div>
+                      <div className="font-semibold text-ink">{item.name}</div>
+                      <div className="text-xs text-muted line-clamp-1">{item.specification}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600 font-medium">
+                    <td className="px-4 py-3 text-ink-2 font-medium">
                       {item.category}
                     </td>
-                    <td className="px-4 py-3 text-slate-600 font-mono">
+                    <td className="px-4 py-3 text-ink-2 font-mono">
                       {item.unit}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-600">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-2">
                       {isEditing ? (
                         <input
                           type="number"
                           value={item.defaultCostNZD}
                           onChange={(e) => handleUpdateHardware(item.id, { defaultCostNZD: Number(e.target.value) })}
-                          className="w-20 px-2 py-0.5 border border-slate-300 rounded text-right font-mono"
+                          className="w-20 px-2 py-0.5 border border-line-strong rounded text-right font-mono"
                         />
                       ) : (
                         <span>{formatNZD(item.defaultCostNZD)}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-slate-900">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-ink">
                       {isEditing ? (
                         <input
                           type="number"
                           value={item.defaultSellRateNZD}
                           onChange={(e) => handleUpdateHardware(item.id, { defaultSellRateNZD: Number(e.target.value) })}
-                          className="w-20 px-2 py-0.5 border border-slate-300 rounded text-right font-mono font-bold"
+                          className="w-20 px-2 py-0.5 border border-line-strong rounded text-right font-mono font-bold"
                         />
                       ) : (
                         <span>{formatNZD(item.defaultSellRateNZD)}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-emerald-800">
+                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-success">
                       {margin.toFixed(0)}%
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => setEditingRowId(isEditing ? null : item.id)}
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer ${
-                          isEditing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                          isEditing ? 'bg-cobalt text-white' : 'bg-sunken text-ink-2 hover:bg-sunken'
                         }`}
                       >
                         {isEditing ? 'Done' : 'Edit Rate'}
@@ -2187,40 +2161,40 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* Add Profile Modal */}
       {isAddProfileOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 bg-cobalt/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface rounded-lg max-w-md w-full p-6  border border-line space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-900">Add Roll-Formed Profile Rate</h3>
-              <button onClick={() => setIsAddProfileOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <h3 className="text-base font-bold text-ink">Add Roll-Formed Profile Rate</h3>
+              <button onClick={() => setIsAddProfileOpen(false)} className="text-muted hover:text-ink-2">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddProfileSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Architectural Profile</label>
+                <label className="block font-medium text-ink-2 mb-1">Architectural Profile</label>
                 <input
                   list="pricing-profile-names"
                   value={String(newProfilePrice.profile || '')}
                   onChange={(e) => setNewProfilePrice({ ...newProfilePrice, profile: e.target.value })}
                   placeholder="Pick a profile or type a new one"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
                 <datalist id="pricing-profile-names">
                   {profileNameOptions.map((name) => (
                     <option key={name} value={name} />
                   ))}
                 </datalist>
-                <p className="text-[10px] text-slate-500 mt-1">New names are saved with the catalogue for all staff.</p>
+                <p className="text-xs text-muted mt-1">New names are saved with the catalogue for all staff.</p>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Coil Material / Alloy</label>
+                <label className="block font-medium text-ink-2 mb-1">Coil Material / Alloy</label>
                 <input
                   list="pricing-material-names"
                   value={String(newProfilePrice.material || '')}
                   onChange={(e) => setNewProfilePrice({ ...newProfilePrice, material: e.target.value })}
                   placeholder="Pick a material or type a new one"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
                 <datalist id="pricing-material-names">
                   {materialNameOptions.map((name) => (
@@ -2230,23 +2204,23 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Default Tray Pan Width (mm)</label>
+                <label className="block font-medium text-ink-2 mb-1">Default Tray Pan Width (mm)</label>
                 <input
                   type="number"
                   value={newProfilePrice.defaultPanWidthMm}
                   onChange={(e) => setNewProfilePrice({ ...newProfilePrice, defaultPanWidthMm: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Wholesale Price / Linear Metre ($NZD/lm)</label>
+                <label className="block font-medium text-ink-2 mb-1">Wholesale Price / Linear Metre ($NZD/lm)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={newProfilePrice.pricePerLm}
                   onChange={(e) => setNewProfilePrice({ ...newProfilePrice, pricePerLm: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono font-bold"
                 />
               </div>
 
@@ -2254,13 +2228,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddProfileOpen(false)}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900"
+                  className="px-3 py-1.5 text-ink-2 hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-bold text-white bg-slate-900 rounded"
+                  className="px-4 py-1.5 font-bold text-white bg-cobalt rounded"
                 >
                   Add Profile Price
                 </button>
@@ -2272,21 +2246,21 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* Add Flashing Modal */}
       {isAddFlashingOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 bg-cobalt/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface rounded-lg max-w-md w-full p-6  border border-line space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-900">Add Flashing Girth Matrix Tier</h3>
-              <button onClick={() => setIsAddFlashingOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <h3 className="text-base font-bold text-ink">Add Flashing Girth Matrix Tier</h3>
+              <button onClick={() => setIsAddFlashingOpen(false)} className="text-muted hover:text-ink-2">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddFlashingSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Girth Tier</label>
+                <label className="block font-medium text-ink-2 mb-1">Girth Tier</label>
                 <select
                   value={newFlashingItem.girthTier}
                   onChange={(e) => setNewFlashingItem({ ...newFlashingItem, girthTier: e.target.value as any })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                 >
                   <option value="0-150mm">0-150mm</option>
                   <option value="151-300mm">151-300mm</option>
@@ -2298,35 +2272,35 @@ export const PricingCatalogueManager: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Coil Material</label>
+                <label className="block font-medium text-ink-2 mb-1">Coil Material</label>
                 <input
                   list="pricing-material-names"
                   value={String(newFlashingItem.material || '')}
                   onChange={(e) => setNewFlashingItem({ ...newFlashingItem, material: e.target.value })}
                   placeholder="Pick a material or type a new one"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Base Price / lm (3 Folds Included)</label>
+                <label className="block font-medium text-ink-2 mb-1">Base Price / lm (3 Folds Included)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={newFlashingItem.pricePerLm}
                   onChange={(e) => setNewFlashingItem({ ...newFlashingItem, pricePerLm: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Surcharge Per Extra Fold / lm</label>
+                <label className="block font-medium text-ink-2 mb-1">Surcharge Per Extra Fold / lm</label>
                 <input
                   type="number"
                   step="0.5"
                   value={newFlashingItem.extraFoldCostPerLm}
                   onChange={(e) => setNewFlashingItem({ ...newFlashingItem, extraFoldCostPerLm: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                 />
               </div>
 
@@ -2334,13 +2308,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddFlashingOpen(false)}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900"
+                  className="px-3 py-1.5 text-ink-2 hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-bold text-white bg-slate-900 rounded"
+                  className="px-4 py-1.5 font-bold text-white bg-cobalt rounded"
                 >
                   Add Girth Tier Rate
                 </button>
@@ -2352,33 +2326,33 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* Add Hardware Modal */}
       {isAddHardwareOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 bg-cobalt/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface rounded-lg max-w-md w-full p-6  border border-line space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-slate-900">Add Hardware & Consumables</h3>
-              <button onClick={() => setIsAddHardwareOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <h3 className="text-base font-bold text-ink">Add Hardware & Consumables</h3>
+              <button onClick={() => setIsAddHardwareOpen(false)} className="text-muted hover:text-ink-2">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleAddHardwareSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Item Name</label>
+                <label className="block font-medium text-ink-2 mb-1">Item Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. TRS Fixed Ridge Brackets"
                   value={newHardwareItem.name}
                   onChange={(e) => setNewHardwareItem({ ...newHardwareItem, name: e.target.value })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Category</label>
+                <label className="block font-medium text-ink-2 mb-1">Category</label>
                 <select
                   value={newHardwareItem.category}
                   onChange={(e) => setNewHardwareItem({ ...newHardwareItem, category: e.target.value as any })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 >
                   <option value="Clips & Fixings">Clips & Fixings</option>
                   <option value="Underlay & Membranes">Underlay & Membranes</option>
@@ -2390,44 +2364,44 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Unit</label>
+                  <label className="block font-medium text-ink-2 mb-1">Unit</label>
                   <input
                     type="text"
                     value={newHardwareItem.unit}
                     onChange={(e) => setNewHardwareItem({ ...newHardwareItem, unit: e.target.value })}
                     placeholder="e.g. boxes (500 pcs)"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Wholesale Cost ($NZD)</label>
+                  <label className="block font-medium text-ink-2 mb-1">Wholesale Cost ($NZD)</label>
                   <input
                     type="number"
                     value={newHardwareItem.defaultCostNZD}
                     onChange={(e) => setNewHardwareItem({ ...newHardwareItem, defaultCostNZD: Number(e.target.value) })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Default Quoting Sell Rate ($NZD)</label>
+                <label className="block font-medium text-ink-2 mb-1">Default Quoting Sell Rate ($NZD)</label>
                 <input
                   type="number"
                   value={newHardwareItem.defaultSellRateNZD}
                   onChange={(e) => setNewHardwareItem({ ...newHardwareItem, defaultSellRateNZD: Number(e.target.value) })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded font-mono font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Specification Note</label>
+                <label className="block font-medium text-ink-2 mb-1">Specification Note</label>
                 <input
                   type="text"
                   value={newHardwareItem.specification}
                   onChange={(e) => setNewHardwareItem({ ...newHardwareItem, specification: e.target.value })}
                   placeholder="NZBC E2/AS1 compliant"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
               </div>
 
@@ -2435,13 +2409,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddHardwareOpen(false)}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900"
+                  className="px-3 py-1.5 text-ink-2 hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-bold text-white bg-slate-900 rounded cursor-pointer"
+                  className="px-4 py-1.5 font-bold text-white bg-cobalt rounded cursor-pointer"
                 >
                   Save Item
                 </button>
@@ -2453,18 +2427,18 @@ export const PricingCatalogueManager: React.FC<Props> = ({
 
       {/* Add / Edit Master Price Book Item Modal */}
       {isAddPriceBookOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 my-8">
+        <div className="fixed inset-0 z-50 bg-cobalt/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-surface rounded-lg max-w-lg w-full p-6  border border-line space-y-4 my-8">
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-sky-700" />
-                <h3 className="text-base font-bold text-slate-900">
+                <BookOpen className="w-5 h-5 text-cobalt" />
+                <h3 className="text-base font-bold text-ink">
                   {editingPriceBookItem ? 'Edit Price Book Product' : 'Add Product to Master Price Book'}
                 </h3>
               </div>
               <button 
                 onClick={() => { setIsAddPriceBookOpen(false); setEditingPriceBookItem(null); }} 
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-muted hover:text-ink-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2473,36 +2447,36 @@ export const PricingCatalogueManager: React.FC<Props> = ({
             <form onSubmit={handleAddPriceBookSubmit} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="block font-medium text-slate-700 mb-1">Product / Item Name *</label>
+                  <label className="block font-medium text-ink-2 mb-1">Product / Item Name *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. TRS Super Seam 316 Sliding Clips"
                     value={newPriceBookItem.name || ''}
                     onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, name: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-slate-900 font-medium"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded focus:ring-1 focus:ring-line font-medium"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Item Code</label>
+                  <label className="block font-medium text-ink-2 mb-1">Item Code</label>
                   <input
                     type="text"
                     placeholder="e.g. TRS-CLIP-316"
                     value={newPriceBookItem.itemCode || ''}
                     onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, itemCode: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono uppercase"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded font-mono uppercase"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Category *</label>
+                  <label className="block font-medium text-ink-2 mb-1">Category *</label>
                   <select
                     value={newPriceBookItem.category || 'Clips & Fixings'}
                     onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, category: e.target.value as any })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded bg-surface"
                   >
                     <option value="Roll-Formed Profiles">Roll-Formed Profiles</option>
                     <option value="Folded Flashings">Folded Flashings</option>
@@ -2517,31 +2491,31 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Supplier</label>
+                  <label className="block font-medium text-ink-2 mb-1">Supplier</label>
                   <input
                     type="text"
                     placeholder="e.g. The Roofing Store Ltd"
                     value={newPriceBookItem.supplier || ''}
                     onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, supplier: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Unit of Measure</label>
+                  <label className="block font-medium text-ink-2 mb-1">Unit of Measure</label>
                   <input
                     type="text"
                     placeholder="e.g. lm, box, roll"
                     value={newPriceBookItem.unit || ''}
                     onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, unit: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Trade Cost ($NZD)</label>
+                  <label className="block font-medium text-ink-2 mb-1">Trade Cost ($NZD)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -2553,12 +2527,12 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                       const sell = Math.round(cost * (1 + markup / 100) * 100) / 100;
                       setNewPriceBookItem({ ...newPriceBookItem, costPriceNZD: cost, sellPriceNZD: sell });
                     }}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Markup %</label>
+                  <label className="block font-medium text-ink-2 mb-1">Markup %</label>
                   <input
                     type="number"
                     step="1"
@@ -2569,34 +2543,34 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                       const sell = Math.round(cost * (1 + markup / 100) * 100) / 100;
                       setNewPriceBookItem({ ...newPriceBookItem, defaultMarkupPercent: markup, sellPriceNZD: sell });
                     }}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono font-bold text-emerald-800"
+                    className="w-full px-3 py-1.5 border border-line-strong rounded font-mono font-bold text-success"
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded flex items-center justify-between">
+              <div className="p-3 bg-raised border border-line rounded flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] text-slate-500 block uppercase">Calculated Quoting Sell Price</span>
-                  <span className="text-sm font-bold text-slate-900 font-mono">
-                    {formatNZDWithDecimals(newPriceBookItem.sellPriceNZD || 0)} <span className="text-xs font-normal text-slate-500">/ {newPriceBookItem.unit || 'unit'}</span>
+                  <span className="text-xs text-muted block uppercase">Calculated Quoting Sell Price</span>
+                  <span className="text-sm font-bold text-ink font-mono">
+                    {formatNZDWithDecimals(newPriceBookItem.sellPriceNZD || 0)} <span className="text-xs font-normal text-muted">/ {newPriceBookItem.unit || 'unit'}</span>
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[11px] text-slate-500 block">Estimated Profit</span>
-                  <span className="text-xs font-bold font-mono text-emerald-700">
+                  <span className="text-xs text-muted block">Estimated Profit</span>
+                  <span className="text-xs font-bold font-mono text-success">
                     +{formatNZDWithDecimals((newPriceBookItem.sellPriceNZD || 0) - (newPriceBookItem.costPriceNZD || 0))}
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Specification & Engineering Notes</label>
+                <label className="block font-medium text-ink-2 mb-1">Specification & Engineering Notes</label>
                 <textarea
                   rows={2}
                   value={newPriceBookItem.specification || ''}
                   onChange={(e) => setNewPriceBookItem({ ...newPriceBookItem, specification: e.target.value })}
                   placeholder="e.g. 0.55mm Kiwicolour Vitor+ PVDF, NZBC E2/AS1 compliant"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-line-strong rounded"
                 />
               </div>
 
@@ -2604,13 +2578,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => { setIsAddPriceBookOpen(false); setEditingPriceBookItem(null); }}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+                  className="px-3 py-1.5 text-ink-2 hover:text-ink cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-bold text-white bg-slate-900 rounded hover:bg-slate-800 cursor-pointer shadow-xs"
+                  className="px-4 py-1.5 font-bold text-white bg-cobalt rounded hover:bg-cobalt-hover cursor-pointer "
                 >
                   {editingPriceBookItem ? 'Save Changes' : 'Add to Price Book'}
                 </button>

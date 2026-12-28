@@ -60,7 +60,16 @@ import {
   resolveDeliveryMethodById
 } from '../lib/companySettings';
 import { getPressableProps, toolSwitchVariants } from '../ui/motion';
-import { Button, Field, Input, Modal, ModalFooter, Select, Textarea } from '../ui/primitives';
+import {
+  Button,
+  Field,
+  Input,
+  Modal,
+  ModalFooter,
+  SegmentedControl,
+  Select,
+  Textarea
+} from '../ui/primitives';
 
 interface Props {
   project: Project;
@@ -411,7 +420,7 @@ export const JobShell: React.FC<Props> = ({
         flowSteps={jobFlow.steps}
         severity={jobSignal.severity}
         nextActionLabel={jobSignal.nextAction.label}
-        contractValueNZD={stats.contractTotalNZD}
+        contractValueNZD={stats.contractTotalNZD || jobSignal.contractValueNZD || project.contractValueNZD || 0}
         pendingApprovalsCount={pendingApprovalsCount}
         assignedLabel={currentAssignment.label}
         canAssign={canAssignJob}
@@ -556,41 +565,7 @@ export const JobShell: React.FC<Props> = ({
             animate="animate"
             className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink space-y-2.5"
           >
-            <div className="bg-surface border border-line rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-semibold text-ink">Quote</span>
-                <span aria-hidden="true" className="text-muted">·</span>
-                <span className="font-mono tabular-nums text-ink-2">
-                  {jobSignal.areaM2} m²
-                </span>
-                <span aria-hidden="true" className="text-muted">·</span>
-                <span className="text-ink-2 truncate">{project.profile}</span>
-                {jobSignal.deliveryLabel && (
-                  <>
-                    <span aria-hidden="true" className="text-muted hidden sm:inline">·</span>
-                    <span className="hidden sm:inline text-cobalt">{jobSignal.deliveryLabel}</span>
-                  </>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onSelectStage('measure_model')}
-                  className={`min-h-[44px] sm:min-h-[28px] px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
-                >
-                  Measure
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectStage('takeoff_order')}
-                  className={`min-h-[44px] sm:min-h-[28px] px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink-2 font-medium cursor-pointer`}
-                >
-                  Order
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-paper text-ink rounded-md p-2.5 sm:p-5">
+            <div className="bg-paper text-ink">
               <QuoteBuilder
                 quotes={quotes}
                 leads={leads}
@@ -621,36 +596,26 @@ export const JobShell: React.FC<Props> = ({
             className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink space-y-2.5"
           >
             {/* Compact Today's Plan + Switcher Bar */}
-            <div className="bg-surface border border-line rounded-lg p-3 space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
-                  <motion.button
-                    type="button"
-                    {...getPressableProps(reduced)}
-                    onClick={() => setInstallMode('progress')}
-                    className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                      installMode === 'progress'
-                        ? 'bg-cobalt text-white'
-                        : 'bg-raised text-ink-2 hover:text-ink border border-line'
-                    }`}
-                  >
-                    <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Progress &amp; QA</span>
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    {...getPressableProps(reduced)}
-                    onClick={() => setInstallMode('field')}
-                    className={`min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                      installMode === 'field'
-                        ? 'bg-cobalt text-white'
-                        : 'bg-raised text-ink-2 hover:text-ink border border-line'
-                    }`}
-                  >
-                    <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Field Sheet</span>
-                  </motion.button>
-                </div>
+            <div className="rounded-lg border border-line bg-surface p-3 space-y-2.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <SegmentedControl
+                  label="Site workspace"
+                  size="sm"
+                  value={installMode}
+                  onChange={(next) => setInstallMode(next as 'progress' | 'field')}
+                  options={[
+                    {
+                      id: 'progress',
+                      label: 'Progress & QA',
+                      icon: <ClipboardList aria-hidden="true" className="h-3.5 w-3.5" />
+                    },
+                    {
+                      id: 'field',
+                      label: 'Field Sheet',
+                      icon: <Smartphone aria-hidden="true" className="h-3.5 w-3.5" />
+                    }
+                  ]}
+                />
 
                 {planSavedToast && (
                   <span className="text-xs text-success flex items-center gap-1">
@@ -665,14 +630,15 @@ export const JobShell: React.FC<Props> = ({
                 onSubmit={handlePublishTodaysPlan}
                 className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-line"
               >
-                <input
+                <Input
                   type="text"
                   value={todayPlanText}
                   onChange={(e) => setTodayPlanText(e.target.value)}
                   placeholder="Today's plan for crew & portal..."
-                  className="flex-1 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-md bg-raised border border-line text-xs text-ink placeholder:text-muted focus:outline-none focus:border-cobalt"
+                  aria-label="Today's plan for crew and portal"
+                  className="min-w-0 flex-1 text-xs"
                 />
-                <label className="flex items-center gap-2 text-xs text-ink-2 px-2 min-h-[44px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-ink-2 px-2 min-h-[44px] shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sharePlanWithClient}
@@ -681,24 +647,14 @@ export const JobShell: React.FC<Props> = ({
                   />
                   <span>Show on Client Portal</span>
                 </label>
-                <motion.button
-                  type="submit"
-                  {...getPressableProps(reduced)}
-                  className="min-h-[44px] sm:min-h-0 sm:h-9 px-3.5 rounded-md bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-                >
-                  <Send className="w-3.5 h-3.5" />
+                <Button type="submit" variant="secondary" size="sm" className="shrink-0">
+                  <Send aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>Post Update</span>
-                </motion.button>
+                </Button>
               </form>
             </div>
 
-            <div
-              className={
-                installMode === 'progress'
-                  ? 'text-ink'
-                  : 'bg-paper text-ink rounded-lg p-2.5 sm:p-5'
-              }
-            >
+            <div className="text-ink">
               {installMode === 'progress' ? (
                 <ProjectProgress
                   projects={projects}
@@ -718,6 +674,7 @@ export const JobShell: React.FC<Props> = ({
                 />
               ) : (
                 <OnsiteJobHub
+                  embedded
                   projects={projects}
                   onUpdateProject={onUpdateProject}
                   initialProjectId={project.id}

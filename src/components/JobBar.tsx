@@ -88,11 +88,16 @@ export const JobBar: React.FC<Props> = ({
   const currentIndex = flowSteps.findIndex((step) => step.state === 'current');
   const allDone = flowSteps.length > 0 && flowSteps.every((step) => step.state === 'done');
   const currentStep = currentIndex >= 0 ? flowSteps[currentIndex] : undefined;
-  const mobileStepLabel = allDone
-    ? 'All steps done'
-    : currentStep
-      ? `Step ${currentIndex + 1} of ${flowSteps.length} · ${currentStep.label}`
-      : '';
+  const mobileStepLabel = [
+    allDone
+      ? 'All steps done'
+      : currentStep
+        ? `Step ${currentIndex + 1} of ${flowSteps.length} · ${currentStep.label}`
+        : '',
+    contractValueNZD > 0 ? formatNZD(contractValueNZD) : ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const items: MenuItem[] = [
     {
@@ -174,12 +179,12 @@ export const JobBar: React.FC<Props> = ({
 
   return (
     <header className="shrink-0 border-b border-line bg-surface">
-      <div className="flex h-14 min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3 md:h-12">
+      <div className="jobbar-inner flex h-14 min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3 md:h-12">
         <IconButton label="Back" size="sm" onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </IconButton>
 
-        <div className="flex min-w-0 flex-1 items-center gap-2 md:max-w-[150px] md:flex-none lg:max-w-[230px]">
+        <div className="jobbar-identity flex min-w-0 flex-1 items-center gap-2 md:max-w-[150px] md:flex-none lg:max-w-[230px]">
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
@@ -200,9 +205,11 @@ export const JobBar: React.FC<Props> = ({
           <JobFlowStrip steps={flowSteps} tone="light" size="sm" />
         </div>
 
-        <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 xl:inline">
-          {formatNZD(contractValueNZD)}
-        </span>
+        {contractValueNZD > 0 ? (
+          <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 md:inline">
+            {formatNZD(contractValueNZD)}
+          </span>
+        ) : null}
 
         <div className="hidden lg:block">
           <IconButton
@@ -220,7 +227,7 @@ export const JobBar: React.FC<Props> = ({
           onClick={onNextAction}
           title={nextActionLabel}
           aria-label={`Next step: ${nextActionLabel}`}
-          className="max-w-[136px] sm:max-w-[200px]"
+          className="jobbar-primary max-w-[156px] sm:max-w-[200px]"
         >
           <span className="min-w-0 truncate">{nextActionLabel}</span>
           <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />

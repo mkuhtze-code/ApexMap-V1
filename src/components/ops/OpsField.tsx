@@ -31,7 +31,15 @@ import { ActiveToolId } from '../../utils/jobStages';
 import { RoofPlane } from '../../types/exactRoofing';
 import { formatCompactMoney, getColorsteelSwatch } from './JobEntity';
 import { readProjectRoofPlanes } from '../../utils/roofModelState';
-import { BottomSheet, Button, EmptyState, StatusChip } from '../../ui/primitives';
+import {
+  BottomSheet,
+  Button,
+  Chip,
+  EmptyState,
+  PageHeader,
+  SearchInput,
+  StatusChip
+} from '../../ui/primitives';
 import { UI_ELEVATION, UI_FOCUS_RING } from '../../ui/tokens';
 import type { UiStatusTone } from '../../ui/tokens';
 import type { MoveTone } from '../../ops/fieldMoves';
@@ -205,6 +213,11 @@ const PlanTile: React.FC<{
   const roofPlanes = useMemo(() => readProjectRoofPlanes(project), [project]);
   const move = describeJobMove(signal);
   const deliveryOrSchedule = signal.deliveryLabel || signal.scheduleLabel;
+  const metaParts = [
+    signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
+    signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null,
+    signal.projectNumber
+  ].filter(Boolean);
 
   return (
     <article
@@ -237,19 +250,27 @@ const PlanTile: React.FC<{
       <div className="flex flex-1 flex-col p-3 md:p-4">
         <div className="flex items-start justify-between gap-2">
           <span className="truncate text-xs font-medium text-muted">{signal.stageLabel}</span>
-          <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-ink">
-            {formatCompactMoney(signal.contractValueNZD)}
-          </span>
+          {signal.contractValueNZD > 0 ? (
+            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-ink">
+              {formatCompactMoney(signal.contractValueNZD)}
+            </span>
+          ) : null}
         </div>
         <h3 className="mt-1.5 truncate text-sm font-semibold text-ink">{streetOf(signal)}</h3>
         <p className="mt-0.5 truncate text-xs text-muted">{signal.clientName || 'No client'}</p>
-        <p className="mt-1 truncate font-mono text-xs tabular-nums text-muted">
-          {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
-        </p>
+        {metaParts.length > 0 ? (
+          <p className="mt-1 truncate font-mono text-xs tabular-nums text-muted">
+            {metaParts.join(' · ')}
+          </p>
+        ) : null}
         <p className={`mt-2 truncate text-xs ${TONE_CLASS[move.tone]}`}>{move.reason}</p>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="truncate text-xs text-muted">{deliveryOrSchedule || ''}</span>
+          {deliveryOrSchedule ? (
+            <span className="min-w-0 truncate text-xs text-muted">{deliveryOrSchedule}</span>
+          ) : (
+            <span aria-hidden="true" />
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -257,7 +278,6 @@ const PlanTile: React.FC<{
               event.stopPropagation();
               onAction();
             }}
-            className="border-cobalt/40 text-cobalt hover:bg-cobalt-tint"
           >
             <span className="max-w-[150px] truncate">{move.actionLabel}</span>
             <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
@@ -362,6 +382,11 @@ export const OpsField: React.FC<Props> = ({
     () => visibleJobs.reduce((sum, signal) => sum + (signal.contractValueNZD || 0), 0),
     [visibleJobs]
   );
+  const allJobsValue = useMemo(
+    () => orderedJobs.reduce((sum, signal) => sum + (signal.contractValueNZD || 0), 0),
+    [orderedJobs]
+  );
+  const blockedCount = orderedJobs.filter((signal) => signal.severity === 'blocked').length;
 
   const activeSnoozeList = useMemo(() => activeSnoozes(snoozes, nowMs), [snoozes, nowMs]);
   const snoozedIds = useMemo(() => snoozedJobIds(snoozes, nowMs), [snoozes, nowMs]);
@@ -425,99 +450,83 @@ export const OpsField: React.FC<Props> = ({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
       <div className="app-page">
-        <header>
-          <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">
-            Field
-          </h1>
-
-          <div className="mt-3 flex items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search address, job #, client..."
-                aria-label="Search jobs"
-                className="h-11 w-full rounded-md border border-line-strong bg-surface pl-8 pr-10 text-sm text-ink placeholder:text-muted transition-colors focus:border-cobalt focus:outline-none focus:ring-2 focus:ring-brand/30 md:h-10"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className={`absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink ${FOCUS}`}
-                >
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setFiltersOpen(true)}
-              aria-haspopup="dialog"
-              className="px-2.5 sm:px-3"
-            >
-              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-              <span>Filters</span>
-              {hasFilterChips && (
-                <span className="rounded bg-cobalt-tint px-1.5 font-mono text-xs tabular-nums text-cobalt">
-                  {(filter !== 'all' ? 1 : 0) + (stageFilter !== 'all' ? 1 : 0)}
-                </span>
-              )}
-            </Button>
-
-            {canCreateJob && (
-              <Button variant="secondary" size="md" onClick={onQuickNewJob} className="px-2.5 sm:px-3">
+        <PageHeader
+          title="Field"
+          description={
+            <span className="font-mono tabular-nums">
+              {orderedJobs.length} {orderedJobs.length === 1 ? 'job' : 'jobs'}
+              {blockedCount > 0 ? ` · ${blockedCount} blocked` : ''}
+              {allJobsValue > 0 ? ` · ${formatCompactMoney(allJobsValue)}` : ''}
+            </span>
+          }
+          actions={
+            canCreateJob ? (
+              <Button variant="primary" size="md" onClick={onQuickNewJob}>
                 <Plus aria-hidden="true" className="h-4 w-4" />
-                <span className="hidden sm:inline">New job</span>
-                <span className="sm:hidden">New</span>
+                <span>New job</span>
               </Button>
-            )}
-          </div>
+            ) : undefined
+          }
+        />
 
-          {hasFilterChips && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Active filters">
-              {filter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setFilter('all')}
-                  aria-label={`Clear ${activeFilterLabel} filter`}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-cobalt/40 bg-cobalt-tint px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface ${FOCUS}`}
-                >
-                  <span>{activeFilterLabel}</span>
-                  <span className="font-mono tabular-nums">
-                    {fieldModel.filterCounts[filter]}
-                  </span>
-                  <X aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {stageFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setStageFilter('all')}
-                  aria-label={`Clear ${activeStageLabel} filter`}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-cobalt/40 bg-cobalt-tint px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface ${FOCUS}`}
-                >
-                  <span>{activeStageLabel}</span>
-                  <X aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={resetFilters}
-                className={`min-h-[36px] px-1.5 text-xs font-medium text-muted hover:text-ink ${FOCUS}`}
+        <div className="mt-3 flex items-center gap-2">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            ariaLabel="Search jobs by address, job number or client"
+            placeholder="Search jobs"
+            className="min-w-0 flex-1"
+          />
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setFiltersOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={hasFilterChips ? `Filters, ${(filter !== 'all' ? 1 : 0) + (stageFilter !== 'all' ? 1 : 0)} active` : 'Filters'}
+            className="shrink-0 px-3"
+          >
+            <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+            <span className="hidden sm:inline">Filters</span>
+            {hasFilterChips && (
+              <span className="rounded bg-cobalt-tint px-1.5 font-mono text-xs tabular-nums text-cobalt">
+                {(filter !== 'all' ? 1 : 0) + (stageFilter !== 'all' ? 1 : 0)}
+              </span>
+            )}
+          </Button>
+        </div>
+
+        {hasFilterChips && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+            {filter !== 'all' && (
+              <Chip
+                tone="info"
+                selected
+                onClick={() => setFilter('all')}
+                aria-label={`Clear ${activeFilterLabel} filter`}
               >
-                Clear all
-              </button>
-            </div>
-          )}
-        </header>
+                <span>{activeFilterLabel}</span>
+                <span className="font-mono tabular-nums">
+                  {fieldModel.filterCounts[filter]}
+                </span>
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+              </Chip>
+            )}
+            {stageFilter !== 'all' && (
+              <Chip
+                tone="info"
+                selected
+                onClick={() => setStageFilter('all')}
+                aria-label={`Clear ${activeStageLabel} filter`}
+              >
+                <span>{activeStageLabel}</span>
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+              </Chip>
+            )}
+            <Button variant="link" size="sm" onClick={resetFilters}>
+              Clear all
+            </Button>
+          </div>
+        )}
 
         <section aria-label="Next moves" className="mt-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -578,22 +587,32 @@ export const OpsField: React.FC<Props> = ({
                           {move.reason}
                         </span>
                         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs tabular-nums text-muted">
-                          <span className="text-ink-2">
-                            {formatCompactMoney(signal.contractValueNZD)}
-                          </span>
-                          <span aria-hidden="true">·</span>
+                          {signal.contractValueNZD > 0 ? (
+                            <>
+                              <span className="text-ink-2">
+                                {formatCompactMoney(signal.contractValueNZD)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          ) : null}
                           <span>{signal.stageLabel}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">{signal.clientName || signal.projectNumber}</span>
+                          {signal.clientName || signal.projectNumber ? (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">
+                                {signal.clientName || signal.projectNumber}
+                              </span>
+                            </>
+                          ) : null}
                         </span>
                       </button>
                     </div>
                     <div className="flex items-center gap-2 pl-7 sm:shrink-0 sm:pl-0">
                       <Button
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
                         onClick={() => handleQuickAction(signal)}
-                        className="min-w-0 flex-1 justify-between sm:flex-none"
+                        className="min-w-0 flex-1 justify-between text-cobalt sm:flex-none"
                       >
                         <span className="max-w-[190px] truncate">{move.actionLabel}</span>
                         <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -632,21 +651,23 @@ export const OpsField: React.FC<Props> = ({
               </span>
             </div>
 
-            <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(264px,1fr))]">
-              {visibleJobs.map((signal) => (
-                <PlanTile
-                  key={signal.jobId}
-                  signal={signal}
-                  project={projectById.get(signal.jobId)}
-                  isActive={signal.jobId === activeProjectId}
-                  onOpen={() => onFocusJob(signal)}
-                  onAction={() => handleQuickAction(signal)}
-                />
-              ))}
-            </div>
+            {visibleJobs.length > 0 ? (
+              <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(264px,1fr))]">
+                {visibleJobs.map((signal) => (
+                  <PlanTile
+                    key={signal.jobId}
+                    signal={signal}
+                    project={projectById.get(signal.jobId)}
+                    isActive={signal.jobId === activeProjectId}
+                    onOpen={() => onFocusJob(signal)}
+                    onAction={() => handleQuickAction(signal)}
+                  />
+                ))}
+              </div>
+            ) : null}
           </section>
 
-          {showLeads && (
+          {showLeads && leadsToShow.length > 0 && (
             <section aria-label="Enquiries">
               <div className="flex items-end justify-between gap-3 border-b border-line pb-2">
                 <h2 className="text-sm font-semibold text-ink">
@@ -665,7 +686,7 @@ export const OpsField: React.FC<Props> = ({
                       key={leadSignal.leadId}
                       type="button"
                       onClick={() => onSelectLeadEntity(leadSignal)}
-                      className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-raised ${FOCUS}`}
+                      className={`flex min-h-[56px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-raised active:bg-sunken ${FOCUS}`}
                     >
                       <span
                         aria-hidden="true"
@@ -686,11 +707,11 @@ export const OpsField: React.FC<Props> = ({
                           {leadSignal.isOverdue ? ` · ${leadSignal.daysOverdue}d late` : ''}
                         </span>
                       </span>
-                      <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 sm:block">
-                        {rawLead?.estimatedValueNZD
-                          ? formatCompactMoney(rawLead.estimatedValueNZD)
-                          : '—'}
-                      </span>
+                      {rawLead?.estimatedValueNZD ? (
+                        <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-2 sm:block">
+                          {formatCompactMoney(rawLead.estimatedValueNZD)}
+                        </span>
+                      ) : null}
                       <span className="hidden shrink-0 text-xs font-semibold text-cobalt sm:block">
                         {leadSignal.nextAction.label}
                       </span>
@@ -704,12 +725,27 @@ export const OpsField: React.FC<Props> = ({
 
           {!hasResults && (
             <EmptyState
-              title={searchQuery ? `No jobs match "${searchQuery}".` : 'No jobs in this filter.'}
-              description="Clear the search or show all jobs."
+              title={
+                hasActiveFilter
+                  ? searchQuery
+                    ? `No jobs match "${searchQuery}".`
+                    : 'No jobs in this filter.'
+                  : 'No jobs yet.'
+              }
+              description={
+                hasActiveFilter
+                  ? 'Clear the search or show all jobs.'
+                  : 'Field ranks the next move for every active job. Add a job to start.'
+              }
               action={
                 hasActiveFilter ? (
                   <Button variant="secondary" size="sm" onClick={resetFilters}>
                     Show all jobs
+                  </Button>
+                ) : canCreateJob ? (
+                  <Button variant="secondary" size="sm" onClick={onQuickNewJob}>
+                    <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>New job</span>
                   </Button>
                 ) : undefined
               }
@@ -730,26 +766,18 @@ export const OpsField: React.FC<Props> = ({
             {FILTER_OPTIONS.map((option) => {
               const active = filter === option.id;
               return (
-                <button
+                <Chip
                   key={option.id}
-                  type="button"
+                  tone="info"
+                  selected={active}
                   onClick={() => setFilter(option.id)}
-                  aria-pressed={active}
-                  className={`flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${FOCUS} ${
-                    active
-                      ? 'border-cobalt bg-cobalt-tint text-cobalt'
-                      : 'border-line bg-surface text-ink hover:bg-raised'
-                  }`}
+                  className="w-full justify-between"
                 >
                   <span className="truncate">{option.label}</span>
-                  <span
-                    className={`font-mono tabular-nums ${
-                      active ? 'text-cobalt' : 'text-muted'
-                    }`}
-                  >
+                  <span className="font-mono tabular-nums">
                     {fieldModel.filterCounts[option.id]}
                   </span>
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -758,33 +786,23 @@ export const OpsField: React.FC<Props> = ({
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Stage</h3>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+            <Chip
+              tone="info"
+              selected={stageFilter === 'all'}
               onClick={() => setStageFilter('all')}
-              aria-pressed={stageFilter === 'all'}
-              className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold transition-colors ${FOCUS} ${
-                stageFilter === 'all'
-                  ? 'border-cobalt bg-cobalt-tint text-cobalt'
-                  : 'border-line bg-surface text-ink hover:bg-raised'
-              }`}
             >
               All <span className="font-mono tabular-nums">{orderedJobs.length}</span>
-            </button>
+            </Chip>
             {stageCounts.map((stage) => (
-              <button
+              <Chip
                 key={stage.id}
-                type="button"
+                tone="info"
+                selected={stageFilter === stage.id}
                 onClick={() => setStageFilter(stageFilter === stage.id ? 'all' : stage.id)}
-                aria-pressed={stageFilter === stage.id}
-                className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold transition-colors ${FOCUS} ${
-                  stageFilter === stage.id
-                    ? 'border-cobalt bg-cobalt-tint text-cobalt'
-                    : 'border-line bg-surface text-ink hover:bg-raised'
-                }`}
               >
                 {stage.label}{' '}
                 <span className="font-mono tabular-nums">{stage.count}</span>
-              </button>
+              </Chip>
             ))}
           </div>
         </section>

@@ -78,6 +78,7 @@ import {
   ModalFooter,
   Select,
   StatusChip,
+  Tabs,
   Textarea,
   cn
 } from '../ui/primitives';
@@ -116,6 +117,9 @@ interface Props {
   inspections?: SiteVisitInspection[];
   onAddInspection?: (inspection: SiteVisitInspection) => void;
   onOpenAdvanced?: (projectId: string) => void;
+  embedded?: boolean;
+  openCaptureRequest?: QuickCaptureType | null;
+  onOpenCaptureRequestHandled?: () => void;
 }
 
 type HubSection = 
@@ -132,7 +136,7 @@ type HubSection =
   | 'orders' 
   | 'photos';
 
-type QuickCaptureType = 'photo' | 'measure' | 'daily_tally' | 'snag' | 'time' | 'order' | 'qa';
+export type QuickCaptureType = 'photo' | 'measure' | 'daily_tally' | 'snag' | 'time' | 'order' | 'qa';
 
 type SiteTab = 'overview' | 'qa_schedule' | 'commercials' | 'files';
 
@@ -182,7 +186,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
   teamMembers = [],
   inspections = [],
   onAddInspection,
-  onOpenAdvanced
+  onOpenAdvanced,
+  embedded = false,
+  openCaptureRequest,
+  onOpenCaptureRequestHandled
 }) => {
   const [selectedProjectId, setSelectedProjectId] = useState(
     initialProjectId || projects[0]?.id || ''
@@ -226,6 +233,13 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const selectTab = (tab: SiteTab) => setSection(DEFAULT_SECTION_FOR_TAB[tab]);
   const [isSiteBriefExpanded, setIsSiteBriefExpanded] = useState<boolean>(false);
   const [activeCaptureModal, setActiveCaptureModal] = useState<QuickCaptureType | null>(null);
+
+  useEffect(() => {
+    if (openCaptureRequest) {
+      setActiveCaptureModal(openCaptureRequest);
+      onOpenCaptureRequestHandled?.();
+    }
+  }, [openCaptureRequest, onOpenCaptureRequestHandled]);
   const [orderReason, setOrderReason] = useState('');
   const [orderModalGuard, setOrderModalGuard] = useState<string[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -996,7 +1010,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   }
 
   return (
-    <div className="mx-auto min-h-[100dvh] w-full max-w-7xl space-y-4 px-3 pb-24 pt-3 sm:px-4 md:pb-10 md:pt-4">
+    <div className={embedded ? 'w-full space-y-4' : 'w-full space-y-4'}>
       {/* Toast Notice */}
       {syncNotice && (
         <div
@@ -1022,7 +1036,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </span>
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <h1 className="truncate text-base font-semibold leading-5 text-ink">Field Sheet</h1>
+                  <h1 className="truncate text-base font-semibold leading-5 text-ink">Active job</h1>
                   <span className="text-muted" aria-hidden="true">·</span>
                   <span className="truncate font-mono text-xs tabular-nums text-muted">
                     {selectedProject.projectNumber}
@@ -1109,7 +1123,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(selectedProject.siteAddress)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-cobalt px-3 text-xs font-semibold text-white hover:bg-cobalt-hover md:min-h-9"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
                   >
                     <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Navigate
                   </a>
@@ -1119,65 +1133,17 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
-                  <Wind className="h-4 w-4 shrink-0 text-cobalt" aria-hidden="true" />
-                  <div>
-                    <div className="text-xs font-semibold text-ink">18 km/h NW · Safe</div>
-                    <div className="text-xs text-success">Under 45 km/h WorkSafe limit</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
-                  <Droplets className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-                  <div>
-                    <div className="text-xs font-semibold text-ink">14.5% MC · Dry Substrate</div>
-                    <div className="text-xs text-success">NZBC E2/AS1 Compliant (&lt;18%)</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 rounded-lg border border-line bg-raised p-3">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-cobalt" aria-hidden="true" />
-                  <div>
-                    <div className="text-xs font-semibold text-ink">{activeMember.name}</div>
-                    <div className="text-xs text-muted">
-                      LBP BP134821 · {selectedProject.progressPercent || 0}% Complete
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
           )}
         </div>
       </Card>
 
-      {/* One underline tab row: Overview, QA & Schedule, Commercials, Files */}
-      <div className="border-b border-line">
-        <nav aria-label="Site sections" className="flex items-center gap-0 overflow-x-auto md:gap-1">
-          {SITE_TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => selectTab(tab.id)}
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'relative min-h-11 shrink-0 cursor-pointer px-1 text-sm font-semibold transition-colors md:min-h-10 md:px-3',
-                  UI_FOCUS_RING,
-                  active ? 'text-cobalt' : 'text-ink-2 hover:text-ink'
-                )}
-              >
-                {tab.label}
-                {active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-1 bottom-0 h-0.5 rounded-t bg-cobalt md:inset-x-2"
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+      <Tabs
+        label="Site sections"
+        value={activeTab}
+        onChange={(id) => selectTab(id as SiteTab)}
+        items={SITE_TABS.map((tab) => ({ id: tab.id, label: tab.label }))}
+      />
 
       {/* ---------------------------------------------------------------- */}
       {/* 1. APEXMAP™ STUDIO: EXACT ROOFING + OFFCUTS + FLASHING WORKSHOP  */}
@@ -1305,7 +1271,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setActiveCaptureModal('photo')}>
+              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('photo')}>
                 <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photo
               </Button>
               <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('measure')}>
@@ -1450,7 +1416,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   </div>
                   <button
                     onClick={() => setSection('tasks')}
-                    className="text-xs font-bold text-cobalt hover:text-cobalt"
+                    className="inline-flex min-h-11 items-center text-xs font-bold text-cobalt hover:text-cobalt md:min-h-0"
                   >
                     View All
                   </button>
@@ -1606,7 +1572,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     setMeasureCategory('Barge');
                     setActiveCaptureModal('measure');
                   }}
-                  className="min-h-11 shrink-0 cursor-pointer rounded-md bg-cobalt px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+                  className="min-h-11 shrink-0 cursor-pointer rounded-md border border-line-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                 >
                   Log to Register
                 </button>
@@ -1640,7 +1606,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setActiveCaptureModal('measure')}
-                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Measurement
@@ -1796,7 +1762,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       <div className="flex items-center gap-2 pt-1">
                         <button
                           onClick={() => setSelectedPlanForMarkup(plan)}
-                          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-cobalt px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+                          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Interactive Markup</span>
@@ -1841,7 +1807,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowPs3Preview(!showPs3Preview)}
-                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{showPs3Preview ? 'Hide PS3 Document' : 'View / Print PS3'}</span>
@@ -1912,7 +1878,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   </div>
                   <button
                     onClick={() => window.print()}
-                    className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3 py-1.5 text-xs font-semibold text-white md:min-h-9"
+                    className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink md:min-h-9"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Print PDF</span>
@@ -1988,7 +1954,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
             <button
               onClick={() => setActiveCaptureModal('snag')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Log Blocker</span>
@@ -2029,7 +1995,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     className={`min-h-11 shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors md:min-h-9 ${
                       snag.status === 'Resolved & Verified'
                         ? 'bg-sunken text-ink-2 hover:bg-sunken'
-                        : 'bg-cobalt text-white hover:bg-cobalt-hover'
+                        : 'border border-line-strong bg-surface text-ink hover:bg-raised'
                     }`}
                   >
                     {snag.status === 'Resolved & Verified' ? 'Reopen' : '✓ Mark Resolved'}
@@ -2062,7 +2028,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
             <button
               onClick={() => setActiveCaptureModal('order')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Express Order</span>
@@ -2159,7 +2125,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
             <button
               onClick={() => setActiveCaptureModal('photo')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md bg-cobalt px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover md:min-h-9"
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Capture Photo</span>
@@ -2774,13 +2740,13 @@ function ContactRow({
       <div className="text-sm font-semibold text-ink">{name || '—'}</div>
       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-xs text-ink-2">
         {phone && (
-          <a href={`tel:${phone}`} className="flex items-center gap-1 hover:text-cobalt">
+          <a href={`tel:${phone}`} className="flex min-h-11 items-center gap-1 hover:text-cobalt md:min-h-0">
             <Phone className="h-3 w-3 text-muted" aria-hidden="true" />
             <span>{phone}</span>
           </a>
         )}
         {email && (
-          <a href={`mailto:${email}`} className="flex items-center gap-1 truncate hover:text-cobalt">
+          <a href={`mailto:${email}`} className="flex min-h-11 items-center gap-1 truncate hover:text-cobalt md:min-h-0">
             <Mail className="h-3 w-3 text-muted" aria-hidden="true" />
             <span className="truncate">{email}</span>
           </a>

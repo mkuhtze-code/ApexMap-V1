@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Project, Quote, SiteScheduleEvent, TeamMember } from '../types/crm';
 import {
   Calendar as CalendarIcon,
@@ -20,9 +20,16 @@ import {
 } from '../lib/companySettings';
 import { buildJobSignal, JobSignal, JobSignalSeverity } from '../ops/signals';
 import { UI_FOCUS_RING } from '../ui/tokens';
-import { Button, IconButton } from '../ui/primitives';
 import {
-  LensEmptyState,
+  Button,
+  Chip,
+  EmptyState,
+  IconButton,
+  SearchInput,
+  SegmentedControl,
+  Select
+} from '../ui/primitives';
+import {
   SignalMetaItem,
   SignalNodeRow,
   SignalSeverityMark
@@ -35,6 +42,7 @@ interface Props {
   onUpdateProject: (updated: Project) => void;
   onOpenProjectDetails: (projectId: string) => void;
   headerSwitcher?: React.ReactNode;
+  addEventSignal?: number;
 }
 
 type ScheduleViewMode = 'week_grid' | 'crew_lanes' | 'list';
@@ -56,7 +64,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
   teamMembers,
   onUpdateProject,
   onOpenProjectDetails,
-  headerSwitcher
+  addEventSignal
 }) => {
   const companySettings = useCompanySettings();
   const activeEventTypes = useMemo(
@@ -79,6 +87,12 @@ export const ScheduleCalendar: React.FC<Props> = ({
 
   // New Event Modal State
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
+
+  useEffect(() => {
+    if (addEventSignal && addEventSignal > 0) {
+      setIsAddEventOpen(true);
+    }
+  }, [addEventSignal]);
   const [targetProjectId, setTargetProjectId] = useState<string>(projects[0]?.id || '');
   const [eventTitle, setEventTitle] = useState('');
   const [eventType, setEventType] = useState<SiteScheduleEvent['type']>(
@@ -358,183 +372,168 @@ export const ScheduleCalendar: React.FC<Props> = ({
   };
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col bg-paper text-ink overflow-hidden`}>
-      {/* Thin Operational Schedule Toolbar */}
-      <div className={`bg-surface border-b border-line px-3 sm:px-4 py-2 shrink-0 space-y-2`}>
+    <div className="space-y-3">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            {headerSwitcher}
-            <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs font-mono tabular-nums`}>
-              <span className="text-sm font-semibold tracking-tight text-ink font-sans">
-                Schedule
-              </span>
-              <span className="text-muted" aria-hidden="true">·</span>
-              <span className="text-ink-2">{filteredEvents.length} events</span>
-              {blockedEventsCount > 0 && (
-                <>
-                  <span className="text-muted" aria-hidden="true">·</span>
-                  <span className="text-danger font-semibold">
-                    {blockedEventsCount} blocked
-                  </span>
-                </>
-              )}
-              {attentionEventsCount > 0 && (
-                <>
-                  <span className="text-muted" aria-hidden="true">·</span>
-                  <span className="text-warning font-semibold">
-                    {attentionEventsCount} attention
-                  </span>
-                </>
-              )}
-              <span className="hidden lg:inline text-muted" aria-hidden="true">·</span>
-              <span className={`hidden lg:inline text-muted`}>
-                {companySettings.schedule.dayStart}–{companySettings.schedule.dayEnd} ({companySettings.schedule.defaultDurationHours}h)
-              </span>
-            </div>
-          </div>
-
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className={`flex items-center bg-sunken p-0.5 rounded-md border border-line`}>
-              {(
-                [
-                  { id: 'week_grid', label: 'Week' },
-                  { id: 'crew_lanes', label: 'Crew' },
-                  { id: 'list', label: 'List' }
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewMode(tab.id)}
-                  className={`min-h-[38px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    viewMode === tab.id
-                      ? 'bg-cobalt-tint text-cobalt border border-cobalt/30'
-                      : `text-ink-2 hover:text-ink border border-transparent`
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setIsAddEventOpen(true)}
-              className="gap-1.5"
-            >
-              <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Add Event</span>
-            </Button>
-          </div>
-        </div>
-
-        {/* Week Navigation + Filters */}
-        <div className={`pt-2 border-t border-line flex flex-col lg:flex-row lg:items-center justify-between gap-2`}>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
+            <IconButton
+              label="Previous week"
+              size="md"
               onClick={() => setCurrentWeekOffset((prev) => prev - 1)}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center bg-surface hover:bg-raised border border-line rounded-md text-ink-2 hover:text-ink transition-colors cursor-pointer`}
-              title="Previous Week"
-              aria-label="Previous Week"
             >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCurrentWeekOffset(0)}
-              className={`px-2.5 min-h-[40px] sm:min-h-[32px] text-xs font-semibold bg-surface hover:bg-raised border border-line rounded-md text-ink-2 cursor-pointer`}
-            >
-              This Week
-            </button>
-
-            <button
-              type="button"
+              <ChevronLeft className="h-4 w-4" />
+            </IconButton>
+            <Button variant="secondary" size="md" onClick={() => setCurrentWeekOffset(0)}>
+              This week
+            </Button>
+            <IconButton
+              label="Next week"
+              size="md"
               onClick={() => setCurrentWeekOffset((prev) => prev + 1)}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center bg-surface hover:bg-raised border border-line rounded-md text-ink-2 hover:text-ink transition-colors cursor-pointer`}
-              title="Next Week"
-              aria-label="Next Week"
             >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-
-            <span className={`text-xs font-semibold text-ink-2 ml-1 font-mono tabular-nums`}>
+              <ChevronRight className="h-4 w-4" />
+            </IconButton>
+            <span className="ml-1 font-mono text-xs font-semibold tabular-nums text-ink-2">
               {weekDays[0].dayNumber} {weekDays[0].monthName} – {weekDays[6].dayNumber}{' '}
               {weekDays[6].monthName} {weekDays[6].date.getFullYear()}
             </span>
           </div>
+          <SegmentedControl
+            label="Schedule view"
+            size="sm"
+            value={viewMode}
+            onChange={(next) => setViewMode(next as ScheduleViewMode)}
+            options={[
+              { id: 'week_grid', label: 'Week' },
+              { id: 'crew_lanes', label: 'Crew' },
+              { id: 'list', label: 'List' }
+            ]}
+          />
+        </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'blocked', label: 'Blocked' },
-                { id: 'attention', label: 'Attention' },
-                { id: 'crane_logistics', label: 'Crane & Delivery' }
-              ] as const
-            ).map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => setSeverityFilter(btn.id)}
-                className={`min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 rounded-md text-xs font-medium cursor-pointer border transition-colors ${UI_FOCUS_RING} ${
-                  severityFilter === btn.id
-                    ? `bg-cobalt-tint border-cobalt text-cobalt`
-                    : `bg-surface border-line text-ink-2 hover:text-ink`
-                }`}
-              >
-                {btn.label}
-              </button>
-            ))}
+        <span className="font-mono text-xs tabular-nums text-muted">
+          {filteredEvents.length} events
+          {blockedEventsCount > 0 ? ` · ${blockedEventsCount} blocked` : ''}
+          {attentionEventsCount > 0 ? ` · ${attentionEventsCount} attention` : ''}
+        </span>
 
-            <div className="relative flex-1 sm:flex-initial min-w-[150px]">
-              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none`} />
-              <input
-                type="text"
-                placeholder="Search job or site..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search scheduled events"
-                className={`w-full sm:w-44 min-h-[40px] sm:min-h-0 sm:h-8 pl-8 pr-2.5 bg-surface border border-line rounded-md text-xs text-ink placeholder:text-muted focus:outline-none focus:border-cobalt`}
-              />
-            </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'blocked', label: 'Blocked' },
+              { id: 'attention', label: 'Attention' },
+              { id: 'crane_logistics', label: 'Crane & Delivery' }
+            ] as const
+          ).map((btn) => (
+            <Chip
+              key={btn.id}
+              tone="info"
+              selected={severityFilter === btn.id}
+              onClick={() => setSeverityFilter(btn.id)}
+            >
+              {btn.label}
+            </Chip>
+          ))}
+        </div>
 
-            <select
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            ariaLabel="Search scheduled events"
+            placeholder="Search job or site"
+            className="min-w-0 flex-1 basis-44 sm:max-w-xs"
+          />
+
+          <div className="w-[150px] shrink-0">
+            <Select
               value={selectedCrewFilter}
               onChange={(e) => setSelectedCrewFilter(e.target.value)}
               aria-label="Filter by crew"
-              className={`min-h-[40px] sm:min-h-0 sm:h-8 bg-surface border border-line rounded-md px-2 text-xs font-medium text-ink-2 focus:outline-none focus:border-cobalt cursor-pointer`}
+              className="text-xs"
             >
-              <option value="all">All Crew</option>
+              <option value="all">All crew</option>
               {teamMembers.map((m) => (
                 <option key={m.id} value={m.name}>
                   {m.name.split(' ')[0]} ({m.role.split(' ')[0]})
                 </option>
               ))}
-            </select>
+            </Select>
+          </div>
 
-            <select
+          <div className="w-[150px] shrink-0">
+            <Select
               value={selectedTypeFilter}
               onChange={(e) => setSelectedTypeFilter(e.target.value)}
               aria-label="Filter by event type"
-              className={`min-h-[40px] sm:min-h-0 sm:h-8 bg-surface border border-line rounded-md px-2 text-xs font-medium text-ink-2 focus:outline-none focus:border-cobalt cursor-pointer`}
+              className="text-xs"
             >
-              <option value="all">All Types</option>
+              <option value="all">All types</option>
               {activeEventTypes.map((et) => (
                 <option key={et.id} value={et.id}>
                   {et.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
+
+          {searchQuery || selectedCrewFilter !== 'all' || selectedTypeFilter !== 'all' || severityFilter !== 'all' ? (
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedCrewFilter('all');
+                setSelectedTypeFilter('all');
+                setSeverityFilter('all');
+              }}
+            >
+              Clear all
+            </Button>
+          ) : null}
         </div>
       </div>
 
       {/* Lens Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
+      <div className="space-y-3">
         <div className="w-full">
+          {filteredEvents.length === 0 ? (
+            <EmptyState
+              title={
+                searchQuery || selectedCrewFilter !== 'all' || selectedTypeFilter !== 'all' || severityFilter !== 'all'
+                  ? 'No site visits match the current filter.'
+                  : 'No site visits scheduled this week.'
+              }
+              description={
+                searchQuery || selectedCrewFilter !== 'all' || selectedTypeFilter !== 'all' || severityFilter !== 'all'
+                  ? 'Clear the search and filters to see the week again.'
+                  : 'Schedule holds crew, deliveries and site visits for the week. Add an event to start.'
+              }
+              action={
+                searchQuery || selectedCrewFilter !== 'all' || selectedTypeFilter !== 'all' || severityFilter !== 'all' ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCrewFilter('all');
+                      setSelectedTypeFilter('all');
+                      setSeverityFilter('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => setIsAddEventOpen(true)}>
+                    <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>Add event</span>
+                  </Button>
+                )
+              }
+            />
+          ) : (
+          <>
           {/* 1. WEEK GRID */}
           {viewMode === 'week_grid' && (
             <div className="overflow-x-auto pb-2">
@@ -544,7 +543,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                 return (
                   <div
                     key={day.isoDate}
-                    className={`flex flex-col rounded-lg border transition-colors ${
+                    className={`${dayEvents.length === 0 ? 'hidden md:flex' : 'flex'} flex-col rounded-lg border transition-colors ${
                       day.isToday
                         ? 'bg-cobalt-tint/40 border-cobalt'
                         : !day.isWorkingDay
@@ -624,7 +623,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                         e.stopPropagation();
                                         openEditEventModal(event, project);
                                       }}
-                                      className={`min-h-[32px] min-w-[32px] sm:min-h-[22px] sm:min-w-[22px] inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-raised cursor-pointer`}
+                                      className={`min-h-11 min-w-11 md:min-h-[22px] md:min-w-[22px] inline-flex items-center justify-center rounded text-muted hover:text-ink hover:bg-raised cursor-pointer`}
                                       title="Reschedule & logistics"
                                       aria-label={`Reschedule ${event.title}`}
                                     >
@@ -651,24 +650,21 @@ export const ScheduleCalendar: React.FC<Props> = ({
                                   </div>
                                 )}
 
-                                {(signal?.deliveryLabel || signal?.logisticsFlags.missingDeliveryMethod) && (
+                                {signal?.deliveryLabel && (
                                   <div
                                     className={`text-xs truncate ${
-                                      signal.logisticsFlags.missingSiteAccessNote ||
-                                      signal.logisticsFlags.missingDeliveryMethod
+                                      signal.logisticsFlags.missingSiteAccessNote
                                         ? 'text-warning'
                                         : signal.logisticsFlags.requiresCrane
                                         ? 'text-cobalt'
                                         : 'text-ink-2'
                                     }`}
                                   >
-                                    {signal.deliveryLabel
-                                      ? `${signal.deliveryLabel}${
-                                          signal.logisticsFlags.missingSiteAccessNote
-                                            ? ' · access note needed'
-                                            : ''
-                                        }`
-                                      : 'Delivery unset'}
+                                    {`${signal.deliveryLabel}${
+                                      signal.logisticsFlags.missingSiteAccessNote
+                                        ? ' · access note needed'
+                                        : ''
+                                    }`}
                                   </div>
                                 )}
 
@@ -693,7 +689,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
                           setEventDate(day.isoDate);
                           setIsAddEventOpen(true);
                         }}
-                        className={`w-full min-h-[38px] sm:min-h-[26px] text-xs font-medium text-muted hover:text-ink hover:bg-raised rounded-md border border-dashed border-line transition-colors cursor-pointer`}
+                        className={`w-full min-h-11 md:min-h-[26px] text-xs font-medium text-muted hover:text-ink hover:bg-raised rounded-md border border-dashed border-line transition-colors cursor-pointer`}
                       >
                         + Add Event
                       </button>
@@ -984,19 +980,10 @@ export const ScheduleCalendar: React.FC<Props> = ({
                     );
                   })}
                 </div>
-              ) : (
-                <LensEmptyState
-                  message="No site events match the current filter."
-                  actionLabel="Clear filters"
-                  onAction={() => {
-                    setSearchQuery('');
-                    setSelectedCrewFilter('all');
-                    setSelectedTypeFilter('all');
-                    setSeverityFilter('all');
-                  }}
-                />
-              )}
+              ) : null}
             </>
+          )}
+          </>
           )}
         </div>
       </div>

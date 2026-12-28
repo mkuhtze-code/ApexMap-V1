@@ -14,20 +14,16 @@ assert.doesNotMatch(field, /aria-label="Job filters"/, 'Field must not keep the 
 assert.doesNotMatch(field, /\bBusiness\b/, 'Field must not keep the Business toggle');
 assert.doesNotMatch(app, /onOpenBusiness=/, 'App must not pass an in-Field Business toggle');
 
-// One compact top row: search, Filters, New Job (secondary). Filters live in a sheet.
-assert.match(field, /aria-label="Search jobs"/, 'Field must keep search');
-assert.match(field, /<span>Filters<\/span>/, 'Field must offer a Filters button');
+// One compact top row: shared search, Filters, and the page's one primary action.
+assert.match(field, /ariaLabel="Search jobs/, 'Field must keep shared search');
+assert.match(field, /<SearchInput/, 'Field search must use the shared search control');
+assert.match(field, /Filters<\/span>/, 'Field must offer a Filters button');
 assert.match(field, /<BottomSheet[\s\S]*?title="Filters"/, 'Field filters must open in a sheet');
-assert.match(field, /<span className="hidden sm:inline">New job<\/span>/, 'Field must keep New job');
-assert.doesNotMatch(
-  field,
-  /onClick=\{onQuickNewJob\}[\s\S]{0,160}variant="primary"/,
-  'New job must not be the filled primary action'
-);
+assert.match(field, /<span>New job<\/span>/, 'Field must keep New job');
 assert.match(
   field,
-  /variant="secondary"[^>]*onClick=\{onQuickNewJob\}/,
-  'New job must stay a secondary action'
+  /<Button variant="primary"[^>]*onClick=\{onQuickNewJob\}/,
+  'New job must be the one primary action on Field'
 );
 
 // Next moves comes before the job wall and shows three ranked moves.

@@ -34,13 +34,15 @@ import { UI_FOCUS_RING, type UiStatusTone } from '../ui/tokens';
 import {
   Button,
   Card,
-  Input,
+  Chip,
+  EmptyState,
   PageHeader,
+  SearchInput,
+  SegmentedControl,
   Select,
   StatusChip
 } from '../ui/primitives';
 import {
-  LensEmptyState,
   SignalNodeCard,
   SignalNodeRow
 } from './ops/SignalNodeRow';
@@ -329,8 +331,8 @@ export const JobStatusBoard: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-paper text-ink overflow-hidden">
-      <div className="shrink-0 space-y-3 border-b border-line bg-surface px-3 py-3 sm:px-4">
+    <div className="app-page flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-paper text-ink">
+      <div className="space-y-3">
         <PageHeader
           title="Jobs"
           description={
@@ -347,122 +349,76 @@ export const JobStatusBoard: React.FC<Props> = ({
             </span>
           }
           actions={
-            <>
-              <div className="inline-flex items-center rounded-md border border-line bg-surface p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewFormat('list')}
-                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors md:min-h-[32px] ${UI_FOCUS_RING} ${
-                    viewFormat === 'list'
-                      ? 'bg-cobalt-tint text-cobalt'
-                      : 'text-ink-2 hover:bg-raised hover:text-ink'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" />
-                  <span>List</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewFormat('board')}
-                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors md:min-h-[32px] ${UI_FOCUS_RING} ${
-                    viewFormat === 'board'
-                      ? 'bg-cobalt-tint text-cobalt'
-                      : 'text-ink-2 hover:bg-raised hover:text-ink'
-                  }`}
-                >
-                  <Kanban className="h-3.5 w-3.5" />
-                  <span>Board</span>
-                </button>
-                {leadsContent && (
-                  <button
-                    type="button"
-                    onClick={() => setViewFormat('enquiries')}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold tabular-nums transition-colors md:min-h-[32px] ${UI_FOCUS_RING} ${
-                      viewFormat === 'enquiries'
-                        ? 'bg-cobalt-tint text-cobalt'
-                        : 'text-ink-2 hover:bg-raised hover:text-ink'
-                    }`}
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    <span>Leads{leadsCount > 0 ? ` (${leadsCount})` : ''}</span>
-                  </button>
-                )}
-              </div>
-
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onAddNewProject}
-                disabled={!canCreate}
-                title={
-                  canCreate
-                    ? 'Create a new job'
-                    : `Role "${ROLE_LABELS[activeRole]}" cannot create jobs`
-                }
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>New job</span>
-              </Button>
-            </>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={onAddNewProject}
+              disabled={!canCreate}
+              title={
+                canCreate
+                  ? 'Create a new job'
+                  : `Role "${ROLE_LABELS[activeRole]}" cannot create jobs`
+              }
+            >
+              <Plus className="h-4 w-4" />
+              <span>New job</span>
+            </Button>
           }
         />
 
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            label="Jobs view"
+            size="sm"
+            value={viewFormat}
+            onChange={(next) => setViewFormat(next as 'list' | 'board' | 'enquiries')}
+            options={[
+              { id: 'list', label: 'List', icon: <List className="h-3.5 w-3.5" /> },
+              { id: 'board', label: 'Board', icon: <Kanban className="h-3.5 w-3.5" /> },
+              ...(leadsContent
+                ? [
+                    {
+                      id: 'enquiries',
+                      label: `Leads${leadsCount > 0 ? ` (${leadsCount})` : ''}`,
+                      icon: <Users className="h-3.5 w-3.5" />
+                    }
+                  ]
+                : [])
+            ]}
+          />
+          {viewFormat !== 'enquiries' ? (
+            <span className="ml-auto font-mono text-xs tabular-nums text-muted">
+              {filteredEntries.length}/{projects.length} jobs
+            </span>
+          ) : null}
+        </div>
+
         {viewFormat !== 'enquiries' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <div className="flex max-w-full items-center gap-1 overflow-x-auto">
-                {severityButtons.map((btn) => {
-                  const active = severityFilter === btn.id;
-                  return (
-                    <button
-                      key={btn.id}
-                      type="button"
-                      onClick={() => setSeverityFilter(btn.id)}
-                      className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors md:min-h-[32px] ${UI_FOCUS_RING} ${
-                        active
-                          ? 'bg-cobalt-tint font-semibold text-cobalt'
-                          : 'text-ink-2 hover:bg-raised hover:text-ink'
-                      }`}
-                    >
-                      <span>{btn.label}</span>
-                      <span
-                        className={`font-mono text-xs tabular-nums ${
-                          active ? 'text-cobalt' : 'text-muted'
-                        }`}
-                      >
-                        {btn.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5">
+              {severityButtons.map((btn) => (
+                <Chip
+                  key={btn.id}
+                  tone="info"
+                  selected={severityFilter === btn.id}
+                  onClick={() => setSeverityFilter(btn.id)}
+                >
+                  <span>{btn.label}</span>
+                  <span className="font-mono text-[11px] tabular-nums">{btn.count}</span>
+                </Chip>
+              ))}
+            </div>
 
-              <div className="relative min-w-[160px] max-w-xs flex-1">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-                />
-                <Input
-                  type="text"
-                  placeholder="Filter address, job #, client..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  aria-label="Filter jobs"
-                  className="pl-8 pr-10 text-xs"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    aria-label="Clear search"
-                    className={`absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink md:h-10 md:w-10 ${UI_FOCUS_RING}`}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+              <SearchInput
+                value={searchTerm}
+                onChange={setSearchTerm}
+                ariaLabel="Filter jobs"
+                placeholder="Search jobs"
+                className="min-w-0 flex-1 basis-40 sm:max-w-xs"
+              />
 
-              <div className="w-full sm:w-[150px]">
+              <div className="w-[150px] shrink-0">
                 <Select
                   value={stageFilter}
                   onChange={(e) => setStageFilter(e.target.value)}
@@ -478,9 +434,9 @@ export const JobStatusBoard: React.FC<Props> = ({
                 </Select>
               </div>
 
-              {(searchTerm !== '' || stageFilter !== 'all' || severityFilter !== 'all') && (
+              {searchTerm !== '' || stageFilter !== 'all' || severityFilter !== 'all' ? (
                 <Button
-                  variant="ghost"
+                  variant="link"
                   size="sm"
                   onClick={() => {
                     setSearchTerm('');
@@ -488,20 +444,16 @@ export const JobStatusBoard: React.FC<Props> = ({
                     setSeverityFilter('all');
                   }}
                 >
-                  Clear
+                  Clear all
                 </Button>
-              )}
+              ) : null}
             </div>
-
-            <span className="font-mono text-xs tabular-nums text-muted">
-              {filteredEntries.length}/{projects.length}
-            </span>
           </div>
         )}
       </div>
 
       {/* Lens Body */}
-      <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain">
+      <div className="space-y-3">
         {viewFormat === 'enquiries' && leadsContent ? (
           <div className="w-full">{leadsContent}</div>
         ) : (
@@ -585,7 +537,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                       )}
                     </div>
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
                       onClick={() => handleSendGentleReminder(quote)}
                       disabled={!onUpdateQuote}
@@ -629,16 +581,25 @@ export const JobStatusBoard: React.FC<Props> = ({
                                 {signal.clientName ? ` · ${signal.clientName}` : ''}
                               </span>
                             </button>
-                            <div className="shrink-0 text-right">
-                              <span className="block font-mono text-sm font-semibold tabular-nums text-ink">
-                                {signal.contractValueNZD > 0
-                                  ? formatNZD(signal.contractValueNZD)
-                                  : '—'}
-                              </span>
-                              <span className="mt-0.5 block font-mono text-xs tabular-nums text-muted">
-                                {signal.areaM2}m² · {signal.pitchDeg}°
-                              </span>
-                            </div>
+                            {signal.contractValueNZD > 0 || signal.areaM2 > 0 || signal.pitchDeg > 0 ? (
+                              <div className="shrink-0 text-right">
+                                {signal.contractValueNZD > 0 ? (
+                                  <span className="block font-mono text-sm font-semibold tabular-nums text-ink">
+                                    {formatNZD(signal.contractValueNZD)}
+                                  </span>
+                                ) : null}
+                                {signal.areaM2 > 0 || signal.pitchDeg > 0 ? (
+                                  <span className="mt-0.5 block font-mono text-xs tabular-nums text-muted">
+                                    {[
+                                      signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
+                                      signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </div>
 
                           {followUpByProjectId.get(project.id) && (
@@ -689,13 +650,13 @@ export const JobStatusBoard: React.FC<Props> = ({
                             )}
                             <div className="flex min-w-0 flex-1">
                               <Button
-                                variant="primary"
+                                variant="secondary"
                                 size="sm"
                                 onClick={() => handleTriggerSignalAction(signal)}
-                                className="w-full justify-between px-3.5 text-left"
+                                className="w-full justify-between px-3.5 text-left text-cobalt"
                               >
                                 <span className="min-w-0">
-                                  <span className="block text-xs font-semibold uppercase tracking-wide text-white/80">
+                                  <span className="block text-[11px] font-medium uppercase tracking-wide text-muted">
                                     Next step
                                   </span>
                                   <span className="block truncate text-sm font-semibold">
@@ -809,21 +770,70 @@ export const JobStatusBoard: React.FC<Props> = ({
                     </Card>
                   </>
                 ) : (
-                  <LensEmptyState
-                    message="No jobs match the current filter."
-                    actionLabel="Clear filters"
-                    onAction={() => {
-                      setSearchTerm('');
-                      setStageFilter('all');
-                      setSeverityFilter('all');
-                    }}
+                  <EmptyState
+                    title={projects.length === 0 ? 'No jobs yet.' : 'No jobs match the current filter.'}
+                    description={
+                      projects.length === 0
+                        ? 'Jobs holds every active job from measure to handover. Add a job to start.'
+                        : 'Clear the search and filters to see all jobs.'
+                    }
+                    action={
+                      projects.length === 0 && canCreate ? (
+                        <Button variant="secondary" size="sm" onClick={onAddNewProject}>
+                          <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                          <span>New job</span>
+                        </Button>
+                      ) : projects.length > 0 ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setSearchTerm('');
+                            setStageFilter('all');
+                            setSeverityFilter('all');
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      ) : undefined
+                    }
                   />
                 )}
               </>
             )}
 
             {/* DENSE STAGE BOARD */}
-            {viewFormat === 'board' && (
+            {viewFormat === 'board' && filteredEntries.length === 0 && (
+              <EmptyState
+                title={projects.length === 0 ? 'No jobs yet.' : 'No jobs match the current filter.'}
+                description={
+                  projects.length === 0
+                    ? 'Jobs holds every active job from measure to handover. Add a job to start.'
+                    : 'Clear the search and filters to see the board.'
+                }
+                action={
+                  projects.length === 0 && canCreate ? (
+                    <Button variant="secondary" size="sm" onClick={onAddNewProject}>
+                      <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>New job</span>
+                    </Button>
+                  ) : projects.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStageFilter('all');
+                        setSeverityFilter('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+            {viewFormat === 'board' && filteredEntries.length > 0 && (
               <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
                 {visibleBoardColumns.map((column) => {
                   const colEntries = filteredEntries.filter(
@@ -838,7 +848,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                     <Card
                       key={column.key}
                       padded={false}
-                      className="flex w-full flex-col p-2 md:max-h-[calc(100dvh-215px)] md:w-72 md:flex-shrink-0"
+                      className={`${colEntries.length === 0 ? 'hidden md:flex' : 'flex'} w-full flex-col self-start p-2 md:max-h-[calc(100dvh-215px)] md:w-72 md:flex-shrink-0`}
                     >
                       <div className="mb-2 flex items-center justify-between gap-2 border-b border-line px-1.5 pb-2">
                         <div className="min-w-0">
@@ -861,12 +871,17 @@ export const JobStatusBoard: React.FC<Props> = ({
                             title={signal.address || signal.title}
                             code={signal.projectNumber}
                             subtitle={signal.clientName}
-                            metricRight={`${signal.areaM2}m²`}
+                            metricRight={signal.areaM2 > 0 ? `${signal.areaM2}m²` : undefined}
                             severity={signal.severity}
                             severityLabel={signal.severityLabel}
                             metaText={
                               signal.conflictMessages[0] ||
-                              `${signal.pitchDeg}° · ${signal.profile}`
+                              [
+                                signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null,
+                                signal.profile || null
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || undefined
                             }
                             valueText={
                               signal.contractValueNZD > 0
@@ -893,13 +908,13 @@ export const JobStatusBoard: React.FC<Props> = ({
                                   </Button>
                                 )}
                                 <Button
-                                  variant="primary"
+                                  variant="secondary"
                                   size="sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleTriggerSignalAction(signal);
                                   }}
-                                  className="min-w-0 max-w-full px-2.5 text-xs"
+                                  className="min-w-0 max-w-full px-2.5 text-xs text-cobalt"
                                 >
                                   <span className="truncate">{signal.nextAction.label}</span>
                                 </Button>
@@ -920,7 +935,7 @@ export const JobStatusBoard: React.FC<Props> = ({
                         ))}
 
                         {colEntries.length === 0 && (
-                          <div className="py-3 text-center text-xs text-muted">Empty</div>
+                          <div className="px-1.5 py-2 text-xs text-muted">No jobs in this stage.</div>
                         )}
                       </div>
                     </Card>

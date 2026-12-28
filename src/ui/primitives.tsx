@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  Search,
   X
 } from 'lucide-react';
 import { UI_ELEVATION, UI_FOCUS_RING, UI_STATUS, UiStatusTone } from './tokens';
@@ -227,11 +228,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 }) => (
   <header
     className={cn(
-      'flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between',
+      'flex flex-wrap items-start justify-between gap-x-3 gap-y-2',
       className
     )}
   >
-    <div className="min-w-0">
+    <div className="min-w-0 flex-1 basis-40">
       <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">
         {title}
       </h1>
@@ -239,7 +240,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         <p className="mt-1 text-[13px] leading-[18px] text-muted">{description}</p>
       ) : null}
     </div>
-    {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    {actions ? (
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        {actions}
+      </div>
+    ) : null}
   </header>
 );
 
@@ -313,7 +318,7 @@ export const Chip: React.FC<ChipProps> = ({
   ...rest
 }) => {
   const classes = cn(
-    'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors md:min-h-8',
+    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors md:min-h-8 md:min-w-0',
     selected
       ? TONE_ACTIVE[tone]
       : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-raised hover:text-ink',
@@ -917,7 +922,8 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({
           onClick={() => onChange(option.id)}
           className={cn(
             'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2.5 font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50',
-            size === 'sm' ? 'min-h-11 text-xs md:min-h-7' : 'min-h-11 text-xs md:min-h-8',
+                          'min-h-11 min-w-11 text-xs md:min-w-0',
+              size === 'sm' ? 'md:min-h-7' : 'md:min-h-8',
             fullWidth && 'flex-1',
             active
               ? 'bg-cobalt-tint text-cobalt'
@@ -987,6 +993,56 @@ export const Field: React.FC<FieldProps> = ({
       <p className="mt-1.5 text-xs leading-4 text-muted">{hint}</p>
     ) : null}
   </div>
+);
+
+export interface SearchInputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  className?: string;
+  inputClassName?: string;
+}
+
+/** Shared search field with a 44px phone clear button. */
+export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
+  function SearchInput(
+    { value, onChange, ariaLabel, className, inputClassName, placeholder, ...rest },
+    ref
+  ) {
+    return (
+      <div className={cn('relative min-w-0', className)}>
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+        />
+        <Input
+          ref={ref}
+          type="search"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          className={cn(
+            'pl-9 pr-11 text-sm [&::-webkit-search-cancel-button]:hidden',
+            inputClassName
+          )}
+          {...rest}
+        />
+        {value ? (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label="Clear search"
+            title="Clear search"
+            className="absolute right-0 top-0 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-ink active:bg-sunken md:h-10 md:w-10"
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+    );
+  }
 );
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {

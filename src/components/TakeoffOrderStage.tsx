@@ -688,8 +688,8 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const noBom = !bom;
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-paper text-ink p-3 md:p-4">
-      <div className="mx-auto max-w-7xl space-y-3">
+    <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink">
+      <div className="w-full space-y-3">
         {!orderPackGate.ok ? (
           <PriceBookStop
             result={orderPackGate}
@@ -788,6 +788,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
                 <Button
+                  variant="secondary"
                   onClick={handleSaveMaterialOrder}
                   disabled={isBlocked}
                   title={
@@ -811,7 +812,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
             description="Save a roof take-off in Measure to build an order from current counts."
             icon={<Ruler className="h-5 w-5" aria-hidden="true" />}
             action={
-              <Button onClick={onOpenMeasureModel}>
+              <Button variant="secondary" onClick={onOpenMeasureModel}>
                 <Ruler className="h-4 w-4" aria-hidden="true" />
                 <span>Open Measure</span>
               </Button>

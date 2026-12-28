@@ -198,6 +198,25 @@
   }
 }
 
+/* Portrait phone: give the JobBar two rows so the job address and value stay
+   readable and the next action keeps its full label. Landscape stays one row. */
+@media (max-width: 767px) and (min-height: 500px) {
+  .jobbar-inner {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 3.5rem;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    row-gap: 6px;
+  }
+
+  .jobbar-inner .jobbar-primary {
+    order: 10;
+    width: 100%;
+    max-width: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-dock__tab {
     transition: none;

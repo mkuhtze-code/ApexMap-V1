@@ -71,9 +71,15 @@ assert.match(toolbar, /onSave/, 'Measure toolbar must keep Save');
 
 // Flashings has one mode switch in the shell and no repeated suite switch inside tools.
 const shell = read('src/components/flashing/FlashingsStreamShell.tsx');
-for (const label of ['Assign', 'Design', 'Workshop']) {
-  assert.match(shell, new RegExp(`<span>${label}</span>`), `Flashings shell must keep ${label} mode`);
+for (const [id, label] of [
+  ['assign', 'Assign'],
+  ['designer', 'Design'],
+  ['workshop', 'Workshop']
+] as const) {
+  assert.match(shell, new RegExp(`id: '${id}'`), `Flashings shell must keep ${label} mode`);
+  assert.match(shell, new RegExp(`\\b${label}\\b`), `Flashings shell must label ${label}`);
 }
+assert.match(shell, /<SegmentedControl/, 'Flashings mode switch must use the shared segmented control');
 assert.doesNotMatch(shell, /suiteNav=\{\{[\s\S]*?\}\}\s*\n\s*onClose=\{\s*\(\) => \{\s*\n\s*setDesignerAssignLine/, 'Designer must not receive a repeated suite switch');
 assert.doesNotMatch(shell, /theme="dark"/, 'Flashings workshop must not be forced dark');
 const designer = read('src/components/FlashingDesigner.tsx');

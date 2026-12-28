@@ -111,7 +111,7 @@ import {
   LeadSignal
 } from './ops/signals';
 import { OpsFieldFilter, OpsProbeView } from './ops/fieldModel';
-import { OpsField } from './components/ops/OpsField';
+import { ScreenBoundary, ScreenSkeleton } from './ui/screenStates';
 import {
   createProjectWithFoundation,
   fetchJobPlansAndOrders,
@@ -134,6 +134,9 @@ import {
   reportSaveError
 } from './lib/offlineQueue';
 
+const OpsField = React.lazy(() =>
+  import('./components/ops/OpsField').then((m) => ({ default: m.OpsField }))
+);
 const JobShell = React.lazy(() => import('./components/JobShell').then((m) => ({ default: m.JobShell })));
 const QuoteBuilder = React.lazy(() => import('./components/QuoteBuilder').then((m) => ({ default: m.QuoteBuilder })));
 const ClientPortal = React.lazy(() => import('./components/ClientPortal').then((m) => ({ default: m.ClientPortal })));
@@ -2112,7 +2115,8 @@ export default function App() {
           {activeProject && (
             <div className={inJobShell ? 'flex-1 flex min-w-0 min-h-0' : 'hidden'}>
               <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                <Suspense fallback={<ScreenSkeleton label="Loading job" withHeader={false} />}>
+                <ScreenBoundary label="Job">
                 <JobShell
                   project={activeProject}
                   projects={visibleProjects}
@@ -2182,6 +2186,7 @@ export default function App() {
                   onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
                   onSwitchPersona={() => handleSwitchPersona('client_pre')}
                 />
+                </ScreenBoundary>
                 </Suspense>
               </div>
             </div>
@@ -2207,6 +2212,8 @@ export default function App() {
                 }
               >
               {activeTab === 'operation' && (
+                <ScreenBoundary label="Field">
+                <Suspense fallback={<ScreenSkeleton label="Loading Field" />}>
                 <OpsField
                   pulse={operationPulse}
                   leads={leads}
@@ -2234,6 +2241,8 @@ export default function App() {
                     setActiveTab(probe);
                   }}
                 />
+                </Suspense>
+                </ScreenBoundary>
               )}
 
               {activeTab === 'business' && (
@@ -2248,7 +2257,8 @@ export default function App() {
               )}
 
               {activeTab === 'status_board' && (
-                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                <ScreenBoundary label="Jobs">
+                <Suspense fallback={<ScreenSkeleton label="Loading Jobs" />}>
                 <JobStatusBoard
                   projects={visibleProjects}
                   quotes={quotes}
@@ -2262,10 +2272,12 @@ export default function App() {
                   initialView="list"
                 />
                 </Suspense>
+                </ScreenBoundary>
               )}
 
               {activeTab === 'leads' && (
-                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                <ScreenBoundary label="Leads">
+                <Suspense fallback={<ScreenSkeleton label="Loading Leads" />}>
                 <LeadPipeline
                   leads={leads}
                   projects={visibleProjects}
@@ -2283,6 +2295,7 @@ export default function App() {
                   onOpenSettings={() => openSettings('jobs')}
                 />
                 </Suspense>
+                </ScreenBoundary>
               )}
 
               {activeTab === 'exact_roofing' && (
@@ -2331,7 +2344,8 @@ export default function App() {
               )}
 
               {(activeTab === 'schedule' || activeTab === 'site_visit') && (
-                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                <ScreenBoundary label={activeTab === 'site_visit' ? 'Site visits' : 'Schedule'}>
+                <Suspense fallback={<ScreenSkeleton label="Loading schedule" />}>
                 <ScheduleSiteHub
                   initialView={activeTab === 'site_visit' ? 'onsite' : 'schedule'}
                   projects={visibleProjects}
@@ -2344,6 +2358,7 @@ export default function App() {
                   onAddInspection={handleAddInspection}
                 />
                 </Suspense>
+                </ScreenBoundary>
               )}
 
               {activeTab === 'sales_orders' && (

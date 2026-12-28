@@ -3055,7 +3055,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 onClick={onOpenSettings}
                 title="Open quote settings"
                 aria-label="Open quote settings"
-                className="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-surface text-muted hover:text-ink cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded border border-line bg-surface text-muted hover:text-ink cursor-pointer md:h-7 md:w-7"
               >
                 <Settings2 className="w-3.5 h-3.5" />
               </button>
@@ -3103,7 +3103,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsComplianceAuditorOpen(true)}
-                  className="font-mono tabular-nums text-cobalt hover:text-cobalt-hover underline underline-offset-2 cursor-pointer"
+                  className="inline-flex min-h-11 items-center font-mono tabular-nums text-cobalt hover:text-cobalt-hover underline underline-offset-2 cursor-pointer md:min-h-0"
                   title="Inspect NZBC E2/AS1 Code & Durability Audit"
                 >
                   NZBC audit {liveAuditResult.overallScore}%
@@ -3481,7 +3481,7 @@ export const QuoteBuilder: React.FC<Props> = ({
             aria-label="Quote supplier branch"
             value={activeQuote.supplierBranch || ''}
             onChange={(e) => applyBranchFreight(e.target.value)}
-            className="bg-raised border border-line text-ink rounded-md px-2.5 h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
+            className="bg-raised border border-line text-ink rounded-md px-2.5 min-h-11 md:h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
           >
             <option value="">Manual freight rows</option>
             {getSupplierBranchNames(companySettings).map((branchName) => (
@@ -3588,14 +3588,14 @@ export const QuoteBuilder: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setShowQuoteVariations((open) => !open)}
-                      className="rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
+                      className="inline-flex min-h-11 items-center rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer md:min-h-0"
                     >
                       {showQuoteVariations ? 'Hide variations' : 'Raise variation'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowQuoteSalesOrders((open) => !open)}
-                      className="rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer"
+                      className="inline-flex min-h-11 items-center rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer md:min-h-0"
                     >
                       {showQuoteSalesOrders ? 'Hide sales orders' : 'Raise sales order'}
                     </button>

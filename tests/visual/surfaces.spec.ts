@@ -913,6 +913,12 @@ test('Measure surfaces: light chrome, plain guidance, wall list and 3D at every 
     await settlePage(page);
   }
   await expect(purpose).toContainText(/Measure check/);
+  // Let the background audit and loading badges settle so the phone screenshot is stable.
+  await expect
+    .poll(async () => (await page.locator('body').innerText()).includes('Auditing engine'), { timeout: 15_000 })
+    .toBe(false)
+    .catch(() => {});
+  await page.waitForTimeout(1200);
   await expect(page).toHaveScreenshot('measure-check.png');
 
   // 3D: viewport may be dark, chrome is light, purpose and clear next step are shown.

@@ -685,7 +685,10 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   const noBom = !bom;
 
   return (
-    <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink">
+    <div
+      className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+      data-testid="takeoff-order-surface"
+    >
       <div className="w-full space-y-3">
         {!orderPackGate.ok ? (
           <PriceBookStop
@@ -701,17 +704,23 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   <h1 className="text-[22px] font-bold leading-7 text-ink md:text-2xl md:leading-[30px]">
                     Order
                   </h1>
-                  <p className="mt-0.5 text-[13px] leading-[18px] text-muted">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-muted">
+                    <span className="font-semibold text-ink-2">{project.projectNumber}</span>
+                    {orderSource ? (
+                      <SourceStamp title={`Exact source: ${orderSource.revision}`}>
+                        {sourceLabel}
+                      </SourceStamp>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-xs leading-4 text-muted">
                     {compliance.spec.displayName} ({compliance.spec.effectiveCoverDisplay}) ·{' '}
-                    {project.colorName} · check current counts and send one clean order.
+                    {project.colorName}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-4 text-muted lg:text-[11px]">
+                    Check current counts and send one clean order.
                   </p>
                 </div>
               </div>
-              {orderSource ? (
-                <SourceStamp className="mt-1.5" title={`Exact source: ${orderSource.revision}`}>
-                  {sourceLabel}
-                </SourceStamp>
-              ) : null}
               {project.layoutPlanRevisionStatus === 'revision unknown' && (
                 <p
                   className="mt-1.5 text-[11px] font-semibold text-warning"
@@ -776,7 +785,6 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
                 <Button
-                  variant="secondary"
                   onClick={handleSaveMaterialOrder}
                   disabled={isBlocked}
                   title={
@@ -800,7 +808,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
             description="Save a roof take-off in Measure to build an order from current counts."
             icon={<Ruler className="h-5 w-5" aria-hidden="true" />}
             action={
-              <Button variant="secondary" onClick={onOpenMeasureModel}>
+              <Button onClick={onOpenMeasureModel}>
                 <Ruler className="h-4 w-4" aria-hidden="true" />
                 <span>Open Measure</span>
               </Button>

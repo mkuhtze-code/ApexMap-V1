@@ -2,20 +2,26 @@ import React, { useState } from 'react';
 import { Project, OnsiteMaterialOrder } from '../../types/crm';
 import { LongRunFlashingItem, FlashingCategory } from '../../types/longrun';
 import {
-  Layers,
-  Plus,
-  Trash2,
-  Printer,
-  Copy,
+  ActionMenu,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  ModalFooter,
+  Select,
+  StatusChip
+} from '../../ui/primitives';
+import {
   Check,
   CheckCircle2,
-  AlertTriangle,
-  RotateCcw,
-  Sparkles,
-  Scissors,
-  Sliders,
+  Copy,
+  Layers,
+  Plus,
   Send,
-  ExternalLink
+  Sliders,
+  Trash2
 } from 'lucide-react';
 
 interface Props {
@@ -281,594 +287,595 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
     (f) => filterCategory === 'all' || f.category === filterCategory
   );
 
+  const categoryOptions = [
+    { id: 'all', label: 'All flashings' },
+    { id: 'Barge / Gable', label: 'Barges' },
+    { id: 'Ridge Cap', label: 'Ridges & hips' },
+    { id: 'Internal Valley', label: 'Valleys' },
+    { id: 'Apron / Abutment', label: 'Aprons' },
+    { id: 'Eaves Drip Edge', label: 'Eaves drips' },
+    { id: 'Parapet Capping', label: 'Parapet cappings' }
+  ] as const;
+  const activeCategoryLabel =
+    categoryOptions.find((option) => option.id === filterCategory)?.label ?? 'All flashings';
+  const statuses: LongRunFlashingItem['status'][] = ['pending', 'ordered', 'folded', 'installed'];
+
   return (
-    <div className="space-y-4">
-      {/* Toast Notice */}
-      {workshopNotice && (
-        <div className="bg-purple-950 text-purple-200 border border-purple-700 p-3 rounded-xl text-xs font-bold flex items-center justify-between shadow-lg animate-in fade-in slide-in-from-top-2">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{workshopNotice}</span>
-          </div>
-          {onOpenFlashingWorkshop && (
-            <button
-              onClick={() => onOpenFlashingWorkshop('orders')}
-              className="px-2.5 py-1 bg-purple-700 hover:bg-purple-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-            >
-              View Workshop Queue ➔
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Header Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
-              <Layers className="w-5 h-5 text-sky-400" />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Long-Run Roof Flashings Order &amp; Folding Schedule
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Color-matched {colorName} ({gauge}) with standard 150mm lap allowances
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => handlePushToWorkshopQueue()}
-              className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-              title="Push all items directly to the workshop CNC brake press bending queue"
-            >
-              <Send className="w-3.5 h-3.5 text-purple-200" />
-              <span>Push All to Workshop Queue</span>
-            </button>
-
-            {onOpenFlashingWorkshop && (
-              <button
-                onClick={() => onOpenFlashingWorkshop('library')}
-                className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-                title="Open 2D CAD Bending Designer & Fold Library"
-              >
-                <Sliders className="w-3.5 h-3.5 text-purple-600" />
-                <span>Flashing Workshop CAD</span>
-              </button>
-            )}
-
-            <button
-              onClick={handleCopyFlashingSchedule}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              {copiedNotice ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedNotice ? 'Schedule Copied!' : 'Copy Schedule'}</span>
-            </button>
-
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Flashing</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Quick Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Total Flashing Length</div>
-            <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5">
-              {totalFlashingLm.toFixed(1)} <span className="text-xs font-normal text-slate-500">lm</span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Total Folded Pieces</div>
-            <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5">
-              {totalPieces} <span className="text-xs font-normal text-slate-500">pcs</span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Color Finish</div>
-            <div className="text-sm font-bold text-slate-900 truncate mt-1">
-              {colorName}
-            </div>
-            <div className="text-[10px] text-slate-500">{gauge} G550 Coil</div>
-          </div>
-
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-            <div className="text-[10px] font-bold uppercase text-slate-400">Standard Lengths</div>
-            <div className="text-sm font-bold text-slate-900 mt-1">3.0 m · 4.0 m · 6.0 m</div>
-            <div className="text-[10px] text-emerald-600 font-medium">+150mm laps included</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Category Filter Chips */}
-      <div className="flex flex-wrap items-center gap-1.5 px-1">
-        {(
-          [
-            { id: 'all', label: 'All Flashings' },
-            { id: 'Barge / Gable', label: 'Barges' },
-            { id: 'Ridge Cap', label: 'Ridges & Hips' },
-            { id: 'Internal Valley', label: 'Valleys' },
-            { id: 'Apron / Abutment', label: 'Aprons' },
-            { id: 'Eaves Drip Edge', label: 'Eaves Drips' }
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setFilterCategory(tab.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filterCategory === tab.id
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
+    <Card
+      padded={false}
+      data-testid="longrun-flashing-order-surface"
+      className="overflow-hidden max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+    >
+      <div className="space-y-3 p-3 md:p-4">
+        {workshopNotice ? (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-lg border border-success/30 bg-success-tint p-3 text-xs text-success sm:flex-row sm:items-center sm:justify-between"
           >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Flashing List Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        <div className="divide-y divide-slate-100">
-          {filteredFlashings.map((fl) => (
-            <div key={fl.id} className="p-4 hover:bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="space-y-1.5 flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-extrabold bg-slate-900 text-white px-2 py-0.5 rounded">
-                    {fl.mark}
-                  </span>
-                  <span className="font-bold text-slate-900 text-sm">{fl.name}</span>
-                  <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                    {fl.category}
-                  </span>
-                  {fl.softEdgeFitted && (
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-amber-600" />
-                      Soft-Edge Dressable
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-slate-500 text-[11px]">
-                  <span>
-                    Girth: <strong className="text-slate-800">{fl.girthMm} mm</strong> ({fl.foldsCount} folds)
-                  </span>
-                  <span>·</span>
-                  <span>
-                    Piece Length: <strong className="text-slate-800 font-mono">{(fl.standardLengthMm / 1000).toFixed(1)} m</strong>
-                  </span>
-                  <span>·</span>
-                  <span>
-                    Gauge: <strong className="text-slate-800">{fl.gauge}</strong>
-                  </span>
-                  <span>·</span>
-                  <span>
-                    Ends: <strong className="text-slate-800">{fl.leftMitre || 'Square'}</strong> ➔ <strong className="text-slate-800">{fl.rightMitre || 'Square'}</strong>
-                  </span>
-                </div>
-
-                {fl.notes && <p className="text-[11px] text-slate-600 italic">{fl.notes}</p>}
-
-                {/* Quick CAD & Workshop Action Links */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    onClick={() => setCadPreviewFlashing(fl)}
-                    className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                    title="View CAD cross section fold geometry and angles"
-                  >
-                    <Sliders className="w-3 h-3 text-purple-600" />
-                    <span>View CAD Cross-Section</span>
-                  </button>
-
-                  <button
-                    onClick={() => handlePushToWorkshopQueue(fl)}
-                    className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                    title="Queue this profile into the workshop brake press folding schedule"
-                  >
-                    <Send className="w-3 h-3 text-sky-600" />
-                    <span>Send to Workshop Queue</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Quantity, LM & Status Checkoff */}
-              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                <div className="text-right font-mono">
-                  <div className="text-sm font-extrabold text-slate-900">
-                    {fl.quantity} pcs @ {(fl.standardLengthMm / 1000).toFixed(1)} m
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Total: {fl.totalLengthLm.toFixed(1)} lineal metres
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {(['pending', 'ordered', 'folded', 'installed'] as const).map((st) => (
-                    <button
-                      key={st}
-                      onClick={() => handleStatusChange(fl.id, st)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold capitalize transition-all cursor-pointer ${
-                        fl.status === st
-                          ? st === 'installed'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
-
-                  <button
-                    onClick={() => handleRemoveFlashing(fl.id)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors ml-1 cursor-pointer"
-                    title="Remove Flashing"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ADD FLASHING MODAL */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-sky-600" />
-                <h3 className="text-base font-bold text-slate-900">Add Long-Run Roof Flashing</h3>
-              </div>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-700 font-bold"
+            <span className="flex items-start gap-2 font-semibold">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{workshopNotice}</span>
+            </span>
+            {onOpenFlashingWorkshop ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onOpenFlashingWorkshop('orders')}
               >
-                ✕
-              </button>
+                View workshop queue
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold leading-6 text-ink md:text-lg">
+                Flashings order
+              </h3>
+              <StatusChip tone="info">Production</StatusChip>
+            </div>
+            <p
+              className="mt-0.5 text-xs leading-[18px] text-muted lg:text-[11px]"
+              data-testid="longrun-flashing-order-purpose"
+            >
+              {project.projectNumber} · {project.title} · {colorName} ({gauge}) · fold schedule
+              with 150 mm laps.
+            </p>
+          </div>
+
+          {flashings.length > 0 ? (
+            <div className="flex shrink-0 items-center gap-2">
+              <ActionMenu
+                label="Order actions"
+                menuLabel="Flashing order actions"
+                items={[
+                  {
+                    id: 'push-all',
+                    label: 'Push all to workshop queue',
+                    icon: <Send className="h-4 w-4" />,
+                    onSelect: () => handlePushToWorkshopQueue()
+                  },
+                  ...(onOpenFlashingWorkshop
+                    ? [
+                        {
+                          id: 'workshop-cad',
+                          label: 'Open flashing workshop CAD',
+                          icon: <Sliders className="h-4 w-4" />,
+                          onSelect: () => onOpenFlashingWorkshop('library')
+                        }
+                      ]
+                    : []),
+                  {
+                    id: 'copy',
+                    label: copiedNotice ? 'Schedule copied' : 'Copy schedule',
+                    icon: copiedNotice ? (
+                      <Check className="h-4 w-4 text-success" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    ),
+                    onSelect: handleCopyFlashingSchedule
+                  }
+                ]}
+              />
+              <Button onClick={() => setShowAddModal(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add flashing</span>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="grid grid-cols-2 divide-x divide-y divide-line rounded-lg border border-line bg-raised sm:grid-cols-4 sm:divide-y-0">
+          <div className="px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Total length
+            </div>
+            <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink">
+              {totalFlashingLm.toFixed(2)} m
+            </div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Folded pieces
+            </div>
+            <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink">
+              {totalPieces} pcs
+            </div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Colour &amp; gauge
+            </div>
+            <div className="mt-0.5 truncate text-sm font-semibold text-ink">{colorName}</div>
+            <div className="text-[11px] text-muted">{gauge} G550 coil</div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Standard lengths
+            </div>
+            <div className="mt-0.5 font-mono text-sm font-semibold text-ink">
+              3.00 m · 4.00 m · 6.00 m
+            </div>
+            <div className="text-[11px] text-muted">150 mm laps included</div>
+          </div>
+        </div>
+
+        {flashings.length === 0 ? (
+          <EmptyState
+            title="No flashings to order yet."
+            description="Add each long-run flashing mark to build the folding schedule and workshop queue."
+            icon={<Layers className="h-5 w-5" aria-hidden="true" />}
+            action={
+              <Button onClick={() => setShowAddModal(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add flashing</span>
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm font-semibold text-ink">
+                Flashing marks ({filteredFlashings.length})
+                {filterCategory !== 'all' ? (
+                  <span className="ml-1 text-xs font-normal text-muted">
+                    in {activeCategoryLabel}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="longrun-flashing-category-filter"
+                  className="text-xs font-medium text-muted"
+                >
+                  Category
+                </label>
+                <Select
+                  id="longrun-flashing-category-filter"
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                  aria-label="Filter flashings by category"
+                  className="w-48"
+                >
+                  {categoryOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
 
-            {/* Quick Presets */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                1-Tap Long-Run Presets
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {FLASHING_PRESETS.slice(0, 4).map((p) => (
-                  <button
-                    key={p.name}
-                    type="button"
-                    onClick={() => handleApplyPreset(p)}
-                    className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+            {filteredFlashings.length === 0 ? (
+              <div className="rounded-lg border border-line bg-surface p-4 text-center text-xs text-muted">
+                <p>No flashings in {activeCategoryLabel.toLowerCase()}.</p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => setFilterCategory('all')}
+                >
+                  Show all flashings
+                </Button>
+              </div>
+            ) : (
+              <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+                {filteredFlashings.map((fl) => (
+                  <div
+                    key={fl.id}
+                    className="grid gap-3 p-3 md:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(220px,auto)] lg:items-start lg:gap-6"
                   >
-                    <div className="truncate font-bold">{p.name}</div>
-                    <div className="text-[10px] text-slate-500 font-mono">Girth: {p.girthMm} mm · {p.category}</div>
-                  </button>
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-sunken px-2 py-0.5 font-mono text-xs font-semibold text-ink">
+                          {fl.mark}
+                        </span>
+                        <span className="text-sm font-semibold text-ink">{fl.name}</span>
+                        <StatusChip tone="neutral">{fl.category}</StatusChip>
+                        {fl.softEdgeFitted ? (
+                          <StatusChip tone="due">Soft-edge dressable</StatusChip>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
+                        <span>
+                          Girth{' '}
+                          <span className="font-mono font-semibold tabular-nums text-ink">
+                            {fl.girthMm} mm
+                          </span>{' '}
+                          ({fl.foldsCount} folds)
+                        </span>
+                        <span aria-hidden="true" className="text-muted">·</span>
+                        <span>
+                          Piece{' '}
+                          <span className="font-mono font-semibold tabular-nums text-ink">
+                            {(fl.standardLengthMm / 1000).toFixed(2)} m
+                          </span>
+                        </span>
+                        <span aria-hidden="true" className="text-muted">·</span>
+                        <span>
+                          Gauge <span className="font-semibold text-ink">{fl.gauge}</span>
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-ink-2">
+                        Left end <span className="font-medium text-ink">{fl.leftMitre || 'Square'}</span>
+                        {' → '}
+                        Right end <span className="font-medium text-ink">{fl.rightMitre || 'Square'}</span>
+                      </div>
+
+                      {fl.notes ? (
+                        <p className="text-xs leading-[18px] text-muted">{fl.notes}</p>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-end lg:justify-start">
+                      <div className="font-mono text-right tabular-nums">
+                        <div className="text-sm font-semibold text-ink">
+                          {fl.quantity} pcs @ {(fl.standardLengthMm / 1000).toFixed(2)} m
+                        </div>
+                        <div className="text-xs text-muted">
+                          Total {fl.totalLengthLm.toFixed(2)} m
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={fl.status}
+                          onChange={(e) =>
+                            handleStatusChange(
+                              fl.id,
+                              e.target.value as LongRunFlashingItem['status']
+                            )
+                          }
+                          aria-label={`Status for ${fl.mark}`}
+                          className="w-32 capitalize"
+                        >
+                          {statuses.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </Select>
+                        <ActionMenu
+                          label={`Actions for ${fl.mark}`}
+                          iconOnly
+                          size="sm"
+                          variant="secondary"
+                          menuLabel={`Actions for ${fl.mark}`}
+                          items={[
+                            {
+                              id: 'cad',
+                              label: 'View CAD cross-section',
+                              icon: <Sliders className="h-4 w-4" />,
+                              onSelect: () => setCadPreviewFlashing(fl)
+                            },
+                            {
+                              id: 'queue',
+                              label: 'Send to workshop queue',
+                              icon: <Send className="h-4 w-4" />,
+                              onSelect: () => handlePushToWorkshopQueue(fl)
+                            },
+                            {
+                              id: 'remove',
+                              label: 'Remove flashing',
+                              icon: <Trash2 className="h-4 w-4" />,
+                              divider: true,
+                              onSelect: () => handleRemoveFlashing(fl.id)
+                            }
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
+            )}
+          </div>
+        )}
+      </div>
 
-            {/* Form Fields */}
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-[10px] font-bold uppercase text-slate-500">Flashing Name</label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-900"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Category</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as any)}
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-900"
-                  >
-                    <option value="Barge / Gable">Barge / Gable</option>
-                    <option value="Ridge Cap">Ridge Cap</option>
-                    <option value="Internal Valley">Internal Valley</option>
-                    <option value="Apron / Abutment">Apron / Abutment</option>
-                    <option value="Eaves Drip Edge">Eaves Drip Edge</option>
-                    <option value="Parapet Capping">Parapet Capping</option>
-                    <option value="Custom Fold">Custom Fold</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Girth (mm)</label>
-                  <input
-                    type="number"
-                    step="25"
-                    value={newGirthMm}
-                    onChange={(e) => setNewGirthMm(Number(e.target.value))}
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold font-mono text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Standard Piece Length</label>
-                  <select
-                    value={newStandardLengthMm}
-                    onChange={(e) => setNewStandardLengthMm(Number(e.target.value))}
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-900"
-                  >
-                    <option value={3000}>3,000mm (3.0 Metre Standard)</option>
-                    <option value={4000}>4,000mm (4.0 Metre Standard)</option>
-                    <option value={6000}>6,000mm (6.0 Metre Full Fold)</option>
-                    <option value={2400}>2,400mm (Short Length)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Quantity (Pieces)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newQuantity}
-                    onChange={(e) => setNewQuantity(Number(e.target.value))}
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold font-mono text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Left End Mitre</label>
-                  <input
-                    type="text"
-                    value={newLeftMitre}
-                    onChange={(e) => setNewLeftMitre(e.target.value)}
-                    placeholder="e.g. 45° Apex Mitre"
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-500">Right End Mitre</label>
-                  <input
-                    type="text"
-                    value={newRightMitre}
-                    onChange={(e) => setNewRightMitre(e.target.value)}
-                    placeholder="e.g. Stop-End Turn Down"
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-medium"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newSoftEdge}
-                  onChange={(e) => setNewSoftEdge(e.target.checked)}
-                  className="rounded text-sky-600 w-4 h-4"
-                />
-                <span className="font-semibold text-slate-800">
-                  Fitted Soft-Edge Strip (Dressable lead/zinc edge for corrugated crests)
-                </span>
-              </label>
-
-              <div>
-                <label className="text-[10px] font-bold uppercase text-slate-500">Site &amp; Folding Notes</label>
-                <input
-                  type="text"
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  placeholder="e.g. 25mm safety hem against raking barge"
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleAddFlashing}
-                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-              >
-                Add to Flashing Schedule
-              </button>
+      <Modal
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Add long-run roof flashing"
+        description={`${project.projectNumber} · ${colorName} (${gauge})`}
+        icon={<Layers className="h-5 w-5 text-cobalt" aria-hidden="true" />}
+        size="md"
+        className="max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">Quick presets</div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {FLASHING_PRESETS.slice(0, 4).map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => handleApplyPreset(p)}
+                  className="rounded-md border border-line bg-surface p-2.5 text-left text-xs text-ink transition-colors hover:bg-raised active:bg-sunken"
+                >
+                  <div className="truncate font-semibold">{p.name}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-muted">
+                    Girth: {p.girthMm} mm · {p.category}
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
-        </div>
-      )}
-      {/* CAD FOLD PREVIEW MODAL */}
-      {cadPreviewFlashing && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-5 h-5 text-purple-600" />
-                <div>
-                  <div className="text-[10px] font-mono font-bold uppercase text-purple-600">
-                    Flashing Workshop · CAD Fold Spec
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    [{cadPreviewFlashing.mark}] {cadPreviewFlashing.name}
-                  </h3>
-                </div>
-              </div>
-              <button
-                onClick={() => setCadPreviewFlashing(null)}
-                className="text-slate-400 hover:text-slate-700 font-bold p-1 cursor-pointer"
+
+          <Field label="Flashing name" htmlFor="longrun-flash-name">
+            <Input
+              id="longrun-flash-name"
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          </Field>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Category" htmlFor="longrun-flash-category">
+              <Select
+                id="longrun-flash-category"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value as FlashingCategory)}
               >
-                ✕
-              </button>
-            </div>
+                <option value="Barge / Gable">Barge / Gable</option>
+                <option value="Ridge Cap">Ridge Cap</option>
+                <option value="Internal Valley">Internal Valley</option>
+                <option value="Apron / Abutment">Apron / Abutment</option>
+                <option value="Eaves Drip Edge">Eaves Drip Edge</option>
+                <option value="Parapet Capping">Parapet Capping</option>
+                <option value="Custom Fold">Custom Fold</option>
+              </Select>
+            </Field>
+            <Field label="Girth (mm)" htmlFor="longrun-flash-girth">
+              <Input
+                id="longrun-flash-girth"
+                type="number"
+                step="25"
+                value={newGirthMm}
+                onChange={(e) => setNewGirthMm(Number(e.target.value))}
+                className="font-mono"
+              />
+            </Field>
+          </div>
 
-            {/* Vector Cross-Section CAD Preview */}
-            <div className="bg-slate-950 rounded-xl p-4 border border-slate-800 flex flex-col items-center justify-center relative overflow-hidden">
-              <div className="absolute top-2 left-3 text-[10px] font-mono text-slate-400 uppercase">
-                Cross-Section Profile View (Brake Press Tooling)
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Standard piece length" htmlFor="longrun-flash-length">
+              <Select
+                id="longrun-flash-length"
+                value={newStandardLengthMm}
+                onChange={(e) => setNewStandardLengthMm(Number(e.target.value))}
+              >
+                <option value={3000}>3,000 mm (3.00 m standard)</option>
+                <option value={4000}>4,000 mm (4.00 m standard)</option>
+                <option value={6000}>6,000 mm (6.00 m full fold)</option>
+                <option value={2400}>2,400 mm (2.40 m short length)</option>
+              </Select>
+            </Field>
+            <Field label="Quantity (pieces)" htmlFor="longrun-flash-qty">
+              <Input
+                id="longrun-flash-qty"
+                type="number"
+                min="1"
+                value={newQuantity}
+                onChange={(e) => setNewQuantity(Number(e.target.value))}
+                className="font-mono"
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Left end mitre" htmlFor="longrun-flash-left">
+              <Input
+                id="longrun-flash-left"
+                type="text"
+                value={newLeftMitre}
+                onChange={(e) => setNewLeftMitre(e.target.value)}
+                placeholder="e.g. 45 ° apex mitre"
+              />
+            </Field>
+            <Field label="Right end mitre" htmlFor="longrun-flash-right">
+              <Input
+                id="longrun-flash-right"
+                type="text"
+                value={newRightMitre}
+                onChange={(e) => setNewRightMitre(e.target.value)}
+                placeholder="e.g. Stop-end turn down"
+              />
+            </Field>
+          </div>
+
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-xs text-ink">
+            <input
+              type="checkbox"
+              checked={newSoftEdge}
+              onChange={(e) => setNewSoftEdge(e.target.checked)}
+              className="h-4 w-4 rounded border-line-strong accent-cobalt"
+            />
+            <span>Fitted soft-edge strip (dressable lead/zinc edge for corrugated crests)</span>
+          </label>
+
+          <Field label="Site and folding notes" htmlFor="longrun-flash-notes">
+            <Input
+              id="longrun-flash-notes"
+              type="text"
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              placeholder="e.g. 25 mm safety hem against raking barge"
+            />
+          </Field>
+        </div>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowAddModal(false)}>
+            Cancel
+          </Button>
+          <Button onClick={handleAddFlashing}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add to flashing schedule</span>
+          </Button>
+        </ModalFooter>
+      </Modal>
+
+      <Modal
+        open={Boolean(cadPreviewFlashing)}
+        onClose={() => setCadPreviewFlashing(null)}
+        title={
+          cadPreviewFlashing
+            ? `[${cadPreviewFlashing.mark}] ${cadPreviewFlashing.name}`
+            : 'Flashing CAD fold spec'
+        }
+        description="Flashing workshop · CAD fold spec"
+        icon={<Sliders className="h-5 w-5 text-cobalt" aria-hidden="true" />}
+        size="lg"
+        className="max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11"
+      >
+        {cadPreviewFlashing ? (
+          <div className="space-y-3">
+            <div className="relative overflow-hidden rounded-lg border border-line bg-paper p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] uppercase text-muted">
+                <span>Cross-section profile view (brake press tooling)</span>
+                <span className="text-ink-2">
+                  Girth {cadPreviewFlashing.girthMm} mm · {cadPreviewFlashing.foldsCount} folds
+                </span>
               </div>
-              <div className="absolute top-2 right-3 text-[10px] font-mono text-purple-400">
-                Girth: {cadPreviewFlashing.girthMm} mm · {cadPreviewFlashing.foldsCount} Folds
-              </div>
 
-              <svg viewBox="0 0 320 160" className="w-full max-w-sm h-40 overflow-visible mt-4">
-                {/* Grid guidelines */}
-                <line x1="20" y1="80" x2="300" y2="80" stroke="#334155" strokeWidth="0.5" strokeDasharray="3 3" />
-                <line x1="160" y1="20" x2="160" y2="140" stroke="#334155" strokeWidth="0.5" strokeDasharray="3 3" />
-
+              <svg viewBox="0 0 320 160" className="mx-auto mt-2 h-40 w-full max-w-sm overflow-visible">
+                <line x1="20" y1="80" x2="300" y2="80" stroke="#cbd5e1" strokeWidth="0.5" strokeDasharray="3 3" />
+                <line x1="160" y1="20" x2="160" y2="140" stroke="#cbd5e1" strokeWidth="0.5" strokeDasharray="3 3" />
                 {cadPreviewFlashing.category === 'Ridge Cap' ? (
                   <g>
-                    {/* Ridge Wing Left */}
-                    <line x1="40" y1="120" x2="160" y2="45" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Ridge Wing Right */}
-                    <line x1="160" y1="45" x2="280" y2="120" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Apex Bend Point */}
-                    <circle cx="160" cy="45" r="4" fill="#a855f7" />
-                    {/* Soft edge lead strip if fitted */}
+                    <line x1="40" y1="120" x2="160" y2="45" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="160" y1="45" x2="280" y2="120" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <circle cx="160" cy="45" r="4" fill="#7c3aed" />
                     {cadPreviewFlashing.softEdgeFitted && (
                       <g>
-                        <path d="M 30 120 Q 35 125 40 120" stroke="#f59e0b" strokeWidth="3" fill="none" />
-                        <path d="M 280 120 Q 285 125 290 120" stroke="#f59e0b" strokeWidth="3" fill="none" />
-                        <text x="30" y="140" fill="#f59e0b" fontSize="8" fontFamily="monospace">Soft-Edge Lead Strip</text>
+                        <path d="M 30 120 Q 35 125 40 120" stroke="#b45309" strokeWidth="3" fill="none" />
+                        <path d="M 280 120 Q 285 125 290 120" stroke="#b45309" strokeWidth="3" fill="none" />
+                        <text x="30" y="140" fill="#b45309" fontSize="8" fontFamily="monospace">Soft-Edge Lead Strip</text>
                       </g>
                     )}
-                    <text x="140" y="32" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">150 ° Apex</text>
+                    <text x="140" y="32" fill="#334155" fontSize="9" fontWeight="bold" fontFamily="monospace">150 ° Apex</text>
                   </g>
                 ) : cadPreviewFlashing.category === 'Internal Valley' ? (
                   <g>
-                    {/* Safety hem left */}
-                    <line x1="50" y1="60" x2="65" y2="50" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Valley pan left */}
-                    <line x1="65" y1="50" x2="160" y2="125" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Valley pan right */}
-                    <line x1="160" y1="125" x2="255" y2="50" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Safety hem right */}
-                    <line x1="255" y1="50" x2="270" y2="60" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Valley Trough point */}
-                    <circle cx="160" cy="125" r="4" fill="#a855f7" />
-                    <text x="135" y="145" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">110 ° Trough</text>
-                    <text x="40" y="42" fill="#94a3b8" fontSize="8" fontFamily="monospace">25mm Safety Hem</text>
+                    <line x1="50" y1="60" x2="65" y2="50" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="65" y1="50" x2="160" y2="125" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="160" y1="125" x2="255" y2="50" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="255" y1="50" x2="270" y2="60" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <circle cx="160" cy="125" r="4" fill="#7c3aed" />
+                    <text x="135" y="145" fill="#334155" fontSize="9" fontWeight="bold" fontFamily="monospace">110 ° Trough</text>
+                    <text x="40" y="42" fill="#64748b" fontSize="8" fontFamily="monospace">25mm Safety Hem</text>
                   </g>
                 ) : cadPreviewFlashing.category === 'Apron / Abutment' ? (
                   <g>
-                    {/* Upstand turn in cavity */}
-                    <line x1="80" y1="30" x2="95" y2="30" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Vertical upstand */}
-                    <line x1="95" y1="30" x2="95" y2="100" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Slope cover wing */}
-                    <line x1="95" y1="100" x2="250" y2="120" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Hem kick */}
-                    <line x1="250" y1="120" x2="260" y2="115" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    <circle cx="95" cy="100" r="4" fill="#a855f7" />
-                    <text x="105" y="95" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">95 ° Step</text>
+                    <line x1="80" y1="30" x2="95" y2="30" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="95" y1="30" x2="95" y2="100" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="95" y1="100" x2="250" y2="120" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="250" y1="120" x2="260" y2="115" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <circle cx="95" cy="100" r="4" fill="#7c3aed" />
+                    <text x="105" y="95" fill="#334155" fontSize="9" fontWeight="bold" fontFamily="monospace">95 ° Step</text>
                   </g>
                 ) : (
                   <g>
-                    {/* Generic Barge / Gable Roll-Top */}
-                    {/* Safety Kick Return */}
-                    <line x1="60" y1="125" x2="75" y2="135" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Fascia Downstand */}
-                    <line x1="75" y1="135" x2="75" y2="55" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Top Rake Flange */}
-                    <line x1="75" y1="55" x2="240" y2="55" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    {/* Pan Hem */}
-                    <line x1="240" y1="55" x2="255" y2="45" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
-                    <circle cx="75" cy="55" r="4" fill="#a855f7" />
-                    <circle cx="240" cy="55" r="4" fill="#a855f7" />
-                    <text x="85" y="50" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">90 ° Barge Bend</text>
-                    <text x="45" y="145" fill="#94a3b8" fontSize="8" fontFamily="monospace">15mm Kick</text>
+                    <line x1="60" y1="125" x2="75" y2="135" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="75" y1="135" x2="75" y2="55" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="75" y1="55" x2="240" y2="55" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <line x1="240" y1="55" x2="255" y2="45" stroke="#0284c7" strokeWidth="4" strokeLinecap="round" />
+                    <circle cx="75" cy="55" r="4" fill="#7c3aed" />
+                    <circle cx="240" cy="55" r="4" fill="#7c3aed" />
+                    <text x="85" y="50" fill="#334155" fontSize="9" fontWeight="bold" fontFamily="monospace">90 ° Barge Bend</text>
+                    <text x="45" y="145" fill="#64748b" fontSize="8" fontFamily="monospace">15mm Kick</text>
                   </g>
                 )}
               </svg>
             </div>
 
-            {/* Spec details grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Total Girth</div>
-                <div className="font-mono font-bold text-slate-900 mt-0.5">{cadPreviewFlashing.girthMm} mm</div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-lg border border-line bg-raised p-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Total girth</div>
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-ink">
+                  {cadPreviewFlashing.girthMm} mm
+                </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Coil Gauge</div>
-                <div className="font-mono font-bold text-slate-900 mt-0.5">{cadPreviewFlashing.gauge}</div>
+              <div className="rounded-lg border border-line bg-raised p-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Coil gauge</div>
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-ink">{cadPreviewFlashing.gauge}</div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Standard Length</div>
-                <div className="font-mono font-bold text-slate-900 mt-0.5">{(cadPreviewFlashing.standardLengthMm / 1000).toFixed(1)} m</div>
+              <div className="rounded-lg border border-line bg-raised p-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Standard length</div>
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-ink">
+                  {(cadPreviewFlashing.standardLengthMm / 1000).toFixed(2)} m
+                </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Finish</div>
-                <div className="font-bold text-slate-900 mt-0.5 truncate">{colorName}</div>
+              <div className="rounded-lg border border-line bg-raised p-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Finish</div>
+                <div className="mt-0.5 truncate font-semibold text-ink">{colorName}</div>
               </div>
             </div>
 
-            <div className="p-3 bg-purple-50 border border-purple-100 rounded-xl text-xs space-y-1">
-              <div className="font-bold text-purple-900 flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-purple-700" />
-                <span>Brake Press Technical Sequence</span>
-              </div>
-              <p className="text-purple-700 text-[11px] leading-relaxed">
-                Formed on standard 6.0 m CNC folder with 0.8mm inside radius tooling conforming to NZBC E2/AS1. Minimum lap allowance of 150mm with silicone sealant beads.
+            <div className="rounded-lg border border-line bg-raised p-3 text-xs">
+              <div className="font-semibold text-ink">Brake press technical sequence</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                Formed on standard 6.0 m CNC folder with 0.8 mm inside radius tooling conforming to
+                NZBC E2/AS1. Minimum lap allowance of 150 mm with silicone sealant beads.
               </p>
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setCadPreviewFlashing(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
-              >
+            <ModalFooter className="justify-between">
+              <Button variant="secondary" onClick={() => setCadPreviewFlashing(null)}>
                 Close
-              </button>
-
-              <div className="flex items-center gap-2">
-                {onOpenFlashingWorkshop && (
-                  <button
-                    type="button"
+              </Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                {onOpenFlashingWorkshop ? (
+                  <Button
+                    variant="secondary"
                     onClick={() => {
                       setCadPreviewFlashing(null);
                       onOpenFlashingWorkshop('library');
                     }}
-                    className="px-4 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                   >
-                    <Sliders className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Open in 2D Workshop Editor</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
+                    <Sliders className="h-4 w-4" aria-hidden="true" />
+                    <span>Open in 2D workshop editor</span>
+                  </Button>
+                ) : null}
+                <Button
                   onClick={() => {
                     handlePushToWorkshopQueue(cadPreviewFlashing);
                     setCadPreviewFlashing(null);
                   }}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  <Send className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Push to Workshop Bending Queue</span>
-                </button>
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>Push to workshop bending queue</span>
+                </Button>
               </div>
-            </div>
+            </ModalFooter>
           </div>
-        </div>
-      )}
-    </div>
+        ) : null}
+      </Modal>
+    </Card>
   );
 };

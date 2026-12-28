@@ -19,6 +19,7 @@ import {
   Button,
   Card,
   CardHeader,
+  EmptyState,
   Input,
   Select,
   Table,
@@ -274,7 +275,11 @@ export const CutPack: React.FC<Props> = ({
   }
 
   return (
-    <Card padded={false} className="overflow-visible">
+    <Card
+      padded={false}
+      className="overflow-visible max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11"
+      data-testid="cut-pack-surface"
+    >
       <div className="p-3 md:p-4">
         {offcutPlan ? (
           <div className="mb-3">
@@ -316,6 +321,10 @@ export const CutPack: React.FC<Props> = ({
             />
           }
         />
+        <p className="mb-3 text-xs leading-4 text-muted lg:text-[11px]">
+          Crew cut list for ground and roof. Fix anything needing attention first, then mark each sheet
+          as it moves.
+        </p>
 
         {project.layoutPlanRevisionStatus === 'revision unknown' && (
           <p
@@ -382,6 +391,15 @@ export const CutPack: React.FC<Props> = ({
 
       {activeView === 'sheets' && (
         <div className="border-t border-line">
+          {allSheets.length === 0 ? (
+            <div className="px-3 py-6 md:px-4">
+              <EmptyState
+                title="Nothing to cut yet."
+                description="Save a roof take-off in Measure to build the cut pack for this job."
+                icon={<Scissors className="h-5 w-5" aria-hidden="true" />}
+              />
+            </div>
+          ) : null}
           {attentionSheets.length > 0 ? (
             <section aria-label="Needs attention" className="border-b border-line bg-warning-tint/60">
               <div className="flex items-center justify-between gap-2 px-3 pt-3 md:px-4">
@@ -396,6 +414,7 @@ export const CutPack: React.FC<Props> = ({
             </section>
           ) : null}
 
+          {allSheets.length > 0 ? (
           <div className="flex flex-col gap-2 border-b border-line p-3 md:flex-row md:flex-wrap md:items-center md:p-3">
             <Input
               type="search"
@@ -461,21 +480,24 @@ export const CutPack: React.FC<Props> = ({
               </Button>
             </div>
           </div>
+          ) : null}
 
-          {filteredSheets.length === 0 ? (
+          {allSheets.length > 0 && filteredSheets.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-muted">
               No sheets match these filters. Clear the search or filters to see the pack.
             </div>
-          ) : (
+          ) : null}
+          {allSheets.length > 0 && filteredSheets.length > 0 ? (
             <div className="divide-y divide-line">
               {filteredSheets.map((sheet) => sheetRow(sheet))}
             </div>
-          )}
+          ) : null}
 
           {showFullTable && filteredSheets.length > 0 ? (
             <div className="border-t border-line p-3 md:p-4">
               <div className="mb-2 text-xs text-muted">
-                Full table ({filteredSheets.length} sheets). Every column from the old cut list.
+                All nine columns for the office ({filteredSheets.length} sheets). The crew list above
+                is the default.
               </div>
               <TableFrame>
                 <Table>
@@ -529,8 +551,12 @@ export const CutPack: React.FC<Props> = ({
       {activeView === 'flashings' && (
         <div className="border-t border-line">
           {flashings.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-muted">
-              No long-run flashing cuts yet. Add flashings from the sheet order section.
+            <div className="px-3 py-6 md:px-4">
+              <EmptyState
+                title="No flashing cuts yet."
+                description="Add flashings from the flashing order to see their cut list here."
+                icon={<Scissors className="h-5 w-5" aria-hidden="true" />}
+              />
             </div>
           ) : (
             <div className="divide-y divide-line">

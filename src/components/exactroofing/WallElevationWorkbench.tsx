@@ -72,6 +72,12 @@ import {
   WALL_PROFILE_EVENT
 } from '../../utils/wallProfileLibrary';
 import { WALL_PROFILE_CATEGORY_LABELS } from '../../types/wallProfiles';
+import {
+  ACTIVE_WALL_ITEM_CLASS,
+  IDLE_WALL_ITEM_CLASS,
+  useWallSelection
+} from './wallSelection';
+import { formatAngleDeg, formatAreaM2, formatLengthM } from '../../ui/measureFormat';
 
 interface Props {
   facet: WallFacet;
@@ -252,7 +258,10 @@ export const WallElevationWorkbench: React.FC<Props> = ({
     return projectPlans.length > 0 ? projectPlans : SAMPLE_PROJECT_PLANS;
   }, [projectPlans]);
 
-  const currentIdx = facets.findIndex((f) => f.id === facet.id);
+  const { activeWallId, selectWall } = useWallSelection(facets, facet.id, (id) => {
+    if (id) onSelectFacet(id);
+  });
+  const currentIdx = facets.findIndex((f) => f.id === (activeWallId || facet.id));
   const prevFacet = currentIdx > 0 ? facets[currentIdx - 1] : facets[facets.length - 1];
   const nextFacet =
     currentIdx >= 0 && currentIdx < facets.length - 1 ? facets[currentIdx + 1] : facets[0];
@@ -910,7 +919,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
               )}
             </div>
             <div className="text-[11px] text-muted font-mono tabular-nums">
-              {facet.lengthM.toFixed(2)}m L × {facet.heightM.toFixed(2)}m H ·{' '}
+              {formatLengthM(facet.lengthM)} L × {formatLengthM(facet.heightM)} H ·{' '}
               {facet.regions && facet.regions.length > 1
                 ? `${facet.regions.length} cladding regions`
                 : claddingMeta.label}
@@ -937,7 +946,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => prevFacet && onSelectFacet(prevFacet.id)}
+                onClick={() => prevFacet && selectWall(prevFacet.id)}
                 className="px-2 py-1.5 rounded-xl bg-surface hover:bg-raised border border-line text-xs font-bold text-ink flex items-center gap-1 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -948,7 +957,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
               </span>
               <button
                 type="button"
-                onClick={() => nextFacet && onSelectFacet(nextFacet.id)}
+                onClick={() => nextFacet && selectWall(nextFacet.id)}
                 className="px-2 py-1.5 rounded-xl bg-surface hover:bg-raised border border-line text-xs font-bold text-ink flex items-center gap-1 cursor-pointer"
               >
                 <span>{nextFacet?.code}</span>
@@ -956,6 +965,38 @@ export const WallElevationWorkbench: React.FC<Props> = ({
               </button>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Plain purpose, need and next step */}
+      <p data-testid="wall-purpose" className="text-xs text-muted leading-relaxed">
+        Wall elevation. Shows the selected wall flat, with its openings, cladding regions and sheet
+        layout. Needs wall faces from the wall plan. Next: pick a wall below, add any openings, then
+        check the net area.
+      </p>
+
+      {/* One wall list shared with Wall Plan */}
+      <div className="bg-surface border border-line rounded-xl p-2 flex flex-col gap-1.5" aria-label="Walls">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted px-1">Walls</span>
+        <div className="flex flex-wrap gap-1.5">
+          {facets.map((f) => {
+            const isActive = f.id === (activeWallId || facet.id);
+            return (
+              <button
+                key={f.id}
+                type="button"
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => selectWall(f.id)}
+                className={`flex items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                  isActive ? ACTIVE_WALL_ITEM_CLASS : IDLE_WALL_ITEM_CLASS
+                }`}
+              >
+                <span className="w-4 h-4 rounded flex items-center justify-center font-mono text-[11px] text-ink" style={{ backgroundColor: getWallCladdingMeta(getFacetPrimaryDisplayCladding(f)).hex }}>{f.code}</span>
+                <span>Wall {f.code}</span>
+                <span className="font-mono tabular-nums">{formatLengthM(f.lengthM)}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1083,7 +1124,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                           : 'bg-surface border-line text-ink-2'
                       }`}
                     >
-                      Fit to Face ({facet.lengthM.toFixed(1)}×{facet.heightM.toFixed(1)}m)
+                      Fit to Face ({formatLengthM(facet.lengthM)} × {formatLengthM(facet.heightM)})
                     </button>
 
                     <button
@@ -1229,7 +1270,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       className={`px-2.5 py-1.5 rounded-l-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                         isPlacing
                           ? 'bg-cobalt border-cobalt text-white'
-                          : 'bg-surface hover:bg-raised border-line text-white'
+                          : 'bg-surface hover:bg-raised border-line text-ink'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 text-cobalt" />
@@ -1609,7 +1650,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                   fontWeight="bold"
                   fontFamily="monospace"
                 >
-                  {facet.lengthM.toFixed(2)} m
+                  {formatLengthM(facet.lengthM)}
                 </text>
               </g>
 
@@ -1717,7 +1758,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       fontFamily="monospace"
                       pointerEvents="none"
                     >
-                      {c.widthM.toFixed(2)}×{c.heightM.toFixed(2)}m
+                      {formatLengthM(c.widthM)} × {formatLengthM(c.heightM)}
                     </text>
                     {isSel && !readOnly && !calibratingTwoPt &&
                       resizeHandles.map((h) => (
@@ -1785,19 +1826,19 @@ export const WallElevationWorkbench: React.FC<Props> = ({
               <div className="bg-paper border border-line rounded-xl px-2.5 py-2">
                 <div className="text-[11px] uppercase font-bold text-muted">Gross Wall</div>
                 <div className="font-mono font-bold text-ink text-sm">
-                  {metrics.grossAreaM2.toFixed(2)} m²
+                  {formatAreaM2(metrics.grossAreaM2)}
                 </div>
               </div>
               <div className="bg-paper border border-line rounded-xl px-2.5 py-2">
                 <div className="text-[11px] uppercase font-bold text-muted">Openings</div>
                 <div className="font-mono font-bold text-warning text-sm">
-                  −{metrics.openingsAreaM2.toFixed(2)} m²
+                  −{formatAreaM2(metrics.openingsAreaM2)}
                 </div>
               </div>
               <div className="bg-paper border border-line rounded-xl px-2.5 py-2">
                 <div className="text-[11px] uppercase font-bold text-muted">Net Cladding</div>
                 <div className="font-mono font-bold text-success text-sm">
-                  {metrics.netCladdingAreaM2.toFixed(2)} m²
+                  {formatAreaM2(metrics.netCladdingAreaM2)}
                 </div>
               </div>
               <div className="bg-paper border border-line rounded-xl px-2.5 py-2">
@@ -1820,7 +1861,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       {rb.label || getWallCladdingMeta(rb.claddingType).shortLabel}:
                     </span>
                     <span className="font-mono font-bold text-success">
-                      {rb.netAreaM2.toFixed(2)} m² net
+                      {formatAreaM2(rb.netAreaM2)} net
                     </span>
                   </div>
                 ))}
@@ -1898,7 +1939,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                 className="w-full py-1.5 px-2.5 rounded-xl bg-cobalt-tint hover:bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Link2 className="w-3.5 h-3.5" />
-                <span>Fit Top to Roof Eave ({roofMatchInfo.topZ.toFixed(2)}m Z)</span>
+                <span>Fit Top to Roof Eave ({formatLengthM(roofMatchInfo.topZ)} Z)</span>
               </button>
             )}
 
@@ -2267,7 +2308,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                           )}
                         </div>
                         <div className="text-[11px] font-mono text-muted tabular-nums">
-                          {op.widthM.toFixed(2)}×{op.heightM.toFixed(2)}m @ {op.distFromStartM.toFixed(2)}m
+                          {formatLengthM(op.widthM)} × {formatLengthM(op.heightM)} @ {formatLengthM(op.distFromStartM)}
                         </div>
                       </div>
                       {!readOnly && (

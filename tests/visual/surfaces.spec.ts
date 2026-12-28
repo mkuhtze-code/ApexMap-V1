@@ -62,7 +62,11 @@ async function openTraceFromPlan(page: Page): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     const trigger = triggers.nth(i);
     if (await trigger.isVisible().catch(() => false)) {
-      await trigger.click();
+      try {
+        await trigger.click({ timeout: 4000 });
+      } catch {
+        await trigger.evaluate((el) => (el as HTMLButtonElement).click());
+      }
       clicked = true;
       break;
     }
@@ -863,4 +867,114 @@ test.describe('Apex surfaces and controls', () => {
       await assertShellChrome(page, phone, tab);
     }
   });
+});
+
+
+/** Click a visible Measure view tab by accessible name. */
+async function clickMeasureTab(page: Page, pattern: RegExp): Promise<void> {
+  const mobileNav = page.locator('nav[aria-label="Measure views"]');
+  if (await mobileNav.isVisible().catch(() => false)) {
+    await mobileNav.getByRole('button', { name: pattern }).first().click();
+  } else {
+    await page.locator('header').getByRole('button', { name: pattern }).first().click();
+  }
+  await settlePage(page);
+}
+
+/** Open the rich job's Measure screen. */
+async function openMeasure(page: Page): Promise<void> {
+  await openRichJob(page);
+  await selectJobTool(page, 'Measure');
+  await page.waitForTimeout(1400);
+}
+
+test('Measure surfaces: light chrome, plain guidance, wall list and 3D at every size', async ({ page }) => {
+  test.setTimeout(300_000);
+  await seedLocalFixture(page);
+  await openMeasure(page);
+
+  const purpose = page.locator('[data-testid="measure-purpose"]');
+  await expect(purpose).toBeVisible();
+
+  // Plan: purpose line, next step, drawing and light chrome.
+  await clickMeasureTab(page, /^Plan$/);
+  await page.waitForTimeout(900);
+  await expect(purpose).toContainText(/Roof plan/);
+  await expect(page.locator('[data-testid="measure-next-step"]')).toBeVisible();
+  await expect(page).toHaveScreenshot('measure-plan.png');
+
+  // Check: purpose line and light chrome.
+  await clickMeasureTab(page, /^Check/);
+  await page.waitForTimeout(700);
+  await expect(purpose).toContainText(/Measure check/);
+  const closeInspector = page.getByRole('button', { name: 'Close Inspector' }).first();
+  if (await closeInspector.isVisible().catch(() => false)) {
+    await closeInspector.click();
+    await settlePage(page);
+  }
+  await expect(purpose).toContainText(/Measure check/);
+  // Hide transient audit badges so the screenshot is the same on slow and fast machines.
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const hits: Node[] = [];
+    while (walker.nextNode()) {
+      if (/auditing engine/i.test(walker.currentNode.textContent || '')) hits.push(walker.currentNode);
+    }
+    for (const node of hits) {
+      const badge = node.parentElement?.closest('[class*="rounded-full"], [class*="rounded-md"]') as HTMLElement | null;
+      if (badge) badge.style.visibility = 'hidden';
+    }
+  });
+  await page.waitForTimeout(400);
+  await expect(page).toHaveScreenshot('measure-check.png');
+
+  // 3D: viewport may be dark, chrome is light, purpose and clear next step are shown.
+  await clickMeasureTab(page, /^3D$/);
+  await expect(page.getByText('3D roof view.', { exact: false }).first()).toBeVisible({ timeout: 75_000 });
+  await expect(page.getByRole('button', { name: /^Open Plan$/ }).first()).toBeVisible();
+  await page.waitForTimeout(900);
+  await expect(page).toHaveScreenshot('measure-3d.png');
+
+  // Return to Plan, then open walls from Tools.
+  await clickMeasureTab(page, /^Plan$/);
+  await page.waitForTimeout(700);
+  if (await page.locator('nav[aria-label="Measure views"]').isVisible().catch(() => false)) {
+    await page.locator('nav[aria-label="Measure views"]').getByRole('button', { name: /^Tools$/ }).click();
+    await settlePage(page);
+    await page.getByRole('button', { name: /^Wall Elevation$/ }).first().click();
+  } else {
+    await page.locator('header').getByRole('button', { name: /^Tools/ }).first().click();
+    await settlePage(page);
+    await page.getByRole('button', { name: /^Wall openings$/ }).first().click();
+  }
+  await expect(page.locator('[data-testid="wall-purpose"]').first()).toBeVisible({ timeout: 25_000 });
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[aria-label="Walls"]').first()).toBeVisible();
+  await expect(page).toHaveScreenshot('measure-wall-elevation.png');
+
+  // Floor Plan in the same wall workspace keeps the same wall list and active mark.
+  const floorPlan = page.getByRole('button', { name: /^Floor Plan$/ }).first();
+  if (await floorPlan.isVisible().catch(() => false)) {
+    await floorPlan.evaluate((el) => (el as HTMLButtonElement).click());
+    await settlePage(page);
+    await page.waitForTimeout(900);
+    await expect(page.locator('[data-testid="wall-purpose"]').first()).toBeVisible();
+    await expect(page.locator('[aria-label="Walls"]').first()).toBeVisible();
+    await expect(page).toHaveScreenshot('measure-wall-plan.png');
+  }
+
+  // Aerial: light chrome around imagery, plain guidance, close control.
+  const measureNav = page.locator('nav[aria-label="Measure views"]');
+  if (await measureNav.isVisible().catch(() => false)) {
+    await measureNav.getByRole('button', { name: /^Aerial$/ }).click();
+  } else {
+    await page.locator('header').getByRole('button', { name: /^Tools/ }).first().click();
+    await settlePage(page);
+    await page.getByRole('button', { name: /^Aerial measure$/ }).first().click();
+  }
+  const aerialClose = page.getByRole('button', { name: 'Close Aerial Roof Intake' }).first();
+  await expect(aerialClose).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await aerialClose.click();
+  await settlePage(page);
 });

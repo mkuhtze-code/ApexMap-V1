@@ -1,4 +1,5 @@
 import React from 'react';
+import { FACE_PALETTE, FACE_SWATCH_PX, faceHexFor, formatAngleDeg, formatLengthM } from '../../ui/measureFormat';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   EdgeType,
@@ -1761,7 +1762,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <span
                   className="w-3.5 h-3.5 rounded-full shrink-0 shadow-none"
-                  style={{ backgroundColor: selectedPlane.color || '#3b82f6' }}
+                  style={{ backgroundColor: faceHexFor(selectedPlane.color) }}
                 />
                 <span className="font-bold text-sm text-ink">
                   {selectedPlane.label || `Area ${selectedPlane.code}`}
@@ -3351,14 +3352,15 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     >
                       <div className="flex items-center gap-2">
                         <span
-                          className="w-3 h-3 rounded-full shrink-0"
-                          style={{ backgroundColor: p.color || '#3b82f6' }}
+                          aria-hidden="true"
+                          className="rounded-sm shrink-0 border border-line"
+                          style={{ width: `${FACE_SWATCH_PX}px`, height: `${FACE_SWATCH_PX}px`, backgroundColor: faceHexFor(p.color) }}
                         />
                         <span className="font-bold text-ink">
                           {p.code}: {p.name || 'Section'}
                         </span>
                       </div>
-                      <span className="font-mono text-muted text-[11px]">{p.pitchDeg}°</span>
+                      <span className="font-mono text-muted text-[11px]">{formatAngleDeg(p.pitchDeg)}</span>
                     </button>
                   ))}
             </div>

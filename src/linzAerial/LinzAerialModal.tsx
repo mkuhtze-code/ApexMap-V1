@@ -1835,39 +1835,42 @@ export const LinzAerialModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[110] bg-ink/40 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Aerial Roof Intake"
     >
-      <div className="w-full max-w-6xl max-h-[94dvh] bg-slate-900 border border-slate-700/90 rounded-xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+      <div className="w-full max-w-6xl max-h-[94dvh] bg-surface border border-line rounded-xl shadow-2xl flex flex-col overflow-hidden text-ink">
         {/* Top Bar: Job Context & Explicit Locate Bar */}
-        <header className="px-4 py-3 border-b border-slate-800 bg-slate-950/75 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <header className="px-4 py-3 border-b border-line bg-surface flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
-                <Compass className="w-4 h-4 text-sky-400" />
+              <div className="w-8 h-8 rounded-lg bg-cobalt/10 border border-cobalt/30 flex items-center justify-center shrink-0">
+                <Compass className="w-4 h-4 text-cobalt" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-sm flex-wrap">
-                  <h2 className="font-semibold text-white truncate">
+                  <h2 className="font-semibold text-ink truncate">
                     Aerial Roof Intake
                   </h2>
-                  <span className="text-xs font-mono text-sky-400 whitespace-nowrap">
+                  <span className="text-xs font-mono text-cobalt whitespace-nowrap">
                     · LINZ 101290
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 truncate">
+                <p className="text-xs text-muted truncate">
                   {project
                     ? `${project.clientName} — ${project.siteAddress || project.title}`
                     : 'No job linked · Confirm right building footprint'}
+                </p>
+                <p className="mt-1 text-xs leading-4 text-muted">
+                  Aerial measure finds the roof from the address and LINZ outlines. Check the outline on the imagery, then import it to Measure.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="lg:hidden p-1.5 rounded-lg text-muted hover:text-ink hover:bg-raised cursor-pointer"
               aria-label="Close Aerial Roof Intake"
             >
               <X className="w-4 h-4" />
@@ -1882,26 +1885,26 @@ export const LinzAerialModal: React.FC<Props> = ({
             className="flex items-center gap-2 flex-1 max-w-xl"
           >
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search NZ property address..."
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full pl-8 pr-3 py-1.5 bg-surface border border-line rounded-lg text-xs text-ink placeholder:text-muted focus:outline-none focus:border-cobalt"
               />
             </div>
             <button
               type="submit"
               disabled={isSearching}
-              className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              className="px-3 py-1.5 bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               {isSearching ? 'Locating...' : 'Locate'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-muted hover:text-ink hover:bg-raised cursor-pointer"
               aria-label="Close Aerial Roof Intake"
             >
               <X className="w-4 h-4" />
@@ -1911,8 +1914,12 @@ export const LinzAerialModal: React.FC<Props> = ({
 
         {/* Geocode Match Selector / Notice Strip */}
         {(geocodeResults.length > 1 || geocodeError) && (
-          <div className="px-4 py-2 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center gap-2 text-xs">
-            {geocodeError && <span className="text-amber-300">{geocodeError}</span>}
+          <div className="px-4 py-2 bg-surface border-b border-line flex flex-wrap items-center gap-2 text-xs">
+            {geocodeError && (
+              <span className="text-warning" role="alert">
+                {geocodeError} Check the address or move the pin, then press Locate. You can also close this and use Plan trace.
+              </span>
+            )}
             {geocodeResults.slice(0, 4).map((match, idx) => (
               <button
                 key={`${match.lat}-${match.lng}-${idx}`}
@@ -1920,7 +1927,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                 onClick={() =>
                   selectGeocodeMatch(match, { queryText: searchQuery, persistCache: true })
                 }
-                className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left truncate max-w-sm cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-raised hover:bg-raised border border-line text-ink text-left truncate max-w-sm cursor-pointer"
               >
                 {match.label}
               </button>
@@ -1931,9 +1938,9 @@ export const LinzAerialModal: React.FC<Props> = ({
         {/* Main Workspace Split */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
           {/* Left: Google Satellite / LINZ Basemap + Primary-Only LINZ Outline */}
-          <div className="lg:col-span-8 flex flex-col min-h-[380px] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-950">
+          <div className="lg:col-span-8 flex flex-col min-h-[380px] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-line bg-paper">
             {/* Compact Map Toolbar */}
-            <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/75 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-3 py-2 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -1943,8 +1950,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                   }}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                     toolMode === 'select'
-                      ? 'bg-sky-600/20 border-sky-500/60 text-sky-300'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
+                      ? 'bg-cobalt/20 border-cobalt/40 text-cobalt'
+                      : 'bg-raised border-line text-ink-2 hover:text-ink'
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5" />
@@ -1955,8 +1962,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                   onClick={() => setToolMode('pin')}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                     toolMode === 'pin'
-                      ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
+                      ? 'bg-warning-tint border-warning/40 text-warning'
+                      : 'bg-raised border-line text-ink-2 hover:text-ink'
                   }`}
                 >
                   <MapPin className="w-3.5 h-3.5" />
@@ -1968,8 +1975,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                   onClick={() => setShowNearbyOutlines((v) => !v)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border whitespace-nowrap ${
                     showNearbyOutlines
-                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-200'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
+                      ? 'bg-success/20 border-success/40 text-success'
+                      : 'bg-raised border-line text-ink-2 hover:text-ink'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -1984,7 +1991,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={finishCustomTrace}
-                    className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-md bg-success hover:bg-success/90 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Finish Trace ({traceDraft.length} pts)</span>
@@ -1995,7 +2002,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={finishVoidDraft}
-                    className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-md bg-danger hover:bg-danger/90 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Finish Void ({voidDraft.length} pts)</span>
@@ -2006,7 +2013,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setRidgeHintLatLng(null)}
-                    className="px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="px-2 py-1 rounded-md bg-raised border border-line text-ink-2 hover:text-ink text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Clear Ridge</span>
@@ -2021,8 +2028,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                     onClick={() => setShowAlignmentDebug((v) => !v)}
                     className={`px-2 py-1 rounded-md text-[11px] font-mono flex items-center gap-1 cursor-pointer border whitespace-nowrap ${
                       showAlignmentDebug
-                        ? 'bg-violet-600/25 border-violet-400/70 text-violet-200 font-semibold'
-                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white'
+                        ? 'bg-cobalt-tint border-cobalt/40 text-cobalt font-semibold'
+                        : 'bg-raised border-line text-ink-2 hover:text-ink'
                     }`}
                     title="Toggle Alignment QA Debug Overlay (Pin, Vertex #0, Centroid, Area)"
                   >
@@ -2032,14 +2039,14 @@ export const LinzAerialModal: React.FC<Props> = ({
                 )}
 
                 {GOOGLE_MAPS_API_KEY && !gmpQuotaExceeded && !googleMapsLoadError && linzStatus?.hasBasemapsKey && (
-                  <div className="flex rounded-md overflow-hidden border border-slate-700 text-[11px]">
+                  <div className="flex rounded-md overflow-hidden border border-line text-[11px]">
                     <button
                       type="button"
                       onClick={() => setBasemapProvider('google')}
                       className={`px-2 py-1 cursor-pointer ${
                         basemapProvider === 'google'
-                          ? 'bg-sky-600/30 text-sky-200 font-semibold'
-                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-cobalt/30 text-cobalt font-semibold'
+                          : 'bg-raised text-muted hover:text-ink'
                       }`}
                     >
                       Google
@@ -2049,8 +2056,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                       onClick={() => setBasemapProvider('linz')}
                       className={`px-2 py-1 cursor-pointer ${
                         basemapProvider === 'linz'
-                          ? 'bg-sky-600/30 text-sky-200 font-semibold'
-                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-cobalt/30 text-cobalt font-semibold'
+                          : 'bg-raised text-muted hover:text-ink'
                       }`}
                     >
                       LINZ
@@ -2061,7 +2068,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => void fetchOutlinesAt(pin.lat, pin.lng)}
-                  className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                  className="p-1.5 rounded-md bg-raised border border-line text-ink-2 hover:text-ink cursor-pointer"
                   title="Reload tight-radius LINZ outlines at pin"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOutlines ? 'animate-spin' : ''}`} />
@@ -2072,12 +2079,12 @@ export const LinzAerialModal: React.FC<Props> = ({
                     setZoom((z) => Math.max(15, z - 1));
                     setCameraSyncTick((t) => t + 1);
                   }}
-                  className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                  className="p-1.5 rounded-md bg-raised border border-line text-ink-2 hover:text-ink cursor-pointer"
                   aria-label="Zoom out"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[11px] font-mono tabular-nums text-slate-300 px-1.5">
+                <span className="text-[11px] font-mono tabular-nums text-ink-2 px-1.5">
                   Z{zoom}
                 </span>
                 <button
@@ -2086,7 +2093,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                     setZoom((z) => Math.min(21, z + 1));
                     setCameraSyncTick((t) => t + 1);
                   }}
-                  className="p-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+                  className="p-1.5 rounded-md bg-raised border border-line text-ink-2 hover:text-ink cursor-pointer"
                   aria-label="Zoom in"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -2669,8 +2676,8 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Alignment QA Debug Overlay Card (Admin/Dev toggle) */}
               {showAlignmentDebug && (
-                <div className="absolute top-3 left-3 rounded-lg bg-slate-950/92 border border-violet-500/50 px-3 py-2 text-[11px] font-mono tabular-nums text-slate-200 space-y-0.5 shadow-lg pointer-events-none z-20">
-                  <div className="text-violet-300 font-semibold">
+                <div className="absolute top-3 left-3 rounded-lg bg-surface border border-cobalt/40 px-3 py-2 text-[11px] font-mono tabular-nums text-ink space-y-0.5 shadow-lg pointer-events-none z-20">
+                  <div className="text-cobalt font-semibold">
                     Alignment QA ({googleMapsReady ? 'Google Satellite' : 'LINZ WebMercatorQuad'})
                   </div>
                   <div>
@@ -2696,12 +2703,12 @@ export const LinzAerialModal: React.FC<Props> = ({
                       </div>
                     </>
                   )}
-                  <div className="text-slate-400">
+                  <div className="text-muted">
                     Z{zoom} · {Math.round(viewport.width)}×{Math.round(viewport.height)}px ·{' '}
                     {viewport.mPerPx.toFixed(3)} m/px · CRS:{primaryCandidate?.sourceCrs || 'CRS:84'}
                   </div>
                   {confidenceAssessment && (
-                    <div className="text-emerald-300">
+                    <div className="text-success">
                       Hypothesis: {confidenceAssessment.footprintClass} (
                       {confidenceAssessment.classConfidenceStrong ? 'strong' : 'ambig'}) ·{' '}
                       {confidenceAssessment.score}/100 {confidenceAssessment.tier} ·{' '}
@@ -2712,7 +2719,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                   {visualVerification.status === 'verified' && visualVerification.result && (
                     <div
                       className={
-                        visualVerification.vetoedHigh ? 'text-amber-300' : 'text-sky-300'
+                        visualVerification.vetoedHigh ? 'text-warning' : 'text-cobalt'
                       }
                     >
                       Visual: overall {visualVerification.result.overall.toFixed(2)} · scale{' '}
@@ -2727,7 +2734,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                     </div>
                   )}
                   {visualVerification.status === 'skipped' && (
-                    <div className="text-slate-400">
+                    <div className="text-muted">
                       Visual: skipped ({visualVerification.skippedReason})
                     </div>
                   )}
@@ -2736,15 +2743,15 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Notice when LINZ Data key is missing */}
               {linzStatus && !linzStatus.hasDataKey && (
-                <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md bg-slate-900/92 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-slate-200 shadow-lg pointer-events-none">
+                <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-md bg-surface border border-warning/40 rounded-lg px-3 py-2 text-xs text-ink shadow-lg pointer-events-none">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <p className="font-semibold text-amber-200">
+                      <p className="font-semibold text-warning">
                         LINZ Data key missing — manual trace active
                       </p>
-                      <p className="text-[11px] text-slate-400">
-                        Configure <code className="font-mono text-slate-300">LINZ_DATA_API_KEY</code> on the server for LINZ Layer 101290 footprints, or trace directly.
+                      <p className="text-[11px] text-muted">
+                        Configure <code className="font-mono text-ink-2">LINZ_DATA_API_KEY</code> on the server for LINZ Layer 101290 footprints, or trace directly.
                       </p>
                     </div>
                   </div>
@@ -2753,7 +2760,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Tool Helper Instruction */}
               {toolMode !== 'select' && (
-                <div className="absolute top-3 right-3 bg-slate-900/95 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 shadow-md pointer-events-none">
+                <div className="absolute top-3 right-3 bg-surface border border-line rounded-lg px-3 py-1.5 text-xs text-ink shadow-md pointer-events-none">
                   {toolMode === 'pin' && 'Click on the property roof to move the pin'}
                   {toolMode === 'trace' &&
                     'Click roof corners around the perimeter, then Finish Trace'}
@@ -2768,24 +2775,24 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Bottom Scale / Attribution Bar */}
               <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
-                <div className="bg-slate-950/88 border border-slate-700/80 rounded-md px-2.5 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-200">
+                <div className="bg-surface border border-line rounded-md px-2.5 py-1.5 flex items-center gap-3 text-[11px] font-mono tabular-nums text-ink">
                   <div className="flex flex-col gap-0.5">
                     <span>{scaleBarMeters} m</span>
                     <div
                       style={{ width: scaleBarPx }}
-                      className="h-1 border-b-2 border-l-2 border-r-2 border-sky-400"
+                      className="h-1 border-b-2 border-l-2 border-r-2 border-cobalt"
                     />
                   </div>
-                  <span className="text-slate-400">
+                  <span className="text-muted">
                     {pin.lat.toFixed(5)}, {pin.lng.toFixed(5)} · {locateSourceLabel}
                   </span>
                 </div>
 
-                <div className="bg-slate-950/88 border border-slate-700/80 rounded-md px-2.5 py-1 text-[11px] text-slate-300 flex items-center gap-2.5">
-                  <span className="text-amber-300">— Ridge</span>
-                  <span className="text-sky-300">— Hip</span>
-                  <span className="text-violet-300">— Valley</span>
-                  <span className="text-slate-400">
+                <div className="bg-surface border border-line rounded-md px-2.5 py-1 text-[11px] text-ink-2 flex items-center gap-2.5">
+                  <span className="text-warning">— Ridge</span>
+                  <span className="text-cobalt">— Hip</span>
+                  <span className="text-cobalt">— Valley</span>
+                  <span className="text-muted">
                     · LINZ Layer 101290 (CC BY 4.0)
                   </span>
                 </div>
@@ -2794,17 +2801,17 @@ export const LinzAerialModal: React.FC<Props> = ({
           </div>
 
           {/* Right: Confidence-Gated Auto-Seed Review + Import */}
-          <aside className="lg:col-span-4 flex flex-col min-h-0 bg-slate-900 overflow-y-auto">
+          <aside className="lg:col-span-4 flex flex-col min-h-0 bg-surface overflow-y-auto">
             <div className="p-4 space-y-4 flex-1">
               {/* Confidence-Gated Banner & Quick Review Strip */}
               {!isLoadingOutlines && !canUseTrace && confidenceAssessment && (
                 <div
                   className={`rounded-lg border p-3 text-xs space-y-2.5 ${
                     confidenceAssessment.tier === 'high'
-                      ? 'border-emerald-500/45 bg-emerald-950/25'
+                      ? 'border-success/40 bg-success-tint'
                       : confidenceAssessment.tier === 'medium'
-                      ? 'border-amber-500/45 bg-amber-950/25'
-                      : 'border-rose-500/45 bg-rose-950/25'
+                      ? 'border-warning/40 bg-warning-tint'
+                      : 'border-danger/40 bg-danger-tint'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -2812,61 +2819,61 @@ export const LinzAerialModal: React.FC<Props> = ({
                       <div
                         className={`font-semibold ${
                           confidenceAssessment.tier === 'high'
-                            ? 'text-emerald-200'
+                            ? 'text-success'
                             : confidenceAssessment.tier === 'medium'
-                            ? 'text-amber-200'
-                            : 'text-rose-200'
+                            ? 'text-warning'
+                            : 'text-danger'
                         }`}
                       >
                         {confidenceAssessment.reasonSummary}
                       </div>
                       {visualVerification.status === 'verifying' ? (
-                        <div className="text-[11px] text-sky-300">
+                        <div className="text-[11px] text-cobalt">
                           Checking roof photo for scale &amp; typology fit...
                         </div>
                       ) : confidenceAssessment.tier === 'high' ? (
-                        <div className="text-[11px] text-slate-300">
+                        <div className="text-[11px] text-ink-2">
                           Auto-seeded: {activeTypologyLabel} · {pitchDeg}°
                           {splitWing ? ' · Split wings' : ''}
                         </div>
                       ) : confidenceAssessment.tier === 'medium' && !seedReady ? (
-                        <div className="text-[11px] text-slate-300">
+                        <div className="text-[11px] text-ink-2">
                           Primary #1 selected — pick typology &amp; tap Build roof
                         </div>
                       ) : confidenceAssessment.tier === 'low' && !seedReady ? (
-                        <div className="text-[11px] text-slate-300">
+                        <div className="text-[11px] text-ink-2">
                           Ambiguous site — confirm primary building &amp; typology before seeding
                         </div>
                       ) : null}
                     </div>
-                    <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 shrink-0">
+                    <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-surface/95 text-ink-2 shrink-0">
                       {confidenceAssessment.score}/100
                     </span>
                   </div>
 
                   {/* Secondary fast links when auto-seeded */}
                   {seedReady && (
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-sky-300">
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-cobalt">
                       <button
                         type="button"
                         onClick={() => setShowTypologyEditor((v) => !v)}
-                        className="hover:text-sky-200 underline cursor-pointer"
+                        className="hover:text-cobalt underline cursor-pointer"
                       >
                         Change typology
                       </button>
-                      <span className="text-slate-600">·</span>
+                      <span className="text-muted">·</span>
                       <button
                         type="button"
                         onClick={() => setShowNearbyOutlines(true)}
-                        className="hover:text-sky-200 underline cursor-pointer"
+                        className="hover:text-cobalt underline cursor-pointer"
                       >
                         Change primary
                       </button>
-                      <span className="text-slate-600">·</span>
+                      <span className="text-muted">·</span>
                       <button
                         type="button"
                         onClick={() => setShowAdvancedOverrides(true)}
-                        className="hover:text-sky-200 underline cursor-pointer"
+                        className="hover:text-cobalt underline cursor-pointer"
                       >
                         Refine
                       </button>
@@ -2875,10 +2882,10 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                   {/* Medium/Low short review action strip */}
                   {!seedReady && (
-                    <div className="space-y-2 pt-1 border-t border-slate-800/70">
+                    <div className="space-y-2 pt-1 border-t border-line">
                       {confidenceAssessment.tier === 'low' && classifiedCandidates.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-[11px] font-medium text-slate-300">
+                          <div className="text-[11px] font-medium text-ink-2">
                             1. Confirm Primary Outline
                           </div>
                           <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
@@ -2891,14 +2898,14 @@ export const LinzAerialModal: React.FC<Props> = ({
                                   onClick={() => setCandidateAsPrimary(cand.id)}
                                   className={`w-full px-2 py-1.5 rounded border text-left flex items-center justify-between gap-2 text-[11px] cursor-pointer ${
                                     isPicked
-                                      ? 'border-sky-500/60 bg-sky-600/20 text-white font-semibold'
-                                      : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:text-white'
+                                      ? 'border-cobalt/40 bg-cobalt/20 text-white font-semibold'
+                                      : 'border-line bg-surface/95 text-ink-2 hover:text-ink'
                                   }`}
                                 >
                                   <span className="truncate">
                                     #{cand.rank} · {cand.label}
                                   </span>
-                                  <span className="font-mono tabular-nums shrink-0 text-slate-300">
+                                  <span className="font-mono tabular-nums shrink-0 text-ink-2">
                                     {cand.areaM2.toFixed(0)} m² · {cand.distanceFromPinM}m
                                   </span>
                                 </button>
@@ -2910,7 +2917,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                       {suggestedTypologies.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-[11px] font-medium text-slate-300">
+                          <div className="text-[11px] font-medium text-ink-2">
                             {confidenceAssessment.tier === 'low' ? '2. ' : ''}Suggested pattern
                           </div>
                           <div className="flex flex-wrap gap-1">
@@ -2933,8 +2940,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                                   }}
                                   className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
                                     isPicked
-                                      ? 'bg-sky-600/25 border-sky-500/60 text-sky-200 font-semibold'
-                                      : 'bg-slate-950/80 border-slate-700 text-slate-300 hover:text-white'
+                                      ? 'bg-cobalt/25 border-cobalt/40 text-cobalt font-semibold'
+                                      : 'bg-ink/40 border-line text-ink-2 hover:text-ink'
                                   }`}
                                 >
                                   {opt.template.name} ({opt.template.defaultPitchDeg}°)
@@ -2949,7 +2956,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         type="button"
                         onClick={() => handleConfirmReviewBuild()}
                         disabled={!primaryCandidate}
-                        className="w-full py-1.5 px-3 rounded-md bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-1.5 px-3 rounded-md bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5" />
                         <span>
@@ -2962,30 +2969,30 @@ export const LinzAerialModal: React.FC<Props> = ({
               )}
 
               {/* Live Footprint vs Pitched KPI Strip */}
-              <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+              <div className="grid grid-cols-3 gap-2 rounded-lg border border-line bg-surface/95 p-2.5">
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">
                     Footprint
                   </div>
-                  <div className="text-sm font-semibold font-mono tabular-nums text-white mt-0.5">
+                  <div className="text-sm font-semibold font-mono tabular-nums text-ink mt-0.5">
                     {seedPreview.footprintAreaM2.toFixed(1)} m²
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">
                     Pitched ({pitchDeg}°)
                   </div>
-                  <div className="text-sm font-semibold font-mono tabular-nums text-sky-300 mt-0.5">
+                  <div className="text-sm font-semibold font-mono tabular-nums text-cobalt mt-0.5">
                     {seedReady || canUseTrace
                       ? `${seedPreview.pitchedSurfaceAreaM2.toFixed(1)} m²`
                       : 'Pending build'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  <div className="text-[10px] uppercase tracking-wider text-muted">
                     Seed Mesh
                   </div>
-                  <div className="text-sm font-semibold font-mono tabular-nums text-slate-200 mt-0.5">
+                  <div className="text-sm font-semibold font-mono tabular-nums text-ink mt-0.5">
                     {seedReady || canUseTrace
                       ? `${seedPreview.planeCount} planes`
                       : 'Outline only'}
@@ -2998,8 +3005,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                 <div
                   className={`rounded-lg border p-3 text-xs space-y-1 ${
                     areaComparison.severity === 'major_mismatch'
-                      ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
-                      : 'border-sky-500/35 bg-sky-950/30 text-sky-200'
+                      ? 'border-danger/40 bg-danger-tint text-danger'
+                      : 'border-cobalt/40 bg-cobalt-tint text-cobalt'
                   }`}
                 >
                   <div className="font-semibold">
@@ -3013,11 +3020,11 @@ export const LinzAerialModal: React.FC<Props> = ({
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
                       Confirmed Building Footprint
                     </h3>
                     {rawOutlines.length > 0 && (
-                      <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <p className="text-[11px] text-muted font-mono tabular-nums">
                         {activeSearchRadiusM} m search · {selectedCandidates.length} selected
                       </p>
                     )}
@@ -3027,7 +3034,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={handleUsePrimaryOnly}
-                        className="text-[11px] font-medium text-sky-400 hover:text-sky-300 cursor-pointer whitespace-nowrap"
+                        className="text-[11px] font-medium text-cobalt hover:text-cobalt cursor-pointer whitespace-nowrap"
                       >
                         Use primary only
                       </button>
@@ -3038,7 +3045,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         onClick={() =>
                           void fetchOutlinesAt(pin.lat, pin.lng, activeSearchRadiusM < 95 ? 95 : 140)
                         }
-                        className="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer whitespace-nowrap"
+                        className="text-[11px] text-muted hover:text-ink cursor-pointer whitespace-nowrap"
                       >
                         Expand ({activeSearchRadiusM < 95 ? '95m' : '140m'})
                       </button>
@@ -3047,27 +3054,27 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </div>
 
                 {canUseTrace ? (
-                  <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/25 p-3 flex items-center justify-between gap-2 text-xs">
+                  <div className="rounded-lg border border-success/40 bg-success-tint p-3 flex items-center justify-between gap-2 text-xs">
                     <div>
-                      <div className="font-semibold text-emerald-200">Custom Aerial Trace Active</div>
-                      <div className="text-[11px] text-slate-300 font-mono tabular-nums">
+                      <div className="font-semibold text-success">Custom Aerial Trace Active</div>
+                      <div className="text-[11px] text-ink-2 font-mono tabular-nums">
                         {customTraceLatLng?.length} corners · {customTraceAreaM2.toFixed(1)} m²
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCustomTraceLatLng(null)}
-                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1 rounded bg-raised hover:bg-raised text-ink text-xs cursor-pointer whitespace-nowrap"
                     >
                       Use LINZ Primary
                     </button>
                   </div>
                 ) : isLoadingOutlines ? (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+                  <div className="rounded-lg border border-line bg-surface/95 p-3 text-xs text-muted">
                     Finding primary LINZ Layer 101290 building at pin...
                   </div>
                 ) : !primaryCandidate ? (
-                  <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-2">
+                  <div className="rounded-lg border border-line bg-surface/95 p-3 text-xs text-muted space-y-2">
                     <p>
                       {!outlinesAvailable && outlinesReason === 'missing_linz_data_key'
                         ? 'LINZ Data API key is not configured yet. Use Trace Override to digitise a footprint directly.'
@@ -3081,7 +3088,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                           setToolMode('trace');
                           setTraceDraft([]);
                         }}
-                        className="px-2.5 py-1.5 rounded-md bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        className="px-2.5 py-1.5 rounded-md bg-success/20 border border-success/40 text-success text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
                         Trace Roof Footprint
                       </button>
@@ -3089,7 +3096,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => void fetchOutlinesAt(pin.lat, pin.lng, 140)}
-                          className="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-slate-200 text-xs cursor-pointer whitespace-nowrap"
+                          className="px-2.5 py-1.5 rounded-md bg-raised border border-line text-ink text-xs cursor-pointer whitespace-nowrap"
                         >
                           Search 140 m Radius
                         </button>
@@ -3099,29 +3106,29 @@ export const LinzAerialModal: React.FC<Props> = ({
                 ) : (
                   <div className="space-y-2">
                     {/* Primary Building Card */}
-                    <div className="rounded-lg border border-sky-500/55 bg-slate-800/75 p-3 text-xs space-y-1">
+                    <div className="rounded-lg border border-cobalt/40 bg-raised p-3 text-xs space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-mono text-[11px] text-sky-300 font-semibold">
+                          <span className="font-mono text-[11px] text-cobalt font-semibold">
                             #{primaryCandidate.rank}
                           </span>
-                          <span className="font-semibold text-white truncate">
+                          <span className="font-semibold text-ink truncate">
                             {primaryCandidate.label}
                           </span>
-                          <span className="text-[11px] font-semibold text-sky-300 shrink-0">
+                          <span className="text-[11px] font-semibold text-cobalt shrink-0">
                             · Primary
                           </span>
                         </div>
-                        <span className="font-mono text-[11px] text-slate-300 shrink-0">
+                        <span className="font-mono text-[11px] text-ink-2 shrink-0">
                           {primaryCandidate.areaM2.toFixed(1)} m²
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                      <div className="text-[11px] text-muted font-mono tabular-nums">
                         {primaryCandidate.perimeterM.toFixed(1)} m perimeter ·{' '}
                         {primaryCandidate.distanceFromPinM} m from pin
                       </div>
                       {(primaryCandidate.captureTo || primaryCandidate.captureFrom) && (
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-muted">
                           LINZ captured {primaryCandidate.captureTo || primaryCandidate.captureFrom}
                         </div>
                       )}
@@ -3131,20 +3138,20 @@ export const LinzAerialModal: React.FC<Props> = ({
                     {attachedSecondaryCandidates.map((cand) => (
                       <div
                         key={`attached-${cand.id}`}
-                        className="rounded-lg border border-emerald-500/45 bg-emerald-950/20 p-2.5 text-xs flex items-center justify-between gap-2"
+                        className="rounded-lg border border-success/40 bg-success-tint p-2.5 text-xs flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold text-emerald-200 truncate">
+                          <div className="font-semibold text-success truncate">
                             #{cand.rank} {cand.label} · Attached
                           </div>
-                          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                          <div className="text-[11px] text-muted font-mono tabular-nums">
                             {cand.areaM2.toFixed(1)} m² · {cand.distanceFromPinM} m from pin
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => toggleCandidateIncluded(cand.id)}
-                          className="text-[11px] text-slate-300 hover:text-white cursor-pointer shrink-0"
+                          className="text-[11px] text-ink-2 hover:text-ink cursor-pointer shrink-0"
                         >
                           Remove
                         </button>
@@ -3157,10 +3164,10 @@ export const LinzAerialModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => setShowNearbyOutlines((v) => !v)}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950/60 hover:border-slate-700 text-xs text-slate-300 cursor-pointer"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-line bg-surface/95 hover:border-line text-xs text-ink-2 cursor-pointer"
                         >
                           <span className="flex items-center gap-1.5">
-                            <Eye className="w-3.5 h-3.5 text-slate-400" />
+                            <Eye className="w-3.5 h-3.5 text-muted" />
                             <span>
                               {showNearbyOutlines
                                 ? 'Hide nearby outlines'
@@ -3168,9 +3175,9 @@ export const LinzAerialModal: React.FC<Props> = ({
                             </span>
                           </span>
                           {showNearbyOutlines ? (
-                            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                            <ChevronDown className="w-3.5 h-3.5 text-muted" />
                           ) : (
-                            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                            <ChevronRight className="w-3.5 h-3.5 text-muted" />
                           )}
                         </button>
 
@@ -3183,8 +3190,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                                   key={cand.id}
                                   className={`rounded-lg border p-2 text-xs transition-colors ${
                                     isIncluded
-                                      ? 'border-emerald-500/45 bg-slate-800/60'
-                                      : 'border-slate-800 bg-slate-950/50'
+                                      ? 'border-success/40 bg-raised'
+                                      : 'border-line bg-surface/95'
                                   }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
@@ -3193,18 +3200,18 @@ export const LinzAerialModal: React.FC<Props> = ({
                                         type="checkbox"
                                         checked={isIncluded}
                                         onChange={() => toggleCandidateIncluded(cand.id)}
-                                        className="mt-0.5 rounded border-slate-600 text-emerald-500 focus:ring-emerald-500"
+                                        className="mt-0.5 rounded border-line-strong text-success focus:ring-success"
                                       />
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                          <span className="font-mono text-[11px] text-slate-400">
+                                          <span className="font-mono text-[11px] text-muted">
                                             #{cand.rank}
                                           </span>
-                                          <span className="font-medium text-slate-200 truncate">
+                                          <span className="font-medium text-ink truncate">
                                             {cand.label}
                                           </span>
                                         </div>
-                                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                                        <div className="text-[11px] text-muted font-mono tabular-nums">
                                           {cand.areaM2.toFixed(1)} m² · {cand.distanceFromPinM} m
                                         </div>
                                       </div>
@@ -3212,7 +3219,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                                     <button
                                       type="button"
                                       onClick={() => setCandidateAsPrimary(cand.id)}
-                                      className="text-[11px] font-medium text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer whitespace-nowrap"
+                                      className="text-[11px] font-medium text-cobalt hover:text-cobalt shrink-0 cursor-pointer whitespace-nowrap"
                                     >
                                       Make primary
                                     </button>
@@ -3230,17 +3237,17 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Soft Regional Priors Context */}
               {resolvedPrior && (
-                <div className="rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 text-xs space-y-1">
+                <div className="rounded-lg border border-line bg-surface px-3 py-2 text-xs space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sky-300">
+                    <span className="font-semibold text-cobalt">
                       Priors: {resolvedPrior.region.name}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-muted">
                       {resolvedPrior.matchMethod.replace('_', ' ')}
                     </span>
                   </div>
                   {resolvedPrior.profile.humanNotes && (
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                    <p className="text-[11px] text-muted leading-relaxed">
                       {resolvedPrior.profile.humanNotes}
                     </p>
                   )}
@@ -3249,10 +3256,10 @@ export const LinzAerialModal: React.FC<Props> = ({
 
               {/* Roof Pitch & Typology (expanded on Medium/Low or when user clicks Change typology) */}
               {(showTypologyEditor || canUseTrace || !confidenceAssessment || confidenceAssessment.tier !== 'high') && (
-                <section className="space-y-2.5 pt-3 border-t border-slate-800">
+                <section className="space-y-2.5 pt-3 border-t border-line">
                   {suggestedTypologies.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[11px] font-medium text-slate-400">
+                      <div className="text-[11px] font-medium text-muted">
                         Suggested patterns
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -3274,8 +3281,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                               title={opt.reason}
                               className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition-colors ${
                                 isPicked
-                                  ? 'bg-sky-600/20 border-sky-500/50 text-sky-200 font-semibold'
-                                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                                  ? 'bg-cobalt/20 border-cobalt/40 text-cobalt font-semibold'
+                                  : 'bg-paper border-line text-ink-2 hover:text-ink'
                               }`}
                             >
                               {opt.template.name} ({opt.template.defaultPitchDeg}°)
@@ -3288,7 +3295,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-300">
+                      <label className="block text-xs font-medium text-ink-2">
                         Roof Style
                       </label>
                       <select
@@ -3296,7 +3303,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         onChange={(e) =>
                           applyUserTypologySelection(e.target.value as AerialTypologyTemplate)
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs text-ink"
                       >
                         {TYPOLOGY_OPTIONS.map((opt) => (
                           <option key={opt.id} value={opt.id}>
@@ -3306,7 +3313,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-300">
+                      <label className="block text-xs font-medium text-ink-2">
                         Assumed Pitch (°)
                       </label>
                       <input
@@ -3324,7 +3331,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                           if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
                           setPitchDeg(nextPitch);
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono tabular-nums text-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-paper border border-line text-xs font-mono tabular-nums text-ink"
                       />
                     </div>
                   </div>
@@ -3341,8 +3348,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                         }}
                         className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums cursor-pointer ${
                           Math.abs(pitchDeg - preset) < 0.1
-                            ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                            ? 'bg-cobalt/15 border-cobalt/40 text-cobalt'
+                            : 'bg-paper border-line text-muted hover:text-ink'
                         }`}
                       >
                         {preset}°
@@ -3355,31 +3362,31 @@ export const LinzAerialModal: React.FC<Props> = ({
                         setWindZone(mapProjectWindZone(project?.windZone));
                         applyUserTypologySelection('hipped', 15, 'Applied Re-Roof 15° Hip');
                       }}
-                      className="ml-auto text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="ml-auto text-[11px] text-cobalt hover:text-cobalt flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>Re-Roof 15°</span>
                     </button>
                   </div>
 
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-muted leading-relaxed">
                     LINZ outlines establish horizontal metre extents; verify pitch and site alterations before locking final quote.
                   </p>
                 </section>
               )}
 
               {/* Collapsible Override & Advanced Geometry Drawer */}
-              <section className="pt-2 border-t border-slate-800">
+              <section className="pt-2 border-t border-line">
                 <button
                   type="button"
                   onClick={() => setShowAdvancedOverrides((v) => !v)}
-                  className="w-full flex items-center justify-between text-xs font-medium text-slate-300 hover:text-white py-1 cursor-pointer"
+                  className="w-full flex items-center justify-between text-xs font-medium text-ink-2 hover:text-ink py-1 cursor-pointer"
                 >
                   <span>Override &amp; Advanced Geometry</span>
                   {showAdvancedOverrides ? (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                    <ChevronDown className="w-4 h-4 text-muted" />
                   ) : (
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <ChevronRight className="w-4 h-4 text-muted" />
                   )}
                 </button>
 
@@ -3394,8 +3401,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                         }}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
                           toolMode === 'trace'
-                            ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                            ? 'bg-success/20 border-success/40 text-success'
+                            : 'bg-paper border-line text-ink-2 hover:text-ink'
                         }`}
                       >
                         <Pencil className="w-3 h-3" />
@@ -3409,8 +3416,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                         }}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
                           toolMode === 'ridge'
-                            ? 'bg-violet-600/20 border-violet-500/60 text-violet-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                            ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
+                            : 'bg-paper border-line text-ink-2 hover:text-ink'
                         }`}
                       >
                         <Crosshair className="w-3 h-3" />
@@ -3424,8 +3431,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                         }}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer border ${
                           toolMode === 'void'
-                            ? 'bg-rose-600/20 border-rose-500/60 text-rose-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                            ? 'bg-danger/20 border-danger/40 text-danger'
+                            : 'bg-paper border-line text-ink-2 hover:text-ink'
                         }`}
                       >
                         <SquareDashed className="w-3 h-3" />
@@ -3434,16 +3441,16 @@ export const LinzAerialModal: React.FC<Props> = ({
                     </div>
 
                     {/* Fast Refine Controls */}
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                    <div className="rounded-lg border border-line bg-surface/95 p-2.5 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                           Fast Refine
                         </span>
                         {hasRefinements && (
                           <button
                             type="button"
                             onClick={handleResetToTypologySeed}
-                            className="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="text-[11px] text-cobalt hover:text-cobalt flex items-center gap-1 cursor-pointer whitespace-nowrap"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>Reset to seed</span>
@@ -3452,7 +3459,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-300">Nudge Ridge</span>
+                        <span className="text-ink-2">Nudge Ridge</span>
                         <div className="flex items-center gap-1 font-mono tabular-nums">
                           <button
                             type="button"
@@ -3460,11 +3467,11 @@ export const LinzAerialModal: React.FC<Props> = ({
                               if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
                               setRidgeOffsetM((v) => +(Math.max(-3.5, v - 0.25)).toFixed(2));
                             }}
-                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-raised hover:bg-raised border border-line text-ink text-[11px] cursor-pointer"
                           >
                             -0.25m
                           </button>
-                          <span className="w-14 text-center text-[11px] text-slate-200">
+                          <span className="w-14 text-center text-[11px] text-ink">
                             {ridgeOffsetM >= 0 ? '+' : ''}
                             {ridgeOffsetM.toFixed(2)}m
                           </span>
@@ -3474,7 +3481,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                               if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
                               setRidgeOffsetM((v) => +(Math.min(3.5, v + 0.25)).toFixed(2));
                             }}
-                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-raised hover:bg-raised border border-line text-ink text-[11px] cursor-pointer"
                           >
                             +0.25m
                           </button>
@@ -3491,8 +3498,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                           }}
                           className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                             splitWing
-                              ? 'bg-sky-600/20 border-sky-500/50 text-sky-200'
-                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                              ? 'bg-cobalt/20 border-cobalt/40 text-cobalt'
+                              : 'bg-surface border-line text-ink-2 hover:text-ink'
                           }`}
                         >
                           <Scissors className="w-3 h-3" />
@@ -3508,8 +3515,8 @@ export const LinzAerialModal: React.FC<Props> = ({
                             }}
                             className={`px-2.5 py-1 rounded border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                               ignoreVoids
-                                ? 'bg-amber-600/20 border-amber-500/50 text-amber-200'
-                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                                ? 'bg-warning-tint border-warning/40 text-warning'
+                                : 'bg-surface border-line text-ink-2 hover:text-ink'
                             }`}
                           >
                             <EyeOff className="w-3 h-3" />
@@ -3524,7 +3531,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                               if (wasAutoSeeded) setOverriddenAfterAutoSeed(true);
                               setCustomVoidsLatLng([]);
                             }}
-                            className="px-2 py-1 rounded border border-slate-700 bg-slate-900 text-[11px] text-rose-300 hover:text-rose-200 cursor-pointer whitespace-nowrap"
+                            className="px-2 py-1 rounded border border-line bg-surface text-[11px] text-danger hover:text-danger cursor-pointer whitespace-nowrap"
                           >
                             Clear Voids ({customVoidsLatLng.length})
                           </button>
@@ -3534,11 +3541,11 @@ export const LinzAerialModal: React.FC<Props> = ({
 
                     <div className="grid grid-cols-3 gap-2">
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-slate-400">Wind</label>
+                        <label className="block text-[11px] font-medium text-muted">Wind</label>
                         <select
                           value={windZone}
                           onChange={(e) => setWindZone(e.target.value as TriageWindZone)}
-                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                          className="w-full px-2 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
                         >
                           <option value="L">L</option>
                           <option value="M">M</option>
@@ -3548,7 +3555,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-slate-400">Profile</label>
+                        <label className="block text-[11px] font-medium text-muted">Profile</label>
                         <select
                           value={profileFamily}
                           onChange={(e) =>
@@ -3556,7 +3563,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                               e.target.value as 'corrugate' | 'trapezoidal' | 'standing_seam'
                             )
                           }
-                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                          className="w-full px-2 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
                         >
                           <option value="corrugate">Corrugate</option>
                           <option value="trapezoidal">5-Rib</option>
@@ -3564,11 +3571,11 @@ export const LinzAerialModal: React.FC<Props> = ({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-medium text-slate-400">Ridge Vent</label>
+                        <label className="block text-[11px] font-medium text-muted">Ridge Vent</label>
                         <select
                           value={ventedRidge}
                           onChange={(e) => setVentedRidge(e.target.value as TriageVentedRidge)}
-                          className="w-full px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                          className="w-full px-2 py-1 rounded-lg bg-paper border border-line text-xs text-ink"
                         >
                           <option value="none">Standard</option>
                           <option value="RV10P">RV10P</option>
@@ -3579,33 +3586,33 @@ export const LinzAerialModal: React.FC<Props> = ({
                 )}
 
                 {project?.driveFolderId && getGoogleDriveAccessToken() && (
-                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-2">
+                  <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer pt-2">
                     <input
                       type="checkbox"
                       checked={saveToDrive}
                       onChange={(e) => setSaveToDrive(e.target.checked)}
-                      className="rounded border-slate-600 text-sky-500 focus:ring-sky-500"
+                      className="rounded border-line-strong text-cobalt focus:ring-cobalt"
                     />
-                    <Upload className="w-3.5 h-3.5 text-slate-400" />
+                    <Upload className="w-3.5 h-3.5 text-muted" />
                     <span>Archive PNG &amp; GeoJSON snapshot to Job Drive folder</span>
                   </label>
                 )}
               </section>
 
               {actionError && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 p-2.5 text-xs text-rose-200">
+                <div className="rounded-lg border border-danger/40 bg-danger-tint p-2.5 text-xs text-danger">
                   {actionError}
                 </div>
               )}
             </div>
 
             {/* Footer Import CTAs */}
-            <footer className="p-4 border-t border-slate-800 bg-slate-950/80 flex flex-col sm:flex-row gap-2">
+            <footer className="p-4 border-t border-line bg-ink/40 flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
                 disabled={!canSeed}
                 onClick={() => void handleSeedModel(false)}
-                className="flex-[1.3] px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="flex-[1.3] px-3 py-2 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Building2 className="w-3.5 h-3.5" />
                 <span>{primaryCtaLabel}</span>
@@ -3614,7 +3621,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                 type="button"
                 disabled={!canSeed}
                 onClick={() => void handleSeedModel(true)}
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="flex-1 px-3 py-2 rounded-lg border border-line bg-raised hover:bg-raised disabled:opacity-45 text-xs font-semibold text-ink flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>{isSeeding ? 'Importing...' : 'Import + Takeoff'}</span>

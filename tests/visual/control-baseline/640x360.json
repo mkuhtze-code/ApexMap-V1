@@ -23,9 +23,8 @@
     "tinyTextElements": 19
   },
   "measure": {
-    "targetUnder44": 22,
-    "targetUnder44Both": 2,
-    "tinyTextElements": 80
+    "targetUnder44": 9,
+    "tinyTextElements": 60
   },
   "quote": {
     "targetUnder44": 1,
@@ -35,9 +34,8 @@
     "tinyTextElements": 3
   },
   "job-rich-measure": {
-    "targetUnder44": 34,
-    "targetUnder44Both": 2,
-    "tinyTextElements": 110
+    "targetUnder44": 15,
+    "tinyTextElements": 77
   },
   "job-rich-flashings": {
     "targetUnder44": 33,

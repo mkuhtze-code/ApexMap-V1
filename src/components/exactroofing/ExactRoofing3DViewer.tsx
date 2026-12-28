@@ -68,6 +68,14 @@ import { computeWallSheetLayout } from '../../utils/wallSheetLayout';
 import { useDeviceDetection } from '../../hooks/useDeviceDetection';
 import { BottomSheet } from '../../ui/primitives';
 import { UI_FOCUS_RING } from '../../ui/tokens';
+import {
+  FACE_PALETTE,
+  FACE_SWATCH_PX,
+  faceHexFor,
+  formatAngleDeg,
+  formatAreaM2,
+  formatLengthM
+} from '../../ui/measureFormat';
 
 interface Props {
   outline: RoofOutline;
@@ -1652,9 +1660,10 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       <div ref={mountRef} className="w-full h-full touch-none" />
 
       {isBuildingScene && !webglError && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-graphite/80 text-ink pointer-events-none">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-surface/95 text-ink pointer-events-none">
           <Loader2 className="w-6 h-6 text-cobalt animate-spin" />
           <span className="text-xs font-bold">Building 3D model…</span>
+          <span className="text-[11px] text-muted">This takes a few seconds for a detailed roof.</span>
         </div>
       )}
 
@@ -1664,6 +1673,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           <Box className="w-10 h-10 text-cobalt mb-3" />
           <div className="text-sm font-bold text-ink mb-1">3D Viewport Unavailable</div>
           <p className="text-xs text-muted max-w-sm">{webglError}</p>
+          <p className="mt-2 text-xs text-ink-2 max-w-sm">Next: reload the page, or use Plan and Check to keep measuring without 3D.</p>
         </div>
       )}
 
@@ -1691,12 +1701,12 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
         {!portalMode && !wallCheckMode && badgePlane && (
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface border border-line-strong text-[11px] font-bold text-ink shadow-none w-fit">
             <span
-              className="w-2.5 h-2.5 rounded-xs shrink-0"
-              style={{ backgroundColor: badgePlane.color || '#3b82f6' }}
+              className="rounded-sm shrink-0 border border-ink/20"
+              style={{ width: FACE_SWATCH_PX, height: FACE_SWATCH_PX, backgroundColor: faceHexFor(badgePlane.color, planes.findIndex((p) => p.id === badgePlane.id)) }}
             />
             <span className="truncate">
-              Area {badgePlane.code} · {badgePlane.name} ({badgePlane.pitchDeg}° ·{' '}
-              {(badgePlane.slopeLength || 0).toFixed(2)}m)
+              Area {badgePlane.code} · {badgePlane.name} ({formatAngleDeg(badgePlane.pitchDeg)} ·{' '}
+              {formatLengthM(badgePlane.slopeLength || 0)})
             </span>
           </div>
         )}
@@ -1715,7 +1725,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                 style={{ backgroundColor: wallProfile?.colourHex || wallMeta.hex }}
               />
               <span className="truncate tabular-nums">
-                Wall {badgeWallFacet.code} · {badgeWallFacet.lengthM.toFixed(2)}×{badgeWallFacet.heightM.toFixed(2)} m · {metrics.netCladdingAreaM2.toFixed(1)} m² net · {wallProfile?.name || wallMeta.label} · {wallProfile?.colourName || wallMeta.label}
+                Wall {badgeWallFacet.code} · {formatLengthM(badgeWallFacet.lengthM)} × {formatLengthM(badgeWallFacet.heightM)} · {formatAreaM2(metrics.netCladdingAreaM2)} net · {wallProfile?.name || wallMeta.label} · {wallProfile?.colourName || wallMeta.label}
               </span>
             </div>
           );
@@ -1744,9 +1754,9 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
               {badgeFlashingConflict
                 ? 'Override conflict'
                 : badgeFlashingAssign
-                ? `${badgeFlashingAssign.profileName} · ${badgeFlashingAssign.quantity}×${badgeFlashingAssign.pieceLengthLm}m`
+                ? `${badgeFlashingAssign.profileName} · ${badgeFlashingAssign.quantity} × ${formatLengthM(badgeFlashingAssign.pieceLengthLm)}`
                 : badgeFlashingLine
-                ? `${badgeFlashingLine.trueSlopeLengthM.toFixed(2)}m · Unassigned (click to assign)`
+                ? `${formatLengthM(badgeFlashingLine.trueSlopeLengthM)} · Unassigned (click to assign)`
                 : ''}
             </span>
           </div>
@@ -1770,6 +1780,44 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Face colour legend: same four golden sheet colours and chip size as 2D. */}
+      {shadingMode === 'facet_zones' && !portalMode && (
+        <div
+          data-testid="face-colour-legend"
+          className="absolute top-20 left-3 z-10 rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] text-ink shadow-none pointer-events-none max-w-[calc(100%-5.5rem)]"
+        >
+          <div className="font-semibold">Face colours</div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {FACE_PALETTE.map((face) => {
+              const count = planes.filter((p) => faceHexFor(p.color) === face.hex).length;
+              const plane = planes.find((p) => faceHexFor(p.color) === face.hex);
+              return (
+                <span key={face.hex} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block shrink-0 rounded-sm border border-ink/20"
+                    style={{ width: FACE_SWATCH_PX, height: FACE_SWATCH_PX, backgroundColor: face.hex }}
+                  />
+                  <span>
+                    {plane ? `${plane.code} ` : ''}{face.name}
+                    {count > 0 ? ` · ${count}` : ''}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-1 text-xs text-muted">Pitch shows in degrees on each face badge.</div>
+        </div>
+      )}
+
+      {/* No roof yet: say what is needed and the next step. */}
+      {planes.length === 0 && !isBuildingScene && !webglError && (
+        <div className="absolute inset-x-3 top-1/2 z-10 -translate-y-1/2 rounded-xl border border-line bg-surface/95 px-4 py-3 text-center pointer-events-none">
+          <div className="text-xs font-bold text-ink">No roof faces yet</div>
+          <p className="mt-0.5 text-xs text-muted">Draw or trace a roof in Plan first, then come back to see it in 3D.</p>
+        </div>
+      )}
 
       {/* Source-sheet legend: roof and wall pieces by parent sheet. */}
       {shadingMode === 'sheet_sources' && (
@@ -1833,8 +1881,8 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                   .map((p) => (
                     <div key={`w-${face.faceId}`} className="flex items-center gap-1.5">
                       <span
-                        className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
-                        style={{ background: p.sourceSheetColor }}
+                        className="inline-block shrink-0 rounded-sm border border-ink/20"
+                        style={{ width: FACE_SWATCH_PX, height: FACE_SWATCH_PX, background: p.sourceSheetColor }}
                       />
                       <span className="font-mono tabular-nums">
                         W{face.faceCode} · {Math.round(p.stockLengthMm)} mm
@@ -1879,6 +1927,12 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
       {/* Quiet bottom dock: camera, reset, Check walls, Studio */}
       <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-col items-center pointer-events-none">
         <div className="pointer-events-auto w-full max-w-3xl sm:w-auto bg-surface border border-line rounded-xl shadow-none">
+          {!portalMode && (
+            <div className="rounded-t-xl border-b border-line bg-paper px-3 py-1.5 text-[11px] leading-snug text-muted">
+              <span className="font-semibold text-ink-2">3D roof view.</span> Shows the faces, pitch and walls from your plan.{' '}
+              <span className="text-ink-2">Next: turn Walls on to check cladding, or open Plan to change the faces.</span>
+            </div>
+          )}
           {!portalMode && wallCheckMode ? (
             <div data-testid="check-walls-dock">
               {/* Summary sits above the controls where the eye lands */}
@@ -1892,7 +1946,7 @@ export const ExactRoofing3DViewer: React.FC<Props> = ({
                     Check walls
                   </span>
                   <span className="font-mono text-xs tabular-nums text-ink-2">
-                    {wallSummary.count} walls · {wallSummary.netAreaM2.toFixed(1)} m² net ·{' '}
+                    {wallSummary.count} walls · {formatAreaM2(wallSummary.netAreaM2)} net ·{' '}
                     {wallSummary.undetailedCount} need detail
                   </span>
                 </div>

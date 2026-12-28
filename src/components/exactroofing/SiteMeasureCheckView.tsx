@@ -22,6 +22,8 @@ import {
   DeterministicRoofPatch
 } from '../../utils/exactRoofingAiBridge';
 import type { RoofAreaSanityResult } from '../../utils/roofPipeline';
+import { FACE_SWATCH_PX, faceHexFor, formatAngleDeg, formatAreaM2, formatLengthM } from '../../ui/measureFormat';
+import { Button, SegmentedControl } from '../../ui/primitives';
 import {
   AlertTriangle,
   Building2,
@@ -170,21 +172,23 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
               ? `${project.projectNumber} · ${project.title}${project.siteAddress ? ` · ${project.siteAddress}` : ''}`
               : 'Verify on-site dimensions against the modeled plan before dispatching material orders.'}
           </p>
+          <p className="text-xs leading-5 text-ink-2" data-testid="measure-check-purpose">
+            <span className="font-bold text-ink">What it does:</span> checks the roof faces, sheet lengths, flashings and walls against the plan.{' '}
+            <span className="font-bold text-ink">Needs:</span> a saved roof model.{' '}
+            <span className="font-bold text-ink">Next:</span> fix any blockers, then confirm and lock the measure.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenOrderModal}
-            className="min-h-11 md:min-h-[42px] px-3.5 py-2 rounded-xl bg-surface hover:bg-raised text-ink border border-line text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
+          <Button variant="secondary" size="md" onClick={onOpenOrderModal}>
             <ShoppingCart className="w-4 h-4 text-cobalt" />
             <span>{measureLocked ? 'Order Pack' : 'Review Order Pack'}</span>
-          </button>
+          </Button>
 
           {!measureLocked && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="md"
               disabled={(completenessReport && !completenessReport.canLockMeasure) || areaSanity?.ok === false}
               onClick={onConfirmLockMeasure}
               title={
@@ -194,11 +198,6 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   ? `Resolve ${completenessReport.blockersCount} blocker(s) before locking`
                   : 'Confirm & lock final site measure to emit Order Pack'
               }
-              className={`min-h-11 md:min-h-[42px] px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-2 shadow-none whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
-                (completenessReport && !completenessReport.canLockMeasure) || areaSanity?.ok === false
-                  ? 'bg-cobalt border border-danger/30'
-                  : 'bg-cobalt hover:bg-cobalt-hover cursor-pointer'
-              }`}
             >
               <Lock className="w-4 h-4" />
               <span>
@@ -208,7 +207,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   ? `Resolve ${completenessReport.blockersCount} Blocker${completenessReport.blockersCount === 1 ? '' : 's'}`
                   : 'Confirm & Lock'}
               </span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -218,7 +217,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <div className="font-bold text-danger">
-              Roof Area Sanity Check Failed ({areaSanity.modeledAreaM2.toFixed(1)}m² modeled vs {areaSanity.footprintAreaM2.toFixed(1)}m² net footprint)
+              Roof Area Sanity Check Failed ({formatAreaM2(areaSanity.modeledAreaM2)} modeled vs {formatAreaM2(areaSanity.footprintAreaM2)} net footprint)
             </div>
             <p className="text-danger">
               {areaSanity.warning || 'Modeled area exceeds pitch-adjusted net footprint band. Rebuild faces from edges before locking.'}
@@ -277,13 +276,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <div className="text-[11px] text-muted truncate">{issue.detail}</div>
                       </div>
                       {onJumpToCompletenessIssue && (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToCompletenessIssue(issue)}
-                          className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
-                        >
+                        <Button variant="primary" size="sm" onClick={() => onJumpToCompletenessIssue(issue)}>
                           Fix
-                        </button>
+                        </Button>
                       )}
                     </div>
                   ))}
@@ -302,16 +297,16 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-[11px] text-muted font-mono tabular-nums">
-                      {auditReport.status} · {auditReport.prevailingWind} wind · min {auditReport.profileMinPitchDeg}°
+                      {auditReport.status} · {auditReport.prevailingWind} wind · min {formatAngleDeg(auditReport.profileMinPitchDeg)}
                     </span>
                     {auditReport.recommendedPatches.length > 1 && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         onClick={() => onApplyDeterministicPatches(auditReport.recommendedPatches)}
-                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                       >
-                        Apply All ({auditReport.recommendedPatches.length})
-                      </button>
+                        Apply all ({auditReport.recommendedPatches.length})
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -325,13 +320,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <div className="font-bold text-ink truncate">{patch.label}</div>
                         <div className="text-[11px] text-muted truncate">{patch.reason}</div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onApplyDeterministicPatches([patch])}
-                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover border border-line hover:border-cobalt text-cobalt hover:text-white text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
-                      >
+                      <Button variant="secondary" size="sm" onClick={() => onApplyDeterministicPatches([patch])}>
                         Apply
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -354,7 +345,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div>
             <div className="text-[11px] font-bold uppercase text-muted">1. Roof Faces &amp; Pitches</div>
             <div className="text-lg font-bold text-ink font-mono tabular-nums mt-0.5">
-              {displayPlanes.length} Faces · {bom.totalRoofAreaM2.toFixed(1)} m²
+              {displayPlanes.length} Faces · {formatAreaM2(bom.totalRoofAreaM2)}
             </div>
             <div className="text-[11px] text-muted mt-0.5">
               {checkedFacesOk ? 'Verified on site' : 'Tap to mark faces verified'}
@@ -377,7 +368,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div>
             <div className="text-[11px] font-bold uppercase text-muted">2. Sheet Cut Lengths</div>
             <div className="text-lg font-bold text-cobalt font-mono tabular-nums mt-0.5">
-              {bom.totalSheetsCount} sheets · {bom.totalOrderedLm.toFixed(1)} m
+              {bom.totalSheetsCount} sheets · {formatLengthM(bom.totalOrderedLm)}
             </div>
             <div className="text-[11px] text-muted mt-0.5">
               {checkedSheetsOk ? 'Sheet lengths checked' : 'Tap to mark lengths verified'}
@@ -411,7 +402,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             >
               {missingStructuralFlashings.length > 0
                 ? `${missingStructuralFlashings.length} key lines still unassigned`
-                : `${bom.totalFlashingLm.toFixed(1)} lm ready`}
+                : `${formatLengthM(bom.totalFlashingLm)} ready`}
             </div>
           </div>
           <CheckCircle2
@@ -439,7 +430,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div>
             <h3 className="text-sm font-bold text-ink flex items-center gap-2">
               <Compass className="w-4 h-4 text-cobalt" />
-              <span>Section 1: Roof Faces, Pitches &amp; True Slope Lengths</span>
+              <span>Roof faces: pitches &amp; true slope lengths</span>
             </h3>
             <p className="text-xs text-muted">
               Confirm field tape measurements match these eave widths, wall setbacks, and sloped sheet runs.
@@ -447,13 +438,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           </div>
 
           {!measureLocked && (
-            <button
-              type="button"
-              onClick={onOpenPlanTab}
-              className="px-3 py-1.5 rounded-xl bg-raised hover:bg-sunken text-ink text-xs font-bold cursor-pointer"
-            >
-              Edit on Plan
-            </button>
+            <Button variant="secondary" size="sm" onClick={onOpenPlanTab}>
+              Edit on plan
+            </Button>
           )}
         </div>
 
@@ -473,7 +460,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {displayPlanes.map((p) => {
+              {displayPlanes.map((p, faceIndex) => {
                 const eaveW =
                   p.eaveWidthM ??
                   (p.planPolygon[1] ? dist(p.planPolygon[0], p.planPolygon[1]) : 0);
@@ -540,8 +527,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                     <td className="py-2.5 px-3 font-bold text-ink whitespace-nowrap">
                       <span className="inline-flex items-center gap-2">
                         <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: p.color || '#3b82f6' }}
+                          aria-hidden="true"
+                          className="shrink-0 rounded-sm border border-line-strong"
+                          style={{ width: FACE_SWATCH_PX, height: FACE_SWATCH_PX, backgroundColor: faceHexFor(p.color, faceIndex) }}
                         />
                         <span>
                           {p.code} · {p.name}
@@ -549,10 +537,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-warning tabular-nums whitespace-nowrap">
-                      {p.levelCode || 'L1'} · {(p.eaveHeightM ?? 2.7).toFixed(2)}m
+                      {p.levelCode || 'L1'} · {formatLengthM(p.eaveHeightM ?? 2.7)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-ink tabular-nums">
-                      {eaveW.toFixed(2)} m
+                      {formatLengthM(eaveW)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">
                       {modeledMm}mm
@@ -607,10 +595,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-ink tabular-nums">
-                      {p.pitchDeg}°
+                      {formatAngleDeg(p.pitchDeg)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-ink-2 tabular-nums">
-                      {(p.area || 0).toFixed(1)} m²
+                      {formatAreaM2(p.area || 0)}
                     </td>
                     <td className="py-2.5 px-3 text-ink-2 whitespace-nowrap">
                       {p.underlapSide === 'left' ? 'Left → Right' : 'Right → Left'}
@@ -620,13 +608,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         className="py-2.5 px-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          onClick={() => onOpenPlaneEditor(p)}
-                          className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink hover:text-white text-[11px] font-bold cursor-pointer"
-                        >
+                        <Button variant="secondary" size="sm" onClick={() => onOpenPlaneEditor(p)}>
                           Edit
-                        </button>
+                        </Button>
                       </td>
                     )}
                   </tr>
@@ -643,50 +627,32 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div>
             <h3 className="text-sm font-bold text-ink flex flex-wrap items-center gap-2">
               <Scissors className="w-4 h-4 text-cobalt" />
-              <span>Section 2: Ordered Sheet Lengths ({bom.totalSheetsCount} Sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered)</span>
+              <span>Ordered sheet lengths ({bom.totalSheetsCount} sheets · {formatLengthM(bom.totalOrderedLm)} ordered)</span>
               <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold">
                 {activeOrderMode === 'practical' ? 'Practical (Site Cut List)' : 'Optimized (Tight Nest)'}
               </span>
             </h3>
             <p className="text-xs text-muted font-mono tabular-nums mt-0.5">
-              {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · True waste {bom.wastePercent}% · {bom.keptSpareCount ?? 0} spares kept · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} lm saved)
+              {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {formatLengthM(bom.totalNetRoofLm)} · True waste {bom.wastePercent}% · {bom.keptSpareCount ?? 0} spares kept · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{formatLengthM(bom.savedOffcutLm)} saved)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!measureLocked && onChangeSheetOrderMode && (
-              <div className="inline-flex rounded-xl bg-paper border border-line p-0.5">
-                <button
-                  type="button"
-                  onClick={() => onChangeSheetOrderMode('practical')}
-                  className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-                    activeOrderMode === 'practical'
-                      ? 'bg-cobalt text-white shadow-none'
-                      : 'text-muted hover:text-white'
-                  }`}
-                >
-                  Practical (Site Cut List)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeSheetOrderMode('optimized')}
-                  className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-                    activeOrderMode === 'optimized'
-                      ? 'bg-cobalt text-white shadow-none'
-                      : 'text-muted hover:text-white'
-                  }`}
-                >
-                  Optimized (Tight Nest)
-                </button>
-              </div>
+              <SegmentedControl
+                label="Sheet order mode"
+                size="sm"
+                value={activeOrderMode}
+                onChange={(id) => onChangeSheetOrderMode(id as SheetOrderMode)}
+                options={[
+                  { id: 'practical', label: 'Practical (Site Cut List)' },
+                  { id: 'optimized', label: 'Optimized (Tight Nest)' }
+                ]}
+              />
             )}
             {!measureLocked && (
-              <button
-                type="button"
-                onClick={onRecalculateLayout}
-                className="px-3 py-1.5 rounded-xl bg-cobalt-tint hover:bg-cobalt-hover text-cobalt hover:text-white border border-line-strong text-xs font-bold cursor-pointer"
-              >
-                Recalculate Cuts
-              </button>
+              <Button variant="secondary" size="sm" onClick={onRecalculateLayout}>
+                Recalculate cuts
+              </Button>
             )}
           </div>
         </div>
@@ -695,7 +661,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <span>{bom.sheetOrderAssumption || getSheetOrderAssumptionText(activeOrderMode)}</span>
           {resolvedComparison && (
             <span className="font-mono text-ink-2 tabular-nums">
-              Practical: {resolvedComparison.practicalOrderedLm.toFixed(1)} lm ({resolvedComparison.practicalDistinctLengths} len) · Optimized: {resolvedComparison.optimizedOrderedLm.toFixed(1)} lm ({resolvedComparison.optimizedDistinctLengths} len)
+              Practical: {formatLengthM(resolvedComparison.practicalOrderedLm)} ({resolvedComparison.practicalDistinctLengths} lengths) · Optimized: {formatLengthM(resolvedComparison.optimizedOrderedLm)} ({resolvedComparison.optimizedDistinctLengths} lengths)
             </span>
           )}
         </div>
@@ -733,7 +699,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                           {grp.hasOffcutHarvest ? ' · includes repressed offcut' : ''}
                         </div>
                       </div>
-                      <span className="text-ink-2 font-bold shrink-0">{(grp.count * grp.lengthM).toFixed(2)} lm</span>
+                      <span className="text-ink-2 font-bold shrink-0">{formatLengthM(grp.count * grp.lengthM)}</span>
                     </div>
                     {hasCutDowns && (
                       <div className="pt-1 border-t border-line">
@@ -767,10 +733,10 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             </div>
             <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums">
               <span className="font-bold text-cobalt">
-                {bom.totalSheetsCount} sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered
+                {bom.totalSheetsCount} sheets · {formatLengthM(bom.totalOrderedLm)} ordered
               </span>
               <span className="text-muted">
-                {bom.totalOffcutsReused ?? 0} offcuts repressed separately (+{bom.savedOffcutLm.toFixed(1)} lm saved)
+                {bom.totalOffcutsReused ?? 0} offcuts repressed separately (+{formatLengthM(bom.savedOffcutLm)} saved)
               </span>
             </div>
           </div>
@@ -783,7 +749,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
           <div>
             <h3 className="text-sm font-bold text-ink flex items-center gap-2">
               <PenTool className="w-4 h-4 text-success" />
-              <span>Section 3: Flashing Runs &amp; Dimensions ({flashingAssignments.length}/{structuralLines.length} Structural Assigned)</span>
+              <span>Flashing runs &amp; dimensions ({flashingAssignments.length}/{structuralLines.length} structural assigned)</span>
             </h3>
             <p className="text-xs text-muted">
               Check sloped flashing lengths and assign missing profiles before sending order to CNC Workshop.
@@ -823,7 +789,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       {getFlashingKindDisplayLabel(line.flashingKind)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-cobalt tabular-nums">
-                      {line.trueSlopeLengthM.toFixed(2)} m
+                      {formatLengthM(line.trueSlopeLengthM)}
                     </td>
                     <td className="py-2.5 px-3">
                       {assigned ? (
@@ -840,27 +806,23 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                       {assigned ? (
                         <span className="text-ink font-bold">
-                          {assigned.quantity} × {assigned.pieceLengthLm.toFixed(2)}m ({assigned.totalLinearMetres.toFixed(1)}m)
+                          {assigned.quantity} × {formatLengthM(assigned.pieceLengthLm)} ({formatLengthM(assigned.totalLinearMetres)})
                         </span>
                       ) : (
                         <span className="text-muted">
-                          Est. {line.recommendedQuantity} × {line.recommendedPieceLengthM.toFixed(2)}m
+                          Est. {line.recommendedQuantity} × {formatLengthM(line.recommendedPieceLengthM)}
                         </span>
                       )}
                     </td>
                     {!measureLocked && (
                       <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
+                        <Button
+                          variant={assigned ? 'secondary' : 'primary'}
+                          size="sm"
                           onClick={() => onSelectLineForFlashing(line.lineId)}
-                          className={`min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                            assigned
-                              ? 'bg-raised hover:bg-sunken text-white'
-                              : 'bg-cobalt hover:bg-cobalt-hover text-white'
-                          }`}
                         >
                           {assigned ? 'Change' : 'Assign'}
-                        </button>
+                        </Button>
                       </td>
                     )}
                   </tr>
@@ -886,18 +848,18 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                     <div className="min-w-0">
                       <div className="font-bold text-ink truncate">{line.label}</div>
                       <div className="text-[11px] font-mono text-muted tabular-nums">
-                        {line.trueSlopeLengthM.toFixed(2)}m ·{' '}
+                        {formatLengthM(line.trueSlopeLengthM)} ·{' '}
                         {assigned ? assigned.profileName : 'No drip flashing'}
                       </div>
                     </div>
                     {!measureLocked && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={() => onSelectLineForFlashing(line.lineId)}
-                        className="min-h-11 md:min-h-8 px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
                       >
                         {assigned ? 'Edit' : 'Assign'}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );
@@ -922,11 +884,11 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                   >
                     <div className="min-w-0">
                       <div className="font-bold text-cobalt truncate">
-                        {a.label || a.type.replace('_', ' ')} ({a.widthM.toFixed(2)}×{a.depthM.toFixed(2)}m)
+                        {a.label || a.type.replace('_', ' ')} ({formatLengthM(a.widthM)} × {formatLengthM(a.depthM)})
                       </div>
                       <div className="text-[11px] font-mono text-muted tabular-nums">
                         {hp ? `Face ${hp.code}` : 'No host face'}
-                        {m ? ` · Eave ${m.distFromEaveM.toFixed(2)}m · Apex ${m.distFromApexM.toFixed(2)}m` : ''}
+                        {m ? ` · Eave ${formatLengthM(m.distFromEaveM)} · Apex ${formatLengthM(m.distFromApexM)}` : ''}
                       </div>
                     </div>
                   </div>
@@ -944,7 +906,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
             <div>
               <h3 className="text-sm font-bold text-ink flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-warning" />
-                <span>Section 4: Walls, Returns &amp; Completeness Check</span>
+                <span>Walls, returns &amp; completeness check</span>
               </h3>
               <p className="text-xs text-muted">
                 Verify all wall elevations, internal return faces, and missing flashings before locking measure.
@@ -988,13 +950,13 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
               <div className="p-2.5 rounded-xl bg-paper border border-line">
                 <div className="text-[11px] text-muted font-bold uppercase">Net Wall Area</div>
                 <div className="font-mono font-bold text-success mt-0.5">
-                  {wallSummary.totalNetAreaM2.toFixed(1)} m²
+                  {formatAreaM2(wallSummary.totalNetAreaM2)}
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-paper border border-line">
                 <div className="text-[11px] text-muted font-bold uppercase">Openings</div>
                 <div className="font-mono font-bold text-cobalt mt-0.5">
-                  {wallSummary.totalOpeningsCount} ({wallSummary.totalOpeningsAreaM2.toFixed(1)} m²)
+                  {wallSummary.totalOpeningsCount} ({formatAreaM2(wallSummary.totalOpeningsAreaM2)})
                 </div>
               </div>
             </div>
@@ -1031,13 +993,9 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                     <div className="text-[11px] text-muted">{issue.detail}</div>
                   </div>
                   {!measureLocked && onJumpToCompletenessIssue && (
-                    <button
-                      type="button"
-                      onClick={() => onJumpToCompletenessIssue(issue)}
-                      className="px-3 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer shrink-0"
-                    >
-                      Jump to Fix
-                    </button>
+                    <Button variant="primary" size="sm" onClick={() => onJumpToCompletenessIssue(issue)}>
+                      Jump to fix
+                    </Button>
                   )}
                 </div>
               ))}

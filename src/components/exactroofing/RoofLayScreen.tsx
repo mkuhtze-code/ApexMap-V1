@@ -12,6 +12,7 @@ import { describeProfileLayRule, offcutRuleForProfile } from '../../utils/offcut
 import { findLongestFacePlane } from '../../utils/exactRoofingEngine';
 import { Button, Card, CardHeader, Field, PageHeader, Textarea, cn } from '../../ui/primitives';
 import { OffcutSectionList } from './OffcutSectionList';
+import { FACE_SWATCH_PX, faceHexFor, formatLengthM } from '../../ui/measureFormat';
 
 interface RoofLayScreenProps {
   layout: LayoutResult | null;
@@ -282,6 +283,9 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
               {projectTitle ? <span className="font-semibold text-ink-2">{projectTitle}</span> : null}
               {projectTitle && siteAddress ? ' · ' : null}
               {siteAddress || 'Install sequence, lay direction, offcut chain and sheet counts.'}
+              <span className="mt-1 block text-xs text-muted">
+                Roof lay sets the start face and sheet order for the crew. Next: check the sheet counts, then save the start face and reason.
+              </span>
             </>
           }
           actions={
@@ -358,7 +362,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                   </div>
                   <div className="text-xs text-muted">
                     Scrap + kerf · {enginePlan.keptSpareCount ?? enginePlan.keptOffcutCount} spares kept
-                    {enginePlan.keptSpareLm != null ? ` (${enginePlan.keptSpareLm.toFixed(1)} lm)` : ''}
+                    {enginePlan.keptSpareLm != null ? ` (${formatLengthM(enginePlan.keptSpareLm)})` : ''}
                   </div>
                 </div>
               </div>
@@ -391,7 +395,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                 <div>
                   <div className="mb-1.5 text-xs font-semibold text-ink-2">Choose the start face</div>
                   <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Start face">
-                    {faceOptions.map((face) => {
+                    {faceOptions.map((face, faceIndex) => {
                       const active = face.faceCode === selectedStartCode;
                       const step = sequence.find((s) => s.faceCode === face.faceCode);
                       return (
@@ -411,8 +415,12 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                         >
                           <span
                             aria-hidden="true"
-                            className="inline-block h-3 w-3 shrink-0 rounded-sm border border-ink/20"
-                            style={{ backgroundColor: step?.color || '#2563eb' }}
+                            className="inline-block shrink-0 rounded-sm border border-ink/20"
+                            style={{
+                              width: FACE_SWATCH_PX,
+                              height: FACE_SWATCH_PX,
+                              backgroundColor: faceHexFor(step?.color, faceIndex)
+                            }}
                           />
                           <span className="font-mono text-base">{face.faceCode}</span>
                           <span className="min-w-0 flex-1 text-xs font-normal leading-tight text-muted">
@@ -642,7 +650,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                     <polygon
                       key={`plane-${plane.id}`}
                       points={buildPolygonPoints(plane.planPolygon)}
-                      fill={plane.color || '#2563eb'}
+                      fill={faceHexFor(plane.color)}
                       fillOpacity="0.1"
                       stroke="#3D434A"
                       strokeWidth={Math.max(bounds.width, bounds.height) * 0.004}
@@ -656,7 +664,7 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                       <g key={`block-${section.id}`}>
                         <polygon
                           points={buildPolygonPoints(poly)}
-                          fill={section.motherColor}
+                          fill={faceHexFor(section.motherColor)}
                           fillOpacity="0.88"
                           stroke="#FFFFFF"
                           strokeWidth={Math.max(bounds.width, bounds.height) * 0.005}
@@ -711,8 +719,12 @@ export const RoofLayScreen: React.FC<RoofLayScreenProps> = ({
                   >
                     <span
                       aria-hidden="true"
-                      className="inline-block h-2.5 w-2.5 rounded-sm border border-ink/20"
-                      style={{ backgroundColor: step.color }}
+                      className="inline-block shrink-0 rounded-sm border border-ink/20"
+                      style={{
+                        width: FACE_SWATCH_PX,
+                        height: FACE_SWATCH_PX,
+                        backgroundColor: faceHexFor(step.color)
+                      }}
                     />
                     <span className="font-mono font-semibold text-ink">{step.faceCode}</span>
                     <span>{plainFaceName(step.faceName, step.faceCode)}</span>

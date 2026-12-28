@@ -33,7 +33,10 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/__screenshots__/{arg}-{projectName}{ext}',
   expect: {
     toHaveScreenshot: {
-      maxDiffPixelRatio: 0.02,
+      // Local VM and the Linux CI runner rasterise text with slightly different
+      // FreeType builds (observed up to 2.8% of phone pixels, text edges only).
+      // Keep this above that noise; the control audit catches layout changes.
+      maxDiffPixelRatio: 0.04,
       threshold: 0.2,
       animations: 'disabled',
       caret: 'hide',

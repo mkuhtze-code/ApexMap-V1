@@ -412,7 +412,7 @@ export const OperationSurface: React.FC<Props> = ({
 
       {/* Dense Signal Bands */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
-        <div className="max-w-[1600px] mx-auto space-y-3">
+        <div className="w-full space-y-3">
           {bands.length === 0 ? (
             <LensEmptyState
               message={

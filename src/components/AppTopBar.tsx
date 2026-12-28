@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, Search, Settings } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { Project } from '../types/crm';
 import { ArchtechLogo } from './ArchtechLogo';
 import { UI_FOCUS_RING } from '../ui/tokens';
@@ -29,8 +29,9 @@ function initialsOf(name?: string): string {
 }
 
 /**
- * One global bar. Logo, active job, search and account.
- * No second header, no breadcrumb buttons, no job actions.
+ * One global bar on every staff screen: logo, active job, search and account.
+ * Light only. Settings lives in the rail foot on desktop and the dock action
+ * slot on phone, so there is exactly one fixed settings entry point.
  */
 export const AppTopBar: React.FC<Props> = ({
   project,
@@ -40,19 +41,18 @@ export const AppTopBar: React.FC<Props> = ({
   onOpenJob,
   onOpenJobs,
   onOpenSearch,
-  onOpenAccount,
-  onOpenSettings
+  onOpenAccount
 }) => {
   const street = project?.siteAddress?.split(',')[0]?.trim();
 
   return (
-    <header className="h-14 shrink-0 border-b border-line bg-surface">
-      <div className="flex h-full items-center gap-3 px-3 sm:px-4">
-        <div className="flex h-full w-[200px] shrink-0 items-center border-r border-line pr-4">
+    <header data-testid="app-topbar" className="shrink-0 border-b border-line bg-surface pt-[var(--safe-area-top)]">
+      <div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:gap-3 sm:px-4">
+        <div className="flex h-full shrink-0 items-center md:w-[200px] md:border-r md:border-line md:pr-4">
           <ArchtechLogo
             variant="light"
             alt="Archtech Architectural Roofing & Cladding"
-            className="h-8 w-auto max-w-[168px]"
+            className="h-7 w-auto max-w-[112px] sm:max-w-[136px] md:h-8 md:max-w-[168px]"
           />
         </div>
 
@@ -60,50 +60,39 @@ export const AppTopBar: React.FC<Props> = ({
           type="button"
           onClick={project ? onOpenJob : onOpenJobs}
           title={project ? `Open ${street || project.projectNumber}` : 'Open the jobs list'}
-          className={`flex min-w-0 items-center gap-2 rounded px-1.5 py-1.5 text-left hover:bg-raised ${UI_FOCUS_RING}`}
+          className={`flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-raised active:bg-sunken md:min-h-0 md:flex-none md:gap-2 ${UI_FOCUS_RING}`}
         >
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-cobalt" />
           <span className="truncate text-sm font-semibold text-ink">
             {project ? project.projectNumber : 'All jobs'}
           </span>
-          <span className="hidden truncate text-xs text-muted md:inline">
+          <span className="hidden truncate text-xs text-muted lg:inline">
             {project ? street : 'Pick a job'}
           </span>
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
         </button>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <button
             type="button"
             onClick={onOpenSearch}
             title="Search jobs and tools (Cmd/Ctrl+K)"
-            className={`flex h-9 items-center gap-2 rounded border border-line bg-surface px-2.5 text-left text-xs text-muted hover:border-line-strong hover:text-ink ${UI_FOCUS_RING}`}
+            aria-label="Search jobs and tools"
+            className={`inline-flex h-11 w-11 items-center justify-center gap-2 rounded border border-line bg-surface text-left text-xs text-muted transition-colors hover:border-line-strong hover:bg-raised hover:text-ink active:bg-sunken md:h-9 md:w-auto md:justify-start md:px-2.5 ${UI_FOCUS_RING}`}
           >
-            <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <Search aria-hidden="true" className="h-4 w-4 shrink-0 md:h-3.5 md:w-3.5" />
             <span className="hidden md:inline">Search jobs, quotes, tools</span>
             <kbd className="hidden shrink-0 rounded border border-line bg-raised px-1 py-0.5 font-mono text-[11px] text-muted lg:inline">
               ⌘K
             </kbd>
           </button>
 
-          {onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              title="Settings"
-              aria-label="Open settings"
-              className={`flex h-9 w-9 items-center justify-center rounded border border-line bg-surface text-muted hover:border-line-strong hover:text-ink ${UI_FOCUS_RING}`}
-            >
-              <Settings aria-hidden="true" className="h-4 w-4" />
-            </button>
-          )}
-
           {showSignIn && onSignIn && (
             <button
               type="button"
               onClick={onSignIn}
               title="Sign in with your email and password"
-              className={`flex h-9 items-center gap-1.5 rounded border border-line bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-raised ${UI_FOCUS_RING}`}
+              className={`inline-flex h-11 shrink-0 items-center rounded border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised active:bg-sunken md:h-9 ${UI_FOCUS_RING}`}
             >
               Sign in
             </button>
@@ -113,7 +102,8 @@ export const AppTopBar: React.FC<Props> = ({
             type="button"
             onClick={onOpenAccount}
             title="Account"
-            className={`flex h-9 items-center gap-2 rounded px-1.5 hover:bg-raised ${UI_FOCUS_RING}`}
+            aria-label="Account"
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded px-0 hover:bg-raised active:bg-sunken md:h-9 md:w-auto md:px-1.5 ${UI_FOCUS_RING}`}
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cobalt-tint text-[11px] font-semibold text-cobalt">
               {initialsOf(userName)}

@@ -13,3 +13,35 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-scrollbar-hover);
 }
+
+/* Shared dialog and menu layers. On phone they stop above the dock. */
+.ui-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+}
+
+body[data-shell="phone"] .ui-overlay-root {
+  bottom: calc(var(--shell-dock-height) + var(--safe-area-bottom));
+}
+
+.ui-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
+}
+
+body[data-shell="phone"] .ui-toast {
+  bottom: calc(var(--shell-dock-height) + var(--safe-area-bottom) + 12px);
+}
+
+.ui-tooltip__bubble {
+  visibility: hidden;
+}
+
+.ui-tooltip:hover .ui-tooltip__bubble,
+.ui-tooltip:focus-visible .ui-tooltip__bubble {
+  visibility: visible;
+}

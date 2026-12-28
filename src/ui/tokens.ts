@@ -135,13 +135,13 @@ export const UI_ELEVATION = {
 } as const;
 
 export const UI_FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-paper';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2 focus-visible:ring-offset-paper';
 
 export const UI_SAFE_AREA = {
-  top: 'pt-[env(safe-area-inset-top)]',
-  bottomBar: 'pb-[env(safe-area-inset-bottom)]',
-  bottomSheet: 'pb-[max(16px,env(safe-area-inset-bottom))]',
-  mobileMainOffset: 'pb-[calc(64px+env(safe-area-inset-bottom))]'
+  top: 'pt-[var(--safe-area-top)]',
+  bottomBar: 'pb-[var(--safe-area-bottom)]',
+  bottomSheet: 'pb-[max(16px,var(--safe-area-bottom))]',
+  mobileMainOffset: 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]'
 } as const;
 
 export const UI_TYPE = {

@@ -501,11 +501,11 @@ export const JobStatusBoard: React.FC<Props> = ({
       </div>
 
       {/* Lens Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6">
+      <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain">
         {viewFormat === 'enquiries' && leadsContent ? (
-          <div className="max-w-[1600px] mx-auto">{leadsContent}</div>
+          <div className="w-full">{leadsContent}</div>
         ) : (
-          <div className="mx-auto max-w-[1600px] space-y-3">
+          <div className="w-full space-y-3">
             {stageNotice && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5 text-xs text-ink-2">
                 <div className="flex items-center gap-2">

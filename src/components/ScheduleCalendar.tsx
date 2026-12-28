@@ -534,7 +534,7 @@ export const ScheduleCalendar: React.FC<Props> = ({
 
       {/* Lens Body */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
-        <div className="max-w-[1600px] mx-auto">
+        <div className="w-full">
           {/* 1. WEEK GRID */}
           {viewMode === 'week_grid' && (
             <div className="overflow-x-auto pb-2">

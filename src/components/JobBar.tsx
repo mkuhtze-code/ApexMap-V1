@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   ArrowRight,
   ChevronLeft,
@@ -19,8 +19,7 @@ import { JobSignalSeverity } from '../ops/signals';
 import { formatNZD } from '../utils/formatters';
 import { JobFlowStep } from '../utils/jobFlow';
 import { JobFlowStrip } from './JobFlowStrip';
-import { Button, IconButton } from '../ui/primitives';
-import { UI_ELEVATION, UI_FOCUS_RING } from '../ui/tokens';
+import { ActionMenu, ActionMenuItem, Button, IconButton } from '../ui/primitives';
 
 interface Props {
   project: Project;
@@ -46,6 +45,7 @@ interface Props {
 }
 
 interface MenuItem {
+  id: string;
   label: string;
   icon: React.FC<{ className?: string }>;
   onClick: () => void;
@@ -55,10 +55,9 @@ interface MenuItem {
 }
 
 /**
- * One light bar for the whole job. No second header, no flow strip row,
- * no assign row. The rail switches tools. This bar holds identity, state
- * and the next action. The four-step line sits inline on desktop and
- * collapses to one step label on phone.
+ * One light bar for the whole job. Identity, state and the next action.
+ * The four-step line sits inline on desktop and collapses to one step label
+ * on phone. The actions menu is the shared collision-safe ActionMenu.
  */
 export const JobBar: React.FC<Props> = ({
   project,
@@ -82,27 +81,6 @@ export const JobBar: React.FC<Props> = ({
   onOpenSettings,
   onSwitchPersona
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onOutside);
-    window.addEventListener('keydown', onEsc);
-    return () => {
-      window.removeEventListener('mousedown', onOutside);
-      window.removeEventListener('keydown', onEsc);
-    };
-  }, [menuOpen]);
-
   const street = (project.siteAddress || project.title || 'Job').split(',')[0].trim();
   const dot =
     severity === 'blocked' ? 'bg-danger' : severity === 'attention' ? 'bg-warning' : 'bg-success';
@@ -116,71 +94,87 @@ export const JobBar: React.FC<Props> = ({
       ? `Step ${currentIndex + 1} of ${flowSteps.length} · ${currentStep.label}`
       : '';
 
-  const closeThen = (action: () => void) => () => {
-    setMenuOpen(false);
-    action();
-  };
-
   const items: MenuItem[] = [
     {
+      id: 'portal',
       label: 'Client portal',
       icon: ExternalLink,
-      onClick: closeThen(onOpenClientPortal)
+      onClick: onOpenClientPortal
     },
     {
+      id: 'approvals',
       label: 'Site approvals',
       icon: ShieldAlert,
-      onClick: closeThen(onOpenSiteApprovals),
+      onClick: onOpenSiteApprovals,
       badge: pendingApprovalsCount
     },
     {
+      id: 'logistics',
       label: 'Logistics and dates',
       icon: Truck,
-      onClick: closeThen(onOpenLogistics)
+      onClick: onOpenLogistics
     }
   ];
 
   if (canAssign && onOpenAssign) {
     items.push({
+      id: 'assign',
       label: 'Assign job',
       icon: UserPlus,
       hint: assignedLabel || 'Unassigned',
-      onClick: closeThen(onOpenAssign)
+      onClick: onOpenAssign
     });
   }
 
   items.push(
     {
+      id: 'time',
       label: 'Log site hours',
       icon: Clock,
-      onClick: closeThen(onOpenLogTime)
+      onClick: onOpenLogTime
     },
     {
+      id: 'onedrive',
       label: 'OneDrive sync',
       icon: Cloud,
-      onClick: closeThen(onOpenOneDrive)
+      onClick: onOpenOneDrive
     },
     {
+      id: 'jobs',
       label: 'Jobs list',
       icon: FolderKanban,
-      onClick: closeThen(onOpenAllJobs)
+      onClick: onOpenAllJobs
     }
   );
 
   if (onOpenSettings) {
-    items.push({ label: 'Settings', icon: Settings, onClick: closeThen(onOpenSettings) });
+    items.push({ id: 'settings', label: 'Settings', icon: Settings, onClick: onOpenSettings });
   }
 
   items.push({
+    id: 'preview',
     label: 'Preview client view',
     icon: UserCheck,
-    onClick: closeThen(onSwitchPersona),
+    onClick: onSwitchPersona,
     divider: true
+  });
+
+  const actionItems: ActionMenuItem[] = items.map((item) => {
+    const Icon = item.icon;
+    return {
+      id: item.id,
+      label: item.label,
+      icon: <Icon className="h-3.5 w-3.5 shrink-0" />,
+      hint: item.hint,
+      badge: item.badge,
+      divider: item.divider,
+      onSelect: item.onClick
+    };
   });
 
   return (
     <header className="shrink-0 border-b border-line bg-surface">
-      <div className="flex h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-3 md:h-12">
+      <div className="flex h-14 min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3 md:h-12">
         <IconButton label="Back" size="sm" onClick={onBack}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </IconButton>
@@ -232,51 +226,20 @@ export const JobBar: React.FC<Props> = ({
           <ArrowRight aria-hidden="true" className="h-3 w-3 shrink-0" />
         </Button>
 
-        <div className="relative shrink-0" ref={menuRef}>
-          <IconButton
+        <div className="shrink-0">
+          <ActionMenu
             label="Job actions"
-            size="sm"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-expanded={menuOpen}
-          >
-            <MoreHorizontal aria-hidden="true" className="h-5 w-5 sm:h-4 sm:w-4" />
-          </IconButton>
-
-          {menuOpen && (
-            <div
-              className={`absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-line bg-surface p-1 ${UI_ELEVATION.overlay}`}
-            >
-              <div className="px-2 py-1.5 font-mono text-[11px] text-muted">
+            menuLabel={`Job actions for ${project.projectNumber}`}
+            items={actionItems}
+            iconOnly
+            icon={<MoreHorizontal aria-hidden="true" className="h-5 w-5 sm:h-4 sm:w-4" />}
+            triggerClassName="text-ink-2"
+            header={
+              <span className="font-mono">
                 {project.projectNumber} · {project.region}
-              </div>
-              {items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={item.onClick}
-                    className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-[13px] font-medium text-ink-2 transition-colors hover:bg-raised hover:text-ink sm:min-h-0 sm:h-9 sm:px-2 sm:text-xs ${UI_FOCUS_RING} ${
-                      item.divider ? 'mt-1 border-t border-line pt-1' : ''
-                    }`}
-                  >
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.hint ? (
-                      <span className="max-w-[104px] truncate text-[11px] font-normal text-muted">
-                        {item.hint}
-                      </span>
-                    ) : null}
-                    {item.badge ? (
-                      <span className="ml-auto font-mono text-[11px] tabular-nums text-warning">
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+              </span>
+            }
+          />
         </div>
       </div>
     </header>

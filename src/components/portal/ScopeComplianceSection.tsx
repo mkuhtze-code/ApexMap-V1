@@ -99,7 +99,7 @@ export const ScopeComplianceSection: React.FC<Props> = ({ project, activeQuote }
         <button
           type="button"
           onClick={() => setShowDesignWhy((v) => !v)}
-          className="pt-1.5 border-t border-line w-full flex items-center justify-between text-[11px] font-medium text-muted hover:text-ink cursor-pointer"
+          className="min-h-11 pt-1.5 border-t border-line w-full flex items-center justify-between text-left text-xs font-medium text-muted hover:text-ink cursor-pointer md:min-h-0"
         >
           <span>Why this design</span>
           {showDesignWhy ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}

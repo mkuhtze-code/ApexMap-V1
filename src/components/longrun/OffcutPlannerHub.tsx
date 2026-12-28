@@ -322,7 +322,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
                 onChange={(e) => setCoverWidth(Number(e.target.value))}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono font-bold text-white"
               />
-              <span className="text-[9px] text-slate-500 mt-0.5 block">Default 0.76m</span>
+              <span className="text-[9px] text-slate-500 mt-0.5 block">Default 0.76 m</span>
             </div>
 
             <div className="bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700">
@@ -346,7 +346,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
                 onChange={(e) => setLengthStep(Number(e.target.value))}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono font-bold text-white"
               />
-              <span className="text-[9px] text-slate-500 mt-0.5 block">Round up (0.1m)</span>
+              <span className="text-[9px] text-slate-500 mt-0.5 block">Round up (0.1 m)</span>
             </div>
 
             <div className="bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700">
@@ -358,7 +358,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
                 onChange={(e) => setMaxOrderLength(Number(e.target.value))}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono font-bold text-white"
               />
-              <span className="text-[9px] text-slate-500 mt-0.5 block">Truck limit (12m)</span>
+              <span className="text-[9px] text-slate-500 mt-0.5 block">Truck limit (12 m)</span>
             </div>
 
             {/* Profile Symmetric Toggle */}
@@ -372,7 +372,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
                     : 'bg-slate-700 text-slate-300'
                 }`}
               >
-                {profileSymmetric ? 'YES (180° Flip)' : 'NO (Directional)'}
+                {profileSymmetric ? 'YES (180 ° Flip)' : 'NO (Directional)'}
               </button>
               <span className="text-[9px] text-slate-500 mt-0.5 block">Corrugate vs Tray</span>
             </div>
@@ -452,7 +452,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
               +{plan.savedLength.toFixed(1)} <span className="text-xs font-normal text-emerald-300">m</span>
             </div>
             <div className="text-[11px] text-emerald-300 mt-0.5">
-              vs {plan.naiveLength.toFixed(1)}m naive
+              vs {plan.naiveLength.toFixed(1)} m naive
             </div>
           </div>
 
@@ -745,7 +745,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
                         {face.id}
                       </span>
                       <span className="text-[11px] text-slate-400 font-mono">
-                        · {faceNeeds.length} Columns · Slope: {maxV.toFixed(2)}m · Eave: {maxU.toFixed(2)}m
+                        · {faceNeeds.length} Columns · Slope: {maxV.toFixed(2)} m · Eave: {maxU.toFixed(2)} m
                       </span>
                     </div>
 
@@ -826,7 +826,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
 
                   {/* Face column stats */}
                   <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500 font-mono">
-                    <span>Eave runs from u = 0.0m to {maxU.toFixed(2)}m</span>
+                    <span>Eave runs from u = 0.0 m to {maxU.toFixed(2)} m</span>
                     <span>
                       Offcut pieces: {faceNeeds.filter((n) => plan.sheets.flatMap((s) => s.placements).find((p) => p.needId === n.id)?.fromOffcut).length} of {faceNeeds.length}
                     </span>
@@ -942,7 +942,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Evaluated with `hipRoofFaces(14, 10, 6)`, `coverWidth: 0.76m`, and `eaveOverhang: 0.05m`.
+              Evaluated with `hipRoofFaces(14, 10, 6)`, `coverWidth: 0.76 m`, and `eaveOverhang: 0.05 m`.
             </p>
           </div>
 
@@ -987,7 +987,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* 3. Symmetric Profile (180° Rotation Allowed) */}
+            {/* 3. Symmetric Profile (180 ° Rotation Allowed) */}
             <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-800 rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-blue-800 dark:text-blue-300 uppercase">
@@ -1039,7 +1039,7 @@ export const OffcutPlannerHub: React.FC<Props> = ({
             • <strong>Convex Face Geometry:</strong> All input roof planes must be convex. L-shaped faces or notched planes are split at valley junctions prior to column discretization.
           </div>
           <div>
-            • <strong>Max Order Length & Splitting:</strong> Columns longer than {maxOrderLength}m produce a warning flag; end-lap splits should be specified on architectural sections.
+            • <strong>Max Order Length & Splitting:</strong> Columns longer than {maxOrderLength} m produce a warning flag; end-lap splits should be specified on architectural sections.
           </div>
           <div>
             • <strong>Rib Alignment & Lapping:</strong> Enforces genuine factory rib alignment on lap edges. Fixings, underlay, and flashing details are specified in the main quote.

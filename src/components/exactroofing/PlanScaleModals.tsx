@@ -59,7 +59,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
       ? 'Horizontal Line'
       : Math.abs(absAngle - 90) <= 3
       ? 'Vertical Line'
-      : `${angleDeg}° Angle`;
+      : `${angleDeg} ° Angle`;
 
   const parsedMetres = parseDistanceInputToMetres(rawValue, unit);
 
@@ -345,7 +345,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
           </span>
           {currentMeasuredSpanM && currentMeasuredSpanM > 0 && (
             <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-              Current: {currentMeasuredSpanM.toFixed(2)}m
+              Current: {currentMeasuredSpanM.toFixed(2)} m
             </span>
           )}
         </div>
@@ -625,8 +625,8 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                   <div className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
                     {currentUnderlay.isCalibrated ? (
                       <span className="text-emerald-400 font-bold">
-                        Calibrated (Ref {currentUnderlay.calibratedDistanceM?.toFixed(2)}m · Sheet{' '}
-                        {currentUnderlay.worldWidthM.toFixed(1)}×{currentUnderlay.worldHeightM.toFixed(1)}m)
+                        Calibrated (Ref {currentUnderlay.calibratedDistanceM?.toFixed(2)} m · Sheet{' '}
+                        {currentUnderlay.worldWidthM.toFixed(1)}×{currentUnderlay.worldHeightM.toFixed(1)} m)
                       </span>
                     ) : (
                       <span className="text-amber-300 font-bold">Uncalibrated · Pick 2 points to set scale</span>

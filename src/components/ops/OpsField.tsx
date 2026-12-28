@@ -214,8 +214,8 @@ const PlanTile: React.FC<{
   const move = describeJobMove(signal);
   const deliveryOrSchedule = signal.deliveryLabel || signal.scheduleLabel;
   const metaParts = [
-    signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
-    signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null,
+    signal.areaM2 > 0 ? `${signal.areaM2} m²` : null,
+    signal.pitchDeg > 0 ? `${signal.pitchDeg} °` : null,
     signal.projectNumber
   ].filter(Boolean);
 

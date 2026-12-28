@@ -512,7 +512,7 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         targetJobId: saved.project.id,
         warnings: recomputed.warnings,
         conflicts: recomputed.conflicts,
-        auditSummary: `Pinned eave edge ${edgeId} on ${targetLevel.code} to ${Number(args.heightM).toFixed(2)}m (${recomputed.conflicts.length} conflict(s))`,
+        auditSummary: `Pinned eave edge ${edgeId} on ${targetLevel.code} to ${Number(args.heightM).toFixed(2)} m (${recomputed.conflicts.length} conflict(s))`,
         data: {
           jobId: saved.project.id,
           updatedAt: saved.updatedAt,
@@ -636,7 +636,7 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         targetJobId: saved.project.id,
         warnings,
         conflicts: recomputed.conflicts,
-        auditSummary: `Set plane ${updatedPlane.code} (${planeId}) pitch to ${nextPitch.toFixed(1)}°`,
+        auditSummary: `Set plane ${updatedPlane.code} (${planeId}) pitch to ${nextPitch.toFixed(1)} °`,
         data: {
           jobId: saved.project.id,
           updatedAt: saved.updatedAt,
@@ -1041,7 +1041,7 @@ export const PHASE2_WRITE_TOOLS: McpToolDefinition<any, any>[] = [
         targetJobId: saved.project.id,
         warnings: recomputed.warnings,
         conflicts: recomputed.conflicts,
-        auditSummary: `Assigned ${finalAssignment.productCode || finalAssignment.profileName} to ${line.lineId} (${finalAssignment.quantity} x ${finalAssignment.pieceLengthLm}m)`,
+        auditSummary: `Assigned ${finalAssignment.productCode || finalAssignment.profileName} to ${line.lineId} (${finalAssignment.quantity} x ${finalAssignment.pieceLengthLm} m)`,
         data: {
           jobId: saved.project.id,
           updatedAt: saved.updatedAt,

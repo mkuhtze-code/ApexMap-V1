@@ -874,7 +874,7 @@ export const CadAerialRoofPlan: React.FC<CadAerialRoofPlanProps> = ({
                 onChange={(e) => setRoofPitchDeg(Number(e.target.value))}
                 className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 font-mono font-bold text-white focus:outline-hidden"
               />
-              <span className="text-[9px] text-slate-500 mt-0.5 block">Rake cut at 24.5°</span>
+              <span className="text-[9px] text-slate-500 mt-0.5 block">Rake cut at 24.5 °</span>
             </div>
 
             <div className="bg-slate-900 border border-slate-800 p-2.5 rounded-xl">
@@ -1396,13 +1396,13 @@ export const CadAerialRoofPlan: React.FC<CadAerialRoofPlanProps> = ({
 
             {/* Perimeter Text Annotations */}
             <text x="590" y="290" textAnchor="middle" fill={isWhite ? '#64748b' : '#94a3b8'} fontSize="9" fontWeight="bold">
-              NORTH EAVES RUN: {Math.round(mainWingLengthMm * 0.6).toLocaleString()}mm ({eavesOverhangMm}mm Overhang)
+              NORTH EAVES RUN: {Math.round(mainWingLengthMm * 0.6).toLocaleString()} mm ({eavesOverhangMm} mm Overhang)
             </text>
             <text x="515" y="640" textAnchor="middle" fill={isWhite ? '#64748b' : '#94a3b8'} fontSize="9" fontWeight="bold">
-              SOUTH EAVES RUN: {mainWingLengthMm.toLocaleString()}mm
+              SOUTH EAVES RUN: {mainWingLengthMm.toLocaleString()} mm
             </text>
             <text x="95" y="350" textAnchor="middle" fill={isWhite ? '#64748b' : '#94a3b8'} fontSize="9" fontWeight="bold" transform="rotate(-90, 95, 350)">
-              WEST EAVES: {leftWingLengthMm.toLocaleString()}mm
+              WEST EAVES: {leftWingLengthMm.toLocaleString()} mm
             </text>
           </svg>
         </div>
@@ -1444,7 +1444,7 @@ export const CadAerialRoofPlan: React.FC<CadAerialRoofPlanProps> = ({
               </div>
             ) : (
               <div className="text-xs text-slate-500 font-medium">
-                Standard uniform run · {eavesOverhangMm}mm eaves overhang · Fixed with Class 4 Neo Hex fasteners
+                Standard uniform run · {eavesOverhangMm} mm eaves overhang · Fixed with Class 4 Neo Hex fasteners
               </div>
             )}
 
@@ -1526,7 +1526,7 @@ export const CadAerialRoofPlan: React.FC<CadAerialRoofPlanProps> = ({
                         <td className="py-2 px-3 font-bold text-blue-700">{s.cutLengthMm} mm</td>
                         <td className="py-2 px-3 text-slate-500">{s.orderLengthMm} mm</td>
                         <td className="py-2 px-3 text-slate-600">
-                          {s.cutType === 'square' ? 'Square (90°)' : `${s.angleDeg || 24}° Miter`}
+                          {s.cutType === 'square' ? 'Square (90 °)' : `${s.angleDeg || 24} ° Miter`}
                         </td>
                         <td className="py-2 px-3 font-sans">
                           {s.pairedId ? (

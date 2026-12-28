@@ -45,20 +45,20 @@ interface Props {
 
 const COMMON_PITCHES = [5, 8, 12, 15, 18, 22.5, 25, 30];
 const COMMON_HEIGHTS = [
-  { label: '2.7m (1F)', value: 2.7 },
-  { label: '4.1m (Split)', value: 4.1 },
-  { label: '5.4m (2F)', value: 5.4 }
+  { label: '2.7 m (1F)', value: 2.7 },
+  { label: '4.1 m (Split)', value: 4.1 },
+  { label: '5.4 m (2F)', value: 5.4 }
 ];
 const COMMON_SETBACKS = [
-  { label: '0m Flush', value: 0 },
-  { label: '0.45m Std', value: 0.45 },
-  { label: '0.6m Deep', value: 0.6 }
+  { label: '0 m Flush', value: 0 },
+  { label: '0.45 m Std', value: 0.45 },
+  { label: '0.6 m Deep', value: 0.6 }
 ];
 
 function getEdgeShortLabel(e: PlanEdge, index: number): string {
   const len = dist(e.from, e.to).toFixed(2);
   const code = getRoofEdgeTypeMeta(e.type).code;
-  return `Side ${index + 1} [${code}] · ${len}m`;
+  return `Side ${index + 1} [${code}] · ${len} m`;
 }
 
 export const DefinePlaneModal: React.FC<Props> = ({
@@ -249,9 +249,9 @@ export const DefinePlaneModal: React.FC<Props> = ({
             </h3>
             <p className="text-xs text-slate-400 tabular-nums truncate">
               Clicked Side {clickedEdgeIndex + 1} · Eave{' '}
-              <span className="font-mono text-white font-bold">{effectiveLenM}m</span> · Z:{' '}
-              <span className="font-mono text-amber-400 font-bold">{eaveHeight.toFixed(1)}m</span> · Slope:{' '}
-              <span className="font-mono text-sky-400 font-bold">~{estimatedSlopeM}m</span>
+              <span className="font-mono text-white font-bold">{effectiveLenM} m</span> · Z:{' '}
+              <span className="font-mono text-amber-400 font-bold">{eaveHeight.toFixed(1)} m</span> · Slope:{' '}
+              <span className="font-mono text-sky-400 font-bold">~{estimatedSlopeM} m</span>
             </p>
           </div>
           <button
@@ -273,7 +273,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                 <span>1. Line / Boundary Type (Side {clickedEdgeIndex + 1})</span>
               </div>
               <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                {dist(edge.from, edge.to).toFixed(2)}m
+                {dist(edge.from, edge.to).toFixed(2)} m
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
@@ -511,7 +511,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Roof Pitch: <span className="text-white font-mono text-sm tabular-nums">{pitch}°</span>
+                Roof Pitch: <span className="text-white font-mono text-sm tabular-nums">{pitch} °</span>
               </label>
               <span className="text-[11px] text-slate-400 tabular-nums">
                 Rise / Run 1:{Math.round(1 / Math.tan((pitch * Math.PI) / 180))} (×{slopeMultiplier})
@@ -530,7 +530,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                       : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60'
                   }`}
                 >
-                  {deg}°
+                  {deg} °
                 </button>
               ))}
             </div>

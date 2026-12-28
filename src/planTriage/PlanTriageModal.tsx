@@ -84,7 +84,7 @@ const FIXTURE_OPTIONS: FixtureOption[] = [
   {
     id: 'R01',
     name: 'Simple Gable',
-    description: '12×7 m gable, 1 ridge, 22.5°, Wind M, FD-01',
+    description: '12×7 m gable, 1 ridge, 22.5 °, Wind M, FD-01',
     fileName: 'ApexMap_TestPlan_R01.pdf',
     url: r01FixturePdfUrl
   },
@@ -711,7 +711,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
       case 'clearSkeleton':
         return 'Clear false ridges';
       case 'setPitch':
-        return `Apply ${action.deg}° pitch`;
+        return `Apply ${action.deg} ° pitch`;
     }
   };
 
@@ -1797,7 +1797,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                         >
                           <span className="uppercase text-cobalt">
                             {op.type}
-                            {op.widthM && op.depthM ? ` (${op.widthM}×${op.depthM}m)` : ''}
+                            {op.widthM && op.depthM ? ` (${op.widthM}×${op.depthM} m)` : ''}
                           </span>
                           <span className="text-ink-2">
                             ({op.center.x.toFixed(1)}, {op.center.y.toFixed(1)})
@@ -1826,7 +1826,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
             </div>
             <div>
               <div className="font-semibold">Pitch</div>
-              <div className="font-mono">{activeBody?.pitchDeg ?? intent?.pitchDeg ?? '—'}°</div>
+              <div className="font-mono">{activeBody?.pitchDeg ?? intent?.pitchDeg ?? '—'} °</div>
             </div>
             <div>
               <div className="font-semibold">Wind zone</div>

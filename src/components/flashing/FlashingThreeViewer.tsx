@@ -1198,14 +1198,14 @@ export const FlashingThreeViewer: React.FC<Props> = ({
 
   if (points.length < 2) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-raised text-muted text-xs">
+      <div className="w-full h-full flex items-center justify-center bg-raised text-muted text-xs max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11">
         Sketch at least 2 legs or load a preset to inspect the 3D folded sheet.
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full relative bg-raised overflow-hidden select-none">
+    <div className="w-full h-full relative bg-raised overflow-hidden select-none max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11">
       {!useFallback ? (
         <div ref={hostRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
       ) : (
@@ -1356,10 +1356,10 @@ export const FlashingThreeViewer: React.FC<Props> = ({
         <span className="hidden sm:inline text-muted">·</span>
 
         <span className="text-xs font-mono text-ink-2 tabular-nums whitespace-nowrap">
-          {thicknessMm.toFixed(2)}mm ·{' '}
+          {thicknessMm.toFixed(2)} mm ·{' '}
           {isTapered && startBlankWidthMm && endBlankWidthMm
-            ? `Taper ${Math.round(startBlankWidthMm)}→${Math.round(endBlankWidthMm)}mm`
-            : `${Math.round(developedBlankWidthMm)}mm blank`}
+            ? `Taper ${Math.round(startBlankWidthMm)}→${Math.round(endBlankWidthMm)} mm`
+            : `${Math.round(developedBlankWidthMm)} mm blank`}
         </span>
 
         {selectedSegIndex !== null && (

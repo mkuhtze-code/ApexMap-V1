@@ -238,7 +238,7 @@ const GoldSiteSvgPreview: React.FC<{
                 fontFamily="ui-monospace, monospace"
                 className="pointer-events-none"
               >
-                {Math.round(cand.areaM2)}m²
+                {Math.round(cand.areaM2)} m²
               </text>
             </g>
           );
@@ -2289,7 +2289,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
                     <div className="rounded-lg border border-slate-200 p-3">
                       <div className="text-[10px] uppercase tracking-wider text-slate-500">
-                        Density (50m radius)
+                        Density (50 m radius)
                       </div>
                       <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-1">
                         {activeProfile.candidateDensity.mean50m.toFixed(1)} avg
@@ -2465,7 +2465,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       )
                       .map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.name} ({t.footprintClass} · {t.defaultPitchDeg}°)
+                          {t.name} ({t.footprintClass} · {t.defaultPitchDeg} °)
                         </option>
                       ))}
                   </select>
@@ -2501,7 +2501,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                               #{idx + 1} · {tpl.name}
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                              {tpl.footprintClass} · {tpl.defaultPitchDeg}° · {tpl.seedTypology}
+                              {tpl.footprintClass} · {tpl.defaultPitchDeg} ° · {tpl.seedTypology}
                             </div>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
@@ -2701,7 +2701,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         {tpl.name}
                       </span>
                       <span className="text-[11px] font-mono tabular-nums text-sky-700">
-                        · {tpl.footprintClass} · {tpl.defaultPitchDeg}° · {tpl.seedTypology}
+                        · {tpl.footprintClass} · {tpl.defaultPitchDeg} ° · {tpl.seedTypology}
                       </span>
                       {tpl.era && (
                         <span className="text-[11px] text-slate-500">· {tpl.era}</span>

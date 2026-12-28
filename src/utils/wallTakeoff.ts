@@ -297,9 +297,9 @@ export function buildWallQuoteRows(params: {
         totalNZD: round2(sum.orderedLm * unitCost * mult),
         supplier: sum.supplier,
         notes: sum.sheetOrder
-          .map((s) => `${s.count} × ${s.lengthMm}mm`)
+          .map((s) => `${s.count} × ${s.lengthMm} mm`)
           .join(', ') +
-          ` · ${sum.wastePercent.toFixed(1)}% waste · ${sum.offcutLm.toFixed(1)}m off-cuts (${sum.reusedOffcutLm.toFixed(1)}m reused)`
+          ` · ${sum.wastePercent.toFixed(1)}% waste · ${sum.offcutLm.toFixed(1)} m off-cuts (${sum.reusedOffcutLm.toFixed(1)} m reused)`
       });
     }
     if (sum.flashings.totalLm > 0 && sum.flashingRatePerLm > 0) {
@@ -318,7 +318,7 @@ export function buildWallQuoteRows(params: {
         unitSellNZD: round2(unitCost * mult),
         totalNZD: round2(sum.flashings.totalLm * unitCost * mult),
         supplier: sum.supplier,
-        notes: `Base ${sum.flashings.baseLm.toFixed(1)}m · head ${sum.flashings.headLm.toFixed(1)}m · corner ${sum.flashings.cornerLm.toFixed(1)}m · jamb ${sum.flashings.jambLm.toFixed(1)}m · opening head ${sum.flashings.openingHeadLm.toFixed(1)}m`
+        notes: `Base ${sum.flashings.baseLm.toFixed(1)} m · head ${sum.flashings.headLm.toFixed(1)} m · corner ${sum.flashings.cornerLm.toFixed(1)} m · jamb ${sum.flashings.jambLm.toFixed(1)} m · opening head ${sum.flashings.openingHeadLm.toFixed(1)} m`
       });
     }
     if (sum.battensLm > 0 && sum.battenRatePerLm > 0) {
@@ -384,7 +384,7 @@ export function buildWallQuoteRows(params: {
 export function buildWallQuoteSection(takeoff: WallTakeoffResult): SpreadsheetSection {
   return {
     id: 'sec-apex-walls',
-    title: `Wall Cladding (${takeoff.totals.netAreaM2.toFixed(1)}m² · ${takeoff.totals.sheetCount} sheets)`,
+    title: `Wall Cladding (${takeoff.totals.netAreaM2.toFixed(1)} m² · ${takeoff.totals.sheetCount} sheets)`,
     colorTag: '#14b8a6',
     sectionType: 'wall_cladding',
     totalM2: takeoff.totals.netAreaM2

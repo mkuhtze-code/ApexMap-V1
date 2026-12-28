@@ -11,7 +11,7 @@ interface Props {
 
 const SAMPLE_OUTLINES = [
   {
-    name: 'Asymmetric Kiwi L-Shape (16m × 12m)',
+    name: 'Asymmetric Kiwi L-Shape (16 m × 12m)',
     text: `0,0\n16,0\n16,6\n7.5,6\n7.5,12\n0,12`
   },
   {

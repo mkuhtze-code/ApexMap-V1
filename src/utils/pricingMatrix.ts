@@ -703,7 +703,7 @@ export function regenerateQuoteVersionWithMatrix({
           profile: targetProfile,
           material: targetMaterial,
           panSizeMm: actualPan,
-          description: `${targetProfile} (${actualPan}mm pan, ${targetMaterial})`,
+          description: `${targetProfile} (${actualPan} mm pan, ${targetMaterial})`,
           unitCostNZD: trayCalc.costNZD,
           markupPercent: markupPercent,
           unitSellNZD: unitSell,

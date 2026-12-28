@@ -79,7 +79,7 @@ export const InventoryManager: React.FC<Props> = ({
 
     const available = selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres;
     if (allocateMetres > available) {
-      alert(`Cannot allocate ${allocateMetres}m. Only ${available}m available.`);
+      alert(`Cannot allocate ${allocateMetres} m. Only ${available} m available.`);
       return;
     }
 
@@ -259,8 +259,8 @@ export const InventoryManager: React.FC<Props> = ({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-600 font-mono">
-                      <div>{coil.thicknessMm}mm gauge</div>
-                      <div className="text-[11px] text-slate-400">{coil.slitWidthMm}mm slit width</div>
+                      <div>{coil.thicknessMm} mm gauge</div>
+                      <div className="text-[11px] text-slate-400">{coil.slitWidthMm} mm slit width</div>
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-900">
                       {coil.totalLinearMetres} m
@@ -295,7 +295,7 @@ export const InventoryManager: React.FC<Props> = ({
                           title="Simulate receiving 300m delivery"
                           className="px-2 py-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 rounded hover:bg-emerald-100 transition-colors"
                         >
-                          +300m
+                          +300 m
                         </button>
                       </div>
                     </td>
@@ -366,7 +366,7 @@ export const InventoryManager: React.FC<Props> = ({
             <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs space-y-1">
               <div><strong className="text-slate-900">Coil ID:</strong> {selectedCoil.coilNumber}</div>
               <div><strong className="text-slate-900">Material:</strong> {selectedCoil.material} ({selectedCoil.colorName})</div>
-              <div><strong className="text-slate-900">Available:</strong> {selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres}m</div>
+              <div><strong className="text-slate-900">Available:</strong> {selectedCoil.totalLinearMetres - selectedCoil.allocatedLinearMetres} m</div>
             </div>
 
             <form onSubmit={handleAllocateSubmit} className="space-y-4">
@@ -379,7 +379,7 @@ export const InventoryManager: React.FC<Props> = ({
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.projectNumber} · {p.title} ({p.roofAreaM2}m²)
+                      {p.projectNumber} · {p.title} ({p.roofAreaM2} m²)
                     </option>
                   ))}
                 </select>

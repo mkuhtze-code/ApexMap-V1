@@ -738,12 +738,12 @@ export function generateSupplierOrderText(
 
   let sheetScheduleText = '';
   sortedLengths.forEach((len) => {
-    sheetScheduleText += `  • ${lengthGroups[len]} sheets @ ${(len / 1000).toFixed(3)}m (${len}mm)\n`;
+    sheetScheduleText += `  • ${lengthGroups[len]} sheets @ ${(len / 1000).toFixed(3)} m (${len} mm)\n`;
   });
 
   let flashingScheduleText = '';
   flashings.forEach((fl) => {
-    flashingScheduleText += `  • ${fl.mark} - ${fl.name}: ${fl.quantity} pcs @ ${(fl.standardLengthMm / 1000).toFixed(1)}m (Girth: ${fl.girthMm}mm, ${fl.colorName})\n`;
+    flashingScheduleText += `  • ${fl.mark} - ${fl.name}: ${fl.quantity} pcs @ ${(fl.standardLengthMm / 1000).toFixed(1)} m (Girth: ${fl.girthMm} mm, ${fl.colorName})\n`;
   });
 
   return `======================================================================
@@ -757,11 +757,11 @@ Date Generated: ${new Date().toLocaleDateString('en-NZ')}
 
 1. ROOFING SHEET SCHEDULE
 Profile: ${profileDef.name}
-Effective Cover: ${profileDef.coverMm}mm
+Effective Cover: ${profileDef.coverMm} mm
 Material / Finish: ${colorName} (${gauge} G550 High-Tensile)
 Total Sheets to Roll: ${stats.totalSheetsOrdered} pcs
 Total Lineal Metres: ${stats.linealMetresOrdered} lm
-Longest Sheet: ${(Math.max(...sortedLengths, 0) / 1000).toFixed(3)}m
+Longest Sheet: ${(Math.max(...sortedLengths, 0) / 1000).toFixed(3)} m
 
 CUT LENGTHS (ORDER LIST):
 ${sheetScheduleText}

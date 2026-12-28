@@ -247,7 +247,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden relative">
+    <div data-testid="flashing-surface" className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden relative max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11">
       {/* Compact Stream Header: Assign -> Design -> Workshop continuity */}
       <div
         className={`px-4 sm:px-5 lg:px-6 py-1.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
@@ -319,6 +319,13 @@ export const FlashingsStreamShell: React.FC<Props> = ({
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {mode === 'assign' && (
           <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3">
+            <p
+              data-testid="flashing-assign-purpose"
+              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs leading-snug text-muted"
+            >
+              Flashing assignment. Picks a flashing profile for each roof edge. Next: model the roof,
+              then assign each edge or design a custom profile.
+            </p>
             {/* Conflict Resolution Deck (rebuilt/stale overrides from geometry edits) */}
             {flashingConflicts.length > 0 && (
               <section
@@ -531,7 +538,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                               </span>
                               {line.pitchesDeg.length > 0 && (
                                 <span className="font-mono text-[11px] text-muted tabular-nums">
-                                  {line.pitchesDeg.map((p) => `${p}°`).join('/')}
+                                  {line.pitchesDeg.map((p) => `${p} °`).join('/')}
                                 </span>
                               )}
                               {isOutOfScope && (
@@ -556,7 +563,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                                     <span className="text-muted">{assigned.productCode}</span>
                                   )}
                                   <span className="text-muted">
-                                    {assigned.quantity}× {assigned.pieceLengthLm.toFixed(2)}m ={' '}
+                                    {assigned.quantity}× {assigned.pieceLengthLm.toFixed(2)} m ={' '}
                                     {assigned.totalLinearMetres.toFixed(2)} lm
                                   </span>
                                   <span className="text-muted">
@@ -642,7 +649,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-ink truncate">{prof.name}</div>
                           <div className="text-[11px] font-mono text-muted tabular-nums">
-                            {prof.segments.length} legs · {prof.developedBlankWidthMm || prof.developedLengthMm || 0}mm blank
+                            {prof.segments.length} legs · {prof.developedBlankWidthMm || prof.developedLengthMm || 0} mm blank
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">

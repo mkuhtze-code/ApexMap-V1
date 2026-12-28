@@ -75,7 +75,7 @@ export function evaluateTakeoffCompleteness(
       id: 'issue-area-sanity-blocker',
       category: 'area_sanity',
       severity: 'blocker',
-      title: `Roof area sanity failed (${(areaSanity.modeledAreaM2 ?? 0).toFixed(1)}m² vs ${(areaSanity.footprintAreaM2 ?? 0).toFixed(1)}m² footprint)`,
+      title: `Roof area sanity failed (${(areaSanity.modeledAreaM2 ?? 0).toFixed(1)} m² vs ${(areaSanity.footprintAreaM2 ?? 0).toFixed(1)} m² footprint)`,
       detail:
         areaSanity.warning ||
         'Modeled roof area exceeds expected pitch-adjusted footprint band. Rebuild faces from classification or remove overlapping faces before locking or pushing BOM.'
@@ -118,7 +118,7 @@ export function evaluateTakeoffCompleteness(
           id: `issue-return-${facet.id}`,
           category: 'undetailed_return',
           severity: 'blocker',
-          title: `Return Wall ${facet.code} (${facet.lengthM.toFixed(2)}m) needs detail`,
+          title: `Return Wall ${facet.code} (${facet.lengthM.toFixed(2)} m) needs detail`,
           detail: 'Internal notch / return face has no cladding assigned and can be missed.',
           targetId: facet.id,
           targetCode: facet.code
@@ -128,7 +128,7 @@ export function evaluateTakeoffCompleteness(
           id: `issue-parapet-${facet.id}`,
           category: 'undetailed_parapet',
           severity: 'warning',
-          title: `Parapet Wall ${facet.code} (${facet.lengthM.toFixed(2)}m) needs cladding`,
+          title: `Parapet Wall ${facet.code} (${facet.lengthM.toFixed(2)} m) needs cladding`,
           detail: 'Assign parapet wall cladding and verify coping flashing allowance.',
           targetId: facet.id,
           targetCode: facet.code
@@ -138,7 +138,7 @@ export function evaluateTakeoffCompleteness(
           id: `issue-secondary-${facet.id}`,
           category: 'undetailed_secondary',
           severity: 'warning',
-          title: `Secondary Wall ${facet.code} (${facet.lengthM.toFixed(2)}m) needs cladding`,
+          title: `Secondary Wall ${facet.code} (${facet.lengthM.toFixed(2)} m) needs cladding`,
           detail: 'Assign cladding to secondary/patio enclosure wall face.',
           targetId: facet.id,
           targetCode: facet.code
@@ -148,7 +148,7 @@ export function evaluateTakeoffCompleteness(
           id: `issue-wall-${facet.id}`,
           category: 'undetailed_wall',
           severity: 'warning',
-          title: `Wall ${facet.code} (${facet.lengthM.toFixed(2)}m) needs cladding`,
+          title: `Wall ${facet.code} (${facet.lengthM.toFixed(2)} m) needs cladding`,
           detail: 'Assign wall cladding (and openings if any) in Elevation view.',
           targetId: facet.id,
           targetCode: facet.code
@@ -189,7 +189,7 @@ export function evaluateTakeoffCompleteness(
         category: 'missing_flashing',
         severity: 'warning',
         title: `${line.label} (${getFlashingKindDisplayLabel(line.flashingKind)}) optional`,
-        detail: `${line.trueSlopeLengthM.toFixed(2)}m perimeter eave has no drip flashing assigned (optional if gutter-only).`,
+        detail: `${line.trueSlopeLengthM.toFixed(2)} m perimeter eave has no drip flashing assigned (optional if gutter-only).`,
         targetId: line.lineId,
         targetCode: line.flashingKind
       });
@@ -201,7 +201,7 @@ export function evaluateTakeoffCompleteness(
       category: 'missing_flashing',
       severity: 'blocker',
       title: `${line.label} (${getFlashingKindDisplayLabel(line.flashingKind)}) unassigned`,
-      detail: `${line.trueSlopeLengthM.toFixed(2)}m sloped run has no flashing profile assigned.`,
+      detail: `${line.trueSlopeLengthM.toFixed(2)} m sloped run has no flashing profile assigned.`,
       targetId: line.lineId,
       targetCode: line.flashingKind
     });
@@ -250,7 +250,7 @@ export function evaluateTakeoffCompleteness(
             id: `issue-mixed-pitch-${lvl.id}`,
             category: 'mixed_pitch',
             severity: 'warning',
-            title: `${lvl.code}: Mixed pitches (${distinctPitches.map((p) => `${p}°`).join(' vs ')})`,
+            title: `${lvl.code}: Mixed pitches (${distinctPitches.map((p) => `${p} °`).join(' vs ')})`,
             detail: 'Confirm deliberate dual-pitch faces or multi-select & unify roof faces before lock.',
             targetId: lvl.id,
             targetCode: String(majorityPitch)
@@ -265,7 +265,7 @@ export function evaluateTakeoffCompleteness(
         id: `issue-${conflict.id}`,
         category: 'eave_height_conflict',
         severity: 'warning',
-        title: `${conflict.levelCode || 'Roof'}: Eave height pin conflict (Δ${conflict.discrepancyM.toFixed(2)}m)`,
+        title: `${conflict.levelCode || 'Roof'}: Eave height pin conflict (Δ${conflict.discrepancyM.toFixed(2)} m)`,
         detail: `${conflict.message} Clear a pin or adjust pitch to resolve.`,
         targetId: conflict.planeIds[0] || conflict.edgeIds[0] || conflict.levelId,
         targetCode: conflict.levelCode
@@ -296,7 +296,7 @@ export function evaluateTakeoffCompleteness(
       id: `issue-pitch-rule-${pc.planeId}`,
       category: 'pitch_rule_conflict',
       severity: 'warning',
-      title: `Roof Face ${pc.planeCode}: ${pc.pitchDeg.toFixed(1)}° below NZMRM min (${pc.minAllowedDeg}°)` ,
+      title: `Roof Face ${pc.planeCode}: ${pc.pitchDeg.toFixed(1)} ° below NZMRM min (${pc.minAllowedDeg} °)` ,
       detail: pc.message,
       targetId: pc.planeId,
       targetCode: pc.planeCode

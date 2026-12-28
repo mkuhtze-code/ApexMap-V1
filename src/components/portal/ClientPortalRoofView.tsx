@@ -76,7 +76,7 @@ export const ClientPortalRoofView: React.FC<Props> = ({ project, activeQuote }) 
               {compliance.spec.displayName} · {swatch.name}
             </div>
             <div className="text-[11px] text-muted font-mono tabular-nums truncate">
-              {metrics.areaM2} m² · {metrics.pitchDeg}° pitch · {project.windZone} wind zone
+              {metrics.areaM2} m² · {metrics.pitchDeg} ° pitch · {project.windZone} wind zone
             </div>
           </div>
         </div>
@@ -151,7 +151,7 @@ export const ClientPortalRoofView: React.FC<Props> = ({ project, activeQuote }) 
               <div className="p-2.5 rounded-lg bg-raised border border-line">
                 <span className="text-[11px] text-muted block">Min / Roof Pitch</span>
                 <span className="font-mono font-bold text-ink">
-                  {compliance.spec.minPitchDeg}° / {metrics.pitchDeg}°
+                  {compliance.spec.minPitchDeg} ° / {metrics.pitchDeg} °
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-raised border border-line">

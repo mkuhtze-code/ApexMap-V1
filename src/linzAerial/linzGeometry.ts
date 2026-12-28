@@ -1771,7 +1771,7 @@ export function buildAerialEnvelopeIntent(options: BuildAerialEnvelopeOptions): 
 
   const vintage = extractOutlineVintageSummary(orderedCandidates);
   const warnings: string[] = [
-    `Pitch assumed (${pitchDeg}°) — confirm on site or from architectural plans. Not survey accurate.`
+    `Pitch assumed (${pitchDeg} °) — confirm on site or from architectural plans. Not survey accurate.`
   ];
   if (usingCustomTrace) {
     warnings.push('Manual aerial trace used — verify edge lengths on site.');
@@ -1830,7 +1830,7 @@ export function buildAerialEnvelopeIntent(options: BuildAerialEnvelopeOptions): 
     evidence: [
       {
         page: 1,
-        text: `LINZ Aerial Intake (${usingCustomTrace ? 'Manual Trace' : 'Layer 101290'} · ${totalFootprintM2.toFixed(1)} m² footprint · ${totalPitchedM2.toFixed(1)} m² pitched @ ${pitchDeg}° assumed)`
+        text: `LINZ Aerial Intake (${usingCustomTrace ? 'Manual Trace' : 'Layer 101290'} · ${totalFootprintM2.toFixed(1)} m² footprint · ${totalPitchedM2.toFixed(1)} m² pitched @ ${pitchDeg} ° assumed)`
       }
     ],
     blockers: []

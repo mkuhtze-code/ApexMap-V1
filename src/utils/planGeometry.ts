@@ -170,7 +170,7 @@ export function calculatePolygonMeasurements(
   return {
     areaM2,
     perimeterLm,
-    formattedArea: `${areaM2.toFixed(2)} m²${pitchDegrees > 0 ? ` (${pitchDegrees}° pitch)` : ''}`,
+    formattedArea: `${areaM2.toFixed(2)} m²${pitchDegrees > 0 ? ` (${pitchDegrees} ° pitch)` : ''}`,
     formattedPerimeter: `${perimeterLm.toFixed(2)} lm`,
     isCalibrated: true
   };

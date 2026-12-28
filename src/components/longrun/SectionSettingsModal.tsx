@@ -101,7 +101,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   onChange={(e) => handleChange('coverWidthM', Number(e.target.value))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
                 />
-                <span className="text-[9px] text-slate-500 block">Standard: 0.76m (760mm)</span>
+                <span className="text-[9px] text-slate-500 block">Standard: 0.76 m (760mm)</span>
               </div>
 
               <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
@@ -115,7 +115,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   onChange={(e) => handleChange('maxSheetLengthM', Number(e.target.value))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
                 />
-                <span className="text-[9px] text-slate-500 block">Transport limit: 12.0m</span>
+                <span className="text-[9px] text-slate-500 block">Transport limit: 12.0 m</span>
               </div>
 
               <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
@@ -129,7 +129,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   onChange={(e) => handleChange('eaveOverhangM', Number(e.target.value))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
                 />
-                <span className="text-[9px] text-slate-500 block">NZBC E2: 0.05m (50mm)</span>
+                <span className="text-[9px] text-slate-500 block">NZBC E2: 0.05 m (50mm)</span>
               </div>
 
               <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
@@ -143,7 +143,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   onChange={(e) => handleChange('minOffcutLengthM', Number(e.target.value))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
                 />
-                <span className="text-[9px] text-slate-500 block">Shorter is scrap: 0.60m</span>
+                <span className="text-[9px] text-slate-500 block">Shorter is scrap: 0.60 m</span>
               </div>
             </div>
           </div>
@@ -185,7 +185,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
                 {
                   id: 'allow_similar_pitch' as const,
                   title: 'Allow Similar Pitch (Recommended)',
-                  desc: 'Pairs sections with up to ±3° difference, factoring minor rake trim.'
+                  desc: 'Pairs sections with up to ±3 ° difference, factoring minor rake trim.'
                 },
                 {
                   id: 'maximum_yield' as const,

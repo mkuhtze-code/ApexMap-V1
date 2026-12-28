@@ -235,7 +235,7 @@ export const HeroSpecimenCard: React.FC<Props> = ({
           <div className="min-w-0">
             <div className="text-[10px] text-slate-400">Roof area &amp; pitch</div>
             <div className={`text-sm font-bold text-white mt-0.5 ${BENCH_TEXT.numeric}`}>
-              {sig.areaM2}m² · {sig.pitchDeg}°
+              {sig.areaM2} m² · {sig.pitchDeg} °
             </div>
           </div>
           <Ruler className="w-3.5 h-3.5 text-slate-400 shrink-0" />

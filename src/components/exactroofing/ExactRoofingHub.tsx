@@ -362,12 +362,12 @@ function buildFreshStarterRoofState(defaultPitchDeg = 22.5): SavedRoofState {
     underlapSide: idx % 2 === 0 ? ('left' as const) : ('right' as const),
     name:
       idx === 0
-        ? 'South Slope (14m)'
+        ? 'South Slope (14 m)'
         : idx === 1
-        ? 'East Hip (10m)'
+        ? 'East Hip (10 m)'
         : idx === 2
-        ? 'North Slope (14m)'
-        : 'West Hip (10m)'
+        ? 'North Slope (14 m)'
+        : 'West Hip (10 m)'
   }));
 
   return {
@@ -1320,6 +1320,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     pitchDeg: number,
     gableEdgeIndices?: number[]
   ) => {
+    pushUndoSnapshot();
     setSelectedPreset('custom');
     const verified = normalizeAndVerifyAiRoofOutline(points, pitchDeg);
     let newOutline = { ...verified.outline, id: `roof-ai-${Date.now()}` };
@@ -1366,11 +1367,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setIsFacesDirty(false);
     setPresetPickState(null);
     clearMultiSelections();
-    resetUndoHistory();
     setActiveTab('canvas_plan');
     const repairSuffix =
       verified.repairsApplied.length > 0 ? ` (${verified.repairsApplied.length} CAD snaps)` : '';
-    triggerNotice(`✓ AI loaded ${verified.points.length} corners at ${verified.pitchDeg}°${repairSuffix}`);
+    triggerNotice(`✓ AI loaded ${verified.points.length} corners at ${verified.pitchDeg} °${repairSuffix}`);
   };
 
   // Execute Deterministic & Hybrid AI Patches safely through single authoritative recompute
@@ -1793,7 +1793,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const yOffset = Math.max(0, (levels.length - 1) * -4.2);
     const newLvl = createRoofLevelWithSkeleton(
       nextIdx,
-      `Level ${nextIdx} (${nextZ}m)`,
+      `Level ${nextIdx} (${nextZ} m)`,
       nextZ,
       [
         { x: 0, y: yOffset - 4.5 },
@@ -1806,7 +1806,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const nextLevels = [...levels, newLvl];
     setActiveLevelId(newLvl.id);
     applyLevelsUpdate(nextLevels, planes, configuredDefaultPitchDeg, newLvl.id);
-    triggerNotice(`✓ Added ${newLvl.code} @ Z:${nextZ}m`);
+    triggerNotice(`✓ Added ${newLvl.code} @ Z:${nextZ} m`);
   };
 
   const handleUpdateLevelHeight = (levelId: string, heightM: number) => {
@@ -1830,7 +1830,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       (p.levelId || 'level-1') === levelId ? { ...p, eaveHeightM: clampedZ } : p
     );
     commitRecomputedGeometry({ levels: nextLevels, planes: basePlanes, isFacesDirty });
-    triggerNotice(`✓ Level Z set to ${clampedZ}m`);
+    triggerNotice(`✓ Level Z set to ${clampedZ} m`);
   };
 
   const owningLevelIsFocused = (levelId: string) =>
@@ -1903,7 +1903,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           ? `${parentLvl.name} Wing`
           : isSameLevelBody
           ? `${parentLvl.name} Ring`
-          : `Roof ${nextIdx} (${baseZ}m)`,
+          : `Roof ${nextIdx} (${baseZ} m)`,
         eaveHeightM: baseZ,
         ...(isSameLevelBody ? { parentLevelId: rootLevelId } : {}),
         outline: normalizedNewOutline,
@@ -2188,7 +2188,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       l.id === owningLvl.id ? { ...l, outline: resizedOutline, skeleton: nextSkel } : l
     );
     applyLevelsUpdate(nextLevels, planes);
-    triggerNotice(`✓ Wall / eave length set to ${clampedLen}m`);
+    triggerNotice(`✓ Wall / eave length set to ${clampedLen} m`);
   };
 
   // Direct Edge / Plane Eave Height Z Pin or Clear (`heightM: null` restores pitch-driven rule)
@@ -2219,10 +2219,10 @@ export const ExactRoofingHub: React.FC<Props> = ({
       triggerNotice('✓ Eave height pin cleared — facets, flashings & 3D updated');
     } else if (recomputed.eaveHeightConflicts.length > 0) {
       triggerNotice(
-        `⚠ Eave Z pinned to ${clampedZ}m · ${recomputed.eaveHeightConflicts[0].message}`
+        `⚠ Eave Z pinned to ${clampedZ} m · ${recomputed.eaveHeightConflicts[0].message}`
       );
     } else {
-      triggerNotice(`✓ Eave Z pinned to ${clampedZ}m`);
+      triggerNotice(`✓ Eave Z pinned to ${clampedZ} m`);
     }
   };
 
@@ -2274,8 +2274,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
     });
     triggerNotice(
       recomputed.eaveHeightConflicts.length > 0
-        ? `⚠ Pinned Z=${clampedZ}m on face eaves · ${recomputed.eaveHeightConflicts[0].message}`
-        : `✓ Pinned Z=${clampedZ}m to eaves on this face`
+        ? `⚠ Pinned Z=${clampedZ} m on face eaves · ${recomputed.eaveHeightConflicts[0].message}`
+        : `✓ Pinned Z=${clampedZ} m to eaves on this face`
     );
   };
 
@@ -2303,7 +2303,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       resetUnpinnedToLevelDefault: true,
       isFacesDirty
     });
-    triggerNotice(`✓ Applied base Z=${clampedZ}m to all eaves on ${targetLvl.code}`);
+    triggerNotice(`✓ Applied base Z=${clampedZ} m to all eaves on ${targetLvl.code}`);
   };
 
   // Non-destructive Wall & Eave Width (Setback) Update — routes through single recompute for wallPlan & 3D sync
@@ -2325,7 +2325,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       skipLayout: true
     });
     if (updates.eaveSetbackM !== undefined) {
-      triggerNotice(`✓ Eave setback set to ${updates.eaveSetbackM.toFixed(2)}m`);
+      triggerNotice(`✓ Eave setback set to ${updates.eaveSetbackM.toFixed(2)} m`);
     } else if (updates.hasWall !== undefined) {
       triggerNotice(updates.hasWall ? '✓ Wall enabled below roof' : '✓ Wall removed on edge');
     }
@@ -2473,12 +2473,12 @@ export const ExactRoofingHub: React.FC<Props> = ({
     if (cleanLen !== undefined) {
       const mm = Math.round(cleanLen * 1000);
       triggerNotice(
-        `✓ ${targetPlane ? `Area ${targetPlane.code}` : 'Face'} sheet order set to ${mm}mm (BOM updated, geometry unchanged)`
+        `✓ ${targetPlane ? `Area ${targetPlane.code}` : 'Face'} sheet order set to ${mm} mm (BOM updated, geometry unchanged)`
       );
     } else if (targetPlane) {
       const modeledMm = Math.round((targetPlane.slopeLength || 0) * 1000);
       triggerNotice(
-        `✓ Reset Area ${targetPlane.code} sheet length to modeled run (${modeledMm}mm)`
+        `✓ Reset Area ${targetPlane.code} sheet length to modeled run (${modeledMm} mm)`
       );
     }
   };
@@ -2697,7 +2697,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     const nextBreaks = [...pitchBreaks.filter((x) => x.planeId !== pb.planeId), pb];
     setPitchBreaks(nextBreaks);
     commitRecomputedGeometry({ levels, planes, pitchBreaks: nextBreaks, isFacesDirty });
-    triggerNotice(`✓ Pitch break added (${pb.lowerPitchDeg}° apron)`);
+    triggerNotice(`✓ Pitch break added (${pb.lowerPitchDeg} ° apron)`);
   };
 
   const handleUpdatePitchBreak = (pb: PitchBreakLine) => {
@@ -2747,7 +2747,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     resetUndoHistory();
     triggerNotice(
       key === 'two_storey_split'
-        ? '✓ Loaded 2-Storey Split Roof (2.7m & 5.4m Z)'
+        ? '✓ Loaded 2-Storey Split Roof (2.7 m & 5.4 m Z)'
         : key === 'cascading_terrace'
         ? '✓ Loaded 3-Tier Cascading Terraced Roof'
         : `✓ Loaded ${key.replace(/_/g, ' ')}`
@@ -3170,7 +3170,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           const firstConflict =
             recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
           triggerNotice(
-            `✓ Imported & built takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m²${
+            `✓ Imported & built takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)} m²${
               mappedAssets.length > 0 ? ` · ${mappedAssets.length} openings` : ''
             }${options?.driveFileId ? ' · Saved to Drive' : ''}${
               firstConflict ? ` · ⚠ ${firstConflict}` : ''
@@ -3223,7 +3223,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
       ? `⚠ Best-effort partial import (${imported.importWarnings?.[0] ?? 'verify outline & scale'}) · `
       : '✓ Imported Plan Triage envelope ';
     triggerNotice(
-      `${partialPrefix}(${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch${openingSuffix})${
+      `${partialPrefix}(${imported.level.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg} ° pitch${openingSuffix})${
         options?.driveFileId ? ' · Saved to Drive' : ''
       }`
     );
@@ -3306,7 +3306,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           actorId: supabaseUser?.id || profile?.id,
           actorName: profile?.full_name || activeMemberName,
           type: 'aerial_measure_seeded',
-          title: `LINZ Aerial roof seeded (${intent.aerialProvenance?.footprintAreaM2 ?? 0} m² footprint, ${imported.defaultPitchDeg}° assumed pitch)`,
+          title: `LINZ Aerial roof seeded (${intent.aerialProvenance?.footprintAreaM2 ?? 0} m² footprint, ${imported.defaultPitchDeg} ° assumed pitch)`,
           relatedFileId: options?.driveSnapshotFileId ?? options?.driveGeoJsonFileId ?? null,
           details: {
             outline_ids: intent.aerialProvenance?.selectedOutlineIds ?? [],
@@ -3483,7 +3483,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           const firstConflict =
             recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
           triggerNotice(
-            `✓ LINZ Aerial takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² (${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
+            `✓ LINZ Aerial takeoff: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)} m² (${imported.defaultPitchDeg} ° pitch assumed — confirm on site)${
               options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
             }${firstConflict ? ` · ⚠ ${firstConflict}` : ''}`
           );
@@ -3529,7 +3529,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     setActiveTab('canvas_plan');
     const bodySuffix = nextLevels.length > 1 ? `, ${nextLevels.length} structures` : '';
     triggerNotice(
-      `✓ Seeded LINZ Aerial envelope (${primaryLvl.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg}° pitch assumed — confirm on site)${
+      `✓ Seeded LINZ Aerial envelope (${primaryLvl.outline.points.length} corners${bodySuffix}, ${imported.defaultPitchDeg} ° pitch assumed — confirm on site)${
         options?.driveSnapshotFileId ? ' · Snapshot saved to Drive' : ''
       }`
     );
@@ -3685,7 +3685,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     });
 
     applyLevelsUpdate(resetLevels, [], pitch, activeLevelId);
-    triggerNotice(`✓ Reset roof lines to ${typology.replace(/_/g, ' ')} seed (${pitch}° assumed)`);
+    triggerNotice(`✓ Reset roof lines to ${typology.replace(/_/g, ' ')} seed (${pitch} ° assumed)`);
   };
 
   const renderAerialSeedStatusBar = () => {
@@ -3711,7 +3711,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           </span>
           <span className="text-muted">·</span>
           <span className="font-mono tabular-nums text-ink whitespace-nowrap">
-            {footprintM2.toFixed(1)} m² footprint vs {modeledSlopedM2.toFixed(1)} m² pitched ({pitch}° assumed)
+            {footprintM2.toFixed(1)} m² footprint vs {modeledSlopedM2.toFixed(1)} m² pitched ({pitch} ° assumed)
           </span>
           <span className="text-muted">·</span>
           <span className="text-muted">
@@ -4127,8 +4127,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
     triggerNotice(
       firstConflict
-        ? `⚠ Applied ${pitchDeg}° pitch to ${planeIds.length} faces · ${firstConflict}`
-        : `✓ Applied ${pitchDeg}° pitch to ${planeIds.length} faces`
+        ? `⚠ Applied ${pitchDeg} ° pitch to ${planeIds.length} faces · ${firstConflict}`
+        : `✓ Applied ${pitchDeg} ° pitch to ${planeIds.length} faces`
     );
   };
 
@@ -4153,7 +4153,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     commitRecomputedGeometry({ levels, planes: pipeRes.planes, isFacesDirty });
     triggerNotice(
       lenM !== undefined
-        ? `✓ Ordered sheet length set to ${Math.round(lenM * 1000)}mm on ${planeIds.length} faces`
+        ? `✓ Ordered sheet length set to ${Math.round(lenM * 1000)} mm on ${planeIds.length} faces`
         : `✓ Reset ordered sheet length to modeled run on ${planeIds.length} faces`
     );
   };
@@ -4189,8 +4189,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       clampedZ === null
         ? `✓ Cleared eave pins on ${planeIds.length} faces`
         : recomputed.eaveHeightConflicts.length > 0
-        ? `⚠ Pinned Z=${clampedZ}m on ${planeIds.length} faces · ${recomputed.eaveHeightConflicts[0].message}`
-        : `✓ Pinned Eave Z = ${clampedZ}m across ${planeIds.length} faces`
+        ? `⚠ Pinned Z=${clampedZ} m on ${planeIds.length} faces · ${recomputed.eaveHeightConflicts[0].message}`
+        : `✓ Pinned Eave Z = ${clampedZ} m across ${planeIds.length} faces`
     );
   };
 
@@ -4245,7 +4245,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     });
     triggerNotice(
       updates.eaveSetbackM !== undefined
-        ? `✓ Set ${updates.eaveSetbackM.toFixed(2)}m eave setback on ${edgeIds.length} edges`
+        ? `✓ Set ${updates.eaveSetbackM.toFixed(2)} m eave setback on ${edgeIds.length} edges`
         : `✓ Updated wall toggle on ${edgeIds.length} edges`
     );
   };
@@ -4276,8 +4276,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       clampedZ === null
         ? `✓ Cleared eave pins on ${edgeIds.length} edges`
         : recomputed.eaveHeightConflicts.length > 0
-        ? `⚠ Pinned Edge Z=${clampedZ}m on ${edgeIds.length} edges · ${recomputed.eaveHeightConflicts[0].message}`
-        : `✓ Pinned Edge Z = ${clampedZ}m across ${edgeIds.length} edges`
+        ? `⚠ Pinned Edge Z=${clampedZ} m on ${edgeIds.length} edges · ${recomputed.eaveHeightConflicts[0].message}`
+        : `✓ Pinned Edge Z = ${clampedZ} m across ${edgeIds.length} edges`
     );
   };
 
@@ -4506,8 +4506,8 @@ export const ExactRoofingHub: React.FC<Props> = ({
       recomputed.eaveHeightConflicts[0]?.message || recomputed.pitchConflicts[0]?.message;
     triggerNotice(
       firstConflict
-        ? `⚠ ${upserted.plane.name} · ${options.pitchDeg}° @ Z:${clampedZ}m · ${firstConflict}`
-        : `✓ ${upserted.plane.name} · ${options.pitchDeg}° @ Z:${clampedZ}m`
+        ? `⚠ ${upserted.plane.name} · ${options.pitchDeg} ° @ Z:${clampedZ} m · ${firstConflict}`
+        : `✓ ${upserted.plane.name} · ${options.pitchDeg} ° @ Z:${clampedZ} m`
     );
   };
 
@@ -4544,7 +4544,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         triggerNotice(res.areaSanity.warning);
       } else {
         triggerNotice(
-          `✓ ${res.layout.parents.length} sheets · ${res.layout.totalOrderedMetres.toFixed(1)}m ordered (${res.layout.totalOffcutsReused} offcuts saved ${res.layout.savedMetres}m)`
+          `✓ ${res.layout.parents.length} sheets · ${res.layout.totalOrderedMetres.toFixed(1)} m ordered (${res.layout.totalOffcutsReused} offcuts saved ${res.layout.savedMetres} m)`
         );
       }
     } catch (err) {
@@ -5246,9 +5246,9 @@ export const ExactRoofingHub: React.FC<Props> = ({
         0
       );
       triggerNotice(
-        `✓ Takeoff complete: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)}m² · ${(
+        `✓ Takeoff complete: ${recomputed.planes.length} faces · ${truthfulAreaM2.toFixed(1)} m² · ${(
           res.layout?.totalOrderedMetres || 0
-        ).toFixed(1)}m sheets · ${flashingSticksCount} flashing sticks`
+        ).toFixed(1)} m sheets · ${flashingSticksCount} flashing sticks`
       );
     } catch (err) {
       triggerNotice(err instanceof Error ? err.message : 'Unable to run takeoff playbook');
@@ -6234,6 +6234,20 @@ export const ExactRoofingHub: React.FC<Props> = ({
         </button>
       )}
 
+      {!measureLocked && lifecycleStage !== 'installing' && (
+        <button
+          type="button"
+          onClick={() => {
+            setIsTemplateDropdownOpen(false);
+            setIsAiCopilotOpen(true);
+          }}
+          className="w-full text-left px-2.5 py-2 min-h-11 rounded-xl text-xs font-bold flex items-center gap-2 text-cobalt hover:bg-cobalt-tint transition-colors cursor-pointer"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-cobalt" />
+          <span>AI Copilot &amp; NZBC Audit</span>
+        </button>
+      )}
+
       {!isReadOnlyGeometry && canUndo && (
         <button
           type="button"
@@ -6259,7 +6273,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
             Roof Presets
           </div>
           {[
-            { key: 'rectangle_14x10' as const, label: '14m × 10m Hip & Ridge' },
+            { key: 'rectangle_14x10' as const, label: '14 m × 10m Hip & Ridge' },
             { key: 'l_shape_standard' as const, label: 'L-Shape Valley & Hips' },
             { key: 'straight_gable' as const, label: 'Classic Duo-Pitch Gable' },
             { key: 't_shape' as const, label: 'T-Shape Villa' },
@@ -7022,7 +7036,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     if (!isMobile) setIsInspectorOpen(true);
                   }
                 }}
-                className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                className="inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
               >
                 {measureGuide.action}
               </button>
@@ -7535,7 +7549,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                             setIsMobileToolsOpen(false);
                             setIsFlashingRulesModalOpen(true);
                           }}
-                          className="min-h-[36px] px-2 text-[11px] font-bold text-cobalt hover:text-cobalt cursor-pointer"
+                          className="min-h-[44px] md:min-h-[36px] px-2 text-[11px] font-bold text-cobalt hover:text-cobalt cursor-pointer"
                         >
                           Edit Rules
                         </button>
@@ -8093,6 +8107,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           planes={planes}
           layout={layoutResult}
           onApplyGeneratedRoof={handleApplyAiRoof}
+          onUndoAppliedRoof={handleUndo}
           projectTitle={project?.title || 'Profiled Metal Roof'}
         />
 
@@ -8306,7 +8321,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
     totalMultiSelectCount > 0
       ? `${totalMultiSelectCount} selected`
       : selectedPlane
-      ? `Area ${selectedPlane.code} (${selectedPlane.pitchDeg}°)`
+      ? `Area ${selectedPlane.code} (${selectedPlane.pitchDeg} °)`
       : selectedWallFacetObj
       ? `Wall ${selectedWallFacetObj.code}`
       : selectedAsset
@@ -8647,6 +8662,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           setIsOrderModalOpen(true);
         }}
         onOpenAssistant={() => setIsAiDrawerOpen(true)}
+        onOpenCopilot={() => setIsAiCopilotOpen(true)}
         onBuildWalls={handleBuildWallFaces}
         onBuildFaces={handleBuildFacesFromClassification}
         onRunTakeoff={handleRunTakeoffPlaybook}
@@ -9066,6 +9082,17 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
           {/* Zone 3: 1 Clear Primary CTA Per Mode + Quiet Utilities */}
           <div className="flex items-center gap-1.5">
+            {!measureLocked && lifecycleStage !== 'installing' && (
+              <button
+                type="button"
+                onClick={() => setIsAiCopilotOpen(true)}
+                aria-label="Open AI Copilot"
+                title="AI Copilot & NZBC Audit"
+                className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 px-2 rounded-lg border border-line bg-surface hover:bg-raised text-cobalt flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </button>
+            )}
             {lifecycleStage === 'quoting' && (
               <button
                 onClick={() => {
@@ -9518,7 +9545,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 {isPresetsExpanded && (
                   <div className="mt-1 space-y-0.5">
                     {[
-                      { key: 'rectangle_14x10' as const, label: '14m × 10m Hip & Ridge' },
+                      { key: 'rectangle_14x10' as const, label: '14 m × 10m Hip & Ridge' },
                       { key: 'l_shape_standard' as const, label: 'L-Shape Valley & Hips' },
                       { key: 'straight_gable' as const, label: 'Classic Duo-Pitch Gable' },
                       { key: 't_shape' as const, label: 'T-Shape Villa' },
@@ -9588,7 +9615,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                     if (!isMobile) setIsInspectorOpen(true);
                   }
                 }}
-                className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                className="inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
               >
                 {measureGuide.action}
               </button>
@@ -9708,7 +9735,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                       ? '2-Storey Split Roof'
                       : selectedPreset === 'cascading_terrace'
                       ? 'Cascading Terraced Roof'
-                      : '14m × 10m Hip & Valley')
+                      : '14 m × 10m Hip & Valley')
                   }
                   siteAddress={project?.siteAddress}
                   roofProfileLabel={project?.profile}

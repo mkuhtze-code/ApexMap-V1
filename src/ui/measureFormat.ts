@@ -51,7 +51,7 @@ export function formatAreaM2(value: number | string | null | undefined): string 
 /** Angle or pitch in degrees, always one decimal: 22.5°. */
 export function formatAngleDeg(value: number | string | null | undefined): string {
   const n = finite(value);
-  return n === null ? '—' : `${n.toFixed(1)}°`;
+  return n === null ? '—' : `${n.toFixed(1)} °`;
 }
 
 /** Pitch given as a ratio (rise / run), shown as degrees. Display only. */

@@ -72,7 +72,7 @@ export const SectionEditModal: React.FC<Props> = ({
               <span>{section.pairingSummary}</span>
             </div>
             <div className="text-[10px] text-slate-400 mt-1">
-              Nominal Run: <strong className="text-white">{section.nominalLengthM}m</strong> · Width: <strong className="text-white">{section.widthM}m</strong> · {section.sheetCount} sheets
+              Nominal Run: <strong className="text-white">{section.nominalLengthM} m</strong> · Width: <strong className="text-white">{section.widthM} m</strong> · {section.sheetCount} sheets
             </div>
           </div>
 
@@ -80,7 +80,7 @@ export const SectionEditModal: React.FC<Props> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Roof Pitch: <span className="text-white font-mono text-sm">{pitch}°</span>
+                Roof Pitch: <span className="text-white font-mono text-sm">{pitch} °</span>
               </label>
               <span className="text-[10px] text-slate-400">Fall: 1:{Math.round(1 / Math.tan((pitch * Math.PI) / 180))}</span>
             </div>
@@ -97,7 +97,7 @@ export const SectionEditModal: React.FC<Props> = ({
                       : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60'
                   }`}
                 >
-                  {deg}°
+                  {deg} °
                 </button>
               ))}
             </div>
@@ -172,7 +172,7 @@ export const SectionEditModal: React.FC<Props> = ({
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
               className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-blue-500 text-xs"
-              placeholder="e.g. Main Run 6.0m, East Hip"
+              placeholder="e.g. Main Run 6.0 m, East Hip"
             />
           </div>
         </div>

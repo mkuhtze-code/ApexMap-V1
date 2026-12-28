@@ -301,10 +301,10 @@ export const JobPickerPopover: React.FC<Props> = ({
                           </span>
                         )}
                         <span className="text-slate-100 font-semibold">
-                          {stats.totalAreaM2}m²
+                          {stats.totalAreaM2} m²
                         </span>
                         <span className={`${BENCH_TEXT.muted} w-8 sm:w-7 text-right`}>
-                          {stats.pitchDeg}°
+                          {stats.pitchDeg} °
                         </span>
                         {isCurrent && (
                           <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />

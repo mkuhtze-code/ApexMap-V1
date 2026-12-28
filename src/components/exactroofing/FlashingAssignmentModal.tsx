@@ -15,6 +15,7 @@ import {
 } from '../../utils/exactRoofingFlashingBridge';
 import { computeFlashingPieceBreakdown } from '../../utils/exactRoofingEngine';
 import { loadFlashingRuleSet, recommendFlashingForRoofLine } from '../../utils/flashingRules';
+import { Button, IconButton } from '../../ui/primitives';
 import { Check, Pencil, PenTool, Search, Sparkles, Trash2, X } from 'lucide-react';
 
 interface Props {
@@ -34,6 +35,8 @@ interface Props {
     onGoWorkshop?: (profileId?: string | null) => void;
   };
 }
+
+const PHONE_TARGET = 'min-h-11 min-w-11';
 
 export const FlashingAssignmentModal: React.FC<Props> = ({
   isOpen,
@@ -192,56 +195,61 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[75] bg-ink/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-3xl bg-[#0b101d] border border-slate-800 text-white rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Assign flashing to ${line.label}`}
+        className="w-full sm:max-w-3xl bg-surface border border-line text-ink rounded-t-3xl sm:rounded-3xl shadow-xl flex flex-col max-h-[92dvh] overflow-hidden max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/70 flex items-start justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-line bg-surface flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-cobalt">
               {kindDisplay}
             </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-white truncate">
+            <h3 className="text-base sm:text-lg font-extrabold text-ink truncate">
               {line.label}
             </h3>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted font-mono tabular-nums">
               <span>Plan: {line.planLengthM.toFixed(2)} m</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-emerald-400 font-bold">
+              <span className="text-muted">·</span>
+              <span className="text-success font-bold">
                 True Slope Run: {line.trueSlopeLengthM.toFixed(2)} m
               </span>
               {line.pitchesDeg.length > 0 && (
                 <>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-muted">·</span>
                   <span>
-                    Pitch: {line.pitchesDeg.map((p) => `${p}°`).join(' / ')}
+                    Pitch: {line.pitchesDeg.map((p) => `${p} °`).join(' / ')}
                   </span>
                 </>
               )}
               {line.lapAllowanceM > 0 && (
                 <>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-muted">·</span>
                   <span>Lap Allow: +{line.lapAllowanceM.toFixed(2)} m</span>
                 </>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <div
-              className="hidden sm:flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-bold"
+              className="hidden sm:flex items-center p-0.5 rounded-lg bg-paper border border-line text-[11px] font-bold"
               role="navigation"
               aria-label="Flashing Suite Flow"
             >
-              <span className="px-2.5 py-1 rounded-md bg-sky-600 text-white">Assign</span>
+              <span className="px-3 min-h-9 inline-flex items-center rounded-md bg-cobalt-tint text-cobalt">
+                Assign
+              </span>
               <button
                 type="button"
                 onClick={() => onOpenDrawingSuite(line, selectedProfile?.id || null)}
-                className="px-2.5 py-1 rounded-md text-slate-300 hover:text-white cursor-pointer"
+                className="px-3 min-h-11 md:min-h-9 inline-flex items-center rounded-md text-ink-2 hover:text-ink hover:bg-raised cursor-pointer"
               >
                 Design
               </button>
@@ -252,36 +260,36 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                     onClose();
                     suiteNav.onGoWorkshop?.(selectedProfile?.id || null);
                   }}
-                  className="px-2.5 py-1 rounded-md text-slate-300 hover:text-white cursor-pointer"
+                  className="px-3 min-h-11 md:min-h-9 inline-flex items-center rounded-md text-ink-2 hover:text-ink hover:bg-raised cursor-pointer"
                 >
                   Workshop
                 </button>
               )}
             </div>
-            <button
+            <IconButton
               onClick={onClose}
-              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer shrink-0"
-              aria-label="Close Flashing Modal"
+              label="Close Flashing Modal"
+              className="min-h-11 min-w-11"
             >
               <X className="w-4 h-4" />
-            </button>
+            </IconButton>
           </div>
         </div>
 
         {/* Mobile Assign -> Design -> Workshop switcher */}
-        <div className="sm:hidden px-4 py-2 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between gap-2">
+        <div className="sm:hidden px-4 py-2 border-b border-line bg-paper flex items-center justify-between gap-2">
           <div
-            className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-bold w-full"
+            className="flex items-center p-0.5 rounded-lg bg-surface border border-line text-xs font-bold w-full"
             role="navigation"
             aria-label="Flashing Suite Flow"
           >
-            <span className="flex-1 text-center py-2 rounded-md bg-sky-600 text-white">
+            <span className="flex-1 min-h-11 inline-flex items-center justify-center text-center rounded-md bg-cobalt-tint text-cobalt">
               Assign
             </span>
             <button
               type="button"
               onClick={() => onOpenDrawingSuite(line, selectedProfile?.id || null)}
-              className="flex-1 text-center py-2 rounded-md text-slate-300 hover:text-white cursor-pointer"
+              className="flex-1 min-h-11 inline-flex items-center justify-center text-center rounded-md text-ink-2 hover:text-ink cursor-pointer"
             >
               Design
             </button>
@@ -292,7 +300,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                   onClose();
                   suiteNav.onGoWorkshop?.(selectedProfile?.id || null);
                 }}
-                className="flex-1 text-center py-2 rounded-md text-slate-300 hover:text-white cursor-pointer"
+                className="flex-1 min-h-11 inline-flex items-center justify-center text-center rounded-md text-ink-2 hover:text-ink cursor-pointer"
               >
                 Workshop
               </button>
@@ -300,68 +308,96 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
           </div>
         </div>
 
+        {/* Purpose line */}
+        <div
+          data-testid="flashing-assignment-purpose"
+          className="px-4 sm:px-5 py-2 border-b border-line bg-paper text-[11px] leading-snug text-ink-2"
+        >
+          <span className="font-semibold text-ink">Flashing assignment.</span> Picks the flashing
+          profile for one roof line. Next: choose a profile, check the cut length, then assign it.
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {recommendation?.profile && (
-            <div className="p-3.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-success-tint border border-success/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 text-[11px] font-bold text-emerald-300">
+                <div className="flex items-center gap-2 text-[11px] font-bold text-success">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     Recommended ({recommendation.confidence === 'high' ? 'High Match' : recommendation.confidence === 'medium' ? 'Good Match' : 'Fallback'}): {recommendation.profile.name}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {recommendation.reason} · Cut {recommendation.stickPlan.quantity} × {recommendation.stickPlan.pieceLengthLm}m ({recommendation.stickPlan.totalLinearMetres} lm)
+                <p className="text-[11px] text-ink-2 leading-relaxed">
+                  {recommendation.reason} · Cut {recommendation.stickPlan.quantity} × {recommendation.stickPlan.pieceLengthLm} m ({recommendation.stickPlan.totalLinearMetres} lm)
                 </p>
               </div>
               {selectedProfile?.id !== recommendation.profile.id && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={handleApplyRecommendation}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer shrink-0"
+                  className="shrink-0"
                 >
                   Use Recommended
-                </button>
+                </Button>
               )}
             </div>
           )}
 
           {/* Primary CTA: Launch Flashing Drawing Suite */}
-          <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl bg-cobalt-tint border border-line-strong flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <div className="text-xs font-extrabold text-white">
+              <div className="text-xs font-extrabold text-ink">
                 Need a custom bend profile for {line.label}?
               </div>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-[11px] text-ink-2">
                 Sketch legs &amp; hems in the Flashing Drawing Suite and assign directly back to this roof line.
               </p>
             </div>
-            <button
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
               onClick={() => onOpenDrawingSuite(line, null)}
-              className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer shrink-0"
+              className="shrink-0"
             >
               <PenTool className="w-3.5 h-3.5" />
               <span>Draw New Flashing</span>
-            </button>
+            </Button>
           </div>
 
           {/* Search Library Profiles */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <label
+              htmlFor="flashing-assignment-search"
+              className="text-[11px] font-bold uppercase tracking-wider text-muted"
+            >
               Select From Flashing Library ({sortedProfiles.length})
-            </div>
-            <div className="relative w-48 sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+            </label>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="flashing-assignment-search"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search barge, ridge, valley..."
-                className="w-full bg-slate-900 border border-slate-800 focus:border-sky-500 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none"
+                className="w-full min-h-11 bg-surface border border-line-strong focus:border-cobalt focus:ring-2 focus:ring-cobalt/30 rounded-lg pl-9 pr-3 py-2 text-base sm:text-xs text-ink placeholder:text-muted outline-none"
               />
             </div>
           </div>
+
+          {/* Empty / failed library state */}
+          {sortedProfiles.length === 0 && (
+            <div className="rounded-xl border border-warning/30 bg-warning-tint p-3 text-xs text-ink-2">
+              <span className="font-semibold text-warning">No flashing profiles match.</span>{' '}
+              {searchQuery.trim()
+                ? 'Clear the search, or draw a new flashing for this line.'
+                : 'The library is empty. Draw a new flashing for this line, then it will appear here.'}
+            </div>
+          )}
 
           {/* Profiles Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -381,8 +417,8 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                   onClick={() => setSelectedProfileId(profile.id)}
                   className={`rounded-2xl border p-2.5 transition-all cursor-pointer flex flex-col gap-2 ${
                     isSelected
-                      ? 'bg-slate-900 border-emerald-500 shadow-lg'
-                      : 'bg-slate-900/60 border-slate-800 hover:border-slate-600'
+                      ? 'bg-cobalt-tint border-cobalt shadow-none'
+                      : 'bg-surface border-line hover:border-line-strong'
                   }`}
                 >
                   <div className="bg-white rounded-xl overflow-hidden">
@@ -391,23 +427,23 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
                   <div className="space-y-1 flex-1">
                     <div className="flex items-start justify-between gap-1.5">
-                      <div className="text-xs font-extrabold text-white leading-snug line-clamp-2">
+                      <div className="text-xs font-extrabold text-ink leading-snug line-clamp-2">
                         {profile.name}
                       </div>
                       {isSelected && (
-                        <span className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-md bg-cobalt text-white flex items-center justify-center shrink-0">
                           <Check className="w-3 h-3" />
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                      {blankMm}mm blank · {Math.max(0, (profile.segments?.length || 1) - 1)} bends
+                    <div className="text-[11px] font-mono text-muted tabular-nums">
+                      {blankMm} mm blank · {Math.max(0, (profile.segments?.length || 1) - 1)} bends
                       {isCategoryMatch ? ' · Match' : ''}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-                    <span className="text-[11px] text-slate-500 truncate">
+                  <div className="flex items-center justify-between gap-1 pt-1 border-t border-line">
+                    <span className="text-[11px] text-muted truncate">
                       {profile.segments.length} legs · {profile.category || 'Custom'}
                     </span>
                     <button
@@ -416,7 +452,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                         e.stopPropagation();
                         onOpenDrawingSuite(line, profile.id);
                       }}
-                      className="text-[11px] font-bold text-sky-400 hover:text-sky-300 flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-800 cursor-pointer shrink-0"
+                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 inline-flex items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-bold text-cobalt hover:bg-cobalt-tint cursor-pointer shrink-0`}
                       title="Customize this profile in Flashing Drawing Suite"
                     >
                       <Pencil className="w-3 h-3" />
@@ -430,21 +466,21 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
           {/* Stick Breakdown & Fabrication Spec */}
           {selectedProfile && (
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div className="bg-paper border border-line rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-white">
+                <div className="text-xs font-extrabold text-ink">
                   Order Cut Spec · {selectedProfile.name}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400">Auto-split max stick:</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-muted">Auto-split max stick:</span>
                   {[3.0, 4.0, 6.0].map((maxLen) => (
                     <button
                       key={maxLen}
                       type="button"
                       onClick={() => handleRecalcForStickCap(maxLen)}
-                      className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-sky-300 cursor-pointer"
+                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 px-2 rounded-lg bg-surface border border-line hover:bg-raised text-[11px] font-mono font-bold text-cobalt cursor-pointer`}
                     >
-                      {maxLen.toFixed(0)}m
+                      {maxLen.toFixed(0)} m
                     </button>
                   ))}
                 </div>
@@ -452,68 +488,84 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                  <label
+                    htmlFor="flashing-stick-length"
+                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                  >
                     Stick Length (m)
                   </label>
                   <input
+                    id="flashing-stick-length"
                     type="number"
                     min="0.5"
                     max="8.0"
                     step="0.05"
                     value={stickLengthM}
                     onChange={(e) => setStickLengthM(Math.max(0.2, Number(e.target.value)))}
-                    className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white outline-none tabular-nums"
+                    className="w-full min-h-11 bg-surface border border-line-strong focus:border-cobalt focus:ring-2 focus:ring-cobalt/30 rounded-lg px-3 py-2 text-base sm:text-sm font-mono font-bold text-ink outline-none tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                  <label
+                    htmlFor="flashing-quantity"
+                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                  >
                     Quantity (pcs)
                   </label>
                   <input
+                    id="flashing-quantity"
                     type="number"
                     min="1"
                     max="200"
                     step="1"
                     value={quantity}
                     onChange={(e) => setQuantity(Math.max(1, Math.round(Number(e.target.value))))}
-                    className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white outline-none tabular-nums"
+                    className="w-full min-h-11 bg-surface border border-line-strong focus:border-cobalt focus:ring-2 focus:ring-cobalt/30 rounded-lg px-3 py-2 text-base sm:text-sm font-mono font-bold text-ink outline-none tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                  <label
+                    htmlFor="flashing-colour"
+                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                  >
                     Colour Finish
                   </label>
                   <input
+                    id="flashing-colour"
                     type="text"
                     value={colorName}
                     onChange={(e) => setColorName(e.target.value)}
                     placeholder="e.g. FlaxPod"
-                    className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2 text-sm font-semibold text-white outline-none"
+                    className="w-full min-h-11 bg-surface border border-line-strong focus:border-cobalt focus:ring-2 focus:ring-cobalt/30 rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-ink outline-none"
                   />
                 </div>
 
-                <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex flex-col justify-center">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">
+                <div className="min-h-11 bg-surface border border-line rounded-lg px-3 py-2 flex flex-col justify-center">
+                  <span className="text-[11px] font-bold uppercase text-muted">
                     Total Order Run
                   </span>
-                  <span className="text-sm font-mono font-extrabold text-emerald-400 tabular-nums">
+                  <span className="text-sm font-mono font-extrabold text-success tabular-nums">
                     {totalLinearMetres.toFixed(2)} lm
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                <label
+                  htmlFor="flashing-notes"
+                  className="text-[11px] font-bold uppercase text-muted block mb-1"
+                >
                   End Mitres &amp; Fabrication Notes
                 </label>
                 <input
+                  id="flashing-notes"
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. 45° Apex Mitre, Eaves Stop-End..."
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none"
+                  className="w-full min-h-11 bg-surface border border-line-strong focus:border-cobalt focus:ring-2 focus:ring-cobalt/30 rounded-lg px-3 py-2 text-base sm:text-xs text-ink placeholder:text-muted outline-none"
                 />
               </div>
             </div>
@@ -521,40 +573,38 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/90 flex items-center justify-between gap-2 pb-[calc(0.9rem+env(safe-area-inset-bottom))]">
+        <div className="px-4 sm:px-5 py-3 border-t border-line bg-surface flex flex-wrap items-center justify-between gap-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           {existingAssignment && onRemoveAssignment ? (
-            <button
+            <Button
               type="button"
+              variant="danger"
+              size="sm"
               onClick={() => {
                 onRemoveAssignment(line.lineId);
                 onClose();
               }}
-              className="px-3.5 py-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-700/50 text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Unassign</span>
-            </button>
+            </Button>
           ) : (
-            <div />
+            <div className="hidden sm:block" />
           )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
-            >
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               disabled={!selectedProfile}
               onClick={handleConfirm}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Assign Flashing to {line.label}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>

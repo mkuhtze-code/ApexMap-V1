@@ -32,7 +32,7 @@ export function getColorsteelSwatch(colorName?: string): { hex: string; label: s
 
 export function formatCompactMoney(val: number): string {
   if (!val || val <= 0) return '—';
-  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}m`;
+  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)} m`;
   if (val >= 10_000) return `$${Math.round(val / 1000)}k`;
   if (val >= 1_000) return `$${(val / 1000).toFixed(1)}k`;
   return formatNZD(val);
@@ -357,7 +357,7 @@ export const JobEntity: React.FC<JobEntityProps> = ({
           </div>
         </div>
         <div className="truncate font-mono text-xs tabular-nums text-muted">
-          {signal.areaM2}m² · {signal.pitchDeg}° · {signal.projectNumber}
+          {signal.areaM2} m² · {signal.pitchDeg} ° · {signal.projectNumber}
           {scheduleOverlay && signal.rollFormDueAt
             ? ` · Roll-form ${signal.rollFormDueAt.slice(5)}`
             : ''}
@@ -468,7 +468,7 @@ export const LeadEntity: React.FC<LeadEntityProps> = ({
           }`}
         >
           {leadSignal.stageLabel}
-          {areaM2 ? ` · ${areaM2}m²` : ''}
+          {areaM2 ? ` · ${areaM2} m²` : ''}
           {leadSignal.isOverdue ? ` · ${leadSignal.daysOverdue}d late` : ` · ${leadSignal.followUpLabel}`}
         </span>
         <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-semibold text-cobalt">

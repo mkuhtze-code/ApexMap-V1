@@ -84,7 +84,7 @@ export const ArchitecturalSvgDiagram: React.FC<Props> = ({
         />
 
         <text x="172" y="28" fontSize="9" fill="#0284c7" fontWeight="700" fontFamily="JetBrains Mono">
-          {isDouble ? 'Double Angle Seam' : 'Archtech Angle Seam (90° Fold)'}
+          {isDouble ? 'Double Angle Seam' : 'Archtech Angle Seam (90 ° Fold)'}
         </text>
         <text x="55" y="58" fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono">
           Facade / Wall Pan

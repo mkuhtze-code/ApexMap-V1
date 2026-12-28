@@ -3913,7 +3913,7 @@ export function createPlaneFromEdge(
 
   const planeId = options.existingId || `plane-${eaveEdge.id}-${Date.now().toString().slice(-4)}`;
   const levelTag = options.levelCode ? `${options.levelCode} · ` : '';
-  const defaultName = options.name || `${levelTag}${colorDef.name} Section (${slopeLength.toFixed(1)}m)`;
+  const defaultName = options.name || `${levelTag}${colorDef.name} Section (${slopeLength.toFixed(1)} m)`;
 
   return {
     id: planeId,
@@ -4364,7 +4364,7 @@ export function resolveEffectivePlanesWithAssets(
         const lowerPlane: RoofPlane = {
           ...plane,
           id: `${plane.id}__lower`,
-          name: `${plane.name} · Apron (${pb.lowerPitchDeg}°)`,
+          name: `${plane.name} · Apron (${pb.lowerPitchDeg} °)`,
           pitchDeg: pb.lowerPitchDeg,
           eaveHeightM: apronEaveHeightM,
           planPolygon: lowerWorld,
@@ -4382,7 +4382,7 @@ export function resolveEffectivePlanesWithAssets(
           ...plane,
           id: `${plane.id}__upper`,
           code: `${plane.code}2`,
-          name: `${plane.name} · Upper (${plane.pitchDeg}°)`,
+          name: `${plane.name} · Upper (${plane.pitchDeg} °)`,
           eaveHeightM: breakHeightM,
           planPolygon: upperWorld,
           developedPolygon: upperDevRaw.developedPolygon,
@@ -4502,7 +4502,7 @@ export function resolveEffectivePlanesWithAssets(
           id: `plane-${asset.id}-L`,
           code: `D${assetIdx + 1}L`,
           label: `DORMER D${assetIdx + 1}L`,
-          name: `${asset.label || 'Gable Dormer'} Left (${dormerPitch}°)`,
+          name: `${asset.label || 'Gable Dormer'} Left (${dormerPitch} °)`,
           color: '#0ea5e9',
           planPolygon: leftPoly,
           eaveEdgeId: `eave-${asset.id}-L`,
@@ -4529,7 +4529,7 @@ export function resolveEffectivePlanesWithAssets(
           id: `plane-${asset.id}-R`,
           code: `D${assetIdx + 1}R`,
           label: `DORMER D${assetIdx + 1}R`,
-          name: `${asset.label || 'Gable Dormer'} Right (${dormerPitch}°)`,
+          name: `${asset.label || 'Gable Dormer'} Right (${dormerPitch} °)`,
           color: '#38bdf8',
           planPolygon: rightPoly,
           eaveEdgeId: `eave-${asset.id}-R`,
@@ -4586,7 +4586,7 @@ export function resolveEffectivePlanesWithAssets(
         id: `plane-${asset.id}`,
         code: `D${assetIdx + 1}`,
         label: `DORMER D${assetIdx + 1}`,
-        name: asset.label || `Mono Dormer (${dormerPitch}°)`,
+        name: asset.label || `Mono Dormer (${dormerPitch} °)`,
         color: '#0ea5e9',
         planPolygon: dormerPoly,
         eaveEdgeId: `eave-${asset.id}`,
@@ -5794,12 +5794,12 @@ export function generateCuttingLayout(
         const stockMm = Math.round(stockLen * 1000);
         const cutNote1 =
           Math.round(p1.cutLength * 1000) < stockMm - 2
-            ? `Cut ${Math.round(p1.cutLength * 1000)}mm from ${stockMm}mm (${p1.planeName})`
+            ? `Cut ${Math.round(p1.cutLength * 1000)} mm from ${stockMm} mm (${p1.planeName})`
             : `Ordered run on ${p1.planeName} – diagonal offcut repressed into ${p2.planeName}`;
         const cutNote2 =
           p1.planeId !== p2.planeId
-            ? `Repressed 180° offcut (${Math.round(p2.cutLength * 1000)}mm) from ${p1.planeName} (${stockMm}mm)`
-            : `Opposite hip 180° offcut (${Math.round(p2.cutLength * 1000)}mm) from ${p1.planeName}`;
+            ? `Repressed 180° offcut (${Math.round(p2.cutLength * 1000)} mm) from ${p1.planeName} (${stockMm} mm)`
+            : `Opposite hip 180° offcut (${Math.round(p2.cutLength * 1000)} mm) from ${p1.planeName}`;
 
         const piece1: CutPiece = {
           id: pieceIdFor(p1),
@@ -5947,7 +5947,7 @@ export function generateCuttingLayout(
             maxV: item.maxV,
             splitFromAssetId: item.splitFromAssetId,
           splitFromRun: Boolean(item.splitParts && item.splitParts > 1),
-            note: `Cut ${cutMm}mm from tail of Stock #${donorParent.sheetNumber} (${stockMm}mm)`
+            note: `Cut ${cutMm} mm from tail of Stock #${donorParent.sheetNumber} (${stockMm} mm)`
           };
 
           donorParent.pieces.push(repressedPiece);
@@ -6016,7 +6016,7 @@ export function generateCuttingLayout(
         const cutMm = Math.round(item.cutLength * 1000);
         const pieceNote =
           cutMm < stockMm - 2
-            ? `Cut ${cutMm}mm from ${stockMm}mm stock (#${sheetNum})`
+            ? `Cut ${cutMm} mm from ${stockMm} mm stock (#${sheetNum})`
             : item.splitFromAssetId
             ? `Cut around opening (#${sheetNum})`
             : `Direct run sheet #${sheetNum}`;

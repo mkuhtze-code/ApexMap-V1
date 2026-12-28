@@ -807,7 +807,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       return;
     }
     try {
-      const reason = versionReason.trim() || `Specification changed to ${switchProfile} (${switchPanSizeMm}mm pan) in ${switchMaterial}. Quantities preserved, rates dynamically updated from matrix.`;
+      const reason = versionReason.trim() || `Specification changed to ${switchProfile} (${switchPanSizeMm} mm pan) in ${switchMaterial}. Quantities preserved, rates dynamically updated from matrix.`;
       const { newQuote, updatedPreviousQuote } = regenerateQuoteVersionWithMatrix({
         previousQuote: activeQuote,
         targetProfile: switchProfile,
@@ -841,7 +841,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         updatedPreviousQuote.id,
         publishable.supersedesId || ''
       ]);
-      showMatrixToast(`Switched specification to ${switchProfile} & ${switchMaterial} (${switchPanSizeMm}mm pan). Issued ${formatQuoteVersion(publishable.version)} (${publishable.quoteNumber}). The previous link was replaced.`, 'success');
+      showMatrixToast(`Switched specification to ${switchProfile} & ${switchMaterial} (${switchPanSizeMm} mm pan). Issued ${formatQuoteVersion(publishable.version)} (${publishable.quoteNumber}). The previous link was replaced.`, 'success');
     } catch (err: any) {
       showMatrixToast(err.message || 'Failed to switch profile/material.', 'error');
     }
@@ -860,7 +860,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         id: `dyn-tray-${Date.now()}`,
         sectionId: targetSec.id,
         itemCode: `TR-${dynTrayPanSizeMm}`,
-        description: `${dynTrayProfile} (${dynTrayPanSizeMm}mm pan, ${dynTrayMaterial})`,
+        description: `${dynTrayProfile} (${dynTrayPanSizeMm} mm pan, ${dynTrayMaterial})`,
         category: 'Roofing Trays',
         quantity: effectiveQty,
         unit: 'lm',
@@ -870,13 +870,13 @@ export const QuoteBuilder: React.FC<Props> = ({
         unitSellNZD: effectiveUnitRate,
         totalNZD: total,
         formula: `=${effectiveQty} * ${effectiveUnitRate}`,
-        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm}mm, linear factor ${calc.linearFactor} lm/m².`,
+        notes: `Dynamic Matrix item: Slit width ${calc.slitWidthMm} mm, linear factor ${calc.linearFactor} lm/m².`,
         supplier: 'The Roofing Store (Albany)'
       };
 
       syncQuoteSpreadsheet(sections, [...rows, newRow]);
       setIsDynamicMatrixItemModalOpen(false);
-      showMatrixToast(`Added dynamic ${dynTrayProfile} (${dynTrayPanSizeMm}mm) to quote at $${effectiveUnitRate}/lm!`, 'success');
+      showMatrixToast(`Added dynamic ${dynTrayProfile} (${dynTrayPanSizeMm} mm) to quote at $${effectiveUnitRate}/lm!`, 'success');
     } else {
       const calc = resolveFlashingUnitRate(dynFlashingType, dynFlashingMaterial, dynFlashingGirthTier);
       const effectiveUnitRate = Math.round(calc.costNZD * (1 + dynFlashingMarkup / 100) * 100) / 100;
@@ -945,7 +945,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           unitSellNZD: unitSell,
           totalNZD: total,
           formula: `=${qty} * ${unitSell}`,
-          description: `${prof} (${pan}mm pan, ${mat})`
+          description: `${prof} (${pan} mm pan, ${mat})`
         };
       }
 
@@ -1037,7 +1037,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
-          description: `${prof} (${pan}mm pan, ${newMaterial})`
+          description: `${prof} (${pan} mm pan, ${newMaterial})`
         };
       }
 
@@ -1107,7 +1107,7 @@ export const QuoteBuilder: React.FC<Props> = ({
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
-          description: `${newProfile} (${pan}mm pan, ${mat})`
+          description: `${newProfile} (${pan} mm pan, ${mat})`
         };
       }
       return r;
@@ -1142,14 +1142,14 @@ export const QuoteBuilder: React.FC<Props> = ({
           unitSellNZD: unitSell,
           totalNZD: Math.round(qty * unitSell * 100) / 100,
           formula: `=${qty} * ${unitSell}`,
-          description: `${prof} (${newPanSizeMm}mm pan, ${mat})`
+          description: `${prof} (${newPanSizeMm} mm pan, ${mat})`
         };
       }
       return r;
     });
 
     syncQuoteSpreadsheet(updatedSections, updatedRows);
-    showMatrixToast(`Section pan width set to ${newPanSizeMm}mm!`, 'info');
+    showMatrixToast(`Section pan width set to ${newPanSizeMm} mm!`, 'info');
   };
 
   // Auto-calculate required tray lineal metres from Section Total m²
@@ -1176,7 +1176,7 @@ export const QuoteBuilder: React.FC<Props> = ({
         wastagePercent: wastePct,
         totalNZD: Math.round(calculatedLm * unitSell * 100) / 100,
         formula: `=${calculatedLm} * ${unitSell}`,
-        notes: `Calculated from ${m2} m² scope area (${panMm}mm pan width + ${wastePct}% cutting waste).`
+        notes: `Calculated from ${m2} m² scope area (${panMm} mm pan width + ${wastePct}% cutting waste).`
       };
       syncQuoteSpreadsheet(sections, updatedRows);
       showMatrixToast(`Updated tray quantity to ${calculatedLm} lm (derived from ${m2} m²)!`, 'success');
@@ -1201,7 +1201,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       id: `tray-${Date.now()}`,
       sectionId: targetSec.id,
       itemCode: `TR-${pan}`,
-      description: `${prof} (${pan}mm pan, ${mat})`,
+      description: `${prof} (${pan} mm pan, ${mat})`,
       category: targetSec.sectionType === 'wall_cladding' ? 'Wall Cladding' : 'Roofing Trays',
       quantity: qty,
       unit: 'lm',
@@ -2079,7 +2079,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       unitSellNZD: 34.50,
       totalNZD: 21848.85,
       formula: '=633.3 * 34.50',
-      notes: 'Main Gable Roof. Continuous roll-formed pans up to 14.2m with thermal slide clips.',
+      notes: 'Main Gable Roof. Continuous roll-formed pans up to 14.2 m with thermal slide clips.',
       supplier: 'The Roofing Store (Albany)',
       isMatrixItem: true,
       matrixType: 'tray',
@@ -4794,7 +4794,7 @@ export const QuoteBuilder: React.FC<Props> = ({
               {activeTakeoffProject?.siteSurvey?.lineItems?.length ? (
                 <>
                   <p className="text-slate-600 text-[11px]">
-                    Import rafter pitch calculations ({activeTakeoffProject.siteSurvey.pitchDeg}° pitch) and true slope lineal measures recorded on site directly into Section 1 (Trays) and Section 2 (Flashings).
+                    Import rafter pitch calculations ({activeTakeoffProject.siteSurvey.pitchDeg} ° pitch) and true slope lineal measures recorded on site directly into Section 1 (Trays) and Section 2 (Flashings).
                   </p>
                   <div className="max-h-32 overflow-y-auto divide-y divide-slate-200 border border-slate-200 rounded bg-white text-[11px]">
                     {(activeTakeoffProject.siteSurvey.lineItems || []).map(item => (

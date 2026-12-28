@@ -84,8 +84,8 @@ export function buildJobSignalMetaItems(signal: JobSignal): SignalMetaItem[] {
   }
 
   const geometryParts = [
-    signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
-    signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null
+    signal.areaM2 > 0 ? `${signal.areaM2} m²` : null,
+    signal.pitchDeg > 0 ? `${signal.pitchDeg} °` : null
   ].filter(Boolean);
   if (geometryParts.length > 0) {
     items.push({

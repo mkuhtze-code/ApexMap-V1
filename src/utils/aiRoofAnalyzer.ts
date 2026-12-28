@@ -69,8 +69,8 @@ export async function analyzeRoofWithAI(
     estimatedSteelSavedLm: stats.linealMetresSaved,
     estimatedDollarSavedNZD: stats.estimatedDollarSavingsNZD,
     scrapPercentage: stats.wastePercent,
-    fastenerDensityNote: `Purlin spacing ${facets[0]?.purlinSpacingMm || 900}mm. Fix every crest at eaves and ridge apex (5 screws/sheet), every second crest intermediate (3 screws/sheet). Use Class 4/5 12-14x65mm Neo Hex fasteners with storm washers.`,
-    transportHIABNote: `Longest sheet ${(Math.max(...facets.flatMap((f) => f.sheets).map((s) => s.orderLengthMm), 0) / 1000).toFixed(2)}m is under 12m standard transport envelope. Stage packs in 2 crane lifts (Bundle 1: North Gable; Bundle 2: Hip & Valley).`
+    fastenerDensityNote: `Purlin spacing ${facets[0]?.purlinSpacingMm || 900} mm. Fix every crest at eaves and ridge apex (5 screws/sheet), every second crest intermediate (3 screws/sheet). Use Class 4/5 12-14x65mm Neo Hex fasteners with storm washers.`,
+    transportHIABNote: `Longest sheet ${(Math.max(...facets.flatMap((f) => f.sheets).map((s) => s.orderLengthMm), 0) / 1000).toFixed(2)} m is under 12m standard transport envelope. Stage packs in 2 crane lifts (Bundle 1: North Gable; Bundle 2: Hip & Valley).`
   };
 
   try {

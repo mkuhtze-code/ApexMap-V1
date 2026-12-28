@@ -198,7 +198,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
         itemDescription: 'Heavy-Duty Self-Supporting Breathable Synthetic Underlay',
         category: 'Underlay',
         quantity: hardware.underlayRolls,
-        unit: 'rolls (50m²)',
+        unit: 'rolls (50 m²)',
         urgencyReason: 'Dry-in substrate protection'
       }
     ];
@@ -292,7 +292,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
                 >
                   <div className="text-xs font-bold leading-snug">{prof.name}</div>
                   <div className={`text-[10px] mt-1 ${active ? 'text-slate-300' : 'text-slate-500'}`}>
-                    Cover: <strong className={active ? 'text-white' : 'text-slate-700'}>{prof.coverMm}mm</strong> · Min pitch: {prof.minPitchDeg}°
+                    Cover: <strong className={active ? 'text-white' : 'text-slate-700'}>{prof.coverMm} mm</strong> · Min pitch: {prof.minPitchDeg} °
                   </div>
                 </button>
               );
@@ -439,7 +439,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
           <div className="text-xl font-mono font-extrabold text-slate-900 mt-0.5">
             {(longestSheetMm / 1000).toFixed(2)} <span className="text-xs font-normal text-slate-500">m</span>
           </div>
-          <div className="text-[10px] text-sky-600 font-medium">HIAB Rig Access OK (&lt;12m)</div>
+          <div className="text-[10px] text-sky-600 font-medium">HIAB Rig Access OK (&lt;12 m)</div>
         </div>
 
         <div className="bg-emerald-50 rounded-2xl border border-emerald-200 p-4 shadow-xs">
@@ -519,7 +519,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
             >
               {facets.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.name} ({f.pitchDeg}°)
+                  {f.name} ({f.pitchDeg} °)
                 </option>
               ))}
             </select>
@@ -580,7 +580,7 @@ export const LongRunSheetOrder: React.FC<Props> = ({
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
             <div className="text-[10px] font-bold text-slate-400 uppercase">Synthetic Underlay</div>
             <div className="font-mono text-base font-extrabold text-slate-900">
-              {hardware.underlayRolls} rolls (50m² each)
+              {hardware.underlayRolls} rolls (50 m² each)
             </div>
             <div className="text-[10px] text-slate-500 leading-tight">
               Self-supporting heavy-duty breathable membrane (150mm taped laps)

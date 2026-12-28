@@ -633,7 +633,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
         id: `edge-${idx}`,
         x: (a.x + b.x) / 2,
         y: (a.y + b.y) / 2,
-        text: `${EDGE_LABELS_SHORT[edgeType].toUpperCase()} ${lenM.toFixed(2)}m`,
+        text: `${EDGE_LABELS_SHORT[edgeType].toUpperCase()} ${lenM.toFixed(2)} m`,
         color: EDGE_COLORS[edgeType],
         px: isEave ? 12 : 11,
         priority: isEave ? 4 : 2,

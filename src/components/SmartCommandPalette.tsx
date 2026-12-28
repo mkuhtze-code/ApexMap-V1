@@ -643,7 +643,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
                             </div>
                           </div>
                           <span className="text-[11px] font-mono text-slate-300 tabular-nums shrink-0">
-                            {pItem.roofAreaM2}m²
+                            {pItem.roofAreaM2} m²
                           </span>
                         </button>
                       );

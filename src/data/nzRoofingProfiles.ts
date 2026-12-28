@@ -139,8 +139,8 @@ export function evaluateRoofCompliance(params: {
 
   const pitchConflict = actualPitchDeg < spec.minPitchDeg;
   const pitchMessage = pitchConflict
-    ? `Model pitch (${actualPitchDeg.toFixed(1)}°) is below ${spec.displayName} NZMRM minimum (${spec.minPitchDeg}°). Switch to TRS 5 (3° min) or standing seam, or increase pitch.`
-    : `${actualPitchDeg.toFixed(1)}° meets ${spec.displayName} minimum fall (${spec.minPitchDeg}° min under E2/AS1).`;
+    ? `Model pitch (${actualPitchDeg.toFixed(1)} °) is below ${spec.displayName} NZMRM minimum (${spec.minPitchDeg} °). Switch to TRS 5 (3° min) or standing seam, or increase pitch.`
+    : `${actualPitchDeg.toFixed(1)} ° meets ${spec.displayName} minimum fall (${spec.minPitchDeg} ° min under E2/AS1).`;
 
   const wind = (params.windZone || 'High').toString();
   const isHighWind = wind === 'Very High' || wind === 'Extra High';
@@ -188,7 +188,7 @@ export function evaluateRoofCompliance(params: {
 
   const complianceBullets: string[] = [
     `Effective cover ${spec.effectiveCoverDisplay} (${spec.seamOrRibHeightMm}) sourced to NZMRM Metal Roofing Code of Practice.`,
-    `Eave, barge, ridge, and valley/apron turn-ups detailed per NZBC E2/AS1 for ${wind} wind zone at ${actualPitchDeg.toFixed(1)}° pitch.`,
+    `Eave, barge, ridge, and valley/apron turn-ups detailed per NZBC E2/AS1 for ${wind} wind zone at ${actualPitchDeg.toFixed(1)} ° pitch.`,
     isCoastal
       ? `Severe coastal (${exp}) fixing and stainless / Class 4–5 fastener schedule applied.`
       : `Class 4 / coastal-compliant fasteners, breathable synthetic roof underlay, and soft-edge turn-downs included.`,

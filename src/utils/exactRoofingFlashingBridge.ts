@@ -344,7 +344,7 @@ export function pushAssignmentsToFlashingWorkshop(
     totalLinearMetres: item.totalLinearMetres,
     girthTier: (item.girthTier as any) || '301-450mm',
     developedBlankWidthMm: item.developedBlankWidthMm || 350,
-    notes: `Slope Run: ${item.trueSlopeLengthM.toFixed(2)}m · Finish: ${item.colorName || project?.colorName || 'FlaxPod'}${item.notes ? ` · ${item.notes}` : ''}`,
+    notes: `Slope Run: ${item.trueSlopeLengthM.toFixed(2)} m · Finish: ${item.colorName || project?.colorName || 'FlaxPod'}${item.notes ? ` · ${item.notes}` : ''}`,
     createdAt: new Date().toISOString(),
     status: 'Ready for production'
   }));
@@ -390,10 +390,10 @@ export function buildCombinedRoofingMaterialOrder(params: {
       .forEach(([lenM, qty], idx) => {
         items.push({
           id: `sheet-ord-${idx + 1}-${Date.now()}`,
-          itemDescription: `${roofProfileName} · ${profileColor} · ${lenM.toFixed(2)}m Parent Sheets (${layout.totalRoofArea.toFixed(1)}m² roof / ${layout.savedMetres}m offcut savings)`,
+          itemDescription: `${roofProfileName} · ${profileColor} · ${lenM.toFixed(2)} m Parent Sheets (${layout.totalRoofArea.toFixed(1)} m² roof / ${layout.savedMetres} m offcut savings)`,
           category: 'Long-Run Sheets',
           quantity: qty,
-          unit: `${lenM.toFixed(2)}m sheets`
+          unit: `${lenM.toFixed(2)} m sheets`
         });
       });
   }
@@ -408,10 +408,10 @@ export function buildCombinedRoofingMaterialOrder(params: {
       });
       items.push({
         id: `fl-ord-${idx + 1}-${Date.now()}`,
-        itemDescription: `[${code}] ${fl.profileName} (${fl.girthTier || 'Custom'}${fl.bendCount ? ` · ${fl.bendCount}b` : ''}${fl.hasHemCrush ? ' · Hem/Crush' : ''}) · ${fl.lineLabel} · ${fl.pieceLengthLm.toFixed(2)}m sticks · ${fl.colorName || profileColor}${fl.notes ? ` · ${fl.notes}` : ''}`,
+        itemDescription: `[${code}] ${fl.profileName} (${fl.girthTier || 'Custom'}${fl.bendCount ? ` · ${fl.bendCount}b` : ''}${fl.hasHemCrush ? ' · Hem/Crush' : ''}) · ${fl.lineLabel} · ${fl.pieceLengthLm.toFixed(2)} m sticks · ${fl.colorName || profileColor}${fl.notes ? ` · ${fl.notes}` : ''}`,
         category: 'Flashings',
         quantity: fl.quantity,
-        unit: `${fl.pieceLengthLm.toFixed(2)}m sticks`
+        unit: `${fl.pieceLengthLm.toFixed(2)} m sticks`
       });
     });
   }
@@ -528,7 +528,7 @@ export function summarizeWorkshopOrderRollup(
     const weightKg = ((avgBlankWidthMm / 1000) * lm * 10000 * (thicknessMm / 10) * density) / 1000;
 
     const key = `${item.profileId}::${colorName.toLowerCase()}::${material.toLowerCase()}::${blankWidthMm}`;
-    const lenLabel = `${Number(item.pieceLengthLm).toFixed(2)}m`;
+    const lenLabel = `${Number(item.pieceLengthLm).toFixed(2)} m`;
     const existing = map.get(key);
     if (existing) {
       existing.totalPieces += item.quantity;
@@ -651,7 +651,7 @@ export function exportFlashingCutListCsv(params: FlashingCutListExportParams): s
                 st.endStopPositionMm !== undefined && st.endStopPositionMm !== st.stopPositionMm
                   ? `${st.stopPositionMm}/${st.endStopPositionMm}`
                   : st.stopPositionMm
-              }mm`
+              } mm`
           )
           .join(' | ')
       : '';

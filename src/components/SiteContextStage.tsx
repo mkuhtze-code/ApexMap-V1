@@ -426,7 +426,7 @@ export const SiteContextStage: React.FC<Props> = ({
                     compliance.pitchConflict ? 'text-warning' : 'text-ink'
                   }`}
                 >
-                  {compliance.spec.minPitchDeg}° / {project.roofPitchDegrees ?? modelMetrics.pitchDeg}°
+                  {compliance.spec.minPitchDeg} ° / {project.roofPitchDegrees ?? modelMetrics.pitchDeg} °
                 </span>
               </div>
               <div className="rounded-md border border-line bg-raised px-3 py-2">

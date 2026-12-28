@@ -640,7 +640,7 @@ export function recommendFlashingForRoofLine(
     reasons.push(matchedRule.reason.trim());
   } else {
     if (matchedRule) {
-      reasons.push(`Matched rule "${matchedRule.label || matchedRule.productCode}" (${matchedRule.coverMm}mm cover)`);
+      reasons.push(`Matched rule "${matchedRule.label || matchedRule.productCode}" (${matchedRule.coverMm} mm cover)`);
     } else {
       reasons.push(`Matched by line category "${line.suggestedCategory}"`);
     }
@@ -648,7 +648,7 @@ export function recommendFlashingForRoofLine(
       reasons.push(`${wind} wind zone: verify 150–200mm cover & anti-capillary hem`);
     }
     if (typeof avgPitchDeg === 'number' && avgPitchDeg < 10 && (line.flashingKind === 'valley' || line.flashingKind === 'apron')) {
-      reasons.push(`Low pitch (${avgPitchDeg.toFixed(1)}°): widen tray/upstand & seal laps`);
+      reasons.push(`Low pitch (${avgPitchDeg.toFixed(1)} °): widen tray/upstand & seal laps`);
     }
     if (context.ventedRidge === 'RV10P' && (line.flashingKind === 'ridge' || line.flashingKind === 'dormer_ridge')) {
       reasons.push('RV10P passive ridge vent clearance');
@@ -721,7 +721,7 @@ export function generatePenetrationFlashingSuggestions(
         recommendedProfileName: chosen?.name || 'Skylight / Penetration Back-Tray Diverter',
         perimeterM,
         backTrayWidthMm,
-        notes: `${family} · Wind ${wind}: Full over-sheet diverter back-tray (${backTrayWidthMm}mm blank span) + soldered saddle corners.`
+        notes: `${family} · Wind ${wind}: Full over-sheet diverter back-tray (${backTrayWidthMm} mm blank span) + soldered saddle corners.`
       };
     });
 }
@@ -1166,7 +1166,7 @@ export function detectStaleFlashingAssignments(
     const deltaPlanM = +(line.planLengthM - assign.planLengthM).toFixed(3);
     if (Math.abs(deltaLengthM) > 0.02 || Math.abs(deltaPlanM) > 0.02) {
       reasons.push(
-        `Slope run changed ${assign.trueSlopeLengthM.toFixed(2)}m -> ${line.trueSlopeLengthM.toFixed(2)}m`
+        `Slope run changed ${assign.trueSlopeLengthM.toFixed(2)} m -> ${line.trueSlopeLengthM.toFixed(2)} m`
       );
     }
     if (kindChanged) {
@@ -1177,14 +1177,14 @@ export function detectStaleFlashingAssignments(
       typeof assign.pitchDeg === 'number' &&
       Math.abs(avgPitch - assign.pitchDeg) > 0.5
     ) {
-      reasons.push(`Pitch changed ${assign.pitchDeg.toFixed(1)}° -> ${avgPitch.toFixed(1)}°`);
+      reasons.push(`Pitch changed ${assign.pitchDeg.toFixed(1)} ° -> ${avgPitch.toFixed(1)} °`);
     }
     if (
       typeof currentEaveH === 'number' &&
       typeof assign.eaveHeightM === 'number' &&
       Math.abs(currentEaveH - assign.eaveHeightM) > 0.02
     ) {
-      reasons.push(`Eave Z changed ${assign.eaveHeightM.toFixed(2)}m -> ${currentEaveH.toFixed(2)}m`);
+      reasons.push(`Eave Z changed ${assign.eaveHeightM.toFixed(2)} m -> ${currentEaveH.toFixed(2)} m`);
     }
     if (ruleProfileChanged && matchedRuleSameKind) {
       reasons.push(

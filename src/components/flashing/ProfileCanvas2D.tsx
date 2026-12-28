@@ -174,7 +174,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full relative overflow-hidden bg-paper touch-none ${
+      className={`w-full h-full relative overflow-hidden bg-paper touch-none max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11 ${
         mode === 'draw' ? 'cursor-crosshair' : 'cursor-default'
       }`}
     >
@@ -196,14 +196,14 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                 onChange={(e) => onChangeSnapToGrid(e.target.checked)}
                 className="accent-cobalt w-3.5 h-3.5"
               />
-              <span>Grid ({Math.round(gridStep)}mm)</span>
+              <span>Grid ({Math.round(gridStep)} mm)</span>
             </label>
 
             <div className="flex items-center gap-0.5 bg-paper border border-line rounded-md p-0.5">
               {(
                 [
                   { id: 'free', label: 'Free' },
-                  { id: 'angle45', label: '45°' },
+                  { id: 'angle45', label: '45 °' },
                   { id: 'ortho90', label: 'Ortho 90°' }
                 ] as const
               ).map((opt) => (
@@ -525,7 +525,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
               fontFamily="ui-monospace, monospace"
               fontWeight="bold"
             >
-              {liveDrawSegment.lengthMm}mm
+              {liveDrawSegment.lengthMm} mm
             </text>
           </g>
         )}
@@ -544,8 +544,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           const endWidth = seg ? getSegmentEndWidthMm(seg) : dim.lengthMm;
           const isSegTapered = seg ? isSegmentTapered(seg) : false;
           const baseLenText = isSegTapered
-            ? `${Math.round(startWidth)}→${Math.round(endWidth)}mm`
-            : `${Math.round(startWidth)}mm`;
+            ? `${Math.round(startWidth)}→${Math.round(endWidth)} mm`
+            : `${Math.round(startWidth)} mm`;
           const isSafetyFold = seg?.kind === 'safety_fold';
           const showKindTag =
             seg?.kind && seg.kind !== 'leg' && (isSelected || isEditingThis || isSafetyFold);
@@ -660,7 +660,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           const arcColor = isSelected ? '#0369A1' : isCrush ? '#B54708' : '#3D434A';
           const textColor = isSelected ? '#ffffff' : isCrush ? '#B54708' : '#3D434A';
           const u = modelUnitsPerScreenPixel;
-          const bendLabel = isCrush ? 'CRUSH 0°' : `${bend.interiorAngleDeg}°`;
+          const bendLabel = isCrush ? 'CRUSH 0°' : `${bend.interiorAngleDeg} °`;
           const bw = isCrush ? 56 : 34;
 
           return (
@@ -906,7 +906,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
                 onClick={() => onSelectInlineBendPreset(ang)}
                 className="py-1 rounded bg-raised hover:bg-sunken text-ink font-mono text-xs font-bold cursor-pointer"
               >
-                {ang === 0 ? 'Hem' : `${ang}°`}
+                {ang === 0 ? 'Hem' : `${ang} °`}
               </button>
             ))}
           </div>

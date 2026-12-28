@@ -48,6 +48,7 @@ interface Props {
   onToggleFullscreen: () => void;
   onOpenOrderPack: () => void;
   onOpenAssistant: () => void;
+  onOpenCopilot?: () => void;
   onBuildWalls: () => void;
   onBuildFaces: () => void;
   onRunTakeoff: () => void;
@@ -101,6 +102,7 @@ export const MeasureToolbar: React.FC<Props> = ({
   onToggleFullscreen,
   onOpenOrderPack,
   onOpenAssistant,
+  onOpenCopilot,
   onBuildWalls,
   onBuildFaces,
   onRunTakeoff,
@@ -173,6 +175,7 @@ export const MeasureToolbar: React.FC<Props> = ({
       items: [
         { label: 'Order pack', icon: Package, onClick: closeThen(onOpenOrderPack) },
         { label: 'Stage assistant', icon: Sparkles, onClick: closeThen(onOpenAssistant) },
+        ...(onOpenCopilot ? [{ label: 'AI Copilot & NZBC Audit', icon: Sparkles, onClick: closeThen(onOpenCopilot) }] : []),
         { label: 'Flashing rules', icon: Sliders, onClick: closeThen(onOpenRules) }
       ]
     }

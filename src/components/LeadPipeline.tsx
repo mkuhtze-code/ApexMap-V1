@@ -347,7 +347,7 @@ export const LeadPipeline: React.FC<Props> = ({
     }
     items.push({
       key: 'spec',
-      text: `${lead.roofAreaM2}m² · ${lead.profilePreferred}`,
+      text: `${lead.roofAreaM2} m² · ${lead.profilePreferred}`,
       mono: true
     });
     items.push({
@@ -585,7 +585,7 @@ export const LeadPipeline: React.FC<Props> = ({
                           subtitle={`${lead.projectAddress}${
                             lead.companyOrArchitect ? ` · ${lead.companyOrArchitect}` : ''
                           }`}
-                          metricRight={lead.roofAreaM2 > 0 ? `${lead.roofAreaM2}m²` : undefined}
+                          metricRight={lead.roofAreaM2 > 0 ? `${lead.roofAreaM2} m²` : undefined}
                           severity={signal.severity}
                           severityLabel={signal.severityLabel}
                           metaText={
@@ -850,7 +850,7 @@ export const LeadPipeline: React.FC<Props> = ({
                     <div className="rounded-lg border border-line bg-raised p-2.5">
                       <span className="block text-xs text-muted">Roof Area &amp; Pitch</span>
                       <span className="mt-0.5 block font-mono text-sm font-semibold tabular-nums text-ink">
-                        {selectedLead.roofAreaM2} m² @ {selectedLead.pitchDegrees}°
+                        {selectedLead.roofAreaM2} m² @ {selectedLead.pitchDegrees} °
                       </span>
                     </div>
                     <div className="rounded-lg border border-line bg-raised p-2.5">

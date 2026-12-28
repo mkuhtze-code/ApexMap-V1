@@ -465,15 +465,15 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
       const fmtM = (mm: number, m: number) => (mm % 10 !== 0 ? m.toFixed(3) : m.toFixed(2));
       let qtyLengthShort = '';
       if (lengthGroups.length === 1 && orderedCount > 0) {
-        qtyLengthShort = `${orderedCount}×${fmtM(lengthGroups[0].lengthMm, lengthGroups[0].lengthM)}m`;
+        qtyLengthShort = `${orderedCount}×${fmtM(lengthGroups[0].lengthMm, lengthGroups[0].lengthM)} m`;
       } else if (lengthGroups.length > 1 && orderedCount > 0) {
-        qtyLengthShort = `${orderedCount} sht · ${orderedLm.toFixed(1)}m`;
+        qtyLengthShort = `${orderedCount} sht · ${orderedLm.toFixed(1)} m`;
       } else if (totalPieces > 0 && orderedCount === 0 && offcutCount > 0) {
         qtyLengthShort = `${offcutCount} offcuts`;
       } else if (totalPieces > 0 && (sec?.slopeLengthM || plane.orderedSheetLengthM || plane.slopeLength)) {
         const len = plane.orderedSheetLengthM || sec?.slopeLengthM || plane.slopeLength || 0;
         const mm = Math.round(len * 1000);
-        qtyLengthShort = `${totalPieces}×${fmtM(mm, len)}m`;
+        qtyLengthShort = `${totalPieces}×${fmtM(mm, len)} m`;
       }
 
       map.set(plane.id, {
@@ -568,7 +568,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
 
     const rows = layout.parents.map((sheet) => {
       const piecesStr = sheet.pieces
-        .map((p) => `${p.facetName} col ${p.colIndex}: ${p.length.toFixed(2)}m (${p.orientation})`)
+        .map((p) => `${p.facetName} col ${p.colIndex}: ${p.length.toFixed(2)} m (${p.orientation})`)
         .join('; ');
 
       const notes =
@@ -828,7 +828,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
               const qtyLine = showLengths ? sheetInfo?.qtyLengthShort || '' : '';
               const subParts: string[] = [];
               if (sheetInfo?.offcutShort) subParts.push(sheetInfo.offcutShort);
-              if (showPitch) subParts.push(`${plane.pitchDeg}°`);
+              if (showPitch) subParts.push(`${plane.pitchDeg} °`);
               const subLine = subParts.join(' · ');
 
               const isFaceInstalled = completedSet.has(plane.id);
@@ -1330,7 +1330,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         Pack #{pack.sequenceNumber} · Face {pack.code} ({pack.planeName})
                       </div>
                       <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                        {pack.areaM2}m² · {pack.pitchDeg}° · {pack.totalPiecesNeeded} cuts
+                        {pack.areaM2} m² · {pack.pitchDeg} ° · {pack.totalPiecesNeeded} cuts
                         {layDirLabel ? ` · Lay ${layDirLabel}` : ''}
                       </div>
                     </div>
@@ -1453,7 +1453,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                 </>
               ) : (
                 <>
-                  <span className="text-sky-400 font-mono">+{layout.savedMetres}m</span>
+                  <span className="text-sky-400 font-mono">+{layout.savedMetres} m</span>
                   <span className="text-slate-600">·</span>
                   <span className="text-white font-mono">{100 - layout.wastePercent}%</span>
                 </>
@@ -1584,7 +1584,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                       </div>
                       <div className="bg-slate-900 border border-slate-800 p-2 rounded-xl">
                         <div className="text-sm font-extrabold text-sky-400 font-mono tabular-nums">
-                          {reconciledTotalOrderedLm.toFixed(1)}m
+                          {reconciledTotalOrderedLm.toFixed(1)} m
                         </div>
                         <div className="text-[11px] text-slate-400">Total lm</div>
                       </div>
@@ -1846,7 +1846,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                         </div>
                         <div className="text-[11px] font-mono font-bold text-sky-300 truncate tabular-nums">
                           {chipList.length > 0
-                            ? chipList.map((g) => `${g.count} @ ${g.lengthMm}mm`).join(', ')
+                            ? chipList.map((g) => `${g.count} @ ${g.lengthMm} mm`).join(', ')
                             : activeMobilePack.packLabel}
                         </div>
                       </div>
@@ -2009,7 +2009,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                 Face {pack.code} ({pack.planeName})
                               </div>
                               <div className="text-[11px] font-mono text-slate-400 tabular-nums">
-                                {pack.areaM2}m² · {pack.pitchDeg}° · {pack.totalPiecesNeeded} cuts
+                                {pack.areaM2} m² · {pack.pitchDeg} ° · {pack.totalPiecesNeeded} cuts
                               </div>
                             </div>
                           </div>
@@ -2049,7 +2049,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                               </div>
                               {groups.length > 0 && (
                                 <div className="text-[11px] font-mono text-slate-300 tabular-nums">
-                                  {groups.map((g) => `${g.count} @ ${g.lengthMm}mm`).join(' · ')}
+                                  {groups.map((g) => `${g.count} @ ${g.lengthMm} mm`).join(' · ')}
                                   {summary ? ` · ${summary.orderedLm.toFixed(1)} lm` : ''}
                                 </div>
                               )}
@@ -2255,7 +2255,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
 
                 <div className="bg-[#101726] border border-slate-800/90 p-4 rounded-2xl">
                   <div className="text-3xl font-extrabold text-sky-400 font-mono tabular-nums tracking-tight truncate">
-                    +{layout.savedMetres}m
+                    +{layout.savedMetres} m
                   </div>
                   <div className="text-xs text-slate-400 font-semibold mt-1">
                     Repress Saved ({layout.totalOffcutsReused} pcs)
@@ -2277,7 +2277,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                 {measureLocked || lifecycleStage === 'measuring' ? (
                   <div className="bg-[#101726] border border-slate-800/90 p-4 rounded-2xl">
                     <div className="text-3xl font-extrabold text-sky-400 font-mono tabular-nums tracking-tight truncate">
-                      {layout.totalRoofMetres.toFixed(1)}m
+                      {layout.totalRoofMetres.toFixed(1)} m
                     </div>
                     <div className="text-xs text-slate-400 font-semibold mt-1">Net Roof Cut</div>
                   </div>
@@ -2391,8 +2391,8 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                 </span>
                                 <span className="text-[11px] font-sans text-sky-300">
                                   {d.requiredCutMm < g.lengthMm - 2
-                                    ? `cut from ${g.lengthMm}mm`
-                                    : `full ${g.lengthMm}mm run`}
+                                    ? `cut from ${g.lengthMm} mm`
+                                    : `full ${g.lengthMm} mm run`}
                                 </span>
                               </div>
                             ))}
@@ -2647,7 +2647,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
               </div>
               <div className="text-xs text-slate-300 mt-0.5">
                 {selectedSectionSummary?.pairingNote ||
-                  `${selectedPlane.pitchDeg}° pitch · Lay Direction: ${
+                  `${selectedPlane.pitchDeg} ° pitch · Lay Direction: ${
                     selectedPlane.underlapSide === 'left' ? 'Left to Right' : 'Right to Left'
                   }`}
               </div>
@@ -2671,7 +2671,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                     {summary.lengthGroups.length > 0 && (
                       <div className="text-slate-300">
                         {summary.lengthGroups
-                          .map((g) => `${g.count} @ ${g.lengthMm}mm`)
+                          .map((g) => `${g.count} @ ${g.lengthMm} mm`)
                           .join(' · ')}
                       </div>
                     )}
@@ -2852,7 +2852,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                       />
                                     )}
                                     <span>
-                                      #{idx + 1}: <strong className="text-white tabular-nums">{Math.round(p.length * 1000)}mm</strong> ➔{' '}
+                                      #{idx + 1}: <strong className="text-white tabular-nums">{Math.round(p.length * 1000)} mm</strong> ➔{' '}
                                       {p.facetName}
                                     </span>
                                   </span>
@@ -2868,7 +2868,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
 
                           <div className="pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
                             <span>
-                              Drop: {sheet.remaining > 0.02 ? `${sheet.remaining.toFixed(2)}m` : '0m'}
+                              Drop: {sheet.remaining > 0.02 ? `${sheet.remaining.toFixed(2)} m` : '0 m'}
                             </span>
                             <span className={hasRepress ? 'text-purple-300 font-semibold' : ''}>
                               {hasRepress ? `Offcut repressed to ${repressTargets}` : 'Single direct cut'}
@@ -2937,7 +2937,7 @@ export const OffcutLayoutVisualizer: React.FC<Props> = ({
                                     #{idx + 1}:
                                   </span>
                                   <span className="font-mono font-bold text-white tabular-nums">
-                                    {Math.round(p.length * 1000)}mm
+                                    {Math.round(p.length * 1000)} mm
                                   </span>
                                   <span className="text-[11px] text-slate-400">➔ {p.facetName}</span>
                                 </div>

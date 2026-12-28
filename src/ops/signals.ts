@@ -349,7 +349,7 @@ export function buildJobSignal(
   if (pitchConflicts.length > 0 || compliancePitchConflict) {
     const count = Math.max(1, pitchConflicts.length);
     conflictMessages.push(
-      `Pitch ${metrics.pitchDeg}° < ${compliance.spec.minPitchDeg}° (${count})`
+      `Pitch ${metrics.pitchDeg} ° < ${compliance.spec.minPitchDeg} ° (${count})`
     );
   }
   if (flashingConflicts.length > 0) {

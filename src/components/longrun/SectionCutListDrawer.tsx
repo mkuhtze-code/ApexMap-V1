@@ -136,7 +136,7 @@ export const SectionCutListDrawer: React.FC<Props> = ({
                 <tr key={item.sectionId} className="hover:bg-raised">
                   <Td className="font-semibold">{item.sectionLabel}</Td>
                   <Td align="right" className="font-semibold">
-                    {item.orderLengthM > 0 ? `${item.orderLengthM.toFixed(3)} m` : 'Offcut (0m)'}
+                    {item.orderLengthM > 0 ? `${item.orderLengthM.toFixed(3)} m` : 'Offcut (0 m)'}
                   </Td>
                   <Td align="center">{item.sheetCountOrdered}</Td>
                   <Td align="center">

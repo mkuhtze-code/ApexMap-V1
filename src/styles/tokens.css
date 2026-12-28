@@ -1,0 +1,124 @@
+/* Site Office Light v2 theme tokens (see docs/apex-design-language.md) */
+@theme {
+  --color-paper: #f5f2ec;
+  --color-surface: #ffffff;
+  --color-raised: #faf8f4;
+  --color-sunken: #ede9e1;
+  --color-ink: #16181b;
+  --color-ink-2: #3d434a;
+  --color-muted: #5a6270;
+  --color-line: #ded9cf;
+  --color-line-strong: #bdb6a8;
+  --color-cobalt: #0369a1;
+  --color-cobalt-hover: #075985;
+  --color-cobalt-tint: #e8f1f9;
+  --color-danger: #b42318;
+  --color-danger-tint: #fef3f2;
+  --color-warning: #b54708;
+  --color-warning-tint: #fffaeb;
+  --color-success: #067647;
+  --color-success-tint: #ecfdf3;
+  --color-brand: #0284c7;
+  --color-graphite: #16181b;
+  --color-scrim: rgba(22, 24, 27, 0.4);
+
+  --radius-chip: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --shadow-overlay: 0 8px 24px rgba(20, 23, 26, 0.1);
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  /* Shell target tokens (Dokkit reference, see docs/APEX_DOKKIT_DESIGN_PORT.md) */
+  --shell-rail-width: 248px;
+  --shell-rail-collapsed-width: 68px;
+  --shell-dock-height: 76px;
+
+  /* Motion */
+  --motion-duration-hover: 150ms;
+  --motion-duration-fast: 180ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-pop: 220ms;
+  --motion-duration-slow: 240ms;
+  --motion-duration-pulse: 1.6s;
+  --motion-stagger-step: 28ms;
+  --motion-ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Focus */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--color-cobalt);
+  --focus-ring-offset-color: var(--color-paper);
+
+  /* Safe areas */
+  --safe-area-top: env(safe-area-inset-top);
+  --safe-area-bottom: env(safe-area-inset-bottom);
+  --safe-area-left: env(safe-area-inset-left);
+  --safe-area-right: env(safe-area-inset-right);
+
+  /* z-index scale */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-nav: 30;
+  --z-overlay: 40;
+  --z-sheet: 50;
+  --z-toast: 60;
+
+  /* Shared drafting grid and scrollbar colours */
+  --color-grid-line: rgba(189, 182, 168, 0.22);
+  --color-scrollbar: #cbd5e1;
+  --color-scrollbar-hover: #94a3b8;
+
+  /* Legacy palette values kept as the source for the old Archtech names */
+  --color-brand-tint: #f0f9ff;
+  --color-brand-navy: #0f172a;
+  --color-brand-steel: #334155;
+  --color-legacy-page: #f8fafc;
+  --color-legacy-subtle: #f1f5f9;
+  --color-legacy-line: #e2e8f0;
+  --color-legacy-line-strong: #cbd5e1;
+  --color-legacy-ink: #0f172a;
+  --color-legacy-muted: #64748b;
+
+  /* Archtech Brand Design Tokens (legacy aliases; do not remove) */
+  --brand-primary: var(--color-brand);
+  --brand-primary-hover: var(--color-cobalt);
+  --brand-primary-muted: var(--color-brand-tint);
+  --brand-navy: var(--color-brand-navy);
+  --brand-steel: var(--color-brand-steel);
+  --brand-accent: var(--color-brand);
+  --surface-page: var(--color-legacy-page);
+  --surface-card: var(--color-surface);
+  --surface-subtle: var(--color-legacy-subtle);
+  --border-subtle: var(--color-legacy-line);
+  --border-strong: var(--color-legacy-line-strong);
+  --text-primary: var(--color-legacy-ink);
+  --text-muted: var(--color-legacy-muted);
+
+  /* Restrained Trade Stage Accents */
+  --stage-enquiry: #0284c7;
+  --stage-quoting: #d97706;
+  --stage-sent: #7c3aed;
+  --stage-prestart: #2563eb;
+  --stage-onsite: #0d9488;
+  --stage-qa: #059669;
+  --stage-complete: #475569;
+
+  /* Precision Dark-Bench Field Instrument Elevation & Hairline Tokens */
+  --bench-canvas: #05080f;
+  --bench-chrome: #0a101d;
+  --bench-surface: #101829;
+  --bench-elevated: #162035;
+  --bench-input: #080d18;
+  --bench-border: rgba(148, 163, 184, 0.22);
+  --bench-border-subtle: rgba(148, 163, 184, 0.13);
+  --bench-border-active: rgba(56, 189, 248, 0.55);
+  --bench-text-primary: #f8fafc;
+  --bench-text-secondary: #cbd5e1;
+  --bench-text-muted: #94a3b8;
+}

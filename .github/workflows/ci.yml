@@ -32,6 +32,9 @@ jobs:
       - name: Design contract
         run: bun run test:design-contract
 
+      - name: CSS cascade and raw colour audits
+        run: bun run test:css-cascade && bun run test:raw-colours
+
       - name: Tests
         run: bun run test
 

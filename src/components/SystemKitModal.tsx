@@ -35,7 +35,7 @@ const NumberField: React.FC<{
   min?: number;
 }> = ({ label, value, onChange, suffix, step = 1, min = 0 }) => (
   <label className="block">
-    <span className="text-[11px] font-semibold text-ink-2">{label}</span>
+    <span className="text-xs font-semibold text-ink-2">{label}</span>
     <div className="mt-1 flex items-center rounded-md border border-line bg-paper focus-within:border-cobalt">
       <input
         type="number"
@@ -49,7 +49,7 @@ const NumberField: React.FC<{
         }}
         className="h-9 w-full bg-transparent px-2 text-[13px] text-ink outline-none"
       />
-      {suffix && <span className="pr-2 text-[11px] text-muted">{suffix}</span>}
+      {suffix && <span className="pr-2 text-xs text-muted">{suffix}</span>}
     </div>
   </label>
 );
@@ -95,14 +95,14 @@ export const SystemKitModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-6"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-6 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="System kit"
-        className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-lg border border-line bg-surface shadow-xl sm:rounded-lg"
+        className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-lg border border-line bg-surface  sm:rounded-lg"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -110,7 +110,7 @@ export const SystemKitModal: React.FC<Props> = ({
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-cobalt" />
               <h2 className="text-[15px] font-semibold text-ink">System kit</h2>
-              <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-2">
+              <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
                 v{SUPER_SEAM_38_KIT.version}
               </span>
             </div>
@@ -133,11 +133,11 @@ export const SystemKitModal: React.FC<Props> = ({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <div className="text-[12px] font-semibold text-ink">Roof facts</div>
-                <p className="text-[11px] text-muted">
+                <p className="text-xs text-muted">
                   Quantities come from these facts. Rates come from the price book.
                 </p>
               </div>
-              <span className="text-[11px] font-mono tabular-nums text-muted">
+              <span className="text-xs font-mono tabular-nums text-muted">
                 {SUPER_SEAM_38_KIT.panWidthMm} mm pan · min {SUPER_SEAM_38_KIT.minPitchDeg} °
               </span>
             </div>
@@ -285,7 +285,7 @@ export const SystemKitModal: React.FC<Props> = ({
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left text-[12px]">
-                  <thead className="bg-raised text-[10px] uppercase tracking-wide text-muted">
+                  <thead className="bg-raised text-xs uppercase tracking-wide text-muted">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Section</th>
                       <th className="px-3 py-2 font-semibold">Line</th>
@@ -297,10 +297,10 @@ export const SystemKitModal: React.FC<Props> = ({
                   <tbody className="divide-y divide-line">
                     {resolution.lines.map((line) => (
                       <tr key={line.ruleId} className="align-top">
-                        <td className="px-3 py-2 text-[11px] text-muted">{line.section}</td>
+                        <td className="px-3 py-2 text-xs text-muted">{line.section}</td>
                         <td className="px-3 py-2">
                           <div className="font-medium text-ink">{line.description}</div>
-                          <div className="mt-0.5 font-mono text-[10px] text-muted" title={line.formula}>
+                          <div className="mt-0.5 font-mono text-xs text-muted" title={line.formula}>
                             {line.ruleId} · {line.formula}
                           </div>
                         </td>
@@ -326,7 +326,7 @@ export const SystemKitModal: React.FC<Props> = ({
               <div className="text-[12px] font-semibold text-ink">Assumptions</div>
               <ul className="mt-1 space-y-1">
                 {resolution.assumptions.map((item) => (
-                  <li key={item.ruleId} className="text-[11px] text-muted">
+                  <li key={item.ruleId} className="text-xs text-muted">
                     <span className="font-mono text-ink-2">{item.ruleId}</span> {item.note}
                   </li>
                 ))}
@@ -341,7 +341,7 @@ export const SystemKitModal: React.FC<Props> = ({
               </summary>
               <ul className="mt-1 space-y-1">
                 {resolution.skippedLines.map((item) => (
-                  <li key={item.ruleId} className="text-[11px] text-muted">
+                  <li key={item.ruleId} className="text-xs text-muted">
                     <span className="font-mono text-ink-2">{item.ruleId}</span> {item.reason}
                   </li>
                 ))}

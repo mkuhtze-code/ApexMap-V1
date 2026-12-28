@@ -195,7 +195,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[75] bg-ink/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[75] bg-ink/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
@@ -203,12 +203,12 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`Assign flashing to ${line.label}`}
-        className="w-full sm:max-w-3xl bg-surface border border-line text-ink rounded-t-3xl sm:rounded-3xl shadow-xl flex flex-col max-h-[92dvh] overflow-hidden max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11"
+        className="w-full sm:max-w-3xl bg-surface border border-line text-ink rounded-t-lg sm:rounded-lg  flex flex-col max-h-[92dvh] overflow-hidden max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-line bg-surface flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-cobalt">
+            <div className="text-xs font-bold uppercase tracking-wider text-cobalt">
               {kindDisplay}
             </div>
             <h3 className="text-base sm:text-lg font-extrabold text-ink truncate">
@@ -239,7 +239,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <div
-              className="hidden sm:flex items-center p-0.5 rounded-lg bg-paper border border-line text-[11px] font-bold"
+              className="hidden sm:flex items-center p-0.5 rounded-lg bg-paper border border-line text-xs font-bold"
               role="navigation"
               aria-label="Flashing Suite Flow"
             >
@@ -311,7 +311,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
         {/* Purpose line */}
         <div
           data-testid="flashing-assignment-purpose"
-          className="px-4 sm:px-5 py-2 border-b border-line bg-paper text-[11px] leading-snug text-ink-2"
+          className="px-4 sm:px-5 py-2 border-b border-line bg-paper text-xs leading-snug text-ink-2"
         >
           <span className="font-semibold text-ink">Flashing assignment.</span> Picks the flashing
           profile for one roof line. Next: choose a profile, check the cut length, then assign it.
@@ -320,15 +320,15 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {recommendation?.profile && (
-            <div className="p-3.5 rounded-2xl bg-success-tint border border-success/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3.5 rounded-lg bg-success-tint border border-success/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 text-[11px] font-bold text-success">
+                <div className="flex items-center gap-2 text-xs font-bold text-success">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     Recommended ({recommendation.confidence === 'high' ? 'High Match' : recommendation.confidence === 'medium' ? 'Good Match' : 'Fallback'}): {recommendation.profile.name}
                   </span>
                 </div>
-                <p className="text-[11px] text-ink-2 leading-relaxed">
+                <p className="text-xs text-ink-2 leading-relaxed">
                   {recommendation.reason} · Cut {recommendation.stickPlan.quantity} × {recommendation.stickPlan.pieceLengthLm} m ({recommendation.stickPlan.totalLinearMetres} lm)
                 </p>
               </div>
@@ -347,12 +347,12 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
           )}
 
           {/* Primary CTA: Launch Flashing Drawing Suite */}
-          <div className="p-3.5 rounded-2xl bg-cobalt-tint border border-line-strong flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-lg bg-cobalt-tint border border-line-strong flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="text-xs font-extrabold text-ink">
                 Need a custom bend profile for {line.label}?
               </div>
-              <p className="text-[11px] text-ink-2">
+              <p className="text-xs text-ink-2">
                 Sketch legs &amp; hems in the Flashing Drawing Suite and assign directly back to this roof line.
               </p>
             </div>
@@ -372,7 +372,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label
               htmlFor="flashing-assignment-search"
-              className="text-[11px] font-bold uppercase tracking-wider text-muted"
+              className="text-xs font-bold uppercase tracking-wider text-muted"
             >
               Select From Flashing Library ({sortedProfiles.length})
             </label>
@@ -415,7 +415,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 <div
                   key={profile.id}
                   onClick={() => setSelectedProfileId(profile.id)}
-                  className={`rounded-2xl border p-2.5 transition-all cursor-pointer flex flex-col gap-2 ${
+                  className={`rounded-lg border p-2.5 transition-all cursor-pointer flex flex-col gap-2 ${
                     isSelected
                       ? 'bg-cobalt-tint border-cobalt shadow-none'
                       : 'bg-surface border-line hover:border-line-strong'
@@ -436,14 +436,14 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono text-muted tabular-nums">
+                    <div className="text-xs font-mono text-muted tabular-nums">
                       {blankMm} mm blank · {Math.max(0, (profile.segments?.length || 1) - 1)} bends
                       {isCategoryMatch ? ' · Match' : ''}
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 pt-1 border-t border-line">
-                    <span className="text-[11px] text-muted truncate">
+                    <span className="text-xs text-muted truncate">
                       {profile.segments.length} legs · {profile.category || 'Custom'}
                     </span>
                     <button
@@ -452,7 +452,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                         e.stopPropagation();
                         onOpenDrawingSuite(line, profile.id);
                       }}
-                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 inline-flex items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-bold text-cobalt hover:bg-cobalt-tint cursor-pointer shrink-0`}
+                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 inline-flex items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold text-cobalt hover:bg-cobalt-tint cursor-pointer shrink-0`}
                       title="Customize this profile in Flashing Drawing Suite"
                     >
                       <Pencil className="w-3 h-3" />
@@ -466,19 +466,19 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
 
           {/* Stick Breakdown & Fabrication Spec */}
           {selectedProfile && (
-            <div className="bg-paper border border-line rounded-2xl p-4 space-y-3">
+            <div className="bg-paper border border-line rounded-lg p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-extrabold text-ink">
                   Order Cut Spec · {selectedProfile.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted">Auto-split max stick:</span>
+                  <span className="text-xs text-muted">Auto-split max stick:</span>
                   {[3.0, 4.0, 6.0].map((maxLen) => (
                     <button
                       key={maxLen}
                       type="button"
                       onClick={() => handleRecalcForStickCap(maxLen)}
-                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 px-2 rounded-lg bg-surface border border-line hover:bg-raised text-[11px] font-mono font-bold text-cobalt cursor-pointer`}
+                      className={`${PHONE_TARGET} md:min-h-8 md:min-w-0 px-2 rounded-lg bg-surface border border-line hover:bg-raised text-xs font-mono font-bold text-cobalt cursor-pointer`}
                     >
                       {maxLen.toFixed(0)} m
                     </button>
@@ -490,7 +490,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 <div>
                   <label
                     htmlFor="flashing-stick-length"
-                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                    className="text-xs font-bold uppercase text-muted block mb-1"
                   >
                     Stick Length (m)
                   </label>
@@ -509,7 +509,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 <div>
                   <label
                     htmlFor="flashing-quantity"
-                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                    className="text-xs font-bold uppercase text-muted block mb-1"
                   >
                     Quantity (pcs)
                   </label>
@@ -528,7 +528,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 <div>
                   <label
                     htmlFor="flashing-colour"
-                    className="text-[11px] font-bold uppercase text-muted block mb-1"
+                    className="text-xs font-bold uppercase text-muted block mb-1"
                   >
                     Colour Finish
                   </label>
@@ -543,7 +543,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
                 </div>
 
                 <div className="min-h-11 bg-surface border border-line rounded-lg px-3 py-2 flex flex-col justify-center">
-                  <span className="text-[11px] font-bold uppercase text-muted">
+                  <span className="text-xs font-bold uppercase text-muted">
                     Total Order Run
                   </span>
                   <span className="text-sm font-mono font-extrabold text-success tabular-nums">
@@ -555,7 +555,7 @@ export const FlashingAssignmentModal: React.FC<Props> = ({
               <div>
                 <label
                   htmlFor="flashing-notes"
-                  className="text-[11px] font-bold uppercase text-muted block mb-1"
+                  className="text-xs font-bold uppercase text-muted block mb-1"
                 >
                   End Mitres &amp; Fabrication Notes
                 </label>

@@ -25,26 +25,26 @@ export const SectionSettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-      <div className="bg-slate-900 border border-slate-800 text-white w-full sm:max-w-xl max-h-[90vh] rounded-t-3xl sm:rounded-3xl flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-ink border border-line text-white w-full sm:max-w-xl max-h-[90vh] rounded-t-lg sm:rounded-lg flex flex-col  overflow-hidden">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+        <div className="p-4 sm:p-5 border-b border-line flex items-center justify-between bg-ink/60">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30">
+            <div className="p-2 rounded-xl bg-cobalt-tint text-cobalt border border-cobalt/30">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-extrabold text-white">
                 ApexMap™ Settings Portal
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted">
                 Fine-tune roll-former specifications and pairing rules
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-ink hover:bg-ink flex items-center justify-center text-muted font-bold transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -54,7 +54,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
         <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 text-xs">
           {/* 1. ROOF FOOTPRINT OUTLINE PRESET */}
           <div className="space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted block">
               Roof Outline & Skeleton Preset
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -66,19 +66,19 @@ export const SectionSettingsModal: React.FC<Props> = ({
                 <button
                   key={item.key}
                   onClick={() => handleChange('roofOutlinePreset', item.key)}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                  className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                     settings.roofOutlinePreset === item.key
-                      ? 'bg-blue-600/20 border-blue-500 text-white shadow-xs'
-                      : 'bg-slate-800/60 border-slate-700/60 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-cobalt border-cobalt/30 text-white '
+                      : 'bg-ink border-line text-muted hover:bg-ink'
                   }`}
                 >
                   <div className="font-extrabold text-xs flex items-center justify-between">
                     <span>{item.label}</span>
                     {settings.roofOutlinePreset === item.key && (
-                      <Check className="w-3.5 h-3.5 text-blue-400" />
+                      <Check className="w-3.5 h-3.5 text-cobalt" />
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">{item.note}</div>
+                  <div className="text-xs text-muted mt-0.5">{item.note}</div>
                 </button>
               ))}
             </div>
@@ -86,12 +86,12 @@ export const SectionSettingsModal: React.FC<Props> = ({
 
           {/* 2. SHEET DIMENSIONS & CONSTRAINTS */}
           <div className="space-y-3">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted block">
               Roll-Former Sheet Constraints
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
-                <span className="text-[10px] text-slate-400 block font-semibold">Cover Width (m)</span>
+              <div className="bg-ink border border-line p-3 rounded-lg space-y-1">
+                <span className="text-xs text-muted block font-semibold">Cover Width (m)</span>
                 <input
                   type="number"
                   step="0.01"
@@ -99,13 +99,13 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   max="1.2"
                   value={settings.coverWidthM}
                   onChange={(e) => handleChange('coverWidthM', Number(e.target.value))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
+                  className="w-full bg-ink border border-line rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-cobalt/30"
                 />
-                <span className="text-[9px] text-slate-500 block">Standard: 0.76 m (760mm)</span>
+                <span className="text-xs text-muted block">Standard: 0.76 m (760mm)</span>
               </div>
 
-              <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
-                <span className="text-[10px] text-slate-400 block font-semibold">Max Sheet Length (m)</span>
+              <div className="bg-ink border border-line p-3 rounded-lg space-y-1">
+                <span className="text-xs text-muted block font-semibold">Max Sheet Length (m)</span>
                 <input
                   type="number"
                   step="0.5"
@@ -113,13 +113,13 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   max="24"
                   value={settings.maxSheetLengthM}
                   onChange={(e) => handleChange('maxSheetLengthM', Number(e.target.value))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
+                  className="w-full bg-ink border border-line rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-cobalt/30"
                 />
-                <span className="text-[9px] text-slate-500 block">Transport limit: 12.0 m</span>
+                <span className="text-xs text-muted block">Transport limit: 12.0 m</span>
               </div>
 
-              <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
-                <span className="text-[10px] text-slate-400 block font-semibold">Eave Overhang (m)</span>
+              <div className="bg-ink border border-line p-3 rounded-lg space-y-1">
+                <span className="text-xs text-muted block font-semibold">Eave Overhang (m)</span>
                 <input
                   type="number"
                   step="0.01"
@@ -127,13 +127,13 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   max="0.15"
                   value={settings.eaveOverhangM}
                   onChange={(e) => handleChange('eaveOverhangM', Number(e.target.value))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
+                  className="w-full bg-ink border border-line rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-cobalt/30"
                 />
-                <span className="text-[9px] text-slate-500 block">NZBC E2: 0.05 m (50mm)</span>
+                <span className="text-xs text-muted block">NZBC E2: 0.05 m (50mm)</span>
               </div>
 
-              <div className="bg-slate-800/60 border border-slate-700/60 p-3 rounded-2xl space-y-1">
-                <span className="text-[10px] text-slate-400 block font-semibold">Min Usable Offcut (m)</span>
+              <div className="bg-ink border border-line p-3 rounded-lg space-y-1">
+                <span className="text-xs text-muted block font-semibold">Min Usable Offcut (m)</span>
                 <input
                   type="number"
                   step="0.05"
@@ -141,16 +141,16 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   max="2.0"
                   value={settings.minOffcutLengthM}
                   onChange={(e) => handleChange('minOffcutLengthM', Number(e.target.value))}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-blue-500"
+                  className="w-full bg-ink border border-line rounded-xl px-2.5 py-1.5 font-mono font-bold text-white text-sm focus:outline-hidden focus:border-cobalt/30"
                 />
-                <span className="text-[9px] text-slate-500 block">Shorter is scrap: 0.60 m</span>
+                <span className="text-xs text-muted block">Shorter is scrap: 0.60 m</span>
               </div>
             </div>
           </div>
 
           {/* 3. LAY DIRECTION & WIND INTENTION */}
           <div className="space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted block">
               Global Lay Direction Preference
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -160,8 +160,8 @@ export const SectionSettingsModal: React.FC<Props> = ({
                   onClick={() => handleChange('preferredGlobalDir', dir)}
                   className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer font-bold ${
                     settings.preferredGlobalDir === dir
-                      ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white'
+                      ? 'bg-cobalt text-white border-cobalt/30'
+                      : 'bg-ink text-muted border-line hover:text-white'
                   }`}
                 >
                   {dir === 'Auto' ? '⚡ Auto Optimal' : dir === 'LTR' ? '➔ Left to Right' : dir === 'RTL' ? '⬅ Right to Left' : '💨 Wind Lap'}
@@ -172,7 +172,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
 
           {/* 4. PAIRING AGGRESSIVENESS */}
           <div className="space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted block">
               Section Pairing Aggressiveness
             </label>
             <div className="space-y-2">
@@ -196,36 +196,36 @@ export const SectionSettingsModal: React.FC<Props> = ({
                 <div
                   key={opt.id}
                   onClick={() => handleChange('pairingAggressiveness', opt.id)}
-                  className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                  className={`p-3 rounded-lg border cursor-pointer transition-all ${
                     settings.pairingAggressiveness === opt.id
-                      ? 'bg-blue-600/20 border-blue-500 text-white'
-                      : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:bg-slate-800/80'
+                      ? 'bg-cobalt border-cobalt/30 text-white'
+                      : 'bg-ink border-line text-muted hover:bg-ink'
                   }`}
                 >
                   <div className="flex items-center justify-between font-bold">
                     <span>{opt.title}</span>
                     {settings.pairingAggressiveness === opt.id && (
-                      <Check className="w-4 h-4 text-blue-400" />
+                      <Check className="w-4 h-4 text-cobalt" />
                     )}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</div>
+                  <div className="text-xs text-muted mt-0.5">{opt.desc}</div>
                 </div>
               ))}
             </div>
           </div>
 
           {/* 5. DIAGNOSTICS TOGGLE */}
-          <div className="bg-slate-800/40 border border-slate-700/60 p-3 rounded-2xl flex items-center justify-between">
+          <div className="bg-ink border border-line p-3 rounded-lg flex items-center justify-between">
             <div>
               <span className="font-bold text-white block">Advanced Diagnostics</span>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-xs text-muted">
                 Show lookahead simulation run times &amp; mill scrap logs
               </span>
             </div>
             <button
               onClick={() => handleChange('showDiagnostics', !settings.showDiagnostics)}
               className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                settings.showDiagnostics ? 'bg-blue-600' : 'bg-slate-700'
+                settings.showDiagnostics ? 'bg-cobalt-tint' : 'bg-ink'
               }`}
             >
               <span
@@ -238,7 +238,7 @@ export const SectionSettingsModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-950/80 border-t border-slate-800 flex items-center justify-between">
+        <div className="p-4 bg-ink/80 border-t border-line flex items-center justify-between">
           <button
             onClick={() => {
               onUpdateSettings({
@@ -250,14 +250,14 @@ export const SectionSettingsModal: React.FC<Props> = ({
                 pairingAggressiveness: 'allow_similar_pitch'
               });
             }}
-            className="text-xs text-slate-400 hover:text-white flex items-center gap-1 font-semibold cursor-pointer"
+            className="text-xs text-muted hover:text-white flex items-center gap-1 font-semibold cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Reset Defaults</span>
           </button>
           <button
             onClick={onClose}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-extrabold text-white text-xs shadow-md transition-all cursor-pointer"
+            className="px-6 py-2.5 rounded-xl bg-cobalt hover:bg-cobalt-hover font-extrabold text-white text-xs  transition-all cursor-pointer"
           >
             Apply &amp; Close
           </button>

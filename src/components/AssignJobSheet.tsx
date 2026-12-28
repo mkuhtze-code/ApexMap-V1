@@ -96,11 +96,11 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-slate-950/65 flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[70] bg-ink/65 flex items-end sm:items-center justify-center sm:p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface border border-line shadow-2xl"
+        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-lg sm:rounded-lg bg-surface border border-line "
         onClick={(event) => event.stopPropagation()}
       >
         <div className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-3 flex items-start justify-between gap-3">
@@ -109,11 +109,11 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
               <UserPlus className="w-4 h-4 text-cobalt shrink-0" />
               <h2 className="text-sm font-bold text-ink">Assign job</h2>
             </div>
-            <p className="text-[11px] text-muted mt-0.5 truncate">
+            <p className="text-xs text-muted mt-0.5 truncate">
               {project.projectNumber} · {project.siteAddress || project.title}
               {nextDate ? ` · ${formatShortDate(nextDate)}` : ''}
             </p>
-            <p className="text-[11px] text-ink-2 mt-1">
+            <p className="text-xs text-ink-2 mt-1">
               Now: <span className="font-semibold">{current.label}</span>
             </p>
           </div>
@@ -139,7 +139,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
           )}
 
           <section className="rounded-xl border border-line bg-surface overflow-hidden">
-            <div className="px-3 py-2 border-b border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <div className="px-3 py-2 border-b border-line text-xs font-semibold uppercase tracking-wide text-muted">
               One person
             </div>
             {loading ? (
@@ -159,14 +159,14 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                         selected ? 'bg-cobalt/10' : 'hover:bg-raised'
                       }`}
                     >
-                      <span className="w-8 h-8 rounded-full bg-raised border border-line flex items-center justify-center text-[10px] font-semibold text-ink-2 shrink-0">
+                      <span className="w-8 h-8 rounded-full bg-raised border border-line flex items-center justify-center text-xs font-semibold text-ink-2 shrink-0">
                         {initials(person.fullName)}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold text-ink truncate">
                           {person.fullName}
                         </span>
-                        <span className="block text-[11px] text-muted truncate">
+                        <span className="block text-xs text-muted truncate">
                           {getTeamRoleLabel(person.role)}
                         </span>
                       </span>
@@ -180,7 +180,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
 
           <section className="rounded-xl border border-line bg-surface overflow-hidden">
             <div className="px-3 py-2 border-b border-line flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
                 One crew
               </span>
               {canManageCrewsByRole && (
@@ -188,7 +188,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                   <button
                     type="button"
                     onClick={() => setShowCrewManager(true)}
-                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-[11px] font-semibold text-ink-2 hover:bg-raised cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-xs font-semibold text-ink-2 hover:bg-raised cursor-pointer"
                   >
                     Manage
                   </button>
@@ -198,7 +198,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                       setShowNewCrew((value) => !value);
                       setCrewError(null);
                     }}
-                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-[11px] font-semibold text-cobalt hover:bg-cobalt/10 cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 rounded-lg text-xs font-semibold text-cobalt hover:bg-cobalt-hover/10 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     New crew
@@ -208,7 +208,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
             </div>
 
             {crews.length === 0 ? (
-              <div className="px-3 py-3 text-[11px] text-muted">
+              <div className="px-3 py-3 text-xs text-muted">
                 {canManageCrewsByRole
                   ? 'A crew is just a named group of people. Make one here when you need it.'
                   : 'Only Owner / Admin and PM can add or change crews.'}
@@ -236,7 +236,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                         <span className="block text-[13px] font-semibold text-ink truncate">
                           {crew.name}
                         </span>
-                        <span className="block text-[11px] text-muted truncate">
+                        <span className="block text-xs text-muted truncate">
                           {names.length > 0 ? names.join(', ') : 'No people yet'}
                         </span>
                       </span>
@@ -250,7 +250,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
             {showNewCrew && canManageCrewsByRole && (
               <form onSubmit={handleCreateCrew} className="border-t border-line p-3 space-y-2.5 bg-paper">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-2 mb-1">
+                  <label className="block text-xs font-semibold text-ink-2 mb-1">
                     Crew name
                   </label>
                   <input
@@ -262,7 +262,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                   />
                 </div>
                 <div>
-                  <div className="text-[11px] font-semibold text-ink-2 mb-1">People in this crew</div>
+                  <div className="text-xs font-semibold text-ink-2 mb-1">People in this crew</div>
                   <div className="max-h-40 overflow-y-auto rounded-lg border border-line bg-surface divide-y divide-line">
                     {staff.map((person) => {
                       const checked = crewMemberIds.includes(person.id);
@@ -291,7 +291,7 @@ export const AssignJobSheet: React.FC<Props> = ({ project, teamMembers, onAssign
                   </div>
                 </div>
                 {crewError && (
-                  <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11px] text-danger">
+                  <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger">
                     {crewError}
                   </div>
                 )}

@@ -39,7 +39,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
   const audit: QuoteAuditResult = runCodeComplianceAudit(activeQuote);
 
   return (
-    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-end max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11">
+    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-end max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
       <div className="bg-surface w-full max-w-xl h-full shadow-none border-l border-line flex flex-col text-xs animate-in slide-in-from-right duration-200">
         {/* Drawer Header */}
         <div className="p-5 border-b border-line bg-surface text-ink flex items-center justify-between shrink-0">
@@ -56,7 +56,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-sm text-ink">NZBC E2/AS1 Code &amp; Durability Auditor</h3>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold uppercase ${
                   audit.status === 'compliant'
                     ? 'bg-success-tint text-success'
                     : audit.status === 'warning'
@@ -66,7 +66,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                   {audit.status}
                 </span>
               </div>
-              <p className="text-[11px] text-muted mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 What it does: checks this quote against NZBC E2/AS1 and durability rules. Next: read each issue, then confirm any auto-fix. Quote {activeQuote.quoteNumber} (v{activeQuote.version || 1}.0)
               </p>
             </div>
@@ -95,7 +95,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
             </div>
             <div>
               <span className="font-bold text-ink block">Engineering Compliance Index</span>
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 {audit.passedChecksCount} of {audit.totalChecksCount} mandatory architectural benchmarks met
               </span>
             </div>
@@ -119,7 +119,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
             <div className="p-6 text-center space-y-2 bg-success-tint rounded-xl border border-success/30">
               <CheckCircle2 className="w-8 h-8 text-success mx-auto" />
               <h4 className="font-bold text-success text-sm">Flawless Architectural Specification</h4>
-              <p className="text-[11px] text-success max-w-sm mx-auto leading-relaxed">
+              <p className="text-xs text-success max-w-sm mx-auto leading-relaxed">
                 This quote satisfies all NZBC E2/AS1 Table 7 minimum slope criteria, NZS 3604 environmental coating durability standards, AS/NZS 1170.2 wind uplift tolerances, and thermal expansion sliding clip rules.
               </p>
             </div>
@@ -151,11 +151,11 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-xs">{issue.title}</span>
-                          <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-surface/80 rounded border border-current opacity-80">
+                          <span className="text-xs font-mono font-semibold px-2 py-0.5 bg-surface/80 rounded border border-current opacity-80">
                             {issue.codeReference}
                           </span>
                         </div>
-                        <p className="text-[11px] opacity-90 mt-1 leading-relaxed">
+                        <p className="text-xs opacity-90 mt-1 leading-relaxed">
                           {issue.description}
                         </p>
                       </div>
@@ -163,7 +163,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                   </div>
 
                   {/* Recommendation & Auto-Fix */}
-                  <div className="pt-2 border-t border-current/15 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="pt-2 border-t border-current/15 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex-1 min-w-[200px]">
                       <span className="font-semibold block">Architectural Recommendation:</span>
                       <span className="opacity-90">{issue.recommendation}</span>
@@ -173,7 +173,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setPendingFix({ patch: issue.appliedFixPatch!, message: `Applied auto-fix: ${issue.autoFixLabel}` })}
-                        className={`min-h-11 px-3 py-1.5 rounded-lg font-bold text-[11px] shadow-none cursor-pointer flex items-center gap-1.5 transition-colors shrink-0 ${
+                        className={`min-h-11 px-3 py-1.5 rounded-lg font-bold text-xs shadow-none cursor-pointer flex items-center gap-1.5 transition-colors shrink-0 ${
                           isCrit
                             ? 'bg-danger hover:opacity-90 text-white'
                             : isWarn
@@ -196,7 +196,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
             <span className="font-bold text-ink block text-xs">
               Key Standards &amp; New Zealand Accreditations Enforced
             </span>
-            <ul className="space-y-1.5 text-[11px]">
+            <ul className="space-y-1.5 text-xs">
               <li className="flex items-start gap-1.5">
                 <Check className="w-3.5 h-3.5 text-success shrink-0 mt-0.5" />
                 <span><strong>NZBC E2/AS1 Clause 8:</strong> External moisture minimum falls, upstands &amp; anti-capillary details.</span>
@@ -241,13 +241,13 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                 Cancel
               </button>
             </div>
-            <p className="text-[11px] text-muted">To undo after applying, restore the previous quote version.</p>
+            <p className="text-xs text-muted">To undo after applying, restore the previous quote version.</p>
           </div>
         )}
 
         {/* Drawer Footer */}
         <div className="p-4 border-t border-line bg-paper flex items-center justify-between shrink-0">
-          <span className="text-[11px] text-muted font-mono">
+          <span className="text-xs text-muted font-mono">
             Audit Engine v3.2 · Real-Time
           </span>
           <button

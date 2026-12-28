@@ -217,63 +217,63 @@ export const ApprovalQueueView: React.FC<Props> = ({
   return (
     <div className="space-y-3">
       {/* Compact Approvals Toolbar */}
-      <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="bg-white rounded-xl border border-line px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-baseline gap-2 text-xs">
-          <span className="text-sm font-bold tracking-tight text-slate-900">Approvals</span>
-          <span className="text-slate-300">·</span>
-          <span className="font-mono font-semibold text-amber-700 tabular-nums">
+          <span className="text-sm font-bold tracking-tight text-ink">Approvals</span>
+          <span className="text-muted">·</span>
+          <span className="font-mono font-semibold text-warning tabular-nums">
             {pendingList.length} pending
           </span>
-          <span className="text-slate-300">·</span>
-          <span className="font-mono text-slate-500 tabular-nums">
+          <span className="text-muted">·</span>
+          <span className="font-mono text-muted tabular-nums">
             {approvedList.length} published
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-semibold">
+          <div className="flex items-center bg-sunken p-0.5 rounded-lg border border-line text-xs font-semibold">
             <button
               type="button"
               onClick={() => setActiveTab('pending')}
               className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'pending'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink '
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               <span>Pending</span>
-              <span className="font-mono text-[11px] tabular-nums text-amber-700">{pendingList.length}</span>
+              <span className="font-mono text-xs tabular-nums text-warning">{pendingList.length}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('approved')}
               className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'approved'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink '
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               <span>Published</span>
-              <span className="font-mono text-[11px] tabular-nums text-slate-500">{approvedList.length}</span>
+              <span className="font-mono text-xs tabular-nums text-muted">{approvedList.length}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('rejected')}
               className={`px-2.5 min-h-[32px] rounded-md transition-colors cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'rejected'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink '
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               <span>Rejected</span>
-              <span className="font-mono text-[11px] tabular-nums text-slate-500">{rejectedList.length}</span>
+              <span className="font-mono text-xs tabular-nums text-muted">{rejectedList.length}</span>
             </button>
           </div>
 
           <select
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 min-h-[34px] text-slate-800 focus:outline-none cursor-pointer"
+            className="text-xs bg-raised border border-line rounded-lg px-2.5 min-h-[34px] text-ink focus:outline-none cursor-pointer"
           >
             <option value="all">All Jobs</option>
             {projects.map(p => (
@@ -292,11 +292,11 @@ export const ApprovalQueueView: React.FC<Props> = ({
             <div
               key={submission.id}
               className={`bg-white rounded-xl border p-3.5 space-y-3 transition-colors ${
-                isPending ? 'border-amber-300 ring-1 ring-amber-400/20' : 'border-slate-200'
+                isPending ? 'border-warning/30 ring-1 ring-warning/30' : 'border-line'
               }`}
             >
               {/* Header Info */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {onOpenProjectDetails ? (
                     <button
@@ -304,31 +304,31 @@ export const ApprovalQueueView: React.FC<Props> = ({
                       onClick={() => onOpenProjectDetails(targetProject.id)}
                       className="inline-flex items-center gap-1.5 text-left hover:underline cursor-pointer"
                     >
-                      <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                      <span className="font-mono font-bold text-ink bg-sunken px-1.5 py-0.5 rounded">
                         {targetProject.projectNumber}
                       </span>
-                      <span className="font-bold text-slate-900">{targetProject.title}</span>
+                      <span className="font-bold text-ink">{targetProject.title}</span>
                     </button>
                   ) : (
                     <>
-                      <span className="font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                      <span className="font-mono font-bold text-ink bg-sunken px-1.5 py-0.5 rounded">
                         {targetProject.projectNumber}
                       </span>
-                      <span className="font-bold text-slate-900">{targetProject.title}</span>
+                      <span className="font-bold text-ink">{targetProject.title}</span>
                     </>
                   )}
-                  <span className="text-slate-300">·</span>
-                  <span className="text-slate-600">{submission.submittedBy}</span>
-                  <span className="text-slate-300">·</span>
-                  <span className="text-slate-500 font-mono tabular-nums">{formatDate(submission.submittedAt)}</span>
+                  <span className="text-muted">·</span>
+                  <span className="text-ink-2">{submission.submittedBy}</span>
+                  <span className="text-muted">·</span>
+                  <span className="text-muted font-mono tabular-nums">{formatDate(submission.submittedAt)}</span>
                 </div>
 
-                <span className={`text-[11px] font-semibold font-mono ${
+                <span className={`text-xs font-semibold font-mono ${
                   isPending
-                    ? 'text-amber-700'
+                    ? 'text-warning'
                     : submission.approvalStatus === 'approved'
-                    ? 'text-emerald-700'
-                    : 'text-rose-700'
+                    ? 'text-success'
+                    : 'text-danger'
                 }`}>
                   {isPending ? 'Needs approval' : submission.approvalStatus === 'approved' ? 'Published' : 'Rejected'}
                 </span>
@@ -338,10 +338,10 @@ export const ApprovalQueueView: React.FC<Props> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
                 {/* Notes Column */}
                 <div className="md:col-span-2 space-y-2">
-                  <span className="font-semibold text-slate-500 uppercase tracking-wider text-[10px]">
+                  <span className="font-semibold text-muted uppercase tracking-wider text-xs">
                     Field Crew Note
                   </span>
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-slate-800 leading-relaxed">
+                  <div className="bg-raised p-3 rounded-lg border border-line text-ink leading-relaxed">
                     {submission.notes || 'No written notes provided with this submission.'}
                   </div>
 
@@ -349,7 +349,7 @@ export const ApprovalQueueView: React.FC<Props> = ({
                   {submission.photoUrls && submission.photoUrls.length > 0 && (
                     <div className="flex gap-2 overflow-x-auto pt-1">
                       {submission.photoUrls.map((url, i) => (
-                        <div key={i} className="w-20 h-20 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
+                        <div key={i} className="w-20 h-20 rounded-lg border border-line overflow-hidden bg-sunken shrink-0">
                           <img src={url} alt="Site" className="w-full h-full object-cover" />
                         </div>
                       ))}
@@ -358,18 +358,18 @@ export const ApprovalQueueView: React.FC<Props> = ({
                 </div>
 
                 {/* Proposed Metrics & Actions */}
-                <div className="space-y-2.5 p-3 bg-slate-50 rounded-lg border border-slate-200 flex flex-col justify-between">
+                <div className="space-y-2.5 p-3 bg-raised rounded-lg border border-line flex flex-col justify-between">
                   <div className="space-y-2">
                     <div>
-                      <span className="font-semibold text-slate-400 uppercase text-[10px] block">
+                      <span className="font-semibold text-muted uppercase text-xs block">
                         Proposed Progress
                       </span>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <TrendingUp className="w-4 h-4 text-amber-600" />
-                        <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                        <TrendingUp className="w-4 h-4 text-warning" />
+                        <span className="text-lg font-bold font-mono text-ink tabular-nums">
                           {submission.proposedProgressPercent ?? targetProject.progressPercent}%
                         </span>
-                        <span className="text-slate-400 font-mono text-[11px] tabular-nums">
+                        <span className="text-muted font-mono text-xs tabular-nums">
                           (was {targetProject.progressPercent}%)
                         </span>
                       </div>
@@ -377,10 +377,10 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
                     {submission.proposedEstimatedCompletionDate && (
                       <div>
-                        <span className="font-semibold text-slate-400 uppercase text-[10px] block">
+                        <span className="font-semibold text-muted uppercase text-xs block">
                           Target Completion
                         </span>
-                        <span className="font-mono font-bold text-slate-800 tabular-nums">
+                        <span className="font-mono font-bold text-ink tabular-nums">
                           {formatDate(submission.proposedEstimatedCompletionDate)}
                         </span>
                       </div>
@@ -389,16 +389,16 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
                   {/* Actions Zone */}
                   {isPending && !canApprove && (
-                    <div className="pt-2.5 border-t border-slate-200 text-xs text-slate-500">
+                    <div className="pt-2.5 border-t border-line text-xs text-muted">
                       Waiting for a person with approval rights.
                     </div>
                   )}
                   {isPending && canApprove && (
-                    <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
+                    <div className="pt-2.5 border-t border-line space-y-1.5">
                       <button
                         type="button"
                         onClick={() => handleApproveDirect(submission, targetProject)}
-                        className="w-full min-h-[38px] py-1.5 px-3 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                        className="w-full min-h-[38px] py-1.5 px-3 text-xs font-semibold text-white bg-success-tint hover:bg-success-tint rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Approve &amp; Publish</span>
@@ -408,16 +408,16 @@ export const ApprovalQueueView: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(submission, targetProject)}
-                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1"
+                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-ink-2 bg-white hover:bg-sunken border border-line rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1"
                         >
-                          <Edit3 className="w-3 h-3 text-slate-500" />
+                          <Edit3 className="w-3 h-3 text-muted" />
                           <span>Edit</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setRejectingSubmission({ submission, project: targetProject })}
-                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className="flex-1 min-h-[34px] py-1 px-2 text-xs font-medium text-danger bg-white hover:bg-danger-tint border border-line rounded-lg transition-colors cursor-pointer"
                         >
                           Reject
                         </button>
@@ -431,9 +431,9 @@ export const ApprovalQueueView: React.FC<Props> = ({
         })}
 
         {displayedList.length === 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-slate-700">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="bg-white rounded-xl border border-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-ink-2">
+              <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
               <span className="font-semibold">
                 {activeTab === 'pending' ? 'No pending site updates awaiting approval' : `No ${activeTab} site updates`}
               </span>
@@ -443,7 +443,7 @@ export const ApprovalQueueView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setFilterProject('all')}
-                  className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                  className="px-2.5 py-1 rounded-md border border-line text-ink-2 font-semibold hover:bg-raised cursor-pointer"
                 >
                   All Jobs
                 </button>
@@ -452,7 +452,7 @@ export const ApprovalQueueView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('approved')}
-                  className="px-2.5 py-1 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-ink text-white font-semibold hover:bg-ink cursor-pointer"
                 >
                   View Published ({approvedList.length})
                 </button>
@@ -464,15 +464,15 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
       {/* Edit Before Publish Modal */}
       {editingSubmission && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-5 shadow-xl space-y-4 text-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-2xs flex items-center justify-center p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+          <div className="bg-white rounded-xl border border-line max-w-lg w-full p-5  space-y-4 text-xs animate-in fade-in duration-150">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-ink">
                 Edit Site Note before Client Publication
               </h3>
               <button
                 onClick={() => setEditingSubmission(null)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-md text-muted hover:text-ink-2 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -480,7 +480,7 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
             <form onSubmit={handleConfirmEditPublish} className="space-y-3">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label className="block text-ink-2 font-semibold mb-1">
                   Client-Facing Note *
                 </label>
                 <textarea
@@ -488,30 +488,30 @@ export const ApprovalQueueView: React.FC<Props> = ({
                   required
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Progress %</label>
+                  <label className="block text-ink-2 font-semibold mb-1">Progress %</label>
                   <input
                     type="number"
                     min="0"
                     max="100"
                     value={editPercent}
                     onChange={(e) => setEditPercent(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none font-mono"
+                    className="w-full px-3 py-1.5 bg-raised border border-line rounded-lg text-ink focus:outline-none font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">Target Completion Date</label>
+                  <label className="block text-ink-2 font-semibold mb-1">Target Completion Date</label>
                   <input
                     type="date"
                     value={editCompletionDate}
                     onChange={(e) => setEditCompletionDate(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none font-mono"
+                    className="w-full px-3 py-1.5 bg-raised border border-line rounded-lg text-ink focus:outline-none font-mono"
                   />
                 </div>
               </div>
@@ -520,13 +520,13 @@ export const ApprovalQueueView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setEditingSubmission(null)}
-                  className="px-3.5 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+                  className="px-3.5 py-1.5 text-ink-2 hover:text-ink cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                  className="px-4 py-1.5 font-semibold text-white bg-success-tint hover:bg-success-tint rounded-lg cursor-pointer"
                 >
                   Save & Publish to Client
                 </button>
@@ -538,25 +538,25 @@ export const ApprovalQueueView: React.FC<Props> = ({
 
       {/* Reject Submission Modal */}
       {rejectingSubmission && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4 text-xs animate-in fade-in duration-150">
-            <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-2xs flex items-center justify-center p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+          <div className="bg-white rounded-xl border border-line max-w-md w-full p-5  space-y-4 text-xs animate-in fade-in duration-150">
+            <h3 className="text-base font-bold text-ink">
               Reject Site Submission
             </h3>
-            <p className="text-slate-600">
+            <p className="text-ink-2">
               Please enter the reason for rejecting this update. Site staff will be notified to resubmit.
             </p>
 
             <form onSubmit={handleReject} className="space-y-3">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Rejection Reason</label>
+                <label className="block text-ink-2 font-semibold mb-1">Rejection Reason</label>
                 <textarea
                   rows={3}
                   required
                   placeholder="e.g. Please retake photo with clearer lighting on the flashing overlap."
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                  className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
                 />
               </div>
 
@@ -564,13 +564,13 @@ export const ApprovalQueueView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setRejectingSubmission(null)}
-                  className="px-3 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+                  className="px-3 py-1.5 text-ink-2 hover:text-ink cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg cursor-pointer"
+                  className="px-4 py-1.5 font-semibold text-white bg-danger-tint hover:bg-danger-tint rounded-lg cursor-pointer"
                 >
                   Confirm Rejection
                 </button>

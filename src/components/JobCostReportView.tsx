@@ -21,6 +21,7 @@ import {
 import { generateJobCostReportPdf } from '../utils/jobCostReportPdf';
 import { jobStatusLabel, type JobCostLineCategory } from '../utils/jobCosting';
 import { formatNZD } from '../utils/formatters';
+import { Button, PageHeader } from '../ui/primitives';
 
 interface Props {
   projects: Project[];
@@ -43,11 +44,11 @@ function signedNZD(value: number): string {
 }
 
 function statusTone(status: Project['status']): string {
-  if (status === 'completed') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (status === 'in_progress') return 'border-sky-200 bg-sky-50 text-sky-700';
-  if (status === 'snagging') return 'border-amber-200 bg-amber-50 text-amber-800';
-  if (status === 'on_hold') return 'border-rose-200 bg-rose-50 text-rose-700';
-  return 'border-slate-200 bg-slate-100 text-slate-600';
+  if (status === 'completed') return 'border-success/30 bg-success-tint text-success';
+  if (status === 'in_progress') return 'border-cobalt/30 bg-cobalt-tint text-cobalt';
+  if (status === 'snagging') return 'border-warning/30 bg-warning-tint text-warning';
+  if (status === 'on_hold') return 'border-danger/30 bg-danger-tint text-danger';
+  return 'border-line bg-sunken text-ink-2';
 }
 
 function categoryTitle(category: JobCostLineCategory): string {
@@ -131,37 +132,37 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
   const filtersActive = Boolean(filters.from || filters.to || (filters.client && filters.client !== 'all') || (filters.status && filters.status !== 'all'));
 
   return (
-    <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6 space-y-4" data-testid="job-cost-report-view">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">Job cost report</h1>
-          <p className="text-xs text-slate-500">
-            Same live cost and gross profit as each job screen. All costs and gross profit are ex
-            GST. Sell is the accepted quote plus approved variations, ex GST.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={downloadFullPdf}
-          disabled={pdfBusyKey === 'all'}
-          data-testid="jcr-pdf"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-        >
-          {pdfBusyKey === 'all' ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Download className="w-3.5 h-3.5" />
-          )}
-          Print / PDF
-        </button>
-      </div>
+    <div
+      className="mx-auto max-w-4xl space-y-4 px-3 py-4 sm:px-6 sm:py-6 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_summary]:min-h-11"
+      data-testid="job-cost-report-view"
+    >
+      <PageHeader
+        title="Job cost report"
+        description="Same live cost and gross profit as each job screen. All costs and gross profit are ex GST. Sell is the accepted quote plus approved variations, ex GST."
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={downloadFullPdf}
+            disabled={pdfBusyKey === 'all'}
+            data-testid="jcr-pdf"
+          >
+            {pdfBusyKey === 'all' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>Print / PDF</span>
+          </Button>
+        }
+      />
 
       {message && (
         <div
           className={`rounded-xl border px-3 py-2.5 text-xs ${
             message.type === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-800'
+              ? 'border-success/30 bg-success-tint text-success'
+              : 'border-danger/30 bg-danger-tint text-danger'
           }`}
           role="status"
         >
@@ -171,82 +172,82 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
 
       {/* Summary first */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" data-testid="jcr-summary">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Sell ex GST
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums mt-0.5" data-testid="jcr-sell">
+          <div className="font-mono text-lg font-bold text-ink tabular-nums mt-0.5" data-testid="jcr-sell">
             {formatNZD(totals.sellExGst)}
           </div>
-          <div className="text-[10px] text-slate-500">{totals.jobCount} job{totals.jobCount === 1 ? '' : 's'}</div>
+          <div className="text-xs text-muted">{totals.jobCount} job{totals.jobCount === 1 ? '' : 's'}</div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Cost so far ex GST
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums mt-0.5" data-testid="jcr-cost">
+          <div className="font-mono text-lg font-bold text-ink tabular-nums mt-0.5" data-testid="jcr-cost">
             {formatNZD(totals.costSoFarExGst)}
           </div>
-          <div className="text-[10px] text-slate-500">
+          <div className="text-xs text-muted">
             To finish {formatNZD(totals.forecastCostToFinishExGst)}
           </div>
         </div>
         <div
           className={`rounded-xl border p-3 ${
             totals.belowMinimumCount > 0
-              ? 'border-amber-300 bg-amber-50'
-              : 'border-emerald-200 bg-emerald-50'
+              ? 'border-warning/30 bg-warning-tint'
+              : 'border-success/30 bg-success-tint'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+          <div className="text-xs font-semibold uppercase tracking-wide text-ink-2">
             Forecast GP ex GST
           </div>
           <div
             className={`font-mono text-lg font-bold tabular-nums mt-0.5 ${
-              totals.forecastGpExGst < 0 ? 'text-rose-700' : totals.belowMinimumCount > 0 ? 'text-amber-900' : 'text-emerald-800'
+              totals.forecastGpExGst < 0 ? 'text-danger' : totals.belowMinimumCount > 0 ? 'text-warning' : 'text-success'
             }`}
             data-testid="jcr-gp"
           >
             {formatNZD(totals.forecastGpExGst)}
           </div>
-          <div className="font-mono text-xs font-semibold text-slate-700 tabular-nums" data-testid="jcr-gp-percent">
+          <div className="font-mono text-xs font-semibold text-ink-2 tabular-nums" data-testid="jcr-gp-percent">
             {totals.forecastGpPercent}% GP
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Materials ex GST
           </div>
-          <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
+          <div className="font-mono text-base font-bold text-ink tabular-nums mt-0.5">
             {formatNZD(totals.materialsCostExGst)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Labour ex GST
           </div>
-          <div className="font-mono text-base font-bold text-slate-900 tabular-nums mt-0.5">
+          <div className="font-mono text-base font-bold text-ink tabular-nums mt-0.5">
             {formatNZD(totals.labourCostExGst)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Variance vs quote
           </div>
           <div
             className={`font-mono text-base font-bold tabular-nums mt-0.5 ${
-              totals.gpVarianceExGst < 0 ? 'text-rose-700' : 'text-emerald-700'
+              totals.gpVarianceExGst < 0 ? 'text-danger' : 'text-success'
             }`}
             data-testid="jcr-variance"
           >
             {signedNZD(totals.gpVarianceExGst)}
           </div>
-          <div className="text-[10px] text-slate-500">Forecast GP less quote GP</div>
+          <div className="text-xs text-muted">Forecast GP less quote GP</div>
         </div>
       </div>
 
       {totals.belowMinimumCount > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 flex items-start gap-2" data-testid="jcr-min-warning">
+        <div className="rounded-xl border border-warning/30 bg-warning-tint px-3 py-2.5 text-xs text-warning flex items-start gap-2" data-testid="jcr-min-warning">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             {totals.belowMinimumCount} job{totals.belowMinimumCount === 1 ? '' : 's'} below minimum GP.
@@ -256,23 +257,23 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
       )}
 
       {/* Filters behind a tap */}
-      <details className="rounded-xl border border-slate-200 bg-white" data-testid="jcr-filters">
-        <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-slate-700 flex items-center justify-between gap-2">
+      <details className="rounded-xl border border-line bg-white" data-testid="jcr-filters">
+        <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-ink-2 flex items-center justify-between gap-2">
           <span>Filters</span>
-          <span className="text-[10px] font-normal text-slate-500 text-right">
+          <span className="text-xs font-normal text-muted text-right">
             {filtersActive ? describeReportFilters(report.filters) : 'All dates · all clients · all statuses'}
           </span>
         </summary>
-        <div className="border-t border-slate-100 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="border-t border-line p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1" htmlFor="jcr-client">
+            <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jcr-client">
               Client
             </label>
             <select
               id="jcr-client"
               value={filters.client || ''}
               onChange={(event) => setFilters({ ...filters, client: event.target.value })}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm"
             >
               <option value="">All clients</option>
               {report.clients.map((client) => (
@@ -283,7 +284,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1" htmlFor="jcr-status">
+            <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jcr-status">
               Job status
             </label>
             <select
@@ -292,7 +293,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
               onChange={(event) =>
                 setFilters({ ...filters, status: event.target.value as JobCostReportFilters['status'] })
               }
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-line-strong bg-white px-3 py-2 text-sm"
             >
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -302,7 +303,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1" htmlFor="jcr-from">
+            <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jcr-from">
               From date
             </label>
             <input
@@ -310,11 +311,11 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
               type="date"
               value={filters.from || ''}
               onChange={(event) => setFilters({ ...filters, from: event.target.value })}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-line-strong px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1" htmlFor="jcr-to">
+            <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jcr-to">
               To date
             </label>
             <input
@@ -322,11 +323,11 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
               type="date"
               value={filters.to || ''}
               onChange={(event) => setFilters({ ...filters, to: event.target.value })}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-line-strong px-3 py-2 text-sm"
             />
           </div>
           <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-muted">
               Date range picks jobs with a quote accepted, variation approved, job start or cost
               recorded in the range. Each job row shows its full cost and GP, the same as the job
               screen.
@@ -335,7 +336,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
               <button
                 type="button"
                 onClick={() => setFilters({ from: '', to: '', client: '', status: 'all' })}
-                className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised"
               >
                 Clear filters
               </button>
@@ -347,7 +348,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
       {/* Rows grouped by job */}
       <div className="space-y-2.5" data-testid="jcr-rows">
         {report.rows.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-dashed border-line bg-white p-5 text-center text-xs text-muted">
             No jobs match these filters. Clear the filters or choose another date range.
           </div>
         )}
@@ -358,7 +359,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
           return (
             <div
               key={row.project.id}
-              className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+              className="rounded-xl border border-line bg-white overflow-hidden"
               data-testid={`jcr-row-${c.projectNumber}`}
             >
               <button
@@ -366,47 +367,47 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
                 onClick={() => setExpandedProjectId(open ? null : row.project.id)}
                 aria-expanded={open}
                 aria-controls={detailId}
-                className="w-full text-left p-3 sm:p-4 hover:bg-slate-50/70"
+                className="w-full text-left p-3 sm:p-4 hover:bg-raised"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-xs font-bold text-slate-900">{c.projectNumber}</span>
-                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusTone(c.status)}`}>
+                      <span className="font-mono text-xs font-bold text-ink">{c.projectNumber}</span>
+                      <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${statusTone(c.status)}`}>
                         {jobStatusLabel(c.status)}
                       </span>
                       {c.belowMinimumGp && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning">
                           <AlertTriangle className="w-3 h-3" /> Below min {c.minimumGpPercent}%
                         </span>
                       )}
                     </div>
-                    <div className="text-sm font-semibold text-slate-900 mt-0.5 break-words">
+                    <div className="text-sm font-semibold text-ink mt-0.5 break-words">
                       {c.clientName}
                     </div>
-                    <div className="text-[11px] text-slate-500 break-words">
+                    <div className="text-xs text-muted break-words">
                       {c.title} · {c.siteAddress}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    <div className="font-mono text-sm font-bold text-ink tabular-nums">
                       {formatNZD(c.forecastGpExGst)}
                     </div>
-                    <div className="font-mono text-[11px] font-semibold text-slate-600 tabular-nums">
+                    <div className="font-mono text-xs font-semibold text-ink-2 tabular-nums">
                       {c.sellExGst > 0 ? `${c.forecastGpPercent}% GP` : 'No sell value'}
                     </div>
-                    <div className={`font-mono text-[10px] tabular-nums ${c.gpVarianceExGst < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    <div className={`font-mono text-xs tabular-nums ${c.gpVarianceExGst < 0 ? 'text-danger' : 'text-success'}`}>
                       {signedNZD(c.gpVarianceExGst)} vs quote
                     </div>
                   </div>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <div className="flex flex-wrap gap-x-3 gap-y-1">
                     <span>Sell {formatNZD(c.sellExGst)}</span>
                     <span>Cost so far {formatNZD(c.costSoFarExGst)}</span>
                     <span>To finish {formatNZD(c.forecastCostToFinishExGst)}</span>
                   </div>
-                  <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                  <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
                     {open ? 'Hide details' : 'Tap for details'}
                     {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                   </span>
@@ -414,91 +415,91 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
               </button>
 
               {open && (
-                <div id={detailId} className="border-t border-slate-100 p-3 sm:p-4 space-y-4 bg-slate-50/60" data-testid={`jcr-detail-${c.projectNumber}`}>
+                <div id={detailId} className="border-t border-line p-3 sm:p-4 space-y-4 bg-raised" data-testid={`jcr-detail-${c.projectNumber}`}>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Quote sell ex GST</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.quoteSellExGst)}</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Quote sell ex GST</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.quoteSellExGst)}</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Approved variations ex GST</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.approvedVariationsExGst)}</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Approved variations ex GST</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.approvedVariationsExGst)}</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Quote cost budget ex GST</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.quoteCostBudgetExGst)}</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Quote cost budget ex GST</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.quoteCostBudgetExGst)}</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Quote GP ex GST</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.quoteGpExGst)}</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Quote GP ex GST</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.quoteGpExGst)}</div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Sell variance vs quote</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{signedNZD(c.sellVarianceExGst)}</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Sell variance vs quote</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{signedNZD(c.sellVarianceExGst)}</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Cost variance vs quote</div>
-                      <div className={`font-mono font-bold tabular-nums mt-0.5 ${c.costVarianceExGst < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Cost variance vs quote</div>
+                      <div className={`font-mono font-bold tabular-nums mt-0.5 ${c.costVarianceExGst < 0 ? 'text-danger' : 'text-success'}`}>
                         {signedNZD(c.costVarianceExGst)}
                       </div>
-                      <div className="text-[10px] text-slate-500">Positive is under budget</div>
+                      <div className="text-xs text-muted">Positive is under budget</div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Materials</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.materialsCostExGst)}</div>
-                      <div className="text-[10px] text-slate-500">PO receipts ex GST</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Materials</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.materialsCostExGst)}</div>
+                      <div className="text-xs text-muted">PO receipts ex GST</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Labour</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.labourCostExGst)}</div>
-                      <div className="text-[10px] text-slate-500">{c.labourHours} h × ${c.labourRatePerHour}/h</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Labour</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.labourCostExGst)}</div>
+                      <div className="text-xs text-muted">{c.labourHours} h × ${c.labourRatePerHour}/h</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Subcontract</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.subcontractCostExGst)}</div>
-                      <div className="text-[10px] text-slate-500">Hand-added ex GST</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Subcontract</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.subcontractCostExGst)}</div>
+                      <div className="text-xs text-muted">Hand-added ex GST</div>
                     </div>
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Other</div>
-                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">{formatNZD(c.otherCostExGst)}</div>
-                      <div className="text-[10px] text-slate-500">Hand-added ex GST</div>
+                    <div className="rounded-lg border border-line bg-white p-2.5">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted">Other</div>
+                      <div className="font-mono font-bold text-ink tabular-nums mt-0.5">{formatNZD(c.otherCostExGst)}</div>
+                      <div className="text-xs text-muted">Hand-added ex GST</div>
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1.5">
+                  <div className="rounded-xl border border-line bg-white p-3 text-xs space-y-1.5">
                     <div className="flex justify-between gap-3">
-                      <span className="text-slate-600">Cost so far ex GST</span>
+                      <span className="text-ink-2">Cost so far ex GST</span>
                       <span className="font-mono font-semibold tabular-nums">{formatNZD(c.costSoFarExGst)}</span>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <span className="text-slate-600">Forecast cost to finish ex GST</span>
+                      <span className="text-ink-2">Forecast cost to finish ex GST</span>
                       <span className="font-mono font-semibold tabular-nums">{formatNZD(c.forecastCostToFinishExGst)}</span>
                     </div>
-                    <div className="flex justify-between gap-3 border-t border-slate-100 pt-1.5">
-                      <span className="font-semibold text-slate-800">Total forecast cost ex GST</span>
+                    <div className="flex justify-between gap-3 border-t border-line pt-1.5">
+                      <span className="font-semibold text-ink">Total forecast cost ex GST</span>
                       <span className="font-mono font-bold tabular-nums">{formatNZD(c.forecastTotalCostExGst)}</span>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <span className="text-slate-600">Gross profit so far ex GST</span>
+                      <span className="text-ink-2">Gross profit so far ex GST</span>
                       <span className="font-mono font-semibold tabular-nums">
                         {formatNZD(c.gpSoFarExGst)} · {c.sellExGst > 0 ? `${c.gpSoFarPercent}%` : 'No sell value'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <span className="font-semibold text-slate-800">Forecast gross profit ex GST</span>
+                      <span className="font-semibold text-ink">Forecast gross profit ex GST</span>
                       <span className="font-mono font-bold tabular-nums">
                         {formatNZD(c.forecastGpExGst)} · {c.sellExGst > 0 ? `${c.forecastGpPercent}%` : 'No sell value'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <span className="text-slate-600">Variance vs quote (GP)</span>
-                      <span className={`font-mono font-semibold tabular-nums ${c.gpVarianceExGst < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                      <span className="text-ink-2">Variance vs quote (GP)</span>
+                      <span className={`font-mono font-semibold tabular-nums ${c.gpVarianceExGst < 0 ? 'text-danger' : 'text-success'}`}>
                         {signedNZD(c.gpVarianceExGst)}
                       </span>
                     </div>
@@ -506,25 +507,25 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
 
                   {c.costLines.length > 0 && (
                     <div>
-                      <div className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">
+                      <div className="text-xs font-bold uppercase tracking-wide text-muted mb-1.5">
                         Cost lines ({c.costLines.length})
                       </div>
-                      <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                      <div className="rounded-xl border border-line bg-white divide-y divide-line">
                         {c.costLines.map((line) => (
                           <div key={line.id} className="p-2.5 flex items-start justify-between gap-3 text-xs">
                             <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 break-words">
-                                <span className="mr-1.5 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <div className="font-semibold text-ink break-words">
+                                <span className="mr-1.5 rounded border border-line bg-raised px-1.5 py-0.5 text-xs font-semibold text-ink-2">
                                   {categoryTitle(line.category)}
                                 </span>
                                 {line.description}
                               </div>
-                              <div className="text-[10px] text-slate-500 mt-0.5">
+                              <div className="text-xs text-muted mt-0.5">
                                 {line.date}
                                 {line.detail ? ` · ${line.detail}` : ''}
                               </div>
                             </div>
-                            <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
+                            <span className="font-mono font-semibold text-ink tabular-nums shrink-0">
                               {formatNZD(line.amountExGst)}
                             </span>
                           </div>
@@ -538,7 +539,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
                       type="button"
                       onClick={() => downloadJobPdf(row)}
                       disabled={pdfBusyKey === row.project.id}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink-2 hover:bg-raised disabled:opacity-60"
                     >
                       {pdfBusyKey === row.project.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -550,7 +551,7 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
                     <button
                       type="button"
                       onClick={() => onOpenJob(row.project.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3 py-2 text-xs font-semibold text-white hover:bg-ink"
                     >
                       Open job <ArrowRight className="w-3.5 h-3.5" />
                     </button>
@@ -563,53 +564,53 @@ export const JobCostReportView: React.FC<Props> = ({ projects, quotes, onOpenJob
       </div>
 
       {/* Total at the bottom */}
-      <div className="rounded-xl border border-slate-300 bg-slate-50 p-3 sm:p-4 space-y-3" data-testid="jcr-total">
+      <div className="rounded-xl border border-line-strong bg-raised p-3 sm:p-4 space-y-3" data-testid="jcr-total">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-bold text-slate-900">
+          <span className="text-sm font-bold text-ink">
             Total · {totals.jobCount} job{totals.jobCount === 1 ? '' : 's'}
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Ex GST</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Ex GST</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Materials</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.materialsCostExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Materials</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.materialsCostExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Labour</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.labourCostExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Labour</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.labourCostExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Subcontract</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.subcontractCostExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Subcontract</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.subcontractCostExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Other</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.otherCostExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Other</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.otherCostExGst)}</div>
           </div>
         </div>
-        <div className="border-t border-slate-200 pt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div className="border-t border-line pt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Sell</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.sellExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Sell</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.sellExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Cost so far</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.costSoFarExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">Cost so far</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.costSoFarExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">To finish</div>
-            <div className="font-mono font-bold text-slate-900 tabular-nums">{formatNZD(totals.forecastCostToFinishExGst)}</div>
+            <div className="text-xs uppercase tracking-wide text-muted">To finish</div>
+            <div className="font-mono font-bold text-ink tabular-nums">{formatNZD(totals.forecastCostToFinishExGst)}</div>
           </div>
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">Forecast GP</div>
-            <div className={`font-mono font-bold tabular-nums ${totals.forecastGpExGst < 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+            <div className="text-xs uppercase tracking-wide text-muted">Forecast GP</div>
+            <div className={`font-mono font-bold tabular-nums ${totals.forecastGpExGst < 0 ? 'text-danger' : 'text-ink'}`}>
               {formatNZD(totals.forecastGpExGst)} · {totals.forecastGpPercent}%
             </div>
           </div>
         </div>
-        <div className="text-[11px] text-slate-500">
-          Variance vs quote at the bottom: <span className={`font-mono font-semibold ${totals.gpVarianceExGst < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{signedNZD(totals.gpVarianceExGst)}</span>
+        <div className="text-xs text-muted">
+          Variance vs quote at the bottom: <span className={`font-mono font-semibold ${totals.gpVarianceExGst < 0 ? 'text-danger' : 'text-success'}`}>{signedNZD(totals.gpVarianceExGst)}</span>
           {' · '}Forecast GP less quote GP. Positive means more GP than the quote.
         </div>
       </div>

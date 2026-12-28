@@ -196,47 +196,47 @@ export const ApprovalGateModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto font-sans">
-      <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 bg-ink/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto font-sans max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-white rounded-lg max-w-3xl w-full  border border-line overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-start justify-between gap-4 border-b border-slate-800">
+        <div className="p-5 sm:p-6 bg-ink text-white flex items-start justify-between gap-4 border-b border-line">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-1 rounded bg-amber-500/20 text-amber-300">
+              <span className="p-1 rounded bg-warning-tint text-warning">
                 <ShieldCheck className="w-5 h-5" />
               </span>
               <h2 className="text-lg font-bold">Site Progress Approval Gate</h2>
               {pendingCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500 text-slate-950">
+                <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-warning-tint text-muted">
                   {pendingCount} Pending
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-muted mt-1">
               Site staff records remain strictly internal until Project Manager approval. Protect client clarity and trust.
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-muted hover:text-white hover:bg-ink transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Filter & Sub-Nav */}
-        <div className="p-3 sm:px-6 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 border border-slate-300/80">
+        <div className="p-3 sm:px-6 bg-raised border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="inline-flex rounded-lg bg-sunken p-0.5 border border-line-strong">
             <button
               onClick={() => setActiveTab('pending')}
               className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'pending'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink '
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
-              <Clock className="w-3.5 h-3.5 text-amber-600" />
+              <Clock className="w-3.5 h-3.5 text-warning" />
               <span>Pending Review ({pendingCount})</span>
             </button>
 
@@ -244,21 +244,21 @@ export const ApprovalGateModal: React.FC<Props> = ({
               onClick={() => setActiveTab('history')}
               className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'history'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink '
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-success" />
               <span>Approval History</span>
             </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-slate-500 font-medium">Filter Project:</span>
+            <span className="text-muted font-medium">Filter Project:</span>
             <select
               value={selectedFilterProjectId}
               onChange={(e) => setSelectedFilterProjectId(e.target.value)}
-              className="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="px-2.5 py-1 bg-white border border-line-strong rounded-lg text-ink focus:outline-none focus:ring-1 focus:ring-line"
             >
               <option value="all">All Projects ({projects.length})</option>
               {projects.map(p => (
@@ -271,8 +271,8 @@ export const ApprovalGateModal: React.FC<Props> = ({
         </div>
 
         {toastMessage && (
-          <div className="mx-6 mt-3 p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-xl flex items-center gap-2 font-medium">
-            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="mx-6 mt-3 p-3 bg-success-tint border border-success/30 text-success text-xs rounded-xl flex items-center gap-2 font-medium">
+            <Check className="w-4 h-4 text-success shrink-0" />
             <span>{toastMessage}</span>
           </div>
         )}
@@ -280,12 +280,12 @@ export const ApprovalGateModal: React.FC<Props> = ({
         {/* Content list */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {filteredSubmissions.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-              <ShieldCheck className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-              <p className="text-sm font-semibold text-slate-700">
+            <div className="p-12 text-center text-muted border border-dashed border-line rounded-lg">
+              <ShieldCheck className="w-10 h-10 mx-auto text-muted mb-2" />
+              <p className="text-sm font-semibold text-ink-2">
                 {activeTab === 'pending' ? 'No pending site submissions awaiting review.' : 'No previous approval records match this filter.'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-muted mt-1">
                 When site foremen or installers record updates on site, they queue here for review before publishing.
               </p>
             </div>
@@ -298,32 +298,32 @@ export const ApprovalGateModal: React.FC<Props> = ({
               return (
                 <div
                   key={sub.id}
-                  className={`p-5 rounded-2xl border transition-all space-y-3 ${
+                  className={`p-5 rounded-lg border transition-all space-y-3 ${
                     isApproved 
-                      ? 'bg-emerald-50/40 border-emerald-200' 
+                      ? 'bg-success-tint border-success/30' 
                       : isRejected
-                      ? 'bg-rose-50/40 border-rose-200'
-                      : 'bg-white border-slate-300 shadow-xs hover:border-slate-400'
+                      ? 'bg-danger-tint border-danger/30'
+                      : 'bg-white border-line-strong  hover:border-line'
                   }`}
                 >
                   {/* Card top */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                      <span className="font-mono font-bold text-ink bg-sunken px-2 py-0.5 rounded border border-line">
                         {sub.project.projectNumber}
                       </span>
-                      <span className="font-semibold text-slate-700">{sub.project.title}</span>
+                      <span className="font-semibold text-ink-2">{sub.project.title}</span>
                       <span>·</span>
-                      <span className="text-slate-500">{sub.submittedAt}</span>
+                      <span className="text-muted">{sub.submittedAt}</span>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold uppercase ${
                         isApproved
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-success-tint text-success'
                           : isRejected
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-amber-100 text-amber-900'
+                          ? 'bg-danger-tint text-danger'
+                          : 'bg-warning-tint text-warning'
                       }`}>
                         {isApproved ? 'Published to Client' : isRejected ? 'Internal Staff Only' : 'Awaiting PM Approval'}
                       </span>
@@ -334,13 +334,13 @@ export const ApprovalGateModal: React.FC<Props> = ({
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     {/* Optional photo preview */}
                     {sub.photoUrl && (
-                      <div className="md:col-span-1 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video md:aspect-square relative">
+                      <div className="md:col-span-1 rounded-xl overflow-hidden border border-line bg-sunken aspect-video md:aspect-square relative">
                         <img
                           src={sub.photoUrl}
                           alt={sub.photoCaption || sub.title}
                           className="w-full h-full object-cover"
                         />
-                        <div className="absolute top-1 right-1 bg-slate-900/80 text-white text-[9px] font-mono px-1.5 py-0.5 rounded flex items-center gap-1">
+                        <div className="absolute top-1 right-1 bg-ink/80 text-white text-xs font-mono px-1.5 py-0.5 rounded flex items-center gap-1">
                           <Camera className="w-3 h-3" />
                           <span>Photo</span>
                         </div>
@@ -349,45 +349,45 @@ export const ApprovalGateModal: React.FC<Props> = ({
 
                     <div className={sub.photoUrl ? 'md:col-span-3 space-y-2' : 'md:col-span-4 space-y-2'}>
                       <div>
-                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                           <span>{sub.author}</span>
-                          <span className="text-[10px] text-slate-500 font-mono capitalize">({sub.authorRole.replace('_', ' ')})</span>
+                          <span className="text-xs text-muted font-mono capitalize">({sub.authorRole.replace('_', ' ')})</span>
                         </div>
-                        <h4 className="text-sm font-bold text-slate-900 mt-0.5">{sub.title}</h4>
+                        <h4 className="text-sm font-bold text-ink mt-0.5">{sub.title}</h4>
                       </div>
 
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 font-sans">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
+                      <div className="p-3 bg-raised rounded-xl border border-line text-xs text-ink-2 font-sans">
+                        <span className="text-xs uppercase font-bold text-muted block mb-0.5">
                           Site Internal Notes:
                         </span>
                         <p>{sub.internalNotes}</p>
                       </div>
 
                       {/* Suggested impacts */}
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-ink-2">
                         {sub.suggestedPercentComplete && (
                           <div className="flex items-center gap-1">
-                            <span className="text-slate-400">Suggested Progress:</span>
-                            <span className="font-mono font-bold text-slate-900">{sub.suggestedPercentComplete}%</span>
+                            <span className="text-muted">Suggested Progress:</span>
+                            <span className="font-mono font-bold text-ink">{sub.suggestedPercentComplete}%</span>
                           </div>
                         )}
                         {sub.suggestedMilestoneId && (
                           <div className="flex items-center gap-1">
-                            <span className="text-slate-400">Milestone:</span>
-                            <span className="font-semibold text-slate-900">{sub.suggestedMilestoneId}</span>
+                            <span className="text-muted">Milestone:</span>
+                            <span className="font-semibold text-ink">{sub.suggestedMilestoneId}</span>
                           </div>
                         )}
                       </div>
 
                       {/* Display Published Text if already approved */}
                       {isApproved && sub.clientFacingTitle && (
-                        <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-950">
-                          <div className="flex items-center gap-1.5 font-bold text-emerald-800 mb-0.5">
-                            <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                        <div className="p-3 bg-success-tint border border-success/30 rounded-xl text-xs text-success">
+                          <div className="flex items-center gap-1.5 font-bold text-success mb-0.5">
+                            <Eye className="w-3.5 h-3.5 text-success" />
                             <span>Live in Client Portal:</span>
                           </div>
                           <p className="font-semibold">{sub.clientFacingTitle}</p>
-                          {sub.clientFacingNotes && <p className="text-[11px] text-emerald-900/80 mt-0.5">{sub.clientFacingNotes}</p>}
+                          {sub.clientFacingNotes && <p className="text-xs text-success mt-0.5">{sub.clientFacingNotes}</p>}
                         </div>
                       )}
                     </div>
@@ -395,50 +395,50 @@ export const ApprovalGateModal: React.FC<Props> = ({
 
                   {/* Inline Edit Formulation */}
                   {isEditing && (
-                    <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 space-y-3 text-xs">
+                    <div className="p-4 bg-cobalt-tint rounded-xl border border-cobalt/30 space-y-3 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-sky-950 flex items-center gap-1.5">
-                          <Edit3 className="w-3.5 h-3.5 text-sky-700" />
+                        <span className="font-bold text-cobalt flex items-center gap-1.5">
+                          <Edit3 className="w-3.5 h-3.5 text-cobalt" />
                           <span>Edit Client-Facing Wording (Calm Tradie Tone)</span>
                         </span>
                         <button
                           onClick={() => setEditingSubmissionId(null)}
-                          className="text-slate-400 hover:text-slate-600"
+                          className="text-muted hover:text-ink-2"
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
 
                       <div>
-                        <label className="font-semibold text-slate-700 block mb-1">Client-Facing Title:</label>
+                        <label className="font-semibold text-ink-2 block mb-1">Client-Facing Title:</label>
                         <input
                           type="text"
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
-                          className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                          className="w-full px-3 py-1.5 bg-white border border-line-strong rounded-lg text-ink focus:outline-none focus:ring-1 focus:ring-line"
                         />
                       </div>
 
                       <div>
-                        <label className="font-semibold text-slate-700 block mb-1">Client-Facing Note:</label>
+                        <label className="font-semibold text-ink-2 block mb-1">Client-Facing Note:</label>
                         <textarea
                           rows={2}
                           value={editNotes}
                           onChange={(e) => setEditNotes(e.target.value)}
-                          className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                          className="w-full px-3 py-1.5 bg-white border border-line-strong rounded-lg text-ink focus:outline-none focus:ring-1 focus:ring-line"
                         />
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-1">
                         <button
                           onClick={() => setEditingSubmissionId(null)}
-                          className="px-3 py-1.5 bg-white text-slate-700 border border-slate-300 rounded-lg font-semibold"
+                          className="px-3 py-1.5 bg-white text-ink-2 border border-line-strong rounded-lg font-semibold"
                         >
                           Cancel
                         </button>
                         <button
                           onClick={() => handleApproveAndPublish(sub, editTitle, editNotes)}
-                          className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg shadow-xs cursor-pointer flex items-center gap-1"
+                          className="px-4 py-1.5 bg-success-tint hover:bg-success-tint text-white font-bold rounded-lg  cursor-pointer flex items-center gap-1"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Approve &amp; Publish Edited Update</span>
@@ -449,16 +449,16 @@ export const ApprovalGateModal: React.FC<Props> = ({
 
                   {/* Actions Bar for Pending Submissions */}
                   {sub.status === 'pending_pm_review' && !isEditing && (
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
-                      <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-slate-400" />
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-line">
+                      <div className="text-xs text-muted flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-muted" />
                         <span>Client portal remains hidden until you approve this item.</span>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleRejectSubmission(sub)}
-                          className="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 hover:border-rose-300 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1.5 bg-white hover:bg-danger-tint text-danger border border-line-strong hover:border-danger/30 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Keep Internal Only</span>
@@ -470,7 +470,7 @@ export const ApprovalGateModal: React.FC<Props> = ({
                             setEditTitle(sub.title);
                             setEditNotes(sub.internalNotes);
                           }}
-                          className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1.5 bg-white hover:bg-sunken text-ink-2 border border-line-strong rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span>Edit &amp; Publish</span>
@@ -478,7 +478,7 @@ export const ApprovalGateModal: React.FC<Props> = ({
 
                         <button
                           onClick={() => handleApproveAndPublish(sub)}
-                          className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                          className="px-4 py-1.5 bg-success-tint hover:bg-success-tint text-white rounded-lg text-xs font-bold  transition-colors cursor-pointer flex items-center gap-1.5"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Approve &amp; Publish</span>
@@ -493,15 +493,15 @@ export const ApprovalGateModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+        <div className="p-4 bg-raised border-t border-line flex items-center justify-between text-xs text-muted">
           <div className="flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-slate-400" />
-            <span>Reviewing as: <strong className="text-slate-800">{reviewerName}</strong></span>
+            <UserCheck className="w-4 h-4 text-muted" />
+            <span>Reviewing as: <strong className="text-ink">{reviewerName}</strong></span>
           </div>
 
           <button
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-900 text-white rounded-lg font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-4 py-1.5 bg-ink text-white rounded-lg font-bold hover:bg-ink transition-colors cursor-pointer"
           >
             Done
           </button>

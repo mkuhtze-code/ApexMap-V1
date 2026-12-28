@@ -51,15 +51,15 @@ export const LogTimeModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-2xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-2xs flex items-center justify-center p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-white rounded-lg border border-line  max-w-md w-full overflow-hidden text-xs">
         {/* Header */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="p-4 bg-ink text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-400" />
+            <Clock className="w-4 h-4 text-warning" />
             <h3 className="font-bold text-sm">Archtech Site Labour Log</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <button onClick={onClose} className="text-muted hover:text-white cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -67,11 +67,11 @@ export const LogTimeModal: React.FC<Props> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Trade Job / Project *</label>
+            <label className="block font-medium text-ink-2 mb-1">Trade Job / Project *</label>
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900 font-medium"
+              className="w-full px-3 py-1.5 border border-line-strong rounded bg-white text-ink font-medium"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -83,11 +83,11 @@ export const LogTimeModal: React.FC<Props> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Tradesman / Foreman *</label>
+              <label className="block font-medium text-ink-2 mb-1">Tradesman / Foreman *</label>
               <select
                 value={foreman}
                 onChange={(e) => setForeman(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                className="w-full px-3 py-1.5 border border-line-strong rounded bg-white text-ink"
               >
                 <option value="Marcus Kuhtze (Site Supervisor)">Marcus Kuhtze (Site Supervisor)</option>
                 <option value="Tane Williams">Tane Williams (Site Foreman)</option>
@@ -97,11 +97,11 @@ export const LogTimeModal: React.FC<Props> = ({
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Task Category *</label>
+              <label className="block font-medium text-ink-2 mb-1">Task Category *</label>
               <select
                 value={taskType}
                 onChange={(e) => setTaskType(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+                className="w-full px-3 py-1.5 border border-line-strong rounded bg-white text-ink"
               >
                 <option value="Site Measure">Site Measure</option>
                 <option value="Tray Rollforming">Tray Rollforming</option>
@@ -115,7 +115,7 @@ export const LogTimeModal: React.FC<Props> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Hours Logged *</label>
+              <label className="block font-medium text-ink-2 mb-1">Hours Logged *</label>
               <input
                 type="number"
                 step="0.25"
@@ -124,18 +124,18 @@ export const LogTimeModal: React.FC<Props> = ({
                 required
                 value={hours}
                 onChange={(e) => setHours(Number(e.target.value))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold text-slate-900"
+                className="w-full px-3 py-1.5 border border-line-strong rounded bg-white font-mono font-bold text-ink"
               />
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Date *</label>
+              <label className="block font-medium text-ink-2 mb-1">Date *</label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white font-mono text-slate-900"
+                className="w-full px-3 py-1.5 border border-line-strong rounded bg-white font-mono text-ink"
               />
             </div>
           </div>
@@ -146,35 +146,35 @@ export const LogTimeModal: React.FC<Props> = ({
               id="isBillable"
               checked={billable}
               onChange={(e) => setBillable(e.target.checked)}
-              className="rounded border-slate-300 text-slate-900"
+              className="rounded border-line-strong text-ink"
             />
-            <label htmlFor="isBillable" className="text-slate-700 font-medium cursor-pointer">
+            <label htmlFor="isBillable" className="text-ink-2 font-medium cursor-pointer">
               Billable contract labor (chargeable to client / included in quote)
             </label>
           </div>
 
           <div>
-            <label className="block font-medium text-slate-700 mb-1">Site Work Description / Notes</label>
+            <label className="block font-medium text-ink-2 mb-1">Site Work Description / Notes</label>
             <textarea
               rows={2}
               placeholder="e.g. Completed mechanical seaming on North pitch. Checked clip spacing at 400mm centers."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white text-slate-900"
+              className="w-full px-3 py-1.5 border border-line-strong rounded bg-white text-ink"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="px-3 py-1.5 text-ink-2 hover:text-ink cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 font-bold text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors shadow-2xs cursor-pointer"
+              className="px-4 py-1.5 font-bold text-white bg-ink hover:bg-ink rounded transition-colors  cursor-pointer"
             >
               Save Time to Job Sheet
             </button>

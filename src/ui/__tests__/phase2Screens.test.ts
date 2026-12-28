@@ -64,7 +64,7 @@ const jobs = read('src/components/JobStatusBoard.tsx');
 assert.match(jobs, /data-testid="quote-follow-up-list"/, 'Jobs must keep the quote follow-up list');
 assert.match(jobs, /viewFormat === 'list'/, 'Jobs must keep list view');
 assert.match(jobs, /viewFormat === 'board'/, 'Jobs must keep board view');
-assert.match(jobs, /viewFormat === 'enquiries'/, 'Jobs must keep the leads view');
+assert.doesNotMatch(jobs, /id: 'enquiries'/, 'Jobs must not repeat the Leads view');
 
 const leads = read('src/components/LeadPipeline.tsx');
 assert.match(leads, /label: 'Board'/, 'Leads must keep board view');

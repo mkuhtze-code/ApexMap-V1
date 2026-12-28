@@ -6,6 +6,8 @@ import { UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
   project?: Project;
+  /** Quiet one-line location on inner screens, e.g. Jobs / ARCH-2026-041 / Measure. */
+  location?: string;
   userName?: string;
   showSignIn?: boolean;
   onSignIn?: () => void;
@@ -35,6 +37,7 @@ function initialsOf(name?: string): string {
  */
 export const AppTopBar: React.FC<Props> = ({
   project,
+  location,
   userName,
   showSignIn = false,
   onSignIn,
@@ -71,6 +74,16 @@ export const AppTopBar: React.FC<Props> = ({
           </span>
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted" />
         </button>
+
+        {location ? (
+          <div
+            data-testid="topbar-location-desktop"
+            className="hidden min-w-0 flex-1 items-center gap-1.5 px-1 text-xs text-muted md:flex"
+            aria-label="Current location"
+          >
+            <span className="truncate">{location}</span>
+          </div>
+        ) : null}
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <button
@@ -114,6 +127,15 @@ export const AppTopBar: React.FC<Props> = ({
           </button>
         </div>
       </div>
+      {location ? (
+        <div
+          data-testid="topbar-location"
+          aria-label="Current location"
+          className="flex min-w-0 items-center border-t border-line/70 px-3 py-1 md:hidden"
+        >
+          <span className="truncate text-[11px] leading-4 text-muted">{location}</span>
+        </div>
+      ) : null}
     </header>
   );
 };

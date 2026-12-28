@@ -31,9 +31,11 @@ import {
 } from '../types/exactRoofing';
 import {
   computeJobSummaryStats,
+  JOB_STAGES,
   JobStageId
 } from '../utils/jobStages';
 import { JobBar } from './JobBar';
+import { UI_FOCUS_RING } from '../ui/tokens';
 import { AssignJobSheet } from './AssignJobSheet';
 import { useAuth } from '../contexts/AuthContext';
 import { useCrews } from '../hooks/useCrews';
@@ -93,7 +95,6 @@ interface Props {
   onSelectJob: (projectId: string) => void;
   onBackToOperation?: () => void;
   onQuickNewJob: () => void;
-  onOpenSettings?: () => void;
   onOpenAccount: () => void;
   onUpdateProject: (updated: Project) => void;
   onUpdateQuote: (updated: Quote) => void;
@@ -158,7 +159,6 @@ export const JobShell: React.FC<Props> = ({
   onSelectJob,
   onBackToOperation,
   onQuickNewJob,
-  onOpenSettings,
   onOpenAccount,
   onUpdateProject,
   onUpdateQuote,
@@ -427,16 +427,42 @@ export const JobShell: React.FC<Props> = ({
         onOpenAssign={() => setAssignOpen(true)}
         onBack={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
         onNextAction={handleNextAction}
-        onSearch={onOpenCommandPalette}
         onOpenClientPortal={() => onOpenClientPortal(project.id, stats.activeQuote?.id)}
         onOpenSiteApprovals={onOpenSiteApprovals}
         onOpenLogistics={openLogisticsSheet}
         onOpenLogTime={onOpenLogTime}
         onOpenOneDrive={onOpenOneDrive}
-        onOpenAllJobs={onOpenAllJobs}
-        onOpenSettings={onOpenSettings}
         onSwitchPersona={onSwitchPersona}
       />
+
+      {/* One flat, permanent stage row owned by the job shell. */}
+      <nav
+        aria-label="Job stages"
+        data-testid="job-stage-bar"
+        className="shrink-0 border-b border-line bg-surface"
+      >
+        <div className="grid grid-cols-6 gap-0.5 p-1">
+          {JOB_STAGES.map((stage) => {
+            const active = activeStage === stage.id;
+            return (
+              <button
+                key={stage.id}
+                type="button"
+                onClick={() => onSelectStage(stage.id)}
+                aria-current={active ? 'step' : undefined}
+                title={stage.description}
+                className={`min-h-11 min-w-0 cursor-pointer rounded-md border px-0.5 text-center text-[11px] font-semibold leading-tight transition-colors sm:text-xs md:text-[13px] ${
+                  active
+                    ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                    : 'border-transparent text-ink-2 hover:bg-raised hover:text-ink'
+                } ${UI_FOCUS_RING}`}
+              >
+                <span className="block truncate">{stage.toolLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {assignOpen && (
         <AssignJobSheet
@@ -552,8 +578,7 @@ export const JobShell: React.FC<Props> = ({
               onOpenFlashings={() => onSelectStage('flashings')}
               onPushToQuote={handleQuickPushBomToQuote}
               onOpenQuoteStage={() => onSelectStage('quote_proposal')}
-              onOpenSettings={onOpenSettings}
-            />
+                  />
           </motion.div>
         )}
 
@@ -580,8 +605,7 @@ export const JobShell: React.FC<Props> = ({
                 }
                 initialQuoteId={selectedQuoteId || stats.activeQuote?.id}
                 initialProjectId={project.id}
-                onOpenSettings={onOpenSettings}
-                onOpenLiveJobCard={() => onSelectStage('site_install')}
+                        onOpenLiveJobCard={() => onSelectStage('site_install')}
               />
             </div>
           </motion.div>

@@ -56,18 +56,18 @@
   },
   "job-rich-flashings": {
     "targetUnder44": 77,
-    "targetUnder44Both": 29,
+    "targetUnder44Both": 26,
     "formControlWithoutLabel": 5,
     "tinyTextElements": 47
   },
   "job-rich-order": {
-    "targetUnder44": 9,
-    "targetUnder44Both": 4,
+    "targetUnder44": 8,
+    "targetUnder44Both": 3,
     "tinyTextElements": 8
   },
   "job-rich-quote": {
-    "targetUnder44": 18,
-    "targetUnder44Both": 4,
+    "targetUnder44": 17,
+    "targetUnder44Both": 3,
     "tinyTextElements": 61
   },
   "job-rich-site": {

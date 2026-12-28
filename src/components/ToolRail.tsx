@@ -48,12 +48,11 @@ type RailItem =
     };
 
 // Display order follows the job line: Map -> Price -> Quote -> Order.
+// Job stages live in the job shell's permanent stage row. The rail only keeps
+// the two studio destinations that also work without a job.
 const TOOL_ITEMS: { id: ActiveToolId; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'measure_model', label: 'Measure', icon: Compass },
-  { id: 'flashings', label: 'Flashings', icon: PenTool },
-  { id: 'quote_proposal', label: 'Quote', icon: FileText },
-  { id: 'takeoff_order', label: 'Order', icon: Package },
-  { id: 'site_install', label: 'Site', icon: HardHat }
+  { id: 'quote_proposal', label: 'Quote', icon: FileText }
 ];
 
 // wall_profiles belongs to Library so its active mark stays visible there.
@@ -130,7 +129,7 @@ export const ToolRail: React.FC<Props> = ({
       tab: 'status_board',
       active: JOBS_TABS.includes(activeTab) && !inJobShell
     },
-    ...TOOL_ITEMS.map<RailItem>((tool) => ({
+    ...(inJobShell ? [] : TOOL_ITEMS).map<RailItem>((tool) => ({
       kind: 'tool',
       id: tool.id,
       label: tool.label,

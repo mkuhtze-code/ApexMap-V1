@@ -728,7 +728,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
     return { minX, maxX, minY, maxY, width, height };
   }, [outline, levels, wallPlan, planUnderlay, lockedDraftBounds, draftPoints.length, scalePoints.length, activeTool]);
 
-  const padding = isMobile ? 26 : 52;
+  // Fit the plan to the usable width/height with a small edge inset so the drawing is as large as the viewport allows.
+  const padding = isMobile ? 10 : 32;
   const svgWidth = vpSize.w;
   const svgHeight = vpSize.h;
   const drawWidth = Math.max(80, svgWidth - padding * 2);
@@ -2973,7 +2974,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                   activeTool === 'set_pitch'
                     ? 'bg-cobalt text-white shadow-none'
-                    : 'text-white hover:text-white hover:bg-raised'
+                    : 'text-ink-2 hover:text-ink hover:bg-raised'
                 }`}
                 aria-label="Select & Inspect"
                 title="Select & Inspect"
@@ -2988,7 +2989,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   isMobileToolsOpen ||
                   ['draw_roof', 'scale_plan', 'add_line', 'add_feature', 'adjust_shape', 'delete_line'].includes(activeTool)
                     ? 'bg-cobalt text-white shadow-none'
-                    : 'text-white hover:text-white hover:bg-raised'
+                    : 'text-ink-2 hover:text-ink hover:bg-raised'
                 }`}
                 aria-label="CAD Drawing Tools"
                 title="CAD Drawing Tools"
@@ -3008,7 +3009,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   className={`min-h-[44px] min-w-[44px] rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                     activeTool === 'assign_flashing'
                       ? 'bg-cobalt text-white shadow-none'
-                      : 'text-white hover:text-white hover:bg-raised'
+                      : 'text-ink-2 hover:text-ink hover:bg-raised'
                   }`}
                   aria-label="Assign Flashing"
                   title="Assign Flashing"

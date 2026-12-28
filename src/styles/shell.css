@@ -222,3 +222,12 @@
     transition: none;
   }
 }
+
+
+/* Short landscape phones: keep the plan trace drawing above the fold. */
+@media (max-height: 520px) {
+  .plan-trace-subtitle,
+  .plan-trace-summary {
+    display: none;
+  }
+}

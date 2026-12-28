@@ -13,7 +13,6 @@ import {
   Printer,
   Receipt,
   Ruler,
-  Settings,
   ShoppingCart
 } from 'lucide-react';
 import {
@@ -104,7 +103,6 @@ interface Props {
   onOpenFlashings: () => void;
   onPushToQuote: () => void;
   onOpenQuoteStage: () => void;
-  onOpenSettings?: () => void;
 }
 
 function formatStamp(iso: string): string {
@@ -137,7 +135,6 @@ export const TakeoffOrderStage: React.FC<Props> = ({
   onOpenFlashings,
   onPushToQuote,
   onOpenQuoteStage,
-  onOpenSettings
 }) => {
   const companySettings = useCompanySettings();
   const brand = useMemo(() => resolveBusinessDocumentBrand(companySettings), [companySettings]);
@@ -709,15 +706,6 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                     {project.colorName} · check current counts and send one clean order.
                   </p>
                 </div>
-                {onOpenSettings && (
-                  <IconButton
-                    label="Order settings"
-                    onClick={onOpenSettings}
-                    className="ml-auto shrink-0 lg:order-none"
-                  >
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                  </IconButton>
-                )}
               </div>
               {orderSource ? (
                 <SourceStamp className="mt-1.5" title={`Exact source: ${orderSource.revision}`}>

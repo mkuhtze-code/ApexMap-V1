@@ -374,16 +374,7 @@ export const JobStatusBoard: React.FC<Props> = ({
             onChange={(next) => setViewFormat(next as 'list' | 'board' | 'enquiries')}
             options={[
               { id: 'list', label: 'List', icon: <List className="h-3.5 w-3.5" /> },
-              { id: 'board', label: 'Board', icon: <Kanban className="h-3.5 w-3.5" /> },
-              ...(leadsContent
-                ? [
-                    {
-                      id: 'enquiries',
-                      label: `Leads${leadsCount > 0 ? ` (${leadsCount})` : ''}`,
-                      icon: <Users className="h-3.5 w-3.5" />
-                    }
-                  ]
-                : [])
+              { id: 'board', label: 'Board', icon: <Kanban className="h-3.5 w-3.5" /> }
             ]}
           />
           {viewFormat !== 'enquiries' ? (

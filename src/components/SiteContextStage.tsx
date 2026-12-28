@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -26,7 +26,7 @@ import { MODULAR_COIL_MATERIALS, MODULAR_TRAY_PROFILES } from '../utils/pricingM
 import { evaluateRoofCompliance } from '../data/nzRoofingProfiles';
 import { extractModelMetrics } from '../utils/jobStages';
 import { useCompanySettings } from '../hooks/useCompanySettings';
-import { Button, Card, CardHeader, Field, Input, Select, StatusChip } from '../ui/primitives';
+import { Button, Card, CardHeader, EmptyState, Field, Input, Select, StatusChip } from '../ui/primitives';
 import { UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
@@ -79,6 +79,8 @@ export const SiteContextStage: React.FC<Props> = ({
   const modelMetrics = useMemo(() => extractModelMetrics(project), [project]);
   const [newPlanName, setNewPlanName] = useState('');
   const [showComplianceDetails, setShowComplianceDetails] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const compliance = useMemo(
     () =>
@@ -112,9 +114,13 @@ export const SiteContextStage: React.FC<Props> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
+    setPhotoError(null);
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+      if (!dataUrl) {
+        setPhotoError('The photo could not be read. Try another image.');
+        return;
+      }
       patch({
         photos: [
           {
@@ -130,6 +136,7 @@ export const SiteContextStage: React.FC<Props> = ({
         ]
       });
     };
+    reader.onerror = () => setPhotoError('The photo could not be read. Try another image.');
     reader.readAsDataURL(file);
     e.target.value = '';
   };
@@ -157,7 +164,7 @@ export const SiteContextStage: React.FC<Props> = ({
   };
 
   return (
-    <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink">
+    <div data-testid="site-context" className="app-page flex flex-1 min-h-0 flex-col overflow-y-auto overscroll-contain bg-paper text-ink max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
       <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Core Site & Spec Form */}
         <div className="space-y-4 lg:col-span-8">
@@ -411,35 +418,27 @@ export const SiteContextStage: React.FC<Props> = ({
               </StatusChip>
             </div>
 
-            {/* Scannable 2x2 Spec Grid */}
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded-md border border-line bg-raised px-3 py-2">
-                <span className="block text-xs text-muted">Cover</span>
-                <span className="font-mono font-semibold text-ink">
-                  {compliance.spec.effectiveCoverDisplay}
-                </span>
+            {/* Calm spec rows */}
+            <dl className="mt-3 divide-y divide-line rounded-md border border-line bg-raised text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-muted">Cover</dt>
+                <dd className="font-mono font-semibold text-ink">{compliance.spec.effectiveCoverDisplay}</dd>
               </div>
-              <div className="rounded-md border border-line bg-raised px-3 py-2">
-                <span className="block text-xs text-muted">Min / roof pitch</span>
-                <span
-                  className={`font-mono font-semibold ${
-                    compliance.pitchConflict ? 'text-warning' : 'text-ink'
-                  }`}
-                >
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-muted">Min / roof pitch</dt>
+                <dd className={`font-mono font-semibold ${compliance.pitchConflict ? 'text-warning' : 'text-ink'}`}>
                   {compliance.spec.minPitchDeg} ° / {project.roofPitchDegrees ?? modelMetrics.pitchDeg} °
-                </span>
+                </dd>
               </div>
-              <div className="rounded-md border border-line bg-raised px-3 py-2">
-                <span className="block text-xs text-muted">Gauge</span>
-                <span className="font-mono font-semibold text-ink">
-                  {compliance.selectedGaugeMm}
-                </span>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-muted">Gauge</dt>
+                <dd className="font-mono font-semibold text-ink">{compliance.selectedGaugeMm}</dd>
               </div>
-              <div className="rounded-md border border-line bg-raised px-3 py-2">
-                <span className="block text-xs text-muted">Wind</span>
-                <span className="block truncate font-semibold text-ink">{project.windZone}</span>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-muted">Wind</dt>
+                <dd className="truncate font-semibold text-ink">{project.windZone}</dd>
               </div>
-            </div>
+            </dl>
 
             {compliance.gaugeUpgradeSuggested && (
               <div className="mt-3 flex items-center gap-2 rounded-md border border-warning/30 bg-warning-tint px-3 py-2 text-xs text-warning">
@@ -457,10 +456,13 @@ export const SiteContextStage: React.FC<Props> = ({
               ))}
             </ul>
 
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-3 w-full justify-between border-t border-line pt-3"
+              aria-expanded={showComplianceDetails}
               onClick={() => setShowComplianceDetails((v) => !v)}
-              className={`mt-3 flex min-h-11 w-full cursor-pointer items-center justify-between border-t border-line pt-3 text-xs font-semibold text-ink-2 hover:text-ink md:min-h-9 ${UI_FOCUS_RING}`}
             >
               <span>Compliance details</span>
               {showComplianceDetails ? (
@@ -468,7 +470,7 @@ export const SiteContextStage: React.FC<Props> = ({
               ) : (
                 <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
               )}
-            </button>
+            </Button>
 
             {showComplianceDetails && (
               <div className="mt-2 space-y-1.5 text-xs text-ink-2">
@@ -482,19 +484,26 @@ export const SiteContextStage: React.FC<Props> = ({
           <Card>
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">Site photos &amp; plans</h3>
-              <label
-                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9 ${UI_FOCUS_RING}`}
-              >
-                <Upload aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
-                <span>Add photo</span>
+              <div>
                 <input
+                  ref={photoInputRef}
+                  id="site-context-photo"
                   type="file"
                   accept="image/*"
                   onChange={handleUploadSitePhoto}
                   className="hidden"
                 />
-              </label>
+                <Button variant="secondary" size="sm" onClick={() => photoInputRef.current?.click()}>
+                  <Upload aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+                  <span>Add photo</span>
+                </Button>
+              </div>
             </div>
+            {photoError && (
+              <p role="alert" className="mb-2 rounded-md border border-danger/30 bg-danger-tint px-3 py-2 text-xs text-danger">
+                {photoError}
+              </p>
+            )}
 
             {(project.photos || []).length > 0 ? (
               <div className="grid grid-cols-3 gap-2">
@@ -530,13 +539,10 @@ export const SiteContextStage: React.FC<Props> = ({
               </Button>
             </form>
 
-            {(project.architecturalPlans || []).length > 0 && (
-              <div className="mt-3 max-h-32 space-y-1.5 overflow-y-auto overscroll-contain">
+            {(project.architecturalPlans || []).length > 0 ? (
+              <div className="mt-3 max-h-40 divide-y divide-line overflow-y-auto overscroll-contain rounded-md border border-line">
                 {(project.architecturalPlans || []).map((pl) => (
-                  <div
-                    key={pl.id}
-                    className="flex items-center justify-between gap-2 rounded-md border border-line bg-raised px-3 py-2 text-xs"
-                  >
+                  <div key={pl.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                     <span className="truncate font-medium text-ink">
                       {pl.sheetNumber ? `${pl.sheetNumber} · ` : ''}
                       {pl.title}
@@ -545,6 +551,12 @@ export const SiteContextStage: React.FC<Props> = ({
                   </div>
                 ))}
               </div>
+            ) : (
+              <EmptyState
+                title="No plans registered yet."
+                description="Add a consent drawing above to keep it with the site record."
+                className="mt-3 py-4"
+              />
             )}
           </Card>
         </div>

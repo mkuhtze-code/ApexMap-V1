@@ -60,8 +60,7 @@ import {
   ExternalLink,
   MessageSquare
 } from 'lucide-react';
-import { ArchtechLogo } from './ArchtechLogo';
-import { Button } from '../ui/primitives';
+import { Button, EmptyState, Field, Input, Modal, ModalFooter, SegmentedControl, Select, Textarea } from '../ui/primitives';
 
 interface Props {
   projects: Project[];
@@ -557,19 +556,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto pb-24 text-ink font-sans selection:bg-cobalt-tint space-y-3">
-      {/* Archtech Brand Header */}
-      <div className="bg-surface text-ink rounded-lg p-3 sm:p-3.5 flex items-center justify-between gap-3 border border-line">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ArchtechLogo variant="light" className="h-8 sm:h-9 w-auto max-w-[200px] object-left" />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-mono px-2 py-0.5 rounded bg-cobalt-tint text-cobalt font-bold border border-cobalt/30 uppercase tracking-wider">
-            Site QA Hub
-          </span>
-        </div>
-      </div>
-
+    <div data-testid="mobile-site-visit" className="mx-auto max-w-4xl space-y-3 pb-24 font-sans text-ink selection:bg-cobalt-tint max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
       {/* ------------------------------------------------------------- */}
       {/* 1. QUIET HEADER: CONTEXT & ACCESS LAYER (NO FORMAL JARGON)    */}
       {/* ------------------------------------------------------------- */}
@@ -603,27 +590,29 @@ export const MobileSiteVisit: React.FC<Props> = ({
           {/* Job Switcher & Quiet User Selector */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {/* Quick Job Switcher */}
-            <select
+            <Select
+              aria-label="Active job"
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-raised hover:bg-sunken border border-line rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-2 focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
+              className="w-auto max-w-[150px] px-2.5 text-xs font-medium"
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.projectNumber} · {p.title.slice(0, 20)}
                 </option>
               ))}
-            </select>
+            </Select>
 
             {/* Active User Switcher (Quiet Authority) */}
             <div className="relative flex items-center gap-1.5 bg-raised border border-line rounded-md px-2.5 py-1.5">
               <div className="w-4 h-4 rounded-full bg-ink text-white font-bold text-xs flex items-center justify-center">
                 {activeMember.name.slice(0, 1)}
               </div>
-              <select
+              <Select
+                aria-label="Switch active user or change access layer"
                 value={activeMemberId}
                 onChange={(e) => handleSelectMember(e.target.value)}
-                className="bg-transparent text-xs font-medium text-ink focus:outline-none cursor-pointer pr-1"
+                className="w-auto border-0 bg-transparent px-1 text-xs font-medium"
                 title="Switch active user or change access layer"
               >
                 {teamMembers.map((m) => (
@@ -631,7 +620,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                     {m.name.split(' ')[0]} ({m.role.split(' ')[0]})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         </div>
@@ -654,29 +643,17 @@ export const MobileSiteVisit: React.FC<Props> = ({
             </span>
           </div>
 
-          {/* Surface Mode Toggle: "Today on Site" vs "Job Depth" */}
-          <div className="flex items-center bg-sunken p-0.5 rounded-md border border-line">
-            <button
-              onClick={() => setViewMode('today')}
-              className={`min-h-[44px] rounded-md px-3 py-1 text-xs font-semibold transition-all cursor-pointer md:min-h-[32px] ${
-                viewMode === 'today'
-                  ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
-                  : 'text-ink-2 hover:text-ink'
-              }`}
-            >
-              Today on Site
-            </button>
-            <button
-              onClick={() => setViewMode('job')}
-              className={`min-h-[44px] rounded-md px-3 py-1 text-xs font-semibold transition-all cursor-pointer md:min-h-[32px] ${
-                viewMode === 'job'
-                  ? 'border border-cobalt/30 bg-cobalt-tint text-cobalt'
-                  : 'text-ink-2 hover:text-ink'
-              }`}
-            >
-              Job Details & Systems
-            </button>
-          </div>
+          {/* Surface mode: Today on Site vs Job Details */}
+          <SegmentedControl
+            label="Site visit view"
+            size="sm"
+            value={viewMode}
+            onChange={(id) => setViewMode(id as 'today' | 'job')}
+            options={[
+              { id: 'today', label: 'Today on Site' },
+              { id: 'job', label: 'Job Details & Systems' }
+            ]}
+          />
         </div>
       </header>
 
@@ -692,47 +669,28 @@ export const MobileSiteVisit: React.FC<Props> = ({
               Quick Capture
             </div>
 
-            {/* Quick Action Bar (5 big buttons) */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <button
-                onClick={() => setActiveCaptureType('note')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
-              >
-                <FileText className="w-4 h-4 text-ink-2 group-hover:text-ink" />
+            {/* Quick capture actions */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <Button variant="secondary" onClick={() => setActiveCaptureType('note')}>
+                <FileText className="h-4 w-4" aria-hidden="true" />
                 <span>Quick Note</span>
-              </button>
-
-              <button
-                onClick={() => setActiveCaptureType('photo')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
-              >
-                <Camera className="w-4 h-4 text-ink-2 group-hover:text-ink" />
+              </Button>
+              <Button variant="secondary" onClick={() => setActiveCaptureType('photo')}>
+                <Camera className="h-4 w-4" aria-hidden="true" />
                 <span>Photo</span>
-              </button>
-
-              <button
-                onClick={() => setActiveCaptureType('measure')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
-              >
-                <Ruler className="w-4 h-4 text-ink-2 group-hover:text-ink" />
+              </Button>
+              <Button variant="secondary" onClick={() => setActiveCaptureType('measure')}>
+                <Ruler className="h-4 w-4" aria-hidden="true" />
                 <span>Measure</span>
-              </button>
-
-              <button
-                onClick={() => setActiveCaptureType('issue')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-surface hover:bg-danger-tint border border-danger/30 text-danger text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98]"
-              >
-                <AlertTriangle className="w-4 h-4 text-danger group-hover:text-danger" />
+              </Button>
+              <Button variant="secondary" onClick={() => setActiveCaptureType('issue')}>
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                 <span>Issue / Blocker</span>
-              </button>
-
-              <button
-                onClick={() => setActiveCaptureType('daily_log')}
-                className="flex items-center justify-center gap-2 py-3 px-3 rounded-md bg-raised hover:bg-sunken border border-line text-ink text-xs font-semibold transition-all cursor-pointer group active:scale-[0.98] col-span-2 sm:col-span-1"
-              >
-                <Hammer className="w-4 h-4 text-ink-2 group-hover:text-ink" />
+              </Button>
+              <Button variant="secondary" className="col-span-2 sm:col-span-1" onClick={() => setActiveCaptureType('daily_log')}>
+                <Hammer className="h-4 w-4" aria-hidden="true" />
                 <span>Work Done</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -778,12 +736,9 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   <span className={`w-2 h-2 rounded-full ${openIssues.length > 0 ? 'bg-warning' : 'bg-success'}`} />
                   Open Blockers ({openIssues.length})
                 </span>
-                <button
-                  onClick={() => setActiveCaptureType('issue')}
-                  className="text-xs font-semibold text-ink-2 hover:text-ink cursor-pointer"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setActiveCaptureType('issue')}>
                   + Add item
-                </button>
+                </Button>
               </div>
 
               {openIssues.length > 0 ? (
@@ -802,13 +757,15 @@ export const MobileSiteVisit: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0"
                         onClick={() => handleToggleIssueStatus(issue.id)}
-                        className="min-h-[44px] shrink-0 cursor-pointer rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-success-tint hover:text-success md:min-h-[32px]"
                         title="Mark resolved"
                       >
                         Done
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -829,22 +786,20 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 Recent On-Site Activity & Captures
               </span>
 
-              {/* Filter chips */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-                {(['all', 'notes', 'photos', 'measures', 'issues', 'logs'] as const).map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setStreamFilter(f)}
-                    className={`min-h-[44px] shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors md:min-h-[32px] ${
-                      streamFilter === f
-                        ? 'border border-cobalt/30 bg-cobalt-tint font-semibold text-cobalt'
-                        : 'bg-raised text-ink-2 hover:bg-sunken'
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Activity filters"
+                size="sm"
+                value={streamFilter}
+                onChange={(id) => setStreamFilter(id as typeof streamFilter)}
+                options={[
+                  { id: 'all', label: 'all' },
+                  { id: 'notes', label: 'notes' },
+                  { id: 'photos', label: 'photos' },
+                  { id: 'measures', label: 'measures' },
+                  { id: 'issues', label: 'issues' },
+                  { id: 'logs', label: 'logs' }
+                ]}
+              />
             </div>
 
             {/* Stream feed */}
@@ -875,9 +830,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   </div>
                 ))
               ) : (
-                <div className="py-8 text-center text-xs text-muted">
-                  No entries matching this filter.
-                </div>
+                <EmptyState title="No entries matching this filter." className="py-5" />
               )}
             </div>
           </div>
@@ -934,12 +887,9 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 <div>
                   <strong>Longest tray:</strong> {selectedProject?.siteMeasures?.[0]?.longestTrayLm || 14.5} m (Thermal sliding clips required)
                 </div>
-                <button
-                  onClick={() => setActiveCaptureType('measure')}
-                  className="min-h-[44px] cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1 font-semibold text-ink hover:bg-sunken md:min-h-[32px]"
-                >
+                <Button variant="secondary" size="sm" onClick={() => setActiveCaptureType('measure')}>
                   Log New Measure
-                </button>
+                </Button>
               </div>
             </div>
           </JobDepthDrawer>
@@ -955,12 +905,9 @@ export const MobileSiteVisit: React.FC<Props> = ({
             <div className="space-y-3 pt-2">
               <div className="flex justify-between items-center text-xs">
                 <span className="text-muted">Items needing attention before sign-off</span>
-                <button
-                  onClick={() => setActiveCaptureType('issue')}
-                  className="text-xs font-semibold text-ink hover:underline cursor-pointer"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setActiveCaptureType('issue')}>
                   + Add to fix list
-                </button>
+                </Button>
               </div>
 
               <div className="space-y-2">
@@ -978,16 +925,13 @@ export const MobileSiteVisit: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <button
+                    <Button
+                      variant={snag.status === 'Resolved & Verified' ? 'ghost' : 'secondary'}
+                      size="sm"
                       onClick={() => handleToggleIssueStatus(snag.id)}
-                      className={`min-h-[44px] cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors md:min-h-[32px] ${
-                        snag.status === 'Resolved & Verified'
-                          ? 'bg-success-tint text-success'
-                          : 'border border-line-strong bg-surface text-ink-2 hover:bg-success-tint'
-                      }`}
                     >
                       {snag.status === 'Resolved & Verified' ? '✓ Resolved' : 'Mark Fixed'}
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -1141,16 +1085,14 @@ export const MobileSiteVisit: React.FC<Props> = ({
 
                     {/* Quiet Authority Signoff button */}
                     {activeMember.authority.canApproveMilestones || activeMember.authority.canSignPS3 ? (
-                      <button
+                      <Button
+                        variant={m.completed ? 'secondary' : 'primary'}
+                        size="sm"
+                        className="shrink-0"
                         onClick={() => handleToggleMilestone(m.id)}
-                        className={`min-h-[44px] shrink-0 cursor-pointer rounded-md px-3 py-1 text-xs font-semibold transition-colors md:min-h-[32px] ${
-                          m.completed
-                            ? 'bg-success-tint text-success'
-                            : 'bg-cobalt text-white hover:bg-cobalt-hover'
-                        }`}
                       >
                         {m.completed ? 'Signed ✓' : 'Sign Off'}
-                      </button>
+                      </Button>
                     ) : (
                       <span className="text-xs text-muted font-medium">
                         {m.completed ? 'Completed' : 'Pending signoff'}
@@ -1164,343 +1106,277 @@ export const MobileSiteVisit: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 4. LOW-FRICTION QUICK CAPTURE MODAL / SHEET                   */}
-      {/* ------------------------------------------------------------- */}
-      {activeCaptureType && (
-        <div className="fixed inset-0 bg-ink/40  z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
-          <div className="bg-surface rounded-t-xl sm:rounded-xl max-w-lg w-full p-4 sm:p-5 space-y-4 shadow-overlay border border-line animate-in slide-in-from-bottom-4 duration-200">
-            
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                {activeCaptureType === 'note' && <FileText className="w-4 h-4 text-ink-2" />}
-                {activeCaptureType === 'photo' && <Camera className="w-4 h-4 text-ink-2" />}
-                {activeCaptureType === 'measure' && <Ruler className="w-4 h-4 text-ink-2" />}
-                {activeCaptureType === 'issue' && <AlertTriangle className="w-4 h-4 text-danger" />}
-                {activeCaptureType === 'daily_log' && <Hammer className="w-4 h-4 text-ink-2" />}
-                <h3 className="text-sm font-bold text-ink capitalize">
-                  {activeCaptureType === 'daily_log' ? 'Work Done Today' : `Capture ${activeCaptureType}`}
-                </h3>
-              </div>
-              <button onClick={() => setActiveCaptureType(null)} aria-label="Close capture sheet" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* A. QUICK NOTE */}
-            {activeCaptureType === 'note' && (
-              <div className="space-y-3">
-                <textarea
-                  rows={4}
-                  autoFocus
-                  value={quickNoteText}
-                  onChange={(e) => setQuickNoteText(e.target.value)}
-                  placeholder="What's happening on site right now? (e.g. East parapet flashed, builder confirmed gutter fall...)"
-                  className="w-full bg-raised border border-line rounded-md p-3 text-xs text-ink focus:outline-none focus:bg-surface focus:ring-1 focus:ring-brand"
-                />
-                <Button variant="primary" fullWidth onClick={handleSaveQuickNote}>
-                  Save Note
-                </Button>
-              </div>
-            )}
-
-            {/* B. QUICK PHOTO */}
-            {activeCaptureType === 'photo' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Caption / Detail</label>
-                  <input
-                    type="text"
-                    value={photoCaption}
-                    onChange={(e) => setPhotoCaption(e.target.value)}
-                    placeholder="e.g. Valley gutter expansion lap check"
-                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Photo URL or Camera Snap</label>
-                  <input
-                    type="text"
-                    value={photoUrlInput}
-                    onChange={(e) => setPhotoUrlInput(e.target.value)}
-                    placeholder="https://... (or leave blank for demo photo)"
-                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
-                  />
-                </div>
-                <Button variant="primary" fullWidth onClick={handleSaveQuickPhoto}>
-                  Save Photo
-                </Button>
-              </div>
-            )}
-
-            {/* C. QUICK MEASURE */}
-            {activeCaptureType === 'measure' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Measure Name</label>
-                  <input
-                    type="text"
-                    value={measureLabel}
-                    onChange={(e) => setMeasureLabel(e.target.value)}
-                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Length (lm)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={measureValueLm}
-                      onChange={(e) => setMeasureValueLm(parseFloat(e.target.value) || 0)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Pitch (°)</label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={measurePitchDeg}
-                      onChange={(e) => setMeasurePitchDeg(parseFloat(e.target.value) || 0)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Notes / Detail</label>
-                  <input
-                    type="text"
-                    value={measureNotes}
-                    onChange={(e) => setMeasureNotes(e.target.value)}
-                    placeholder="e.g. Parapet safety hem required"
-                    className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
-                  />
-                </div>
-
-                <Button variant="primary" fullWidth onClick={handleSaveQuickMeasure}>
-                  Save Measure
-                </Button>
-              </div>
-            )}
-
-            {/* D. QUICK ISSUE / BLOCKER */}
-            {activeCaptureType === 'issue' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">What needs fixing?</label>
-                  <input
-                    type="text"
-                    value={issueTitle}
-                    onChange={(e) => setIssueTitle(e.target.value)}
-                    placeholder="e.g. Builder needs to caulk valley backer board before we lay tray"
-                    className="w-full bg-raised border border-line rounded-md p-2.5 text-xs text-ink"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Roof Location</label>
-                    <input
-                      type="text"
-                      value={issueLocation}
-                      onChange={(e) => setIssueLocation(e.target.value)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Assignee</label>
-                    <select
-                      value={issueAssignee}
-                      onChange={(e) => setIssueAssignee(e.target.value)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                    >
-                      {teamMembers.map(m => (
-                        <option key={m.id} value={m.name}>{m.name.split(' ')[0]}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <Button variant="primary" fullWidth onClick={handleSaveQuickIssue}>
-                  Add to Fix List
-                </Button>
-              </div>
-            )}
-
-            {/* E. QUICK DAILY WORK LOG */}
-            {activeCaptureType === 'daily_log' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Trays Laid</label>
-                    <input
-                      type="number"
-                      value={logTraysCount}
-                      onChange={(e) => setLogTraysCount(parseInt(e.target.value) || 0)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Linear Metres (lm)</label>
-                    <input
-                      type="number"
-                      value={logLinearMetres}
-                      onChange={(e) => setLogLinearMetres(parseInt(e.target.value) || 0)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold text-ink"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Seaming Progress (%)</label>
-                    <input
-                      type="number"
-                      value={logSeamingPercent}
-                      onChange={(e) => setLogSeamingPercent(parseInt(e.target.value) || 0)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-muted uppercase block mb-1">Crew On Site</label>
-                    <input
-                      type="number"
-                      value={logTradesmenCount}
-                      onChange={(e) => setLogTradesmenCount(parseInt(e.target.value) || 1)}
-                      className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Notes</label>
-                  <textarea
-                    rows={2}
-                    value={logNotes}
-                    onChange={(e) => setLogNotes(e.target.value)}
-                    placeholder="Weather, delays, good progress notes..."
-                    className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                  />
-                </div>
-
-                <Button variant="primary" fullWidth onClick={handleSaveQuickDailyLog}>
-                  Record Work Done
-                </Button>
-              </div>
-            )}
+      {/* 4. Quick capture sheet */}
+      <Modal
+        open={Boolean(activeCaptureType)}
+        onClose={() => setActiveCaptureType(null)}
+        title={activeCaptureType === 'daily_log' ? 'Work Done Today' : `Capture ${activeCaptureType || ''}`}
+        icon={<Camera aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        {activeCaptureType === 'note' && (
+          <div className="space-y-3">
+            <Field label="Site note" htmlFor="mobile-visit-note">
+              <Textarea
+                id="mobile-visit-note"
+                rows={4}
+                autoFocus
+                value={quickNoteText}
+                onChange={(e) => setQuickNoteText(e.target.value)}
+                placeholder="What's happening on site right now? (e.g. East parapet flashed, builder confirmed gutter fall...)"
+              />
+            </Field>
+            <ModalFooter>
+              <Button variant="primary" fullWidth onClick={handleSaveQuickNote}>Save Note</Button>
+            </ModalFooter>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 5. NEW MATERIAL ORDER MODAL (THE ROOFING STORE)               */}
-      {/* ------------------------------------------------------------- */}
-      {isNewOrderOpen && (
-        <div className="fixed inset-0 bg-ink/40  z-50 flex items-center justify-center p-4">
-          <div className="bg-surface rounded-xl max-w-md w-full p-4 sm:p-5 space-y-4 shadow-overlay border border-line">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-ink-2" />
-                <h3 className="text-sm font-bold text-ink">Order from The Roofing Store</h3>
-              </div>
-              <button onClick={() => setIsNewOrderOpen(false)} aria-label="Close order sheet" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
-                <X className="w-5 h-5" />
-              </button>
+        {activeCaptureType === 'photo' && (
+          <div className="space-y-3">
+            <Field label="Caption / Detail" htmlFor="mobile-visit-photo-caption">
+              <Input
+                id="mobile-visit-photo-caption"
+                type="text"
+                value={photoCaption}
+                onChange={(e) => setPhotoCaption(e.target.value)}
+                placeholder="e.g. Valley gutter expansion lap check"
+              />
+            </Field>
+            <Field label="Photo URL or Camera Snap" htmlFor="mobile-visit-photo-url">
+              <Input
+                id="mobile-visit-photo-url"
+                type="text"
+                value={photoUrlInput}
+                onChange={(e) => setPhotoUrlInput(e.target.value)}
+                placeholder="https://... (or leave blank for demo photo)"
+              />
+            </Field>
+            <ModalFooter>
+              <Button variant="primary" fullWidth onClick={handleSaveQuickPhoto}>Save Photo</Button>
+            </ModalFooter>
+          </div>
+        )}
+
+        {activeCaptureType === 'measure' && (
+          <div className="space-y-3">
+            <Field label="Measure Name" htmlFor="mobile-visit-measure-name">
+              <Input
+                id="mobile-visit-measure-name"
+                type="text"
+                value={measureLabel}
+                onChange={(e) => setMeasureLabel(e.target.value)}
+              />
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Length (lm)" htmlFor="mobile-visit-measure-length">
+                <Input
+                  id="mobile-visit-measure-length"
+                  type="number"
+                  step="0.1"
+                  value={measureValueLm}
+                  onChange={(e) => setMeasureValueLm(parseFloat(e.target.value) || 0)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label="Pitch (°)" htmlFor="mobile-visit-measure-pitch">
+                <Input
+                  id="mobile-visit-measure-pitch"
+                  type="number"
+                  step="0.5"
+                  value={measurePitchDeg}
+                  onChange={(e) => setMeasurePitchDeg(parseFloat(e.target.value) || 0)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
             </div>
+            <Field label="Notes / Detail" htmlFor="mobile-visit-measure-notes">
+              <Input
+                id="mobile-visit-measure-notes"
+                type="text"
+                value={measureNotes}
+                onChange={(e) => setMeasureNotes(e.target.value)}
+                placeholder="e.g. Parapet safety hem required"
+              />
+            </Field>
+            <ModalFooter>
+              <Button variant="primary" fullWidth onClick={handleSaveQuickMeasure}>Save Measure</Button>
+            </ModalFooter>
+          </div>
+        )}
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-muted uppercase block mb-1">Branch</label>
-                <select
-                  value={orderSupplier}
-                  onChange={(e) => setOrderSupplier(e.target.value as any)}
-                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
-                >
-                  <option value="The Roofing Store (Albany)">The Roofing Store (Albany)</option>
-                  <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
-                  <option value="The Roofing Store (Highbrook)">The Roofing Store (Highbrook)</option>
-                  <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-muted uppercase block mb-1">Urgency</label>
-                <select
-                  value={orderUrgency}
-                  onChange={(e) => setOrderUrgency(e.target.value as any)}
-                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
-                >
-                  <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
-                  <option value="Foreman Branch Collection">Foreman Branch Collection</option>
-                  <option value="Standard Delivery">Standard Delivery</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-muted uppercase block mb-1">Material Needed</label>
-                <input
+        {activeCaptureType === 'issue' && (
+          <div className="space-y-3">
+            <Field label="What needs fixing?" htmlFor="mobile-visit-issue-title">
+              <Input
+                id="mobile-visit-issue-title"
+                type="text"
+                value={issueTitle}
+                onChange={(e) => setIssueTitle(e.target.value)}
+                placeholder="e.g. Builder needs to caulk valley backer board before we lay tray"
+              />
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Roof Location" htmlFor="mobile-visit-issue-location">
+                <Input
+                  id="mobile-visit-issue-location"
                   type="text"
-                  placeholder="e.g. Super Seam 38 stainless sliding clips (box of 250)"
-                  value={orderItemDesc}
-                  onChange={(e) => setOrderItemDesc(e.target.value)}
-                  className="w-full bg-raised border border-line rounded-md p-2 text-xs text-ink"
+                  value={issueLocation}
+                  onChange={(e) => setIssueLocation(e.target.value)}
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Quantity</label>
-                  <input
-                    type="number"
-                    value={orderItemQty}
-                    onChange={(e) => setOrderItemQty(parseFloat(e.target.value) || 1)}
-                    className="w-full bg-raised border border-line rounded-md p-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-muted uppercase block mb-1">Unit</label>
-                  <input
-                    type="text"
-                    value={orderItemUnit}
-                    onChange={(e) => setOrderItemUnit(e.target.value)}
-                    className="w-full bg-raised border border-line rounded-md p-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <Button variant="primary" fullWidth onClick={handleSendMaterialOrder}>
-                Save ready to send
-              </Button>
+              </Field>
+              <Field label="Assignee" htmlFor="mobile-visit-issue-assignee">
+                <Select
+                  id="mobile-visit-issue-assignee"
+                  value={issueAssignee}
+                  onChange={(e) => setIssueAssignee(e.target.value)}
+                >
+                  {teamMembers.map((m) => (
+                    <option key={m.id} value={m.name}>{m.name.split(' ')[0]}</option>
+                  ))}
+                </Select>
+              </Field>
             </div>
+            <ModalFooter>
+              <Button variant="primary" fullWidth onClick={handleSaveQuickIssue}>Add to Fix List</Button>
+            </ModalFooter>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* 6. PLAN ZOOM MODAL                                            */}
-      {/* ------------------------------------------------------------- */}
-      {selectedPlan && (
-        <div className="fixed inset-0 bg-ink/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-surface rounded-xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-overlay">
-            <div className="flex items-center justify-between border-b border-line bg-surface p-3 text-xs text-ink">
-              <span className="font-bold">{selectedPlan.sheetNumber} · {selectedPlan.title}</span>
-              <button onClick={() => setSelectedPlan(null)} aria-label="Close plan" className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink">
-                <X className="w-5 h-5" />
-              </button>
+        {activeCaptureType === 'daily_log' && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Trays Laid" htmlFor="mobile-visit-log-trays">
+                <Input
+                  id="mobile-visit-log-trays"
+                  type="number"
+                  value={logTraysCount}
+                  onChange={(e) => setLogTraysCount(parseInt(e.target.value) || 0)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label="Linear Metres (lm)" htmlFor="mobile-visit-log-lm">
+                <Input
+                  id="mobile-visit-log-lm"
+                  type="number"
+                  value={logLinearMetres}
+                  onChange={(e) => setLogLinearMetres(parseInt(e.target.value) || 0)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label="Seaming Progress (%)" htmlFor="mobile-visit-log-seaming">
+                <Input
+                  id="mobile-visit-log-seaming"
+                  type="number"
+                  value={logSeamingPercent}
+                  onChange={(e) => setLogSeamingPercent(parseInt(e.target.value) || 0)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label="Crew On Site" htmlFor="mobile-visit-log-crew">
+                <Input
+                  id="mobile-visit-log-crew"
+                  type="number"
+                  value={logTradesmenCount}
+                  onChange={(e) => setLogTradesmenCount(parseInt(e.target.value) || 1)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
             </div>
-            <div className="flex-1 bg-sunken flex items-center justify-center p-2 overflow-auto">
-              <img src={selectedPlan.fileUrl} alt={selectedPlan.title} className="max-h-[75vh] object-contain rounded" />
-            </div>
+            <Field label="Notes" htmlFor="mobile-visit-log-notes">
+              <Textarea
+                id="mobile-visit-log-notes"
+                rows={2}
+                value={logNotes}
+                onChange={(e) => setLogNotes(e.target.value)}
+                placeholder="Weather, delays, good progress notes..."
+              />
+            </Field>
+            <ModalFooter>
+              <Button variant="primary" fullWidth onClick={handleSaveQuickDailyLog}>Record Work Done</Button>
+            </ModalFooter>
           </div>
+        )}
+      </Modal>
+
+      {/* 5. New material order sheet */}
+      <Modal
+        open={isNewOrderOpen}
+        onClose={() => setIsNewOrderOpen(false)}
+        title="Order from The Roofing Store"
+        icon={<ShoppingCart aria-hidden="true" className="h-4 w-4 text-cobalt" />}
+      >
+        <div className="space-y-3">
+          <Field label="Branch" htmlFor="mobile-visit-order-branch">
+            <Select
+              id="mobile-visit-order-branch"
+              value={orderSupplier}
+              onChange={(e) => setOrderSupplier(e.target.value as any)}
+            >
+              <option value="The Roofing Store (Albany)">The Roofing Store (Albany)</option>
+              <option value="The Roofing Store (East Tamaki)">The Roofing Store (East Tamaki)</option>
+              <option value="The Roofing Store (Highbrook)">The Roofing Store (Highbrook)</option>
+              <option value="The Roofing Store (Hamilton)">The Roofing Store (Hamilton)</option>
+            </Select>
+          </Field>
+          <Field label="Urgency" htmlFor="mobile-visit-order-urgency">
+            <Select
+              id="mobile-visit-order-urgency"
+              value={orderUrgency}
+              onChange={(e) => setOrderUrgency(e.target.value as any)}
+            >
+              <option value="Urgent Same-Day HIAB">Urgent Same-Day HIAB</option>
+              <option value="Foreman Branch Collection">Foreman Branch Collection</option>
+              <option value="Standard Delivery">Standard Delivery</option>
+            </Select>
+          </Field>
+          <Field label="Material Needed" htmlFor="mobile-visit-order-item">
+            <Input
+              id="mobile-visit-order-item"
+              type="text"
+              placeholder="e.g. Super Seam 38 stainless sliding clips (box of 250)"
+              value={orderItemDesc}
+              onChange={(e) => setOrderItemDesc(e.target.value)}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Quantity" htmlFor="mobile-visit-order-qty">
+              <Input
+                id="mobile-visit-order-qty"
+                type="number"
+                value={orderItemQty}
+                onChange={(e) => setOrderItemQty(parseFloat(e.target.value) || 1)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <Field label="Unit" htmlFor="mobile-visit-order-unit">
+              <Input
+                id="mobile-visit-order-unit"
+                type="text"
+                value={orderItemUnit}
+                onChange={(e) => setOrderItemUnit(e.target.value)}
+              />
+            </Field>
+          </div>
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setIsNewOrderOpen(false)}>Cancel</Button>
+            <Button variant="primary" fullWidth onClick={handleSendMaterialOrder}>Save ready to send</Button>
+          </ModalFooter>
         </div>
-      )}
+      </Modal>
+
+      {/* 6. Plan sheet */}
+      <Modal
+        open={Boolean(selectedPlan)}
+        onClose={() => setSelectedPlan(null)}
+        title={selectedPlan ? `${selectedPlan.sheetNumber} · ${selectedPlan.title}` : 'Plan'}
+        size="lg"
+      >
+        {selectedPlan ? (
+          <div className="flex items-center justify-center rounded-md bg-sunken p-2">
+            <img src={selectedPlan.fileUrl} alt={selectedPlan.title} className="max-h-[70vh] rounded object-contain" />
+          </div>
+        ) : null}
+      </Modal>
 
       {/* ------------------------------------------------------------- */}
       {/* 7. TOAST NOTIFICATION                                         */}
@@ -1537,9 +1413,10 @@ const JobDepthDrawer: React.FC<JobDepthDrawerProps> = ({
   children
 }) => (
   <div className="bg-surface rounded-lg border border-line  overflow-hidden transition-all">
-    <button
+    <Button
+      variant="ghost"
       onClick={onToggle}
-      className="w-full p-4 flex items-center justify-between text-left hover:bg-raised/70 transition-colors cursor-pointer"
+      className="w-full justify-between rounded-none p-4 text-left"
     >
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-8 h-8 rounded-md bg-sunken flex items-center justify-center shrink-0">
@@ -1554,7 +1431,7 @@ const JobDepthDrawer: React.FC<JobDepthDrawerProps> = ({
       <div className="text-muted pl-2">
         {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </div>
-    </button>
+    </Button>
 
     {isOpen && (
       <div className="px-4 pb-4 pt-1 border-t border-line">

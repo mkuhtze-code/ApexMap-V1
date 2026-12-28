@@ -24,8 +24,10 @@ export const VISUAL_VIEWPORTS = [
 export default defineConfig({
   testDir: './tests/visual',
   testMatch: /surfaces\.spec\.ts/,
-  fullyParallel: false,
-  workers: 1,
+  // Keep local runs serial. CI runs two independent files/tests at once so the
+  // five-viewport audit stays inside the job execution budget.
+  fullyParallel: Boolean(process.env.CI),
+  workers: process.env.CI ? 2 : 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   timeout: 90_000,

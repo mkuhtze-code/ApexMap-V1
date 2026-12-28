@@ -1548,3 +1548,123 @@ test('Phase 8 Quote, versions, proposal overlay and client portal at every size'
   await expect(page).toHaveScreenshot('p8-quote-empty-lines.png');
   if (phone) await expectPhoneTargets(page, 'Empty quote lines', '[data-testid="quote-lines-editor"]');
 });
+
+test('Phase 9 Site, approvals, Site context and Field Sheet at every size', async ({ page }, testInfo) => {
+  test.setTimeout(360_000);
+  const phone = isPhone(testInfo.project.name);
+  const proposalCss = readFileSync(path.join(root, 'src/styles/proposal.css'));
+  const proposalCssHash = createHash('sha256').update(proposalCss).digest('hex');
+  const frozenHash = readFileSync(path.join(root, 'scripts/fixtures/frozen-proposal-css.sha256'), 'utf8').trim().split(/\s+/)[0];
+  expect(proposalCssHash).toBe(frozenHash);
+  expect(proposalCssHash).toBe('aa7debed26b9d38b69098a2302d32885603e6ef52f8dc860fe35c74e890e3b17');
+
+  await seedLocalFixture(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Site');
+  await page.waitForTimeout(800);
+
+  // 1. Field Sheet in the job shell: one compact bar, Today's Plan first, recorded visit data intact.
+  await page.getByRole('button', { name: /Field Sheet/ }).first().click();
+  await settlePage(page);
+  const hub = page.locator('[data-testid="onsite-job-hub"]');
+  await expect(hub).toBeVisible();
+  await expect(hub.getByText("Today's Plan", { exact: true })).toBeVisible();
+  await expect(hub.getByTestId('field-job-details')).toContainText('Active job');
+  await expect(hub.getByTestId('field-job-details')).toContainText('ARCH-2026-041');
+  await expect(hub.getByTestId('site-visits-section')).toContainText('Site visit');
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-field-sheet.png');
+  if (phone) await expectPhoneTargets(page, 'Field Sheet', '[data-testid="onsite-job-hub"]');
+
+  const visit = hub.locator('[data-testid="site-visit-insp-1"]');
+  await visit.locator('summary').scrollIntoViewIfNeeded();
+  await visit.locator('summary').click();
+  await expect(visit).toContainText('Substrate flat');
+  await expect(visit).toContainText('Plywood moisture compliant');
+  await expect(visit).toContainText('Minimum fall verified');
+  await expect(visit).toContainText('Underlay tension and laps');
+  await expect(visit).toContainText('Expansion clips correctly spaced');
+  await expect(visit).toContainText('Penetration upstands compliant');
+  await expect(visit).toContainText('Fall protection certified');
+  await expect(visit).toContainText('Timber moisture 13.8%');
+  await expect(visit).toContainText('Substrate moisture is 13.8%');
+  await expect(visit).toContainText('Ensure temporary edge flashing is weighed down over weekend rain front');
+  await hideTransientBadges(page);
+  await expect(visit).toHaveScreenshot('p9-site-visit-details.png');
+  if (phone) await expectPhoneTargets(page, 'Site visit details', '[data-testid="site-visits-section"]');
+
+  // 2. QA & Schedule section: calm protocol rows, shared controls, touch targets.
+  await hub.getByRole('tab', { name: 'QA & Schedule' }).click();
+  await settlePage(page);
+  await expect(hub.getByText('Laser Run & True Raking Slope Calculator')).toBeVisible();
+  await expect(hub.getByText('NZBC E2/AS1 QA & Council Producer Statement PS3')).toBeVisible();
+  await expect(hub.getByText('Punchlist & Snagging Log')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-field-qa.png');
+  if (phone) await expectPhoneTargets(page, 'Field Sheet QA', '[data-testid="onsite-job-hub"]');
+
+  // 3. Commercials section.
+  await hub.getByRole('tab', { name: 'Commercials' }).click();
+  await settlePage(page);
+  await expect(hub.getByText('Onsite Supply & Flashing Orders')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-field-commercials.png');
+  if (phone) await expectPhoneTargets(page, 'Field Sheet Commercials', '[data-testid="onsite-job-hub"]');
+
+  // 4. Files section.
+  await hub.getByRole('tab', { name: 'Files' }).click();
+  await settlePage(page);
+  await expect(hub.getByText('Architectural & Engineering Plans')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-field-files.png');
+  if (phone) await expectPhoneTargets(page, 'Field Sheet Files', '[data-testid="onsite-job-hub"]');
+
+  // 5. Site context: calm spec rows, shared controls, photo error and plans visible.
+  await selectJobTool(page, 'Brief');
+  await page.waitForTimeout(800);
+  const context = page.locator('[data-testid="site-context"]');
+  await expect(context).toBeVisible();
+  await expect(context).toContainText('Site & client context');
+  await expect(context.getByRole('button', { name: 'Add photo', exact: true })).toBeVisible();
+  await expect(context.getByText('Architectural Roof Plan & Drainage Layout')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-site-context.png');
+  if (phone) await expectPhoneTargets(page, 'Site context', '[data-testid="site-context"]');
+
+  // 6. Site approvals: shared modal sheet, project filter, pending and approved tabs.
+  await page.getByRole('button', { name: 'Job actions' }).click();
+  await page.getByRole('menuitem', { name: /Site approvals/ }).click();
+  await settlePage(page);
+  const approvalsDialog = page.locator('[role="dialog"]:visible').first();
+  const approvals = page.locator('[data-testid="site-approvals"]');
+  await expect(approvals).toBeVisible();
+  await expect(approvalsDialog).toContainText('Site Progress Update Approval Gate');
+  await expect(approvals).toContainText('Pending Review (1)');
+  await expect(approvals).toContainText('Standing seam tray installation completed');
+  await hideTransientBadges(page);
+  await expect(approvalsDialog).toHaveScreenshot('p9-site-approvals-sheet.png');
+  if (phone) await expectPhoneTargets(page, 'Site approvals', '[data-testid="site-approvals"]');
+  await page.keyboard.press('Escape');
+  await expect(approvalsDialog).toBeHidden();
+
+  // 7. Site visits screen: shared header, tabs and hub.
+  await page.goto('/?tab=site_visit');
+  await settlePage(page);
+  const visitsHub = page.locator('[data-testid="site-visits-hub"]');
+  await expect(visitsHub).toBeVisible();
+  await expect(visitsHub.getByRole('heading', { name: 'Site visits', exact: true, level: 1 })).toBeVisible();
+  await expect(visitsHub.getByRole('button', { name: 'Log site update', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-site-visits.png');
+  if (phone) await expectPhoneTargets(page, 'Site visits screen', '[data-testid="site-visits-hub"]');
+
+  // 8. Empty site visits state.
+  await page.addInitScript(() => {
+    localStorage.setItem('archtech_inspections', '[]');
+  });
+  await page.goto('/?tab=site_visit');
+  await settlePage(page);
+  await expect(page.getByText('No site visits recorded yet.')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p9-site-visits-empty.png');
+});

@@ -41,7 +41,7 @@ export const ScheduleSiteHub: React.FC<Props> = ({
   const isSchedule = subView === 'schedule';
 
   return (
-    <div className="app-page flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-paper text-ink">
+    <div data-testid="site-visits-hub" className="app-page flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-paper text-ink max-lg:[&_button]:min-h-11">
       <PageHeader
         title={isSchedule ? 'Schedule' : 'Site visits'}
         description={

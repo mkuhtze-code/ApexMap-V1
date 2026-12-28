@@ -1499,6 +1499,8 @@ test('Phase 8 Quote, versions, proposal overlay and client portal at every size'
   await expect(acceptDialog).toBeVisible();
   await expect(acceptDialog).toContainText('Accept quote ARCH-Q-2026-092-v2');
   await expect(acceptDialog.getByRole('button', { name: /Confirm and lock contract/i })).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }));
+  await page.waitForTimeout(150);
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('p8-portal-accept-sheet.png');
   if (phone) await expectPhoneTargets(page, 'Client portal accept sheet', '[role="dialog"]');

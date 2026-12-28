@@ -182,9 +182,14 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-2xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-lg w-full my-8 overflow-hidden text-xs">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+    <div className="ui-overlay-root flex items-center justify-center bg-slate-900/40 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New Enquiry"
+        className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-xs shadow-xl"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">New Enquiry</h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -201,7 +206,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
           {!canCreate && (
             <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -219,7 +224,6 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             <input
               type="text"
               required
-              autoFocus
               placeholder="e.g. Julian & Sarah Vance"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}

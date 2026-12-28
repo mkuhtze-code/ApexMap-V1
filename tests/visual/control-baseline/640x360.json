@@ -1,31 +1,31 @@
 {
   "field": {
-    "tinyTextElements": 2
+    "tinyTextElements": 3
   },
   "jobs": {
-    "tinyTextElements": 12
+    "tinyTextElements": 13
   },
   "job": {
     "targetUnder44": 18,
-    "tinyTextElements": 17
+    "tinyTextElements": 18
   },
   "measure": {
     "targetUnder44": 22,
     "targetUnder44Both": 2,
-    "tinyTextElements": 78
+    "tinyTextElements": 79
   },
   "quote": {
-    "targetUnder44": 2,
-    "tinyTextElements": 4
+    "targetUnder44": 3,
+    "tinyTextElements": 5
   },
   "more-sheet": {
-    "targetUnder44": 2,
-    "tinyTextElements": 4
+    "targetUnder44": 3,
+    "tinyTextElements": 5
   },
   "new-enquiry": {
     "targetUnder44": 13,
     "targetUnder44Both": 2,
     "formControlWithoutLabel": 8,
-    "tinyTextElements": 3
+    "tinyTextElements": 4
   }
 }

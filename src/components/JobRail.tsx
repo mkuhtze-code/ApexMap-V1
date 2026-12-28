@@ -32,7 +32,7 @@ import { ActiveToolId, JOB_TOOLS } from '../utils/jobStages';
 import { useAuth } from '../contexts/AuthContext';
 import { canManageUsers, ROLE_LABELS } from '../lib/authority';
 import { BottomSheet, cn } from '../ui/primitives';
-import { UI_FOCUS_RING, UI_SAFE_AREA } from '../ui/tokens';
+import { UI_FOCUS_RING } from '../ui/tokens';
 
 interface Props {
   variant?: 'rail' | 'bottom';
@@ -47,6 +47,7 @@ interface Props {
   onNavigateCompanyTab: (tab: NavTab) => void;
   onOpenClientPortal: (projectId?: string) => void;
   onQuickNewJob: () => void;
+  onOpenSettings?: () => void;
 }
 
 const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
@@ -77,7 +78,8 @@ export const JobRail: React.FC<Props> = ({
   onLaunchMeasureIntake,
   onNavigateCompanyTab,
   onOpenClientPortal,
-  onQuickNewJob
+  onQuickNewJob,
+  onOpenSettings
 }) => {
   const { activeRole, profile } = useAuth();
   const [isCompanyOpen, setIsCompanyOpen] = useState(false);
@@ -165,11 +167,13 @@ export const JobRail: React.FC<Props> = ({
     }
   ];
 
+  const settingsActive = !inJobShell && activeTab === 'settings';
   const moreActive =
     isCompanyOpen ||
     (inJobShell
       ? activeStage !== 'measure_model' && activeStage !== 'quote_proposal'
-      : activeTab !== 'status_board' && activeTab !== 'operation');
+      : activeTab !== 'status_board' && activeTab !== 'operation' && !settingsActive);
+  const openSettings = onOpenSettings ?? (() => onNavigateCompanyTab('settings'));
 
   const secondaryTools = JOB_TOOLS.filter((tool) =>
     ['flashings', 'takeoff_order', 'site_install'].includes(tool.id)
@@ -177,103 +181,70 @@ export const JobRail: React.FC<Props> = ({
 
   return (
     <>
-      <nav
-        aria-label="Mobile navigation"
-        className={cn(
-          'fixed inset-x-0 bottom-0 z-40 flex select-none items-stretch justify-around gap-1 border-t border-line bg-surface px-1.5',
-          UI_SAFE_AREA.bottomBar
-        )}
-      >
-        {mobileNavItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setIsCompanyOpen(false);
-                item.onClick();
-              }}
-              aria-current={item.active ? 'page' : undefined}
-              className={cn(
-                'relative flex min-h-14 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-0.5 transition-colors',
-                item.active ? 'text-cobalt' : 'text-ink-2',
-                UI_FOCUS_RING
-              )}
-            >
-              {item.active ? (
+      <nav aria-label="Mobile navigation" className="app-dock select-none">
+        <div className="app-dock__tabs" role="group" aria-label="Primary destinations">
+          {mobileNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setIsCompanyOpen(false);
+                  item.onClick();
+                }}
+                aria-current={item.active ? 'page' : undefined}
+                className={cn('app-dock__tab cursor-pointer', item.active && 'is-active', UI_FOCUS_RING)}
+              >
+                <Icon aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+                <span className="app-dock__tab-label">{item.label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setIsCompanyOpen((v) => !v)}
+            aria-expanded={isCompanyOpen}
+            aria-label={
+              pendingApprovalsCount > 0
+                ? `More, ${pendingApprovalsCount} site approvals pending`
+                : 'More'
+            }
+            className={cn('app-dock__tab cursor-pointer', moreActive && 'is-active', UI_FOCUS_RING)}
+          >
+            <span className="relative inline-flex">
+              <MoreHorizontal aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+              {pendingApprovalsCount > 0 ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-4 top-0 h-0.5 rounded-b bg-cobalt"
+                  className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-warning"
                 />
               ) : null}
-              <span
-                className={cn(
-                  'relative z-10 flex h-7 w-12 items-center justify-center rounded-md',
-                  item.active && 'bg-cobalt-tint'
-                )}
-              >
-                <Icon
-                  aria-hidden="true"
-                  className={cn('h-[18px] w-[18px]', item.active ? 'text-cobalt' : 'text-muted')}
-                />
-              </span>
-              <span
-                className={cn(
-                  'relative z-10 truncate text-xs leading-4',
-                  item.active ? 'font-semibold text-cobalt' : 'font-medium text-ink-2'
-                )}
-              >
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
+            </span>
+            <span className="app-dock__tab-label">More</span>
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setIsCompanyOpen((v) => !v)}
-          aria-expanded={isCompanyOpen}
-          aria-label={
-            pendingApprovalsCount > 0
-              ? `More, ${pendingApprovalsCount} site approvals pending`
-              : 'More'
-          }
-          className={cn(
-            'relative flex min-h-14 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-0.5 transition-colors',
-            moreActive ? 'text-cobalt' : 'text-ink-2',
-            UI_FOCUS_RING
-          )}
-        >
-          {moreActive ? (
-            <span aria-hidden="true" className="absolute inset-x-4 top-0 h-0.5 rounded-b bg-cobalt" />
-          ) : null}
-          <span
+        <div className={cn('app-dock__action', settingsActive && 'is-active')} aria-label="Fixed actions">
+          <button
+            type="button"
+            onClick={() => {
+              setIsCompanyOpen(false);
+              openSettings();
+            }}
+            aria-label="Settings"
+            title="Settings"
+            aria-current={settingsActive ? 'page' : undefined}
             className={cn(
-              'relative z-10 flex h-7 w-12 items-center justify-center rounded-md',
-              moreActive && 'bg-cobalt-tint'
+              'inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-raised hover:text-ink active:bg-sunken',
+              settingsActive ? 'text-cobalt' : 'text-ink-2',
+              UI_FOCUS_RING
             )}
           >
-            <MoreHorizontal
-              aria-hidden="true"
-              className={cn('h-[18px] w-[18px]', moreActive ? 'text-cobalt' : 'text-muted')}
-            />
-            {pendingApprovalsCount > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute right-2 top-0 h-2 w-2 rounded-full bg-warning"
-              />
-            ) : null}
-          </span>
-          <span
-            className={cn(
-              'relative z-10 text-xs leading-4',
-              moreActive ? 'font-semibold text-cobalt' : 'font-medium text-ink-2'
-            )}
-          >
-            More
-          </span>
-        </button>
+            <Settings aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+          </button>
+        </div>
       </nav>
 
       <BottomSheet

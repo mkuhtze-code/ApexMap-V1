@@ -50,7 +50,7 @@ import {
 } from './utils/priceBookGate';
 import { PriceBookStop } from './components/PriceBookStop';
 import { OPEN_FLASHING_DRAWINGS_EVENT } from './utils/flashingDrawings';
-import { Sidebar, NavTab, StudioSubTool } from './components/Sidebar';
+import { NavTab, StudioSubTool } from './components/Sidebar';
 import { JobRail } from './components/JobRail';
 import { AppTopBar } from './components/AppTopBar';
 import { ToolRail } from './components/ToolRail';
@@ -170,6 +170,12 @@ function mergeQuoteReplies(
 
 export default function App() {
   const { isMobile } = useDeviceDetection();
+  useEffect(() => {
+    document.body.dataset.shell = isMobile ? 'phone' : 'desktop';
+    return () => {
+      delete document.body.dataset.shell;
+    };
+  }, [isMobile]);
   const {
     supabaseConfigured,
     supabaseUser,
@@ -597,6 +603,15 @@ export default function App() {
       } else if (
         tabParam === 'operation' ||
         tabParam === 'projects' ||
+        tabParam === 'status_board' ||
+        tabParam === 'leads' ||
+        tabParam === 'schedule' ||
+        tabParam === 'site_visit' ||
+        tabParam === 'approvals' ||
+        tabParam === 'catalogue' ||
+        tabParam === 'inventory' ||
+        tabParam === 'automations' ||
+        tabParam === 'admin_mcp_keys' ||
         tabParam === 'sales_orders' ||
         tabParam === 'job_cost' ||
         tabParam === 'flashing_designer' ||
@@ -1615,100 +1630,235 @@ export default function App() {
     setInspections((prev) => [newInspection, ...prev]);
   };
 
+  if (activeTab === 'signin' && !isClientPortalMode) {
+    return (
+      <div className="min-h-[100dvh] bg-paper font-sans text-ink antialiased">
+        <OfflineIndicator />
+        <div className="mx-auto w-full max-w-md p-4 sm:p-6">
+          <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+            <AuthPage onDone={() => setActiveTab('operation')} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
+
   const cleanRoutePath = window.location.pathname.replace(/\/+$/, '');
   const isFieldRoute = ['/site', '/field'].includes(cleanRoutePath);
   const isExactRoofingRoute = ['/roof', '/exact-roofing'].includes(cleanRoutePath);
 
+  const renderPhoneDock = (opts: {
+    inJobShell: boolean;
+    activeStage: ActiveToolId;
+    activeTab: NavTab;
+  }) => (
+    <JobRail
+      variant="bottom"
+      projects={visibleProjects}
+      selectedProjectId={activeProject?.id || ''}
+      activeTab={opts.activeTab}
+      activeStage={opts.activeStage}
+      inJobShell={opts.inJobShell}
+      onSelectTool={(toolId) => handleSelectTool(toolId)}
+      onNavigateTab={(tab) => {
+        setIsClientPortalMode(false);
+        setActiveTab(tab);
+      }}
+      onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
+      onNavigateCompanyTab={(tab) => {
+        setIsClientPortalMode(false);
+        if (tab === 'settings') setSettingsInitialSection(undefined);
+        setActiveTab(tab);
+      }}
+      onOpenClientPortal={(projId) =>
+        handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
+      }
+      onQuickNewJob={() => {
+        if (authority.createJobs) setIsNewJobModalOpen(true);
+      }}
+      onOpenSettings={() => {
+        setIsClientPortalMode(false);
+        openSettings();
+      }}
+    />
+  );
+
   if (isFieldRoute) {
     return (
-      <div className="min-h-screen min-h-[100dvh] bg-paper text-ink font-sans antialiased overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
+      <div className="app-shell flex flex-col bg-paper font-sans text-ink antialiased">
         <OfflineIndicator />
-        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}><OnsiteJobHub projects={visibleProjects} onUpdateProject={handleUpdateProject} initialProjectId={selectedProjectId} teamMembers={teamMembers} onOpenAdvanced={() => { window.location.hash = '#more'; }} /></Suspense>
+        <AppTopBar
+          project={activeProject}
+          userName={profile?.full_name || teamMembers[0]?.name}
+          showSignIn={supabaseConfigured && !supabaseUser}
+          onSignIn={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('signin');
+          }}
+          onOpenJob={() => {
+            if (activeProject) handleOpenProjectDetails(activeProject.id);
+          }}
+          onOpenJobs={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('status_board');
+          }}
+          onOpenSearch={() => setIsCommandPaletteOpen(true)}
+          onOpenAccount={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('account');
+          }}
+        />
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {!isMobile && (
+            <ToolRail
+              activeTab={isExactRoofingRoute ? 'exact_roofing' : activeTab}
+              activeStage={activeJobStage}
+              inJobShell={false}
+              onNavigate={(tab) => {
+                setIsClientPortalMode(false);
+                setActiveTab(tab);
+              }}
+              onSelectTool={(toolId) => handleSelectTool(toolId)}
+              onOpenSettings={() => openSettings()}
+              onOpenAccount={() => {
+                setIsClientPortalMode(false);
+                setActiveTab('account');
+              }}
+              userName={profile?.full_name || teamMembers[0]?.name}
+            />
+          )}
+          <div
+            className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+              isMobile ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]' : ''
+            }`}
+          >
+            <main className="app-main">
+              <div className="app-page">
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                  <OnsiteJobHub
+                    projects={visibleProjects}
+                    onUpdateProject={handleUpdateProject}
+                    initialProjectId={selectedProjectId}
+                    teamMembers={teamMembers}
+                    onOpenAdvanced={() => {
+                      window.location.hash = '#more';
+                    }}
+                  />
+                </Suspense>
+              </div>
+            </main>
+          </div>
+        </div>
+        {isMobile &&
+          renderPhoneDock({
+            inJobShell: false,
+            activeStage: activeJobStage,
+            activeTab: activeTab === 'signin' ? 'operation' : activeTab
+          })}
       </div>
     );
   }
 
   if (isExactRoofingRoute) {
     return (
-      <div className="h-[100dvh] w-full flex flex-col bg-[#070b14] text-white font-sans antialiased overflow-hidden p-1.5 sm:p-2">
+      <div className="app-shell flex flex-col bg-paper font-sans text-ink antialiased">
         <OfflineIndicator />
         {gmpQuotaBanner}
-        <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
-        <ExactRoofingHub
+        <AppTopBar
           project={activeProject}
-          projects={visibleProjects}
-          quotes={quotes}
-          activeQuote={activeProjectQuote}
-          onSelectProject={(id) => {
-            setSelectedProjectId(id);
-            setSelectedQuoteId(undefined);
-            setPrefillQuoteLead(null);
+          userName={profile?.full_name || teamMembers[0]?.name}
+          showSignIn={supabaseConfigured && !supabaseUser}
+          onSignIn={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('signin');
           }}
-          activeMemberName={teamMembers[0]?.name || 'Archtech team'}
-          onOpenMobileMenu={() => setIsMobileNavOpen(true)}
-          onUpdateProject={handleUpdateProject}
-          onUpdateQuote={handleUpdateQuote}
-          onPushBomToQuote={handlePushBomToQuoteFromStudio}
-          onOpenFlashingOrders={() => {
-            window.history.pushState({}, '', '/?tab=flashing_orders');
-            setActiveTab('flashing_orders');
+          onOpenJob={() => {
+            if (activeProject) handleOpenProjectDetails(activeProject.id);
           }}
-          onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
-            if (activeProject) {
-              const updatedP = {
-                ...activeProject,
-                roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
-                roofPlanModel: {
-                  ...(activeProject.roofPlanModel || {}),
-                  ...(snapshot || {}),
-                  planes,
-                  layout,
-                  flashingAssignments,
-                  savedAt: new Date().toISOString()
-                }
-              };
-              handleUpdateProject(updatedP as any);
-            }
+          onOpenJobs={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('status_board');
+          }}
+          onOpenSearch={() => setIsCommandPaletteOpen(true)}
+          onOpenAccount={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('account');
           }}
         />
-        </Suspense>
-        {isMobileNavOpen && (
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {!isMobile && (
+            <ToolRail
+              activeTab="exact_roofing"
+              activeStage="measure_model"
+              inJobShell
+              onNavigate={(tab) => {
+                setIsClientPortalMode(false);
+                setActiveTab(tab);
+              }}
+              onSelectTool={(toolId) => handleSelectTool(toolId)}
+              onOpenSettings={() => openSettings()}
+              onOpenAccount={() => {
+                setIsClientPortalMode(false);
+                setActiveTab('account');
+              }}
+              userName={profile?.full_name || teamMembers[0]?.name}
+            />
+          )}
           <div
-            className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex animate-in fade-in"
-            onClick={() => setIsMobileNavOpen(false)}
+            className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+              isMobile ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]' : ''
+            }`}
           >
-            <div onClick={(e) => e.stopPropagation()} className="h-full flex">
-              <Sidebar
-                activeTab="exact_roofing"
-                setActiveTab={(tab) => {
-                  setIsMobileNavOpen(false);
-                  window.history.pushState({}, '', `/?tab=${tab}`);
-                  setActiveTab(tab);
-                }}
-                studioSubTool={studioSubTool}
-                onSelectStudioTool={(tool) => {
-                  setIsMobileNavOpen(false);
-                  handleSelectStudioTool(tool);
-                }}
-                projects={visibleProjects}
-                selectedProject={activeProject}
-                leads={leads}
-                quotes={quotes}
-                isCollapsed={false}
-                setIsCollapsed={() => setIsMobileNavOpen(false)}
-                isClientPortalMode={false}
-                setIsClientPortalMode={(portal) => {
-                  setIsMobileNavOpen(false);
-                  setIsClientPortalMode(portal);
-                }}
-                onQuickNewJob={() => {
-                  setIsMobileNavOpen(false);
-                  setIsNewJobModalOpen(true);
-                }}
-              />
-            </div>
+            <main className="app-main flex min-h-0 flex-col">
+              <div className="app-page flex min-h-0 flex-1 flex-col">
+                <Suspense fallback={<div className="p-4 text-sm text-muted">Loading…</div>}>
+                  <ExactRoofingHub
+                    project={activeProject}
+                    projects={visibleProjects}
+                    quotes={quotes}
+                    activeQuote={activeProjectQuote}
+                    onSelectProject={(id) => {
+                      setSelectedProjectId(id);
+                      setSelectedQuoteId(undefined);
+                      setPrefillQuoteLead(null);
+                    }}
+                    activeMemberName={teamMembers[0]?.name || 'Archtech team'}
+                    onUpdateProject={handleUpdateProject}
+                    onUpdateQuote={handleUpdateQuote}
+                    onPushBomToQuote={handlePushBomToQuoteFromStudio}
+                    onOpenFlashingOrders={() => {
+                      window.history.pushState({}, '', '/?tab=flashing_orders');
+                      setActiveTab('flashing_orders');
+                    }}
+                    onSaveToProject={(planes, layout, flashingAssignments, snapshot) => {
+                      if (activeProject) {
+                        const updatedP = {
+                          ...activeProject,
+                          roofAreaM2: snapshot?.bom?.totalRoofAreaM2 || activeProject.roofAreaM2,
+                          roofPlanModel: {
+                            ...(activeProject.roofPlanModel || {}),
+                            ...(snapshot || {}),
+                            planes,
+                            layout,
+                            flashingAssignments,
+                            savedAt: new Date().toISOString()
+                          }
+                        };
+                        handleUpdateProject(updatedP as any);
+                      }
+                    }}
+                  />
+                </Suspense>
+              </div>
+            </main>
           </div>
-        )}
+        </div>
+        {isMobile &&
+          renderPhoneDock({
+            inJobShell: true,
+            activeStage: 'measure_model',
+            activeTab: 'exact_roofing'
+          })}
       </div>
     );
   }
@@ -1866,11 +2016,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div
         data-ui-density={userPrefs.uiDensity}
-        className={
-          isFullscreenCanvas
-            ? 'h-[100dvh] w-full bg-paper text-ink flex flex-col font-sans antialiased overflow-hidden'
-            : 'min-h-screen bg-paper text-ink flex flex-col font-sans antialiased overflow-x-hidden'
-        }
+        className="app-shell flex flex-col bg-paper font-sans text-ink antialiased"
       >
         <OfflineIndicator />
         {!priceBookGate.ok &&
@@ -1899,30 +2045,27 @@ export default function App() {
               </div>
             </div>
           )}
-        {!isMobile && (
-          <AppTopBar
-            project={activeProject}
-            userName={profile?.full_name || teamMembers[0]?.name}
-            showSignIn={supabaseConfigured && !supabaseUser}
-            onSignIn={() => {
-              setIsClientPortalMode(false);
-              setActiveTab('signin');
-            }}
-            onOpenJob={() => {
-              if (activeProject) handleOpenProjectDetails(activeProject.id);
-            }}
-            onOpenJobs={() => {
-              setIsClientPortalMode(false);
-              setActiveTab('status_board');
-            }}
-            onOpenSearch={() => setIsCommandPaletteOpen(true)}
-            onOpenAccount={() => {
-              setIsClientPortalMode(false);
-              setActiveTab('account');
-            }}
-            onOpenSettings={() => openSettings()}
-          />
-        )}
+        <AppTopBar
+          project={activeProject}
+          userName={profile?.full_name || teamMembers[0]?.name}
+          showSignIn={supabaseConfigured && !supabaseUser}
+          onSignIn={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('signin');
+          }}
+          onOpenJob={() => {
+            if (activeProject) handleOpenProjectDetails(activeProject.id);
+          }}
+          onOpenJobs={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('status_board');
+          }}
+          onOpenSearch={() => setIsCommandPaletteOpen(true)}
+          onOpenAccount={() => {
+            setIsClientPortalMode(false);
+            setActiveTab('account');
+          }}
+        />
 
         <div className="flex min-h-0 min-w-0 flex-1">
           {!isMobile && (
@@ -1935,13 +2078,20 @@ export default function App() {
                 setActiveTab(tab);
               }}
               onSelectTool={(toolId) => handleSelectTool(toolId)}
+              onOpenSettings={() => openSettings()}
+              onOpenAccount={() => {
+                setIsClientPortalMode(false);
+                setActiveTab('account');
+              }}
+              userName={profile?.full_name || teamMembers[0]?.name}
             />
           )}
 
           {/* Main Workspace Frame (Mobile adds bottom clearance for sticky thumb rail) */}
           <div
-            className={`flex flex-1 flex-col min-w-0 min-h-0 ${
-              isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom))]' : ''
+            data-testid="app-workspace"
+            className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+              isMobile ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]' : ''
             }`}
           >
           {clientQuoteNotice && (
@@ -2045,8 +2195,15 @@ export default function App() {
                   isLensTab
                     ? 'flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-paper'
                     : activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
-                    ? 'flex-1 min-h-0 w-full p-2 flex flex-col overflow-hidden bg-[#070b14]'
-                    : 'flex-1 p-2.5 sm:p-4 max-w-[1680px] w-full mx-auto overflow-y-auto bg-paper'
+                    ? 'app-main flex flex-col'
+                    : 'app-main'
+                }
+              >
+              <div
+                className={
+                  isLensTab || activeTab === 'exact_roofing' || activeTab === 'flashing_designer'
+                    ? 'contents'
+                    : 'app-page'
                 }
               >
               {activeTab === 'operation' && (
@@ -2352,40 +2509,20 @@ export default function App() {
                 />
                 </Suspense>
               )}
+              </div>
             </main>
             </>
           )}
           </div>
         </div>
 
-        {/* Mobile Sticky Bottom Tool Bar */}
-        {isMobile && (
-          <JobRail
-            variant="bottom"
-            projects={visibleProjects}
-            selectedProjectId={activeProject?.id || ''}
-            activeTab={activeTab}
-            activeStage={activeJobStage}
-            inJobShell={inJobShell}
-            onSelectTool={(toolId) => handleSelectTool(toolId)}
-            onNavigateTab={(tab) => {
-              setIsClientPortalMode(false);
-              setActiveTab(tab);
-            }}
-            onLaunchMeasureIntake={(mode) => handleLaunchMeasureIntake(mode)}
-            onNavigateCompanyTab={(tab) => {
-              setIsClientPortalMode(false);
-              if (tab === 'settings') setSettingsInitialSection(undefined);
-              setActiveTab(tab);
-            }}
-            onOpenClientPortal={(projId) =>
-              handleOpenClientPortal(projId || activeProject?.id || projects[0]?.id || '')
-            }
-            onQuickNewJob={() => {
-                    if (authority.createJobs) setIsNewJobModalOpen(true);
-                  }}
-          />
-        )}
+        {/* One fixed phone dock: Jobs, Field, Measure, Quote, More + Settings */}
+        {isMobile &&
+          renderPhoneDock({
+            inJobShell,
+            activeStage: activeJobStage,
+            activeTab
+          })}
 
 
       {/* Labour Time Logging Modal */}

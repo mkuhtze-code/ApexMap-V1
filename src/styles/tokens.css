@@ -37,6 +37,7 @@
   --shell-rail-width: 248px;
   --shell-rail-collapsed-width: 68px;
   --shell-dock-height: 76px;
+  --page-max-width: 1440px;
 
   /* Motion */
   --motion-duration-hover: 150ms;

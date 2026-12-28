@@ -11,7 +11,9 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  PenTool
+  PenTool,
+  Settings,
+  UserCircle
 } from 'lucide-react';
 import { NavTab } from './Sidebar';
 import { ActiveToolId } from '../utils/jobStages';
@@ -23,6 +25,9 @@ interface Props {
   inJobShell: boolean;
   onNavigate: (tab: NavTab) => void;
   onSelectTool: (tool: ActiveToolId) => void;
+  onOpenSettings?: () => void;
+  onOpenAccount?: () => void;
+  userName?: string;
 }
 
 type RailItem =
@@ -51,8 +56,10 @@ const TOOL_ITEMS: { id: ActiveToolId; label: string; icon: React.FC<{ className?
   { id: 'site_install', label: 'Site', icon: HardHat }
 ];
 
+// wall_profiles belongs to Library so its active mark stays visible there.
 const LIBRARY_TABS: NavTab[] = [
   'catalogue',
+  'wall_profiles',
   'inventory',
   'flashing_library',
   'flashing_orders',
@@ -62,15 +69,18 @@ const COMPANY_TABS: NavTab[] = ['settings', 'account', 'admin', 'admin_mcp_keys'
 const JOBS_TABS: NavTab[] = ['status_board', 'leads', 'schedule', 'site_visit', 'approvals', 'quotes'];
 
 /**
- * One flat rail. No groups, no accordions, no flyouts.
- * Tools act on the active job.
+ * One flat desktop rail, Dokkit-width (248px, 68px collapsed).
+ * Tools act on the active job. The foot owns Settings and Account.
  */
 export const ToolRail: React.FC<Props> = ({
   activeTab,
   activeStage,
   inJobShell,
   onNavigate,
-  onSelectTool
+  onSelectTool,
+  onOpenSettings,
+  onOpenAccount,
+  userName
 }) => {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -141,18 +151,24 @@ export const ToolRail: React.FC<Props> = ({
       label: 'Company',
       icon: Building2,
       tab: 'settings',
-      active: COMPANY_TABS.includes(activeTab) && !inJobShell
+      active: COMPANY_TABS.includes(activeTab) && !inJobShell && activeTab !== 'settings' && activeTab !== 'account'
     }
   ];
+
+  const rowBase = `relative flex min-h-11 w-full items-center rounded-md text-[13px] transition-colors active:bg-sunken ${UI_FOCUS_RING}`;
+  const rowState = (active: boolean) =>
+    active
+      ? 'bg-cobalt-tint font-semibold text-cobalt'
+      : 'font-medium text-ink-2 hover:bg-paper hover:text-ink';
 
   return (
     <aside
       aria-label="Primary tool rail"
       className={`flex h-full shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 ${
-        collapsed ? 'w-[72px]' : 'w-[216px]'
+        collapsed ? 'w-[var(--shell-rail-collapsed-width)]' : 'w-[var(--shell-rail-width)]'
       }`}
     >
-      <nav aria-label="Tools" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+      <nav aria-label="Tools" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3">
         <div className="space-y-0.5">
           {items.map((item) => {
             const Icon = item.icon;
@@ -169,13 +185,7 @@ export const ToolRail: React.FC<Props> = ({
                     onNavigate(item.tab);
                   }
                 }}
-                className={`relative flex h-10 w-full items-center rounded-md text-[13px] transition-colors ${UI_FOCUS_RING} ${
-                  collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
-                } ${
-                  item.active
-                    ? 'bg-cobalt-tint font-semibold text-cobalt'
-                    : 'font-medium text-ink-2 hover:bg-paper hover:text-ink'
-                }`}
+                className={`${rowBase} ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} ${rowState(item.active)}`}
               >
                 {item.active && (
                   <span
@@ -191,14 +201,47 @@ export const ToolRail: React.FC<Props> = ({
         </div>
       </nav>
 
-      <div className="space-y-1 border-t border-line p-2">
+      <div className="space-y-0.5 border-t border-line p-2">
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title={collapsed ? 'Settings' : undefined}
+            aria-current={activeTab === 'settings' && !inJobShell ? 'page' : undefined}
+            className={`${rowBase} ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} ${rowState(
+              activeTab === 'settings' && !inJobShell
+            )}`}
+          >
+            <Settings aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+            {!collapsed && <span className="truncate">Settings</span>}
+          </button>
+        )}
+        {onOpenAccount && (
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            title={collapsed ? 'Account' : undefined}
+            aria-current={activeTab === 'account' && !inJobShell ? 'page' : undefined}
+            className={`${rowBase} ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'} ${rowState(
+              activeTab === 'account' && !inJobShell
+            )}`}
+          >
+            <UserCircle aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+            {!collapsed && <span className="min-w-0 flex-1 truncate">Account</span>}
+            {!collapsed && userName ? (
+              <span className="max-w-[84px] truncate text-[11px] font-normal text-muted">
+                {userName}
+              </span>
+            ) : null}
+          </button>
+        )}
         <button
           type="button"
           onClick={toggleCollapsed}
           title={collapsed ? 'Expand rail' : 'Collapse rail'}
           aria-label={collapsed ? 'Expand rail' : 'Collapse rail'}
-          className={`flex h-9 w-full items-center rounded-md text-xs font-medium text-muted transition-colors hover:bg-paper hover:text-ink ${UI_FOCUS_RING} ${
-            collapsed ? 'justify-center px-0' : 'gap-2 px-2.5'
+          className={`flex min-h-11 w-full items-center rounded-md text-xs font-medium text-muted transition-colors hover:bg-paper hover:text-ink active:bg-sunken ${UI_FOCUS_RING} ${
+            collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5'
           }`}
         >
           {collapsed ? (

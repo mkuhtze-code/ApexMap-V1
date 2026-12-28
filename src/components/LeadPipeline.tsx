@@ -535,8 +535,8 @@ export const LeadPipeline: React.FC<Props> = ({
       </div>
 
       {/* BOARD OR LIST */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
-        <div className="mx-auto max-w-[1600px]">
+      <div className="app-page min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="w-full">
           {viewMode === 'kanban' ? (
             <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
               {STAGES.map((stage) => {

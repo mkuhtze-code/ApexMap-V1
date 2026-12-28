@@ -554,9 +554,9 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4 space-y-2.5"
+            className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink space-y-2.5"
           >
-            <div className="max-w-7xl mx-auto bg-surface border border-line rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <div className="bg-surface border border-line rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <span className="font-semibold text-ink">Quote</span>
                 <span aria-hidden="true" className="text-muted">·</span>
@@ -590,7 +590,7 @@ export const JobShell: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="max-w-7xl mx-auto bg-paper text-ink rounded-md p-2.5 sm:p-5">
+            <div className="bg-paper text-ink rounded-md p-2.5 sm:p-5">
               <QuoteBuilder
                 quotes={quotes}
                 leads={leads}
@@ -618,10 +618,10 @@ export const JobShell: React.FC<Props> = ({
             variants={toolSwitchVariants}
             initial={reduced ? false : 'initial'}
             animate="animate"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink p-2.5 sm:p-4 space-y-2.5"
+            className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink space-y-2.5"
           >
             {/* Compact Today's Plan + Switcher Bar */}
-            <div className="max-w-7xl mx-auto bg-surface border border-line rounded-lg p-3 space-y-2.5">
+            <div className="bg-surface border border-line rounded-lg p-3 space-y-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
                   <motion.button
@@ -695,8 +695,8 @@ export const JobShell: React.FC<Props> = ({
             <div
               className={
                 installMode === 'progress'
-                  ? 'max-w-7xl mx-auto text-ink'
-                  : 'max-w-7xl mx-auto bg-paper text-ink rounded-lg p-2.5 sm:p-5'
+                  ? 'text-ink'
+                  : 'bg-paper text-ink rounded-lg p-2.5 sm:p-5'
               }
             >
               {installMode === 'progress' ? (

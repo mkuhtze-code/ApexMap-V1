@@ -193,6 +193,181 @@ async function inspectControls(page: Page, phone: boolean): Promise<Finding[]> {
   );
 }
 
+type ShellMetrics = {
+  topbarVisible: boolean;
+  topbarBottom: number;
+  topbarHeight: number;
+  railVisible: boolean;
+  railRight: number;
+  railWidth: number;
+  dockVisible: boolean;
+  dockTop: number;
+  dockBottom: number;
+  dockLeft: number;
+  dockRight: number;
+  dockHeight: number;
+  workspaceTop: number;
+  workspaceContentBottom: number;
+  workspacePaddingBottom: number;
+  mainTop: number | null;
+  mainBottom: number | null;
+  mainLeft: number | null;
+  dialogBottom: number | null;
+  viewportWidth: number;
+  viewportHeight: number;
+  dockButtons: { label: string; width: number; height: number }[];
+};
+
+/**
+ * One shell contract for every screen: one top bar, one desktop rail or one
+ * phone dock, and content that stops above the dock and below the top bar.
+ */
+async function assertShellChrome(page: Page, phone: boolean, screen: string): Promise<void> {
+  const metrics = await page.evaluate<ShellMetrics>(() => {
+    const isVisible = (el: Element | null): boolean => {
+      if (!el) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    const topbar = document.querySelector<HTMLElement>('header[data-testid="app-topbar"]');
+    const rail = document.querySelector<HTMLElement>('aside[aria-label="Primary tool rail"]');
+    const dock = document.querySelector<HTMLElement>('nav[aria-label="Mobile navigation"]');
+    const workspace = document.querySelector<HTMLElement>('[data-testid="app-workspace"]');
+    const main = document.querySelector<HTMLElement>('main.app-main');
+    const topbarRect = topbar?.getBoundingClientRect();
+    const railRect = rail?.getBoundingClientRect();
+    const dockRect = dock?.getBoundingClientRect();
+    const workspaceRect = workspace?.getBoundingClientRect();
+    const mainRect = main?.getBoundingClientRect();
+    const workspacePaddingBottom = workspace
+      ? parseFloat(window.getComputedStyle(workspace).paddingBottom) || 0
+      : 0;
+    const dialogs = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="dialog"], [aria-modal="true"]')
+    ).filter(isVisible);
+    const dialogBottom = dialogs.length
+      ? Math.max(...dialogs.map((dialog) => dialog.getBoundingClientRect().bottom))
+      : null;
+    return {
+      topbarVisible: isVisible(topbar),
+      topbarBottom: topbarRect?.bottom ?? 0,
+      topbarHeight: topbarRect?.height ?? 0,
+      railVisible: isVisible(rail),
+      railRight: railRect?.right ?? 0,
+      railWidth: railRect?.width ?? 0,
+      dockVisible: isVisible(dock),
+      dockTop: dockRect?.top ?? 0,
+      dockBottom: dockRect?.bottom ?? 0,
+      dockLeft: dockRect?.left ?? 0,
+      dockRight: dockRect?.right ?? 0,
+      dockHeight: dockRect?.height ?? 0,
+      workspaceTop: workspaceRect?.top ?? 0,
+      workspaceContentBottom: workspaceRect
+        ? workspaceRect.bottom - workspacePaddingBottom
+        : 0,
+      workspacePaddingBottom,
+      mainTop: mainRect?.top ?? null,
+      mainBottom: mainRect?.bottom ?? null,
+      mainLeft: mainRect?.left ?? null,
+      dialogBottom,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      dockButtons: dock
+        ? Array.from(dock.querySelectorAll<HTMLElement>('button')).map((button) => {
+            const rect = button.getBoundingClientRect();
+            return {
+              label: (
+                button.getAttribute('aria-label') ||
+                button.textContent ||
+                ''
+              )
+                .split(',')[0]
+                .trim(),
+              width: rect.width,
+              height: rect.height
+            };
+          })
+        : []
+    };
+  });
+
+  const label = `[${screen}]`;
+  expect(metrics.topbarVisible, `${label} AppTopBar must be visible`).toBe(true);
+  expect(metrics.topbarHeight, `${label} AppTopBar must keep a 44px+ touch row`).toBeGreaterThanOrEqual(44);
+  expect(metrics.workspaceTop, `${label} content starts under the top bar`).toBeGreaterThanOrEqual(
+    metrics.topbarBottom - 1
+  );
+
+  if (phone) {
+    expect(metrics.railVisible, `${label} phone must not show the desktop rail`).toBe(false);
+    expect(metrics.dockVisible, `${label} phone must show the fixed bottom dock`).toBe(true);
+    expect(metrics.dockHeight, `${label} dock must be at least 76px tall`).toBeGreaterThanOrEqual(75.5);
+    expect(metrics.dockLeft, `${label} dock must span the left edge`).toBeLessThanOrEqual(1);
+    expect(metrics.dockRight, `${label} dock must span the right edge`).toBeGreaterThanOrEqual(
+      metrics.viewportWidth - 1
+    );
+    expect(metrics.dockBottom, `${label} dock must sit on the bottom edge`).toBeGreaterThanOrEqual(
+      metrics.viewportHeight - 1
+    );
+    expect(
+      metrics.workspacePaddingBottom,
+      `${label} workspace must reserve the dock height plus safe area`
+    ).toBeGreaterThanOrEqual(75.5);
+    expect(
+      metrics.workspaceContentBottom,
+      `${label} workspace content must stop above the dock`
+    ).toBeLessThanOrEqual(metrics.dockTop + 1);
+    if (metrics.mainTop !== null && metrics.mainBottom !== null) {
+      expect(metrics.mainTop, `${label} main must start under the top bar`).toBeGreaterThanOrEqual(
+        metrics.topbarBottom - 1
+      );
+      expect(metrics.mainBottom, `${label} main must stop above the dock`).toBeLessThanOrEqual(
+        metrics.dockTop + 1
+      );
+    }
+    if (metrics.dialogBottom !== null) {
+      expect(metrics.dialogBottom, `${label} sheet must stop above the dock`).toBeLessThanOrEqual(
+        metrics.dockTop + 1
+      );
+    }
+    const labels = metrics.dockButtons.map((button) => button.label);
+    for (const expected of ['Jobs', 'Field', 'Measure', 'Quote', 'More', 'Settings']) {
+      expect(labels, `${label} dock must keep the ${expected} entry point`).toContain(expected);
+    }
+    for (const button of metrics.dockButtons) {
+      expect(button.width, `${label} ${button.label} target width`).toBeGreaterThanOrEqual(43.5);
+      expect(button.height, `${label} ${button.label} target height`).toBeGreaterThanOrEqual(43.5);
+    }
+  } else {
+    expect(metrics.dockVisible, `${label} desktop must not show the phone dock`).toBe(false);
+    expect(metrics.railVisible, `${label} desktop must show the tool rail`).toBe(true);
+    expect(
+      [248, 68],
+      `${label} desktop rail width must be 248px or 68px collapsed`
+    ).toContain(Math.round(metrics.railWidth));
+    if (metrics.mainTop !== null && metrics.mainBottom !== null) {
+      expect(metrics.mainTop, `${label} main must start under the top bar`).toBeGreaterThanOrEqual(
+        metrics.topbarBottom - 1
+      );
+      expect(metrics.mainLeft, `${label} main must start beside the rail`).toBeGreaterThanOrEqual(
+        metrics.railRight - 1
+      );
+      expect(metrics.mainBottom, `${label} main must stay inside the viewport`).toBeLessThanOrEqual(
+        metrics.viewportHeight + 1
+      );
+    }
+    if (metrics.dialogBottom !== null) {
+      expect(metrics.dialogBottom, `${label} sheet must stay inside the viewport`).toBeLessThanOrEqual(
+        metrics.viewportHeight + 1
+      );
+    }
+  }
+}
+
 async function closeOverlay(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
@@ -228,6 +403,7 @@ async function openDialogAndCapture(
   await newButton.click();
   await settlePage(page);
   await expect(page.getByRole('heading', { name: 'New Enquiry', exact: true })).toBeVisible();
+  await assertShellChrome(page, phone, screen);
   await capture(page, name);
   record(screen, await inspectControls(page, phone));
   await closeOverlay(page);
@@ -247,6 +423,7 @@ test.describe('Apex surfaces and controls', () => {
       screenFindings[screen] = counts;
     };
     const audit = async (screen: string) => {
+      await assertShellChrome(page, phone, screen);
       record(screen, await inspectControls(page, phone));
     };
 
@@ -320,6 +497,41 @@ test.describe('Apex surfaces and controls', () => {
           ).toBeLessThanOrEqual(allowed);
         }
       }
+    }
+  });
+
+  test('shell and nav on every top-level screen', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    const projectName = testInfo.project.name;
+    const phone = isPhone(projectName);
+    await seedLocalFixture(page);
+
+    const topLevelTabs = [
+      'operation',
+      'status_board',
+      'business',
+      'leads',
+      'schedule',
+      'site_visit',
+      'approvals',
+      'catalogue',
+      'inventory',
+      'flashing_library',
+      'flashing_orders',
+      'automations',
+      'admin',
+      'admin_learning',
+      'admin_mcp_keys',
+      'settings',
+      'account'
+    ];
+
+    for (const tab of topLevelTabs) {
+      await page.goto(`/?tab=${tab}`);
+      await settlePage(page);
+      await page.locator('header[data-testid="app-topbar"]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(250);
+      await assertShellChrome(page, phone, tab);
     }
   });
 });

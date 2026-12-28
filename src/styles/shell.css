@@ -72,3 +72,134 @@
     transform: none !important;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Dokkit-style staff shell: one frame, one page rule, one phone dock  */
+/* ------------------------------------------------------------------ */
+
+.app-shell {
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.app-main {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: var(--color-paper);
+}
+
+/* One page width and spacing rule for every screen. */
+.app-page {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding: 16px 12px 24px;
+}
+
+.app-page > * {
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+.app-dock {
+  position: fixed;
+  z-index: var(--z-nav);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 4px;
+  min-height: var(--shell-dock-height);
+  padding: 8px max(8px, var(--safe-area-right)) calc(8px + var(--safe-area-bottom))
+    max(8px, var(--safe-area-left));
+  border-top: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+}
+
+.app-dock__tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  min-width: 0;
+}
+
+.app-dock__tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 16px;
+  transition: color var(--motion-duration-fast) var(--motion-ease-settle),
+    background-color var(--motion-duration-fast) var(--motion-ease-settle);
+}
+
+.app-dock__tab:hover {
+  color: var(--color-ink);
+  background-color: var(--color-raised);
+}
+
+.app-dock__tab.is-active {
+  color: var(--color-cobalt);
+  background-color: var(--color-cobalt-tint);
+  box-shadow: inset 0 -2px 0 var(--color-cobalt);
+  font-weight: 600;
+}
+
+.app-dock__tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-dock__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  border-left: 1px solid var(--color-line);
+  padding-left: 4px;
+}
+
+.app-dock__action.is-active {
+  color: var(--color-cobalt);
+  background-color: var(--color-cobalt-tint);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 -2px 0 var(--color-cobalt);
+}
+
+@media (min-width: 640px) {
+  .app-page {
+    padding: 20px 16px 28px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-page {
+    padding: 24px 24px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dock__tab {
+    transition: none;
+  }
+}

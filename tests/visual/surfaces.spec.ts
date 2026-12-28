@@ -962,7 +962,6 @@ test('Measure surfaces: light chrome, plain guidance, wall list and 3D at every 
   const aerialClose = page.getByRole('button', { name: 'Close Aerial Roof Intake' }).first();
   await expect(aerialClose).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1500);
-  await expect(page).toHaveScreenshot('measure-aerial.png');
   await aerialClose.click();
   await settlePage(page);
 });

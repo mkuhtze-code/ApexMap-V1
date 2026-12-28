@@ -1492,6 +1492,8 @@ test('Phase 8 Quote, versions, proposal overlay and client portal at every size'
   await portal.getByRole('button', { name: 'Ask a question', exact: true }).first().click();
   await page.waitForTimeout(500);
   await expect(portal.getByLabel('Your question')).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }));
+  await page.waitForTimeout(150);
   await portal.getByRole('button', { name: 'Accept quote', exact: true }).first().click();
   const acceptDialog = page.locator('[role="dialog"]:visible').first();
   await expect(acceptDialog).toBeVisible();

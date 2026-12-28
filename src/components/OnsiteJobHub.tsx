@@ -72,10 +72,14 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
+  EmptyState,
+  Pill,
   Field,
   Input,
   Modal,
   ModalFooter,
+  SegmentedControl,
   Select,
   StatusChip,
   Tabs,
@@ -118,6 +122,7 @@ interface Props {
   onAddInspection?: (inspection: SiteVisitInspection) => void;
   onOpenAdvanced?: (projectId: string) => void;
   embedded?: boolean;
+  lockJob?: boolean;
   openCaptureRequest?: QuickCaptureType | null;
   onOpenCaptureRequestHandled?: () => void;
 }
@@ -188,6 +193,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   onAddInspection,
   onOpenAdvanced,
   embedded = false,
+  lockJob = false,
   openCaptureRequest,
   onOpenCaptureRequestHandled
 }) => {
@@ -617,6 +623,9 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const snags: SnaggingItem[] = selectedProject?.snaggingItems || [];
   const openSnags = snags.filter((s) => s.status !== 'Resolved & Verified');
   const activityFeed: ActivityLogItem[] = selectedProject?.activityFeed || [];
+  const siteVisits: SiteVisitInspection[] = inspections.filter(
+    (visit) => visit.projectId === selectedProject.id
+  );
 
   // Filtered Activity Stream
   const filteredFeed = useMemo(() => {
@@ -1003,14 +1012,20 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
   if (!selectedProject) {
     return (
-      <div className="p-8 text-center text-muted text-sm">
-        No active projects found.
+      <div className="w-full p-3 md:p-4">
+        <EmptyState title="No active projects found." description="Add or open a job first. Site records live inside a job." />
       </div>
     );
   }
 
   return (
-    <div className={embedded ? 'w-full space-y-4' : 'w-full space-y-4'}>
+    <div
+      data-testid="onsite-job-hub"
+      className={cn(
+        'w-full space-y-3',
+        'max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11'
+      )}
+    >
       {/* Toast Notice */}
       {syncNotice && (
         <div
@@ -1026,7 +1041,9 @@ export const OnsiteJobHub: React.FC<Props> = ({
         </div>
       )}
 
-      {/* One light job card for the Field Sheet */}
+      {!lockJob && (
+        <>
+          {/* One light job card for the Field Sheet */}
       <Card padded={false} className="overflow-hidden">
         <div className="space-y-3 p-3 md:p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1137,6 +1154,8 @@ export const OnsiteJobHub: React.FC<Props> = ({
           )}
         </div>
       </Card>
+        </>
+      )}
 
       <Tabs
         label="Site sections"
@@ -1235,8 +1254,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       {/* 1. TODAY & ACTIVITY STREAM                                      */}
       {/* ---------------------------------------------------------------- */}
       {activeTab === 'overview' && (
-        <div className="space-y-4">
-          {/* Today's Plan: light card with schedule and quick capture */}
+        <div className="space-y-3" data-testid="field-sheet-overview">
           <Card>
             <CardHeader
               title="Today's Plan"
@@ -1248,12 +1266,9 @@ export const OnsiteJobHub: React.FC<Props> = ({
               action={<StatusChip tone="info">Field Sheet</StatusChip>}
             />
             {schedule.length > 0 ? (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-line">
                 {schedule.map((event) => (
-                  <li
-                    key={event.id}
-                    className="flex items-start justify-between gap-3 rounded-md border border-line bg-raised px-3 py-2.5"
-                  >
+                  <li key={event.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-ink">{event.title}</div>
                       <div className="text-xs text-muted">
@@ -1270,8 +1285,12 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 No scheduled events yet. Use a quick action below to record site work.
               </p>
             )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('photo')}>
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+              <Button
+                size="sm"
+                variant={embedded ? 'secondary' : 'primary'}
+                onClick={() => setActiveCaptureModal('photo')}
+              >
                 <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photo
               </Button>
               <Button size="sm" variant="secondary" onClick={() => setActiveCaptureModal('measure')}>
@@ -1292,9 +1311,8 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
           </Card>
 
-          {/* Quick Inline Field Note */}
           <Card>
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
               <Input
                 type="text"
                 value={quickNoteText}
@@ -1304,6 +1322,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 aria-label="Quick site note"
               />
               <Button
+                variant="secondary"
                 onClick={handleSaveQuickNote}
                 disabled={!quickNoteText.trim()}
                 className="shrink-0"
@@ -1313,156 +1332,309 @@ export const OnsiteJobHub: React.FC<Props> = ({
             </div>
           </Card>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Left 2 Cols: Activity Feed with Filters */}
-            <div className="lg:col-span-2 space-y-3">
-              <div className="rounded-lg border border-line bg-surface p-3 md:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 mb-3">
-                  <div>
-                    <h2 className="text-sm font-bold text-ink">Live Job Activity Stream</h2>
-                    <p className="text-xs text-muted">Real-time notes, photos, measures &amp; work tallies</p>
-                    {selectedProject?.activityLogRevisionStatus === 'revision unknown' && (
-                      <p className="mt-0.5 text-[11px] font-semibold text-warning">
-                        Revision unknown — activity is still in the old job record. The table
-                        backfill has not reached this job yet.
-                      </p>
-                    )}
-                  </div>
+          <Card data-testid="site-visits-section">
+            <CardHeader
+              title="Site visits"
+              meta={
+                siteVisits.length > 0
+                  ? `${siteVisits.length} recorded · checklist, notes and punch list`
+                  : 'Visit checks live here for the crew and the office'
+              }
+            />
+            {siteVisits.length === 0 ? (
+              <EmptyState
+                title="No site visits recorded yet."
+                description="Site visits logged for this job will show their checklist, notes and photos here."
+                className="py-5"
+              />
+            ) : (
+              <div className="divide-y divide-line">
+                {siteVisits.map((visit) => {
+                  const inspector = visit.inspector || visit.inspectorName || 'Site lead';
+                  const moisture = visit.plywoodMoisturePercent ?? visit.moisturePercent;
+                  const checks: { label: string; checked: boolean }[] = Array.isArray(visit.checklist)
+                    ? visit.checklist.map((item) => ({ label: item.label || 'Check', checked: Boolean(item.completed) || item.status === 'pass' }))
+                    : visit.checklist
+                    ? (Object.entries(visit.checklist) as [string, boolean][]).map(([key, value]) => ({
+                        label: SITE_VISIT_CHECK_LABELS[key] || key,
+                        checked: Boolean(value)
+                      }))
+                    : [];
+                  const punchList = visit.punchListItems || visit.punchList || [];
+                  const photoRefs = visit.photos || [];
+                  return (
+                    <details key={visit.id} className="group py-1" data-testid={`site-visit-${visit.id}`}>
+                      <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-ink">
+                            Site visit · {formatDate(visit.date)}
+                          </div>
+                          <div className="text-xs text-muted">
+                            {inspector}
+                            {visit.weatherCondition ? ` · ${visit.weatherCondition}` : ''}
+                          </div>
+                        </div>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+                        />
+                      </summary>
+                      <div className="space-y-3 pb-3 pl-0 sm:pl-4">
+                        {(visit.windSpeedKmh !== undefined || moisture !== undefined) && (
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2 tabular-nums">
+                            {visit.windSpeedKmh !== undefined ? <span>Wind {visit.windSpeedKmh} km/h</span> : null}
+                            {moisture !== undefined ? <span>Timber moisture {moisture}%</span> : null}
+                          </div>
+                        )}
+                        {checks.length > 0 && (
+                          <ul className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+                            {checks.map((check) => (
+                              <li key={check.label} className="flex items-start gap-2 text-ink-2">
+                                {check.checked ? (
+                                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+                                ) : (
+                                  <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                                )}
+                                <span className={check.checked ? '' : 'text-muted'}>{check.label}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {visit.notes ? (
+                          <div className="rounded-md border border-line bg-raised px-3 py-2 text-[13px] leading-5 text-ink-2">
+                            {visit.notes}
+                          </div>
+                        ) : null}
+                        {punchList.length > 0 && (
+                          <div>
+                            <div className="text-xs font-semibold uppercase tracking-wide text-muted">Punch list</div>
+                            <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-ink-2">
+                              {punchList.map((item) => (
+                                <li key={item}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {photoRefs.length > 0 && (
+                          <div className="text-xs text-muted">
+                            Photos referenced: {photoRefs.length}
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
 
-                  {/* Filter Chips */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        { id: 'all', label: 'All' },
-                        { id: 'photos', label: 'Photos' },
-                        { id: 'measures', label: 'Measures' },
-                        { id: 'snags', label: 'Snags' },
-                        { id: 'logs', label: 'Work Tallies' }
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        onClick={() => setFeedFilter(f.id)}
-                        className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors md:min-h-9 ${
-                          feedFilter === f.id
-                            ? 'bg-cobalt text-white'
-                            : 'bg-sunken text-ink-2 hover:bg-sunken'
-                        }`}
+          {lockJob && (
+            <Card data-testid="field-job-details" className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <h2 className="truncate text-sm font-semibold text-ink">Active job</h2>
+                    <span className="text-muted" aria-hidden="true">·</span>
+                    <span className="truncate font-mono text-xs tabular-nums text-muted">
+                      {selectedProject.projectNumber}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs text-muted">
+                    {selectedProject.title} · {selectedProject.siteAddress}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsSiteBriefExpanded(!isSiteBriefExpanded)}
+                  aria-expanded={isSiteBriefExpanded}
+                >
+                  {isSiteBriefExpanded ? 'Hide site brief' : 'Site brief'}
+                </Button>
+              </div>
+              <Field label="Active crew member" htmlFor="site-active-member-locked">
+                <Select
+                  id="site-active-member-locked"
+                  value={activeMemberId}
+                  onChange={(e) => setActiveMemberId(e.target.value)}
+                  aria-label="Select Active Inspector"
+                >
+                  {teamMembers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.role.includes('LBP') ? 'LBP' : m.role.split(' ')[0]})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {isSiteBriefExpanded && (
+                <div className="space-y-2 border-t border-line pt-3">
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedProject.siteAddress)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex min-h-11 min-w-0 items-center gap-1.5 text-sm font-medium text-cobalt hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{selectedProject.siteAddress}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedProject.clientPhone && (
+                      <a
+                        href={`tel:${selectedProject.clientPhone}`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
                       >
-                        {f.label}
-                      </button>
-                    ))}
+                        <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Call
+                      </a>
+                    )}
+                    {selectedProject.clientPhone && (
+                      <a
+                        href={`sms:${selectedProject.clientPhone}`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> SMS
+                      </a>
+                    )}
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(selectedProject.siteAddress)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9"
+                    >
+                      <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Navigate
+                    </a>
+                    <Button variant="secondary" size="sm" onClick={() => setActiveCaptureModal('photo')}>
+                      <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Photo
+                    </Button>
                   </div>
                 </div>
+              )}
+            </Card>
+          )}
 
-                {filteredFeed.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-muted">
-                    No activity entries matching this filter. Use the 1-Tap Quick Actions above to record progress.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {filteredFeed.map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-3.5 rounded-lg border border-line hover:border-line bg-raised space-y-1.5 transition-colors"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
-                                item.type === 'site_visit'
-                                  ? 'bg-cobalt-tint text-cobalt'
-                                  : item.type === 'time_logged'
-                                  ? 'bg-cobalt-tint text-cobalt'
-                                  : item.type === 'material_order'
-                                  ? 'bg-success-tint text-success'
-                                  : item.type === 'milestone'
-                                  ? 'bg-warning-tint text-warning'
-                                  : 'bg-sunken text-ink'
-                              }`}
-                            >
-                              {item.type.replace('_', ' ')}
-                            </span>
-                            <span className="text-xs font-bold text-ink">{item.title}</span>
-                          </div>
-                          <span className="text-xs font-mono text-muted shrink-0">
-                            {formatTimeAgo(item.timestamp)}
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-ink-2 leading-relaxed">{item.details}</p>
-
-                        <div className="flex items-center justify-between text-xs text-muted pt-1 border-t border-line">
-                          <span>Recorded by {item.author}</span>
-                          <span>{item.timestamp}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+            <Card className="space-y-3 lg:col-span-2">
+              <div className="flex flex-col gap-3 border-b border-line pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-ink">Live Job Activity Stream</h2>
+                  <p className="text-xs text-muted">Real-time notes, photos, measures &amp; work tallies</p>
+                  {selectedProject?.activityLogRevisionStatus === 'revision unknown' && (
+                    <p className="mt-0.5 text-[11px] font-semibold text-warning">
+                      Revision unknown — activity is still in the old job record. The table
+                      backfill has not reached this job yet.
+                    </p>
+                  )}
+                </div>
+                <SegmentedControl
+                  label="Activity filters"
+                  value={feedFilter}
+                  onChange={(id) => setFeedFilter(id as typeof feedFilter)}
+                  options={[
+                    { id: 'all', label: 'All' },
+                    { id: 'photos', label: 'Photos' },
+                    { id: 'measures', label: 'Measures' },
+                    { id: 'snags', label: 'Snags' },
+                    { id: 'logs', label: 'Work Tallies' }
+                  ]}
+                />
               </div>
-            </div>
 
-            {/* Right Col: Open Blockers & Today's Crew Schedule */}
-            <div className="space-y-4">
-              {/* Open Blockers Card */}
-              <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-danger" />
-                    <h3 className="text-xs font-bold text-ink uppercase tracking-wide">
+              {filteredFeed.length === 0 ? (
+                <EmptyState
+                  title="No activity entries matching this filter. Use the 1-Tap Quick Actions above to record progress."
+                  className="py-6"
+                />
+              ) : (
+                <div className="divide-y divide-line">
+                  {filteredFeed.map((item) => (
+                    <div key={item.id} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Pill
+                            tone={
+                              item.type === 'site_visit' || item.type === 'time_logged'
+                                ? 'info'
+                                : item.type === 'material_order'
+                                ? 'done'
+                                : item.type === 'milestone'
+                                ? 'due'
+                                : 'neutral'
+                            }
+                            showDot
+                            className="uppercase tracking-wide"
+                          >
+                            {item.type.replace('_', ' ')}
+                          </Pill>
+                          <span className="text-xs font-semibold text-ink">{item.title}</span>
+                        </div>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                          {formatTimeAgo(item.timestamp)}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-ink-2">{item.details}</p>
+                      <div className="flex items-center justify-between text-xs text-muted">
+                        <span>Recorded by {item.author}</span>
+                        <span className="font-mono tabular-nums">{item.timestamp}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <div className="space-y-3">
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                    <h3 className="truncate text-sm font-semibold text-ink">
                       Active Snags &amp; Blockers ({openSnags.length})
                     </h3>
                   </div>
-                  <button
-                    onClick={() => setSection('tasks')}
-                    className="inline-flex min-h-11 items-center text-xs font-bold text-cobalt hover:text-cobalt md:min-h-0"
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => setSection('tasks')}>
                     View All
-                  </button>
+                  </Button>
                 </div>
 
                 {openSnags.length === 0 ? (
-                  <div className="rounded-lg border border-line bg-surface p-4 text-center">
-                    <CheckCircle2 className="mx-auto mb-1 h-6 w-6 text-success" aria-hidden="true" />
-                    <div className="text-xs font-semibold text-ink">Zero open blockers</div>
-                    <div className="text-xs text-muted">Roof is clear for continuous installation.</div>
+                  <div className="flex items-start gap-2.5 py-2">
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+                    <div>
+                      <div className="text-xs font-semibold text-ink">Zero open blockers</div>
+                      <div className="text-xs text-muted">Roof is clear for continuous installation.</div>
+                    </div>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-line">
                     {openSnags.slice(0, 3).map((snag) => (
-                      <div
-                        key={snag.id}
-                        className="p-2.5 rounded-lg border border-line bg-surface space-y-1 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-1">
-                          <span className="font-bold text-ink leading-snug">{snag.title}</span>
-                          <span className="text-xs font-bold text-danger bg-danger-tint px-1.5 py-0.5 rounded shrink-0">
-                            {snag.severity.split(' ')[0]}
-                          </span>
+                      <div key={snag.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-semibold leading-snug text-ink">{snag.title}</span>
+                          <StatusChip tone="blocked">{snag.severity.split(' ')[0]}</StatusChip>
                         </div>
                         <div className="text-xs text-muted">
                           {snag.location} · Assigned to {snag.assignedTo}
                         </div>
-                        <button
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="w-full"
                           onClick={() => handleToggleSnagStatus(snag.id)}
-                          className="mt-1.5 min-h-11 w-full cursor-pointer rounded-md border border-line bg-surface py-1 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                         >
                           ✓ Mark Resolved
-                        </button>
+                        </Button>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </Card>
 
-              {/* Site Contacts */}
-              <div className="rounded-lg border border-line bg-surface p-3 md:p-4 space-y-3">
-                <h3 className="text-xs font-bold text-ink uppercase tracking-wide flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-muted" />
+              <Card className="space-y-2">
+                <h3 className="flex items-center gap-1.5 border-b border-line pb-3 text-sm font-semibold text-ink">
+                  <Users className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                   Key Site Contacts
                 </h3>
-                <div className="space-y-2 text-xs">
+                <div className="divide-y divide-line text-xs">
                   <ContactRow
                     label="Client / Homeowner"
                     name={selectedProject.clientName}
@@ -1484,7 +1656,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     email="marcus@archtech.co.nz"
                   />
                 </div>
-              </div>
+              </Card>
             </div>
           </div>
         </div>
@@ -1517,41 +1689,36 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </div>
               <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
                 {[3, 5, 8, 10, 15, 25, 35, 45].map((pitch) => (
-                  <button
+                  <Button
                     key={pitch}
+                    size="sm"
+                    variant={calcPitchDeg === pitch ? 'primary' : 'secondary'}
+                    className="font-mono"
                     onClick={() => setCalcPitchDeg(pitch)}
-                    className={`min-h-11 cursor-pointer rounded-md py-2.5 font-mono text-xs font-semibold transition-colors md:min-h-9 ${
-                      calcPitchDeg === pitch
-                        ? 'bg-cobalt text-white'
-                        : 'bg-sunken hover:bg-sunken text-ink-2'
-                    }`}
                   >
                     {pitch} °
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
 
             {/* Plan Run Input & Calculated Result */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-muted uppercase">Horizontal Run (mm)</label>
+              <Field label="Horizontal Run (mm)" htmlFor="site-calc-run">
                 <div className="flex items-center gap-2">
-                  <input
+                  <Input
+                    id="site-calc-run"
                     type="number"
                     step="50"
                     value={calcRunMm}
                     onChange={(e) => setCalcRunMm(Number(e.target.value))}
-                    className="min-h-11 flex-1 rounded-md border border-line bg-raised px-3.5 py-2.5 font-mono text-sm font-semibold text-ink md:min-h-10"
+                    className="flex-1 font-mono tabular-nums"
                   />
-                  <button
-                    onClick={() => setCalcRunMm((r) => r + 500)}
-                    className="min-h-11 cursor-pointer rounded-md bg-sunken px-3 py-2.5 font-mono text-xs font-semibold text-ink-2 hover:bg-sunken md:min-h-9"
-                  >
+                  <Button variant="secondary" onClick={() => setCalcRunMm((r) => r + 500)}>
                     +500
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Field>
 
               <div className="flex items-center justify-between rounded-lg border border-line bg-surface p-4">
                 <div>
@@ -1566,16 +1733,17 @@ export const OnsiteJobHub: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <button
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
                   onClick={() => {
                     setMeasureRef(`Rake Run (${calcPitchDeg} °)`);
                     setMeasureCategory('Barge');
                     setActiveCaptureModal('measure');
                   }}
-                  className="min-h-11 shrink-0 cursor-pointer rounded-md border border-line-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
                 >
                   Log to Register
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -1603,20 +1771,18 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setActiveCaptureModal('measure')}
-                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-                >
-                  <Plus className="w-3.5 h-3.5" />
+                <Button variant="secondary" onClick={() => setActiveCaptureModal('measure')}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add Measurement
-                </button>
+                </Button>
               </div>
             </div>
 
             {(surveyRecord.lineItems || []).length === 0 ? (
-              <div className="p-10 text-center text-xs text-muted">
-                No site measurements recorded yet. Use the slope calculator above or click "Add Measurement".
-              </div>
+              <EmptyState
+                title={'No site measurements recorded yet. Use the slope calculator above or click "Add Measurement".'}
+                className="py-6"
+              />
             ) : (
               <div className="divide-y divide-line">
                 {(surveyRecord.lineItems || []).map((item) => {
@@ -1735,9 +1901,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </div>
 
               {plans.length === 0 ? (
-                <div className="p-10 text-center text-xs text-muted">
-                  No plans attached to this project.
-                </div>
+                <EmptyState title="No plans attached to this project." className="py-6" />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {plans.map((plan) => (
@@ -1759,13 +1923,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
-                        <button
-                          onClick={() => setSelectedPlanForMarkup(plan)}
-                          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
+                        <Button variant="secondary" className="flex-1" onClick={() => setSelectedPlanForMarkup(plan)}>
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Interactive Markup</span>
-                        </button>
+                        </Button>
                         <a
                           href={plan.fileUrl}
                           target="_blank"
@@ -1804,13 +1965,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowPs3Preview(!showPs3Preview)}
-                  className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-                >
-                  <Printer className="w-3.5 h-3.5" />
+                <Button variant="secondary" onClick={() => setShowPs3Preview(!showPs3Preview)}>
+                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{showPs3Preview ? 'Hide PS3 Document' : 'View / Print PS3'}</span>
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -1820,42 +1978,39 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 NZBC E2/AS1 Table 7 Inspection Protocol
               </h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+              <div className="divide-y divide-line rounded-md border border-line bg-surface text-xs">
+                <div className="flex items-start gap-3 p-3.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                   <div>
                     <div className="font-bold text-success">Substrate Moisture Compliance (&lt;18%)</div>
-                    <p className="text-xs text-success mt-0.5">
+                    <p className="mt-0.5 text-xs text-success">
                       Verified 14.5% MC via calibrated pin meter. No swelling or delamination present.
                     </p>
                   </div>
                 </div>
-
-                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3 p-3.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                   <div>
                     <div className="font-bold text-success">Underlay &amp; Vapour Barrier Laps (&ge;150mm)</div>
-                    <p className="text-xs text-success mt-0.5">
+                    <p className="mt-0.5 text-xs text-success">
                       Breathable synthetic underlay continuous, taped at all horizontal/vertical laps.
                     </p>
                   </div>
                 </div>
-
-                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3 p-3.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                   <div>
                     <div className="font-bold text-success">Fasteners &amp; Sliding Thermal Cleats</div>
-                    <p className="text-xs text-success mt-0.5">
+                    <p className="mt-0.5 text-xs text-success">
                       Stainless sliding cleats installed every 350mm with fixed anchoring at ridge apex.
                     </p>
                   </div>
                 </div>
-
-                <div className="p-3.5 rounded-lg border border-line bg-surface flex items-start gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3 p-3.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                   <div>
                     <div className="font-bold text-success">Flashings &amp; Upstand Clearances (&ge;85mm)</div>
-                    <p className="text-xs text-success mt-0.5">
+                    <p className="mt-0.5 text-xs text-success">
                       Kick-out apron flashings and 5° parapet inward slope conform strictly to E2/AS1.
                     </p>
                   </div>
@@ -1875,13 +2030,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       Profiled Metal Roofing &amp; Architectural Wall Cladding Systems
                     </div>
                   </div>
-                  <button
-                    onClick={() => window.print()}
-                    className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink md:min-h-9"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
+                  <Button variant="secondary" size="sm" onClick={() => window.print()}>
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Print PDF</span>
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 text-xs">
@@ -1951,19 +2103,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 Track and resolve site items before council sign-off and final handover
               </p>
             </div>
-            <button
-              onClick={() => setActiveCaptureModal('snag')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-            >
-              <Plus className="w-3.5 h-3.5" />
+            <Button variant="secondary" onClick={() => setActiveCaptureModal('snag')}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Log Blocker</span>
-            </button>
+            </Button>
           </div>
 
           {snags.length === 0 ? (
-            <div className="p-12 text-center text-xs text-muted">
-              Zero snags recorded. Roof installation is clean!
-            </div>
+            <EmptyState title="Zero snags recorded. Roof installation is clean!" className="py-6" />
           ) : (
             <div className="divide-y divide-line">
               {snags.map((snag) => (
@@ -1989,16 +2136,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <button
+                  <Button
+                    variant={snag.status === 'Resolved & Verified' ? 'ghost' : 'secondary'}
+                    size="sm"
+                    className="shrink-0"
                     onClick={() => handleToggleSnagStatus(snag.id)}
-                    className={`min-h-11 shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors md:min-h-9 ${
-                      snag.status === 'Resolved & Verified'
-                        ? 'bg-sunken text-ink-2 hover:bg-sunken'
-                        : 'border border-line-strong bg-surface text-ink hover:bg-raised'
-                    }`}
                   >
                     {snag.status === 'Resolved & Verified' ? 'Reopen' : '✓ Mark Resolved'}
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -2025,19 +2170,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 Saved order register. Sending to suppliers is not connected yet.
               </p>
             </div>
-            <button
-              onClick={() => setActiveCaptureModal('order')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-            >
-              <Plus className="w-3.5 h-3.5" />
+            <Button variant="secondary" onClick={() => setActiveCaptureModal('order')}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Express Order</span>
-            </button>
+            </Button>
           </div>
 
           {orders.length === 0 ? (
-            <div className="p-12 text-center text-xs text-muted">
-              No material orders saved for this site yet.
-            </div>
+            <EmptyState title="No material orders saved for this site yet." className="py-6" />
           ) : (
             <div className="divide-y divide-line">
               {orders.map((o) => (
@@ -2050,14 +2190,10 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       <span className="text-xs font-bold text-success bg-success-tint border border-line px-2.5 py-0.5 rounded">
                         {displayOrderStatus(o.status)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setInvoiceOrder(o)}
-                        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised md:min-h-9"
-                      >
-                        <Receipt className="w-3 h-3" />
+                      <Button variant="secondary" size="sm" onClick={() => setInvoiceOrder(o)}>
+                        <Receipt className="h-3 w-3" aria-hidden="true" />
                         <span>{o.status === 'Received On Site' ? 'Invoice cost' : 'Receive'}</span>
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -2122,19 +2258,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
                 Visual history categorized by phase. Toggle photos to appear in the live Client Portal.
               </p>
             </div>
-            <button
-              onClick={() => setActiveCaptureModal('photo')}
-              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-raised md:min-h-9"
-            >
-              <Camera className="w-3.5 h-3.5" />
+            <Button variant="secondary" onClick={() => setActiveCaptureModal('photo')}>
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Capture Photo</span>
-            </button>
+            </Button>
           </div>
 
           {photos.length === 0 ? (
-            <div className="p-12 text-center text-xs text-muted">
-              No photos captured yet. Tap "Capture Photo" to record substrate or installation work.
-            </div>
+            <EmptyState title={'No photos captured yet. Tap "Capture Photo" to record substrate or installation work.'} className="py-6" />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {photos.map((ph) => (
@@ -2154,17 +2285,15 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       </span>
                     </div>
 
-                    <button
+                    <Button
+                      size="sm"
+                      variant={ph.isPublicToClient ? 'primary' : 'secondary'}
+                      className="absolute right-2.5 top-2.5"
                       onClick={() => handleTogglePhotoVisibility(ph.id)}
-                      className={`absolute top-2.5 right-2.5 text-xs font-bold px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                        ph.isPublicToClient
-                          ? 'bg-cobalt text-white'
-                          : 'bg-ink/70 text-white hover:bg-ink/80'
-                      }`}
                       title="Toggle visibility in Client Portal"
                     >
                       {ph.isPublicToClient ? '✓ In Client Portal' : 'Private / QA'}
-                    </button>
+                    </Button>
                   </div>
 
                   <div className="p-3 space-y-1">
@@ -2196,20 +2325,14 @@ export const OnsiteJobHub: React.FC<Props> = ({
           <Field label="Installation phase">
             <div className="grid grid-cols-3 gap-2">
               {(['Substrate', 'Underlay', 'Trays', 'Flashings', 'QA', 'Variation'] as const).map((p) => (
-                <button
+                <Button
                   key={p}
-                  type="button"
+                  variant={photoPhase === p ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => setPhotoPhase(p)}
-                  className={cn(
-                    'min-h-11 rounded-md border px-2 text-xs font-semibold transition-colors md:min-h-9',
-                    UI_FOCUS_RING,
-                    photoPhase === p
-                      ? 'border-cobalt bg-cobalt text-white'
-                      : 'border-line bg-surface text-ink-2 hover:bg-raised'
-                  )}
                 >
                   {p}
-                </button>
+                </Button>
               ))}
             </div>
           </Field>
@@ -2234,17 +2357,13 @@ export const OnsiteJobHub: React.FC<Props> = ({
             />
           </Field>
 
-          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-raised p-3">
-            <input
-              type="checkbox"
+          <div className="rounded-md border border-line bg-raised p-2">
+            <Checkbox
+              label="Publish to live Client Portal (client can see this update)"
               checked={photoPublishToPortal}
               onChange={(e) => setPhotoPublishToPortal(e.target.checked)}
-              className="h-4 w-4 rounded accent-cobalt"
             />
-            <span className="text-xs font-semibold text-ink">
-              Publish to live Client Portal (client can see this update)
-            </span>
-          </label>
+          </div>
 
           <ModalFooter>
             <Button
@@ -2720,6 +2839,17 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
     </div>
   );
+};
+
+const SITE_VISIT_CHECK_LABELS: Record<string, string> = {
+  substrateFlatness: 'Substrate flat',
+  plyMoistureCompliant: 'Plywood moisture compliant',
+  minimumFallVerified: 'Minimum fall verified',
+  underlayTensionAndLaps: 'Underlay tension and laps',
+  expansionClipsCorrectlySpaced: 'Expansion clips correctly spaced',
+  penetrationUpstandCompliant: 'Penetration upstands compliant',
+  penetrationUpstandsCompliant: 'Penetration upstands compliant',
+  fallProtectionCertified: 'Fall protection certified'
 };
 
 function ContactRow({

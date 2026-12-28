@@ -64,6 +64,7 @@ import {
 import { getPressableProps, toolSwitchVariants } from '../ui/motion';
 import {
   Button,
+  Checkbox,
   Field,
   Input,
   Modal,
@@ -652,7 +653,7 @@ export const JobShell: React.FC<Props> = ({
               {/* Publish Today's Plan */}
               <form
                 onSubmit={handlePublishTodaysPlan}
-                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-line"
+                className="flex flex-col gap-2 border-t border-line pt-2"
               >
                 <Input
                   type="text"
@@ -662,19 +663,18 @@ export const JobShell: React.FC<Props> = ({
                   aria-label="Today's plan for crew and portal"
                   className="min-w-0 flex-1 text-xs"
                 />
-                <label className="flex items-center gap-2 text-xs text-ink-2 px-2 min-h-[44px] shrink-0 cursor-pointer">
-                  <input
-                    type="checkbox"
+                <div className="flex items-center justify-between gap-2">
+                  <Checkbox
+                    label="Show on Client Portal"
                     checked={sharePlanWithClient}
                     onChange={(e) => setSharePlanWithClient(e.target.checked)}
-                    className="w-4 h-4 rounded border-line-strong bg-surface accent-cobalt"
+                    className="shrink-0 text-xs text-ink-2"
                   />
-                  <span>Show on Client Portal</span>
-                </label>
-                <Button type="submit" variant="secondary" size="sm" className="shrink-0">
-                  <Send aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Post Update</span>
-                </Button>
+                  <Button type="submit" variant="secondary" size="sm" className="shrink-0">
+                    <Send aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>Post Update</span>
+                  </Button>
+                </div>
               </form>
             </div>
 
@@ -699,6 +699,7 @@ export const JobShell: React.FC<Props> = ({
               ) : (
                 <OnsiteJobHub
                   embedded
+                  lockJob
                   projects={projects}
                   onUpdateProject={onUpdateProject}
                   initialProjectId={project.id}

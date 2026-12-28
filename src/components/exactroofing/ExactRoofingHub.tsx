@@ -6974,7 +6974,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                 { id: 'canvas_plan', label: 'Plan' },
                 { id: 'aerial', label: 'Aerial', disabled: isReadOnlyGeometry },
                 { id: 'view_3d', label: '3D' },
-                { id: 'measure_check', label: completenessReport.blockersCount > 0 ? `Check ${completenessReport.blockersCount}` : 'Check' },
+                { id: 'measure_check', label: 'Check' },
                 { id: 'tools', label: 'Tools' }
               ]}
             />

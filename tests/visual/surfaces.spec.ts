@@ -913,12 +913,19 @@ test('Measure surfaces: light chrome, plain guidance, wall list and 3D at every 
     await settlePage(page);
   }
   await expect(purpose).toContainText(/Measure check/);
-  // Let the background audit and loading badges settle so the phone screenshot is stable.
-  await expect
-    .poll(async () => /auditing engine/i.test(await page.locator('body').innerText()), { timeout: 15_000 })
-    .toBe(false)
-    .catch(() => {});
-  await page.waitForTimeout(1200);
+  // Hide transient audit badges so the screenshot is the same on slow and fast machines.
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const hits: Node[] = [];
+    while (walker.nextNode()) {
+      if (/auditing engine/i.test(walker.currentNode.textContent || '')) hits.push(walker.currentNode);
+    }
+    for (const node of hits) {
+      const badge = node.parentElement?.closest('[class*="rounded-full"], [class*="rounded-md"]') as HTMLElement | null;
+      if (badge) badge.style.visibility = 'hidden';
+    }
+  });
+  await page.waitForTimeout(400);
   await expect(page).toHaveScreenshot('measure-check.png');
 
   // 3D: viewport may be dark, chrome is light, purpose and clear next step are shown.

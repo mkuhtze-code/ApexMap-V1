@@ -52,6 +52,8 @@ import {
   parseWallProfileCsv,
   type WallProfileCsvPreview
 } from '../../utils/wallProfileCsv';
+import { formatLengthM } from '../../ui/measureFormat';
+import { ACTIVE_WALL_ITEM_CLASS, IDLE_WALL_ITEM_CLASS } from './wallSelection';
 import {
   Button,
   Card,
@@ -152,6 +154,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
   const [supplierError, setSupplierError] = useState('');
   const [draft, setDraft] = useState<WallProfile | null>(null);
   const [showMore, setShowMore] = useState(false);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [message, setMessage] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -426,8 +429,8 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
   return (
     <div className="space-y-4" data-testid="supplier-profile-library">
       <PageHeader
-        title="Suppliers & Profiles"
-        description="One home for roof and wall profiles. Add your supplier, then add its profiles. The roof engine, offcut pool and Roof lay screen read these values."
+        title="Walls & profiles"
+        description="What it does: keeps the wall and roof profiles that Measure, the roof engine and the offcut pool read. Needs: a supplier, a profile name and a cover width. Next: pick the profile in Wall Elevation or the Roof lay screen."
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={downloadTemplate}>
@@ -453,6 +456,13 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
           </>
         }
       />
+
+      <div
+        className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs leading-5 text-ink-2"
+        data-testid="wall-profile-purpose"
+      >
+        <span className="font-bold text-ink">Wall profiles.</span> A profile sets cover width, fixing rule and keep sizes for every wall face. Needs a name and a cover width; the rest starts safe. Next: choose a profile in Wall Elevation.
+      </div>
 
       {!canEdit ? (
         <Card className="border-warning/40">
@@ -561,8 +571,8 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
       {draft ? (
         <Card className="border-cobalt/40" data-testid="profile-form">
           <CardHeader
-            title={profiles.some((p) => p.id === draft.id) ? 'Edit profile' : 'New profile'}
-            meta="Required: name and cover width. The rest starts from safe default values."
+            title="Wall details"
+            meta={`${profiles.some((p) => p.id === draft.id) ? 'Edit profile' : 'New profile'}. Required: name and cover width. The rest starts from safe default values.`}
             action={
               <Button
                 variant="ghost"
@@ -1000,8 +1010,12 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
         </Card>
       ) : null}
 
-      {/* Suppliers with their profiles */}
+      {/* Walls: suppliers with their wall profiles */}
       <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-bold text-ink">Walls</h2>
+          <span className="text-[11px] text-muted">Select a profile row to mark it active. Edit opens Wall details.</span>
+        </div>
         {groups.map((group) => {
           const sup = group.supplier;
           const key = sup?.id || 'unassigned';
@@ -1073,10 +1087,24 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                 </p>
               ) : (
                 <div className="divide-y divide-line">
-                  {group.profiles.map((p) => (
+                  {group.profiles.map((p) => {
+                    const active = activeProfileId === p.id;
+                    return (
                     <div
                       key={p.id}
-                      className="flex flex-col gap-2 pt-3 sm:flex-row sm:items-start sm:justify-between"
+                      role="button"
+                      tabIndex={0}
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => setActiveProfileId(p.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setActiveProfileId(p.id);
+                        }
+                      }}
+                      className={`flex flex-col gap-2 rounded-r-md py-3 pl-2.5 pr-1 sm:flex-row sm:items-start sm:justify-between ${
+                        active ? ACTIVE_WALL_ITEM_CLASS : IDLE_WALL_ITEM_CLASS
+                      }`}
                       data-testid={`profile-row-${p.id}`}
                     >
                       <div className="min-w-0">
@@ -1097,10 +1125,10 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                           ) : null}
                         </div>
                         <p className="mt-1 break-words text-xs leading-5 text-muted">
-                          Cover {p.coverWidthMm} mm · kerf {p.kerfMm} mm · min keep {p.minKeepLengthMm} ×{' '}
-                          {p.minKeepWidthMm} mm ·{' '}
+                          Cover {formatLengthM(p.coverWidthMm / 1000)} · kerf {formatLengthM(p.kerfMm / 1000)} · min keep{' '}
+                          {formatLengthM(p.minKeepLengthMm / 1000)} × {formatLengthM(p.minKeepWidthMm / 1000)} ·{' '}
                           {p.stockLengthsMm.length > 0
-                            ? `stock ${p.stockLengthsMm.join(' / ')} mm`
+                            ? `stock ${p.stockLengthsMm.map((mm) => formatLengthM(mm / 1000)).join(' / ')}`
                             : 'cut to length'}{' '}
                           · {p.colourName} ·{' '}
                           {p.hiddenFixing
@@ -1161,7 +1189,8 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                         </div>
                       ) : null}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </Card>
@@ -1245,10 +1274,10 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                     </StatusChip>
                     {row.profile ? (
                       <span className="text-muted">
-                        Cover {row.profile.coverWidthMm} mm ·{' '}
+                        Cover {formatLengthM(row.profile.coverWidthMm / 1000)} ·{' '}
                         {row.profile.hiddenFixing ? 'hidden fixing' : 'long-run'} ·{' '}
                         {row.profile.stockLengthsMm.length > 0
-                          ? `stock ${row.profile.stockLengthsMm.join(' / ')} mm`
+                          ? `stock ${row.profile.stockLengthsMm.map((mm) => formatLengthM(mm / 1000)).join(' / ')}`
                           : 'cut to length'}
                       </span>
                     ) : null}

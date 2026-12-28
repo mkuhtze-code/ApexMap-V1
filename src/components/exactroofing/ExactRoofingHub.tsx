@@ -2,6 +2,7 @@ import { DEFAULT_ROOF_SHEET_SPEC } from '../../constants/roofSheetSpec';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { inspectorDrawerVariants } from '../../ui/motion';
+import { SegmentedControl } from '../../ui/primitives';
 import { ActivityLogItem, CoilMaterial, FlashingProfile, Project, Quote, RoofingProfile } from '../../types/crm';
 import type { OffcutSiteOverride } from '../../types/offcutPlan';
 import {
@@ -159,6 +160,7 @@ import {
   normalizeAndVerifyAiRoofOutline
 } from '../../utils/exactRoofingAiBridge';
 import { ExactRoofingCanvas } from './ExactRoofingCanvas';
+import { formatAreaM2 } from '../../ui/measureFormat';
 import { MeasureToolbar } from './MeasureToolbar';
 import type { MeasureViewTab } from './MeasureToolbar';
 import { ExactRoofing3DViewer } from './ExactRoofing3DViewer';
@@ -6337,6 +6339,69 @@ export const ExactRoofingHub: React.FC<Props> = ({
     </div>
   );
 
+  const measureGuide: { does: string; needs: string; next: string; action: string; tab: ExactRoofingHubTab; lock?: boolean; toggleTools?: boolean } = (() => {
+    if (activeTab === 'measure_check') {
+      return {
+        does: 'Measure check. Shows what is still open before the measure can lock.',
+        needs: completenessReport.blockersCount > 0
+          ? `${completenessReport.blockersCount} blocker${completenessReport.blockersCount === 1 ? '' : 's'} need attention.`
+          : 'Nothing blocks the lock.',
+        next: completenessReport.blockersCount > 0 ? 'Fix each blocker below, then lock the measure.' : 'Lock the measure when the checked numbers look right.',
+        action: completenessReport.blockersCount > 0 ? 'Open Plan' : 'Lock measure',
+        tab: completenessReport.blockersCount > 0 ? 'canvas_plan' : 'measure_check',
+        lock: completenessReport.blockersCount === 0
+      };
+    }
+    if (activeTab === 'view_3d') {
+      return {
+        does: '3D roof view. Shows the roof faces, pitch and walls from this measure.',
+        needs: planes.length > 0 ? 'A built roof model is loaded.' : 'No roof faces yet. Build or trace the roof in Plan first.',
+        next: planes.length > 0 ? 'Check the faces and walls here, then continue to Order.' : 'Open Plan to trace or draw the roof.',
+        action: 'Open Plan',
+        tab: 'canvas_plan'
+      };
+    }
+    if (activeTab === 'wall_plan') {
+      return {
+        does: 'Walls. Plan and elevation show the wall list, openings, cladding and flashings for each wall.',
+        needs: wallPlan?.facets.length ? `${wallPlan.facets.length} wall${wallPlan.facets.length === 1 ? '' : 's'} built from the roof.` : 'No walls yet. Build the walls from the roof first.',
+        next: wallPlan?.facets.length ? 'Pick a wall in the list, then check its openings and profile.' : 'Use Build walls in Tools to create the wall list.',
+        action: 'Open Plan',
+        tab: 'canvas_plan'
+      };
+    }
+    if (activeTab === 'layout_results') {
+      return {
+        does: 'Sheet cuts. Shows the practical cut list and sheet lengths for this measure.',
+        needs: layoutResult ? 'A sheet layout is calculated.' : 'No sheet layout yet. Run takeoff first.',
+        next: 'Check the cut list, then save the measure.',
+        action: 'Open Check',
+        tab: 'measure_check'
+      };
+    }
+    if (activeTab === 'roof_lay') {
+      return {
+        does: 'Roof lay. Sets the start face and sheet order for the crew.',
+        needs: planes.length > 0 ? 'A built roof model is loaded.' : 'No roof faces yet.',
+        next: 'Check the sheet order, then save the start face.',
+        action: 'Open Plan',
+        tab: 'canvas_plan'
+      };
+    }
+    return {
+      does: 'Roof plan. Draw or trace the roof, then check faces, edges and walls here.',
+      needs: planes.length > 0
+        ? `${planes.length} face${planes.length === 1 ? '' : 's'} built · ${formatAreaM2(planes.reduce((sum, plane) => sum + (plane.area || 0), 0))}.`
+        : 'No roof model yet. Trace a plan, use Aerial, or draw a blank roof in Tools.',
+      next: planes.length > 0
+        ? 'Check the face list in Inspector or open Check for blockers.'
+        : 'Open Tools and choose Trace roof, Aerial measure, Import, or Draw blank roof.',
+      action: planes.length > 0 ? 'Open Check' : 'Open Tools',
+      tab: planes.length > 0 ? 'measure_check' : 'canvas_plan',
+      toggleTools: planes.length === 0
+    };
+  })();
+
   // ============================================================================
   // MOBILE PWA FLUID FULL-SCREEN EXPERIENCE
   // ============================================================================
@@ -6743,74 +6808,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
                   </div>
                 )}
               </div>
-              {/* Inline Plan / Aerial / Plan Triage / 3D / Check Switcher inside Embedded Mode */}
-              {embedded && !isFullscreen && lifecycleStage !== 'installing' && (
-                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-raised border border-line min-w-0 flex-1 overflow-x-auto no-scrollbar">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('canvas_plan')}
-                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                      activeTab === 'canvas_plan' && !isAerialModalOpen && !isPlanTriageOpen
-                        ? 'bg-cobalt-tint text-ink border border-line-strong'
-                        : 'text-ink-2 hover:text-ink border border-transparent'
-                    }`}
-                  >
-                    Plan
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isReadOnlyGeometry}
-                    onClick={() => setIsAerialModalOpen(true)}
-                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      isAerialModalOpen
-                        ? 'bg-cobalt-tint text-cobalt border border-line-strong'
-                        : 'text-cobalt hover:text-ink border border-transparent'
-                    }`}
-                  >
-                    Aerial
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isReadOnlyGeometry}
-                    onClick={() => setIsPlanTriageOpen(true)}
-                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      isPlanTriageOpen
-                        ? 'bg-cobalt-tint text-cobalt border border-line-strong'
-                        : 'text-cobalt hover:text-ink border border-transparent'
-                    }`}
-                  >
-                    Plan Triage
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('view_3d')}
-                    className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                      activeTab === 'view_3d'
-                        ? 'bg-cobalt-tint text-ink border border-line-strong'
-                        : 'text-ink-2 hover:text-ink border border-transparent'
-                    }`}
-                  >
-                    3D
-                  </button>
-                  {lifecycleStage === 'measuring' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('measure_check')}
-                      className={`min-h-[40px] px-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                        activeTab === 'measure_check'
-                          ? 'bg-success-tint text-success border border-success/30'
-                          : completenessReport.blockersCount > 0
-                          ? 'text-warning border border-transparent'
-                          : 'text-ink-2 hover:text-ink border border-transparent'
-                      }`}
-                    >
-                      Check{completenessReport.blockersCount > 0 ? ` (${completenessReport.blockersCount})` : ''}
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
-
             {/* Right Cluster: Tools + Inspect + 1 Primary CTA Per Stage + Utility */}
             <div className="flex items-center gap-1 shrink-0">
               {embedded && !isFullscreen && lifecycleStage !== 'installing' && (
@@ -6949,8 +6947,87 @@ export const ExactRoofingHub: React.FC<Props> = ({
           </div>
         </header>
 
+        {embedded && !isFullscreen && lifecycleStage !== 'installing' && (
+          <nav aria-label="Measure views" className="shrink-0 border-b border-line bg-surface px-2 py-1.5">
+            <SegmentedControl
+              label="Measure view"
+              value={isMobileToolsOpen ? 'tools' : (isAerialModalOpen ? 'aerial' : activeTab)}
+              onChange={(id) => {
+                if (id === 'tools') {
+                  setIsMobileToolsOpen((open) => !open);
+                  return;
+                }
+                setIsMobileToolsOpen(false);
+                if (id === 'aerial') {
+                  if (!isReadOnlyGeometry) setIsAerialModalOpen(true);
+                  return;
+                }
+                if (id === 'measure_check') {
+                  setIsMeasureExpanded(false);
+                  setIsInspectorOpen(true);
+                }
+                setActiveTab(id as ExactRoofingHubTab);
+              }}
+              fullWidth
+              size="sm"
+              options={[
+                { id: 'canvas_plan', label: 'Plan' },
+                { id: 'aerial', label: 'Aerial', disabled: isReadOnlyGeometry },
+                { id: 'view_3d', label: '3D' },
+                { id: 'measure_check', label: completenessReport.blockersCount > 0 ? `Check ${completenessReport.blockersCount}` : 'Check' },
+                { id: 'tools', label: 'Tools' }
+              ]}
+            />
+          </nav>
+        )}
         {/* Full-Bleed Active Viewport */}
         <main className="flex-1 min-h-0 relative overflow-hidden p-0 flex flex-col">
+          {!isFullscreen && (
+            <section
+              data-testid="measure-purpose"
+              aria-label="What this Measure view does"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-surface px-3 py-2 text-xs text-ink-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-ink">{measureGuide.does}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                  {measureGuide.needs} <span className="text-ink-2">{measureGuide.next}</span>
+                </p>
+              </div>
+              {(activeTab === 'canvas_plan' || activeTab === 'measure_check') && !isReadOnlyGeometry && (
+                <button
+                  type="button"
+                  onClick={() => setIsPlanTriageOpen(true)}
+                  className="inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                >
+                  Trace roof
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="measure-next-step"
+                onClick={() => {
+                  if (measureGuide.toggleTools) {
+                    setIsMobileToolsOpen((open) => !open);
+                    setIsToolsDockOpen((open) => !open);
+                    return;
+                  }
+                  if (measureGuide.lock) {
+                    handleRequestLockMeasure();
+                    return;
+                  }
+                  setActiveTab(measureGuide.tab);
+                  if (measureGuide.tab === 'measure_check') {
+                    setIsMeasureExpanded(false);
+                    if (!isMobile) setIsInspectorOpen(true);
+                  }
+                }}
+                className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+              >
+                {measureGuide.action}
+              </button>
+            </section>
+          )}
           {activeTab === 'canvas_plan' && renderAerialSeedStatusBar()}
           {activeTab === 'canvas_plan' && (
                         <ExactRoofingCanvas
@@ -9471,6 +9548,52 @@ export const ExactRoofingHub: React.FC<Props> = ({
 
         {/* CENTER WORKSPACE COLUMN (Canvas / 3D / Views + Quiet Status Strip) */}
         <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden">
+          {!isFullscreen && (
+            <section
+              data-testid="measure-purpose"
+              aria-label="What this Measure view does"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-surface px-3 py-2 text-xs text-ink-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-ink">{measureGuide.does}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-muted">
+                  {measureGuide.needs} <span className="text-ink-2">{measureGuide.next}</span>
+                </p>
+              </div>
+              {(activeTab === 'canvas_plan' || activeTab === 'measure_check') && !isReadOnlyGeometry && (
+                <button
+                  type="button"
+                  onClick={() => setIsPlanTriageOpen(true)}
+                  className="inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                >
+                  Trace roof
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="measure-next-step"
+                onClick={() => {
+                  if (measureGuide.toggleTools) {
+                    setIsMobileToolsOpen((open) => !open);
+                    setIsToolsDockOpen((open) => !open);
+                    return;
+                  }
+                  if (measureGuide.lock) {
+                    handleRequestLockMeasure();
+                    return;
+                  }
+                  setActiveTab(measureGuide.tab);
+                  if (measureGuide.tab === 'measure_check') {
+                    setIsMeasureExpanded(false);
+                    if (!isMobile) setIsInspectorOpen(true);
+                  }
+                }}
+                className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-line bg-raised px-2.5 text-xs font-semibold text-cobalt transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+              >
+                {measureGuide.action}
+              </button>
+            </section>
+          )}
           <div
             className={
               isCanvasHeroMode

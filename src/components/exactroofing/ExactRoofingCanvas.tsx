@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { FACE_SWATCH_PX, faceHexFor, formatAngleDeg, formatAreaM2, formatLengthM } from '../../ui/measureFormat';
 import {
   EdgeType,
   EaveHeightConstraintConflict,
@@ -6898,7 +6899,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className="w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs text-ink shrink-0 border border-line"
-                        style={{ backgroundColor: selectedPlaneObj.color || '#2563eb' }}
+                        style={{ backgroundColor: faceHexFor(selectedPlaneObj.color) }}
                       >
                         {selectedPlaneObj.code}
                       </span>
@@ -6909,8 +6910,8 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           </span>
                         </div>
                         <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
-                          {selectedPlaneObj.pitchDeg}° · Z:{(selectedPlaneObj.eaveHeightM ?? 2.7).toFixed(1)}m ·{' '}
-                          {selectedPlaneObj.area ? `${selectedPlaneObj.area.toFixed(1)}m²` : 'Area'} · {modeledMm}mm
+                          {formatAngleDeg(selectedPlaneObj.pitchDeg)} · Z:{formatLengthM(selectedPlaneObj.eaveHeightM ?? 2.7)} ·{' '}
+                          {selectedPlaneObj.area ? formatAreaM2(selectedPlaneObj.area) : 'Area'} · {modeledMm} mm
                         </div>
                       </div>
                     </div>

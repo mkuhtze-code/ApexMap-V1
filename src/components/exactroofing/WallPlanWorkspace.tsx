@@ -78,6 +78,12 @@ import {
   computeMetricGridLines
 } from './canvas2d/cadGeometryHelpers';
 import { WallElevationWorkbench } from './WallElevationWorkbench';
+import {
+  ACTIVE_WALL_ITEM_CLASS,
+  IDLE_WALL_ITEM_CLASS,
+  useWallSelection
+} from './wallSelection';
+import { formatAngleDeg, formatAreaM2, formatLengthM } from '../../ui/measureFormat';
 
 interface Props {
   wallPlan: WallPlan | null;
@@ -186,9 +192,14 @@ export const WallPlanWorkspace: React.FC<Props> = ({
     () => wallPlan?.facets ?? EMPTY_FACETS,
     [wallPlan?.facets]
   );
+  const { activeWallId, selectWall } = useWallSelection(
+    facets,
+    selectedWallFacetId,
+    onSelectWallFacet
+  );
   const selectedFacet = useMemo(
-    () => facets.find((f) => f.id === selectedWallFacetId) || facets[0] || null,
-    [facets, selectedWallFacetId]
+    () => facets.find((f) => f.id === activeWallId) || facets[0] || null,
+    [facets, activeWallId]
   );
 
   const multiSelectedFacetIds = propMultiSelectedFacetIds ?? localMultiSelectedFacetIds;
@@ -200,9 +211,9 @@ export const WallPlanWorkspace: React.FC<Props> = ({
   const isEditingLenRef = useRef<boolean>(false);
   React.useEffect(() => {
     if (isEditingLenRef.current) return;
-    const target = facets.find((f) => f.id === selectedWallFacetId);
+    const target = facets.find((f) => f.id === activeWallId);
     setEditLengthVal(target ? target.lengthM.toFixed(2) : '');
-  }, [selectedWallFacetId, facets]);
+  }, [activeWallId, facets]);
 
   React.useEffect(() => {
     if (multiSelectedFacetIds.length === 0) return;
@@ -902,7 +913,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
                 subView === 'plan'
                   ? 'bg-cobalt text-white'
-                  : 'text-muted hover:text-white'
+                  : 'text-muted hover:text-ink'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
@@ -915,7 +926,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-45 ${
                 subView === 'elevation'
                   ? 'bg-cobalt text-white'
-                  : 'text-muted hover:text-white'
+                  : 'text-muted hover:text-ink'
               }`}
             >
               <Building2 className="w-3.5 h-3.5" />
@@ -945,7 +956,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                   isDrawing && drawMode === 'ring'
                     ? 'bg-cobalt border-warning text-white'
-                    : 'bg-surface hover:bg-raised border-line text-white'
+                    : 'bg-surface hover:bg-raised border-line text-ink'
                 }`}
               >
                 <PenTool className="w-3.5 h-3.5" />
@@ -1075,7 +1086,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
                     filterMode === flt.id
                       ? 'bg-cobalt text-white'
-                      : 'text-muted hover:text-white'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   {flt.label}
@@ -1274,6 +1285,49 @@ export const WallPlanWorkspace: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Plain purpose, need and next step */}
+      <p data-testid="wall-purpose" className="text-xs text-muted leading-relaxed">
+        Wall plan. Draw or check the wall outline, cladding and openings. Needs a closed wall
+        outline. Next: select a wall, then open Elevation to detail its openings and cladding.
+      </p>
+
+      {facets.length === 0 && (
+        <div className="bg-surface border border-line rounded-xl px-3 py-2 text-xs text-muted">
+          No walls yet. Close a wall outline with Draw Plan, or use Build walls from roof in Measure
+          to create the wall faces.
+        </div>
+      )}
+
+      {/* One wall list shared with Wall Elevation */}
+      {facets.length > 0 && (
+        <div className="bg-surface border border-line rounded-xl p-2 flex flex-col gap-1.5" aria-label="Walls">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted px-1">Walls</span>
+          <div className="flex flex-wrap gap-1.5">
+            {facets.map((f) => {
+              const isActive = f.id === activeWallId;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => {
+                    selectWall(f.id);
+                    setSelectedVertexIdx(null);
+                  }}
+                  className={`flex items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    isActive ? ACTIVE_WALL_ITEM_CLASS : IDLE_WALL_ITEM_CLASS
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded flex items-center justify-center font-mono text-[11px] text-ink" style={{ backgroundColor: getWallCladdingMeta(getFacetPrimaryDisplayCladding(f)).hex }}>{f.code}</span>
+                  <span>Wall {f.code}</span>
+                  <span className="font-mono tabular-nums">{formatLengthM(f.lengthM)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* True-Scale 2D Floor Plan Canvas + Selected Wall Bar */}
       <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-col gap-2.5 flex-1 min-h-[300px]">
         <div
@@ -1424,7 +1478,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 const y1 = toSvgY(facet.from.y);
                 const x2 = toSvgX(facet.to.x);
                 const y2 = toSvgY(facet.to.y);
-                const isSel = facet.id === selectedWallFacetId;
+                const isSel = facet.id === activeWallId;
                 const isMultiSel = multiSelectedFacetIds.includes(facet.id);
                 const isUndetailed = isWallFacetUndetailed(facet);
                 const isReturn = returnFacetIdSet.has(facet.id);
@@ -1470,12 +1524,12 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                         toggleMultiSelectFacet(facet.id);
                         return;
                       }
-                      onSelectWallFacet(facet.id);
+                      selectWall(facet.id);
                     }}
                     onDoubleClick={(e) => {
                       if (isDrawing) return;
                       e.stopPropagation();
-                      onSelectWallFacet(facet.id);
+                      selectWall(facet.id);
                       setSubView('elevation');
                     }}
                   >
@@ -1577,7 +1631,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       fontFamily="monospace"
                       pointerEvents="none"
                     >
-                      {facet.lengthM.toFixed(2)}m
+                      {formatLengthM(facet.lengthM)}
                       {facetKind !== 'exterior' ? ` · ${kindMeta.shortLabel}` : ''}
                       {facet.openings.length > 0 ? ` (${facet.openings.length})` : ''}
                     </text>
@@ -1686,7 +1740,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     fontWeight="bold"
                     fontFamily="monospace"
                   >
-                    {selectedCornerAngleDeg.toFixed(1)}°
+                    {formatAngleDeg(selectedCornerAngleDeg)}
                   </text>
                 </g>
               )}
@@ -1723,7 +1777,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                         fontWeight="bold"
                         fontFamily="monospace"
                       >
-                        {dist(last, target).toFixed(2)}m
+                        {formatLengthM(dist(last, target))}
                       </text>
                       {typedPreviewPt && (
                         <circle
@@ -1821,7 +1875,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
             selectedCornerAngleDeg !== null && (
               <div className="absolute bottom-2.5 right-2.5 z-15 bg-surface border border-warning/30 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-xs shadow-none">
                 <span className="font-mono text-warning font-bold tabular-nums">
-                  Corner #{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
+                  Corner #{selectedVertexIdx + 1} · {formatAngleDeg(selectedCornerAngleDeg)}
                 </span>
                 <button
                   type="button"
@@ -1866,8 +1920,8 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   )}
                 </div>
                 <div className="text-[11px] font-mono text-muted tabular-nums">
-                  {selectedFacet.lengthM.toFixed(2)}m × {selectedFacet.heightM.toFixed(2)}m ·{' '}
-                  {computeWallFacetMetrics(selectedFacet).netCladdingAreaM2.toFixed(2)} m² net ·{' '}
+                  {formatLengthM(selectedFacet.lengthM)} × {formatLengthM(selectedFacet.heightM)} ·{' '}
+                  {formatAreaM2(computeWallFacetMetrics(selectedFacet).netCladdingAreaM2)} net ·{' '}
                   {selectedFacet.openings.length} openings
                 </div>
               </div>
@@ -2075,7 +2129,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                       scheduleTab === st.id
                         ? 'bg-cobalt text-white'
-                        : 'text-muted hover:text-white'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
                     {st.label}
@@ -2099,7 +2153,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                       className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                         takeoffScope === sc.id
                           ? 'bg-cobalt text-white'
-                          : 'text-muted hover:text-white'
+                          : 'text-muted hover:text-ink'
                       }`}
                     >
                       {sc.label}
@@ -2112,20 +2166,20 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                 {topology.externalCornersCount} ext · {topology.internalCornersCount} int notch ·{' '}
                 {topology.returnFacesCount} returns
                 {takeoffSummary.parapetCopingLm > 0
-                  ? ` · ${takeoffSummary.parapetCopingLm.toFixed(1)} lm coping`
+                  ? ` · ${formatLengthM(takeoffSummary.parapetCopingLm)} coping`
                   : ''}
               </span>
             </div>
 
             <div className="flex items-center gap-3 text-xs tabular-nums font-mono">
               <span className="text-muted">
-                Gross {takeoffSummary.totalGrossAreaM2.toFixed(1)} m²
+                Gross {formatAreaM2(takeoffSummary.totalGrossAreaM2)}
               </span>
               <span className="text-warning">
-                Openings −{takeoffSummary.totalOpeningsAreaM2.toFixed(1)} m²
+                Openings −{formatAreaM2(takeoffSummary.totalOpeningsAreaM2)}
               </span>
               <span className="text-success font-bold">
-                Net {takeoffSummary.totalNetAreaM2.toFixed(1)} m²
+                Net {formatAreaM2(takeoffSummary.totalNetAreaM2)}
               </span>
               <button
                 type="button"
@@ -2147,7 +2201,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                   Secondary Wall Sections ({wallPlan.secondaryZones.length})
                 </span>
                 <span className="font-mono text-ink-2 tabular-nums">
-                  {fullSummary.secondaryNetAreaM2.toFixed(2)} m² net
+                  {formatAreaM2(fullSummary.secondaryNetAreaM2)} net
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -2338,7 +2392,7 @@ export const WallPlanWorkspace: React.FC<Props> = ({
                             : getWallCladdingMeta(prim).shortLabel}
                         </td>
                         <td className="py-1.5 px-2 font-mono text-right">
-                          {f.lengthM.toFixed(2)} × {f.heightM.toFixed(2)}m
+                          {formatLengthM(f.lengthM)} × {formatLengthM(f.heightM)}
                         </td>
                         <td className="py-1.5 px-2 text-muted">
                           {f.heightSource === 'roof' ? 'Roof Eave' : 'Manual'}

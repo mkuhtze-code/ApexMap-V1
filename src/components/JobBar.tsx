@@ -5,10 +5,7 @@ import {
   Clock,
   Cloud,
   ExternalLink,
-  FolderKanban,
   MoreHorizontal,
-  Search,
-  Settings,
   ShieldAlert,
   Truck,
   UserCheck,
@@ -33,14 +30,11 @@ interface Props {
   onOpenAssign?: () => void;
   onBack: () => void;
   onNextAction: () => void;
-  onSearch: () => void;
   onOpenClientPortal: () => void;
   onOpenSiteApprovals: () => void;
   onOpenLogistics: () => void;
   onOpenLogTime: () => void;
   onOpenOneDrive: () => void;
-  onOpenAllJobs: () => void;
-  onOpenSettings?: () => void;
   onSwitchPersona: () => void;
 }
 
@@ -71,14 +65,11 @@ export const JobBar: React.FC<Props> = ({
   onOpenAssign,
   onBack,
   onNextAction,
-  onSearch,
   onOpenClientPortal,
   onOpenSiteApprovals,
   onOpenLogistics,
   onOpenLogTime,
   onOpenOneDrive,
-  onOpenAllJobs,
-  onOpenSettings,
   onSwitchPersona
 }) => {
   const street = (project.siteAddress || project.title || 'Job').split(',')[0].trim();
@@ -144,17 +135,7 @@ export const JobBar: React.FC<Props> = ({
       icon: Cloud,
       onClick: onOpenOneDrive
     },
-    {
-      id: 'jobs',
-      label: 'Jobs list',
-      icon: FolderKanban,
-      onClick: onOpenAllJobs
-    }
   );
-
-  if (onOpenSettings) {
-    items.push({ id: 'settings', label: 'Settings', icon: Settings, onClick: onOpenSettings });
-  }
 
   items.push({
     id: 'preview',
@@ -210,16 +191,6 @@ export const JobBar: React.FC<Props> = ({
             {formatNZD(contractValueNZD)}
           </span>
         ) : null}
-
-        <div className="hidden lg:block">
-          <IconButton
-            label="Search jobs and tools (Cmd/Ctrl+K)"
-            size="sm"
-            onClick={onSearch}
-          >
-            <Search aria-hidden="true" className="h-4 w-4" />
-          </IconButton>
-        </div>
 
         <Button
           variant="primary"

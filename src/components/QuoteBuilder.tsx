@@ -194,7 +194,6 @@ interface Props {
   initialQuoteId?: string;
   initialProjectId?: string;
   onBackToJob?: (projectId: string) => void;
-  onOpenSettings?: () => void;
   /** Opens the live job card straight after a quote is marked accepted. */
   onOpenLiveJobCard?: (projectId: string) => void;
 }
@@ -214,7 +213,6 @@ export const QuoteBuilder: React.FC<Props> = ({
   initialQuoteId,
   initialProjectId,
   onBackToJob,
-  onOpenSettings,
   onOpenLiveJobCard
 }) => {
   const companySettings = useCompanySettings();
@@ -3049,17 +3047,6 @@ export const QuoteBuilder: React.FC<Props> = ({
             <span className="ml-auto font-mono tabular-nums">
               {activeQuote.quoteNumber} · v{activeQuote.version || 1}.0
             </span>
-            {onOpenSettings && (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                title="Open quote settings"
-                aria-label="Open quote settings"
-                className="inline-flex h-11 w-11 items-center justify-center rounded border border-line bg-surface text-muted hover:text-ink cursor-pointer md:h-7 md:w-7"
-              >
-                <Settings2 className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
           <div className="mt-3 flex flex-col lg:flex-row lg:items-start justify-between gap-4">

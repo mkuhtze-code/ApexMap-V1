@@ -63,6 +63,8 @@ import {
   RecentNavState,
   recordRecentJob,
   recordRecentTool,
+  computeJobSummaryStats,
+  JOB_STAGES,
   resolveDefaultStageForJob,
   writeLastStageForJob
 } from './utils/jobStages';
@@ -337,6 +339,10 @@ export default function App() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
   const [opsFieldFilter, setOpsFieldFilter] = useState<OpsFieldFilter>('all');
   const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
+  // Where the job was opened from, plus whether it was opened directly on a stage.
+  // Back from a direct stage returns to the job; back from the job returns to its origin.
+  const [jobBackOrigin, setJobBackOrigin] = useState<NavTab>('operation');
+  const [jobStageJump, setJobStageJump] = useState<boolean>(false);
   const [recentNav, setRecentNav] = useState<RecentNavState>(() => readRecentNav());
   const [activeTool, setActiveTool] = useState<ActiveToolId>(() => {
     const initialProj = projects[0];
@@ -405,6 +411,8 @@ export default function App() {
     setPrefillQuoteLead(null);
     setIsClientPortalMode(false);
     setRecentNav(recordRecentJob(signal.jobId));
+    setJobBackOrigin((prev) => (activeTab === 'projects' ? prev : activeTab));
+    setJobStageJump(true);
     const targetProject = projects.find((p) => p.id === signal.jobId);
     const nextStage =
       signal.severity === 'blocked'
@@ -461,6 +469,19 @@ export default function App() {
     handleSelectTool(stageId, projectId);
   };
 
+  // One obvious way back: a stage opened directly from a list returns to the
+  // job's own stage first; back from the job returns to where it was opened.
+  const handleJobBack = () => {
+    setIsClientPortalMode(false);
+    if (activeProject && jobStageJump) {
+      setJobStageJump(false);
+      const fallbackStage = computeJobSummaryStats(activeProject, quotes).incompleteStageId;
+      handleSelectJobStage(activeProject.id, fallbackStage);
+      return;
+    }
+    setActiveTab(jobBackOrigin === 'projects' ? 'status_board' : jobBackOrigin);
+  };
+
   const handleLaunchMeasureIntake = (
     mode: 'aerial' | 'plan_triage',
     explicitProjectId?: string
@@ -475,6 +496,10 @@ export default function App() {
     }
     setStudioSubTool(mode);
     setExactRoofingInitialIntake(mode);
+    if (targetProjectId) {
+      setJobBackOrigin((prev) => (activeTab === 'projects' ? prev : activeTab));
+      setJobStageJump(true);
+    }
     handleSelectTool('measure_model', targetProjectId);
   };
 
@@ -489,6 +514,8 @@ export default function App() {
     setSelectedQuoteId(undefined);
     setPrefillQuoteLead(null);
     setRecentNav(recordRecentJob(projectId));
+    setJobBackOrigin((prev) => (activeTab === 'projects' ? prev : activeTab));
+    setJobStageJump(true);
     if (intakeMode) {
       setStudioSubTool(intakeMode);
       setExactRoofingInitialIntake(intakeMode);
@@ -1307,6 +1334,8 @@ export default function App() {
     setPrefillQuoteLead(null);
     setIsClientPortalMode(false);
     setRecentNav(recordRecentJob(projectId));
+    setJobBackOrigin((prev) => (activeTab === 'projects' || activeTab === 'exact_roofing' ? prev : activeTab));
+    setJobStageJump(false);
     setActiveTab('projects');
   };
 
@@ -1319,6 +1348,8 @@ export default function App() {
     setSelectedQuoteId(quoteId);
     setPrefillQuoteLead(null);
     setIsClientPortalMode(false);
+    setJobBackOrigin((prev) => (activeTab === 'projects' ? prev : activeTab));
+    setJobStageJump(true);
     if (quote?.projectId) {
       handleSelectTool('quote_proposal', quote.projectId);
     } else {
@@ -2001,6 +2032,16 @@ export default function App() {
     exact_roofing: 'Measure'
   };
 
+  // One quiet location line on inner screens; top-level Field and Jobs stay bare.
+  const activeStageMeta = JOB_STAGES.find((stage) => stage.id === activeJobStage);
+  const topBarLocation = isClientPortalMode
+    ? undefined
+    : inJobShell && activeProject
+    ? `${COMPANY_TAB_LABELS[jobBackOrigin] ?? 'Jobs'} / ${activeProject.projectNumber} / ${activeStageMeta?.label ?? 'Job'}`
+    : activeTab === 'operation' || activeTab === 'status_board'
+    ? undefined
+    : COMPANY_TAB_LABELS[activeTab];
+
   const isLensTab =
     activeTab === 'operation' ||
     activeTab === 'business' ||
@@ -2050,6 +2091,7 @@ export default function App() {
           )}
         <AppTopBar
           project={activeProject}
+          location={topBarLocation}
           userName={profile?.full_name || teamMembers[0]?.name}
           showSignIn={supabaseConfigured && !supabaseUser}
           onSignIn={() => {
@@ -2137,14 +2179,10 @@ export default function App() {
                   onClearInitialFlashingMode={() => setInitialFlashingMode(null)}
                   onSelectStage={(stage) => handleSelectJobStage(activeProject.id, stage)}
                   onSelectJob={(projectId) => handleOpenProjectDetails(projectId)}
-                  onBackToOperation={() => {
-                    setIsClientPortalMode(false);
-                    setActiveTab('operation');
-                  }}
+                  onBackToOperation={handleJobBack}
                   onQuickNewJob={() => {
                     if (authority.createJobs) setIsNewJobModalOpen(true);
                   }}
-                  onOpenSettings={() => openSettings()}
                   onOpenAccount={() => {
                     setIsClientPortalMode(false);
                     setActiveTab('account');
@@ -2404,7 +2442,6 @@ export default function App() {
                     setSelectedProjectId(projectId);
                     handleSelectTool('site_install', projectId);
                   }}
-                  onOpenSettings={() => openSettings('catalogue')}
                 />
                 </Suspense>
               )}

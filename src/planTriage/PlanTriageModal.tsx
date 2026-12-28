@@ -8,6 +8,7 @@ import {
   ChevronRight,
   FileText,
   Layers,
+  MoreHorizontal,
   Play,
   Printer,
   RotateCcw,
@@ -37,6 +38,7 @@ import {
   type TriageDiagnosisAction
 } from './diagnoseWithGemini';
 import { PlanTriageOverlayEditor } from './PlanTriageOverlayEditor';
+import { ActionMenu, Button, IconButton } from '../ui/primitives';
 import type {
   EnvelopeIntent,
   TriageBoxRegionMm,
@@ -838,7 +840,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-raised border border-line text-ink w-full sm:max-w-6xl rounded-t-lg sm:rounded-lg flex flex-col shadow-2xl overflow-hidden max-h-[92vh]"
+        className="bg-surface border border-line text-ink w-full sm:w-[96vw] sm:max-w-[1500px] rounded-t-lg sm:rounded-lg flex flex-col shadow-2xl overflow-hidden max-h-[94vh]"
       >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-line flex items-center justify-between bg-sunken/75">
@@ -847,26 +849,58 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white truncate">Trace roof from plan</h3>
-              <p className="text-xs text-muted truncate">
+              <h3 className="text-sm font-bold text-ink truncate">Trace roof from plan</h3>
+              <p className="plan-trace-subtitle text-xs text-muted truncate">
                 Scale the plan, trace the roof outline, then create the roof model
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Plan Triage"
-            className="w-8 h-8 rounded-lg bg-sunken hover:bg-slate-700 flex items-center justify-center text-ink-2 cursor-pointer transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <ActionMenu
+              label="More plan actions"
+              menuLabel="Plan trace actions"
+              iconOnly
+              icon={<MoreHorizontal aria-hidden="true" className="h-4 w-4" />}
+              triggerClassName="border border-line bg-surface"
+              items={[
+                {
+                  id: 'print',
+                  label: 'Print check sheet',
+                  icon: <Printer className="h-3.5 w-3.5" />,
+                  onSelect: () => window.print()
+                },
+                ...(canSoftFailPartial
+                  ? [
+                      {
+                        id: 'best-effort',
+                        label: isImporting ? 'Importing...' : 'Import best-effort',
+                        icon: <AlertTriangle className="h-3.5 w-3.5" />,
+                        hint: 'Import the perimeter with triage warnings',
+                        onSelect: () => {
+                          if (!isImporting) void handleConfirm(false, true);
+                        }
+                      }
+                    ]
+                  : []),
+                {
+                  id: 'cancel',
+                  label: 'Cancel',
+                  icon: <X className="h-3.5 w-3.5" />,
+                  divider: true,
+                  onSelect: onClose
+                }
+              ]}
+            />
+            <IconButton label="Close plan trace" size="sm" onClick={onClose}>
+              <X aria-hidden="true" className="h-4 w-4" />
+            </IconButton>
+          </div>
         </div>
 
         {/* Source Controls */}
-        <div className="px-5 py-3 border-b border-line bg-raised/90 flex flex-wrap items-center justify-between gap-3">
+        <div className="plan-trace-source px-5 py-3 border-b border-line bg-raised/90 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <label className="px-3.5 py-2 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+            <label className="px-2.5 sm:px-3.5 py-2 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
               <Upload className="w-3.5 h-3.5" />
               <span>Upload PDF</span>
               <input
@@ -885,7 +919,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                   void handleLoadFixture(e.target.value);
                 }
               }}
-              className="px-3 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-ink text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 max-w-[280px] sm:max-w-[340px] truncate"
+              className="min-w-0 flex-1 px-2.5 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-ink text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 sm:flex-none sm:max-w-[340px] truncate"
             >
               <option value="">Load fixture (R01–R10)...</option>
               {FIXTURE_OPTIONS.map((fx) => (
@@ -899,7 +933,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 type="button"
                 disabled={isDiagnosing}
                 onClick={() => runDiagnosis(intent, readSeqRef.current, pdfBytes, true)}
-                className="px-3 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-cobalt text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-line-strong text-cobalt text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Visual Gemini Check</span>
@@ -907,7 +941,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
             )}
           </div>
           {sourceName && (
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="hidden sm:flex items-center gap-2 min-w-0">
               <span className="text-xs text-muted font-mono truncate max-w-[280px]">
                 {sourceName}
               </span>
@@ -916,7 +950,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto flex-1 text-xs space-y-4">
+        <div className="p-3 sm:p-5 overflow-y-auto flex-1 text-xs space-y-4">
           {isReading && (
             <div className="py-12 text-center text-muted">
               Reading vector text and lines...
@@ -967,11 +1001,11 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
           )}
 
           {!isReading && intent && (
-            <div className="space-y-4">
+            <div className="flex flex-col gap-4">
               {/* Confidence Tier & Diagnostic Banner */}
               {intent.diagnostics && (
                 <div
-                  className={`p-3.5 rounded-md border flex flex-wrap items-center justify-between gap-3 ${
+                  className={`order-2 p-3.5 rounded-md border flex flex-wrap items-center justify-between gap-3 ${
                     getConfidenceTierMeta(intent.confidenceTier).boxClass
                   }`}
                 >
@@ -1051,9 +1085,9 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* LEFT PANE: Interactive PDF Sheet + Geometry Overlay Studio */}
-                <div className="lg:col-span-7 space-y-3">
+              <div className="order-1 grid grid-cols-1 gap-5 items-start">
+                {/* Plan hero: full-width interactive PDF sheet and overlay studio */}
+                <div className="space-y-3 min-w-0">
                   {!isMissingScale ? (
                     <PlanTriageOverlayEditor
                       pdfBytes={pdfBytes}
@@ -1264,8 +1298,8 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
                 )}
               </div>
 
-              {/* RIGHT PANE: Sheet Picker, Envelope Overrides, Edge/Flashing Inspector */}
-              <div className="lg:col-span-5 space-y-4">
+              {/* Supporting panels sit below the plan, in two columns on desktop */}
+              <div className="order-3 grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-start">
                 {/* Page Picker */}
                 {intent.pages && intent.pages.length > 0 && (
                   <div className="space-y-1.5">
@@ -1858,7 +1892,7 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-line bg-sunken/75 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="text-[11px] text-muted font-mono tabular-nums flex flex-wrap items-center gap-2">
+          <div className="plan-trace-summary text-[11px] text-muted font-mono tabular-nums flex flex-wrap items-center gap-2">
             <span>
               {intent?.bodies.length
                 ? `${intent.bodies.length} roof ${intent.bodies.length === 1 ? 'body' : 'bodies'} extracted`
@@ -1868,53 +1902,25 @@ export const PlanTriageModal: React.FC<PlanTriageModalProps> = ({
               <span className="text-cobalt">· PDF saves to project Drive</span>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 text-ink text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print check sheet</span>
-            </button>
-            <button
-              type="button"
-              disabled={isImporting}
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 disabled:opacity-50 text-ink text-xs font-semibold cursor-pointer transition-colors"
-            >
-              Cancel
-            </button>
-            {canSoftFailPartial && (
-              <button
-                type="button"
-                disabled={isImporting}
-                onClick={() => void handleConfirm(false, true)}
-                title="Import current perimeter into ExactRoofing manual editor with triage warnings attached"
-                className="px-3.5 py-2 rounded-lg bg-warning-tint/60 hover:bg-amber-900/70 border border-warning/60 text-warning text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>{isImporting ? 'Importing...' : 'Import Best-Effort'}</span>
-              </button>
-            )}
-            <button
-              type="button"
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Button
+              variant="secondary"
               disabled={!canConfirm || isImporting}
               onClick={() => void handleConfirm(false)}
-              className="px-4 py-2 rounded-lg bg-sunken hover:bg-slate-700 border border-emerald-600/60 disabled:border-line disabled:text-muted disabled:cursor-not-allowed text-success text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              className="min-h-12 w-full sm:min-h-9 sm:w-auto"
             >
-              <Check className="w-3.5 h-3.5" />
+              <Check aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{isImporting ? 'Saving...' : 'Create roof model'}</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               disabled={!canConfirm || isImporting}
               onClick={() => void handleConfirm(true)}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-sunken disabled:text-muted disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              className="min-h-12 w-full sm:min-h-9 sm:w-auto"
             >
-              <Play className="w-3.5 h-3.5" />
+              <Play aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{isImporting ? 'Importing...' : 'Create model & run takeoff'}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </div>

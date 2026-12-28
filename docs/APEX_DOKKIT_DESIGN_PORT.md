@@ -293,6 +293,85 @@ Each phase is one PR. Screenshot sizes for every touched screen are **360x800, 3
 
 **Exit:** final screenshots and a clean CI run on main. No deploy.
 
+### Phase 4b — Flatten navigation and fix the plan viewer (owner phone feedback)
+
+**Owner words:** "looks like the scale is off. I also don't like the overall navigation. its a bit of a rabbit warren."
+
+#### Route tree before
+
+```
+Phone dock: Jobs | Field | Measure | Quote | More | Settings (gear)
+More sheet
+  Job tools: Flashings, Order, Site
+  Quick actions: Job Brief, New Job, Portal
+  Start a measure: Aerial, Plan Triage
+  Company views: Jobs, Field, Business, Leads, Schedule, Site approvals,
+    Price Book, Coil & Stock, Flashing Library, Flashing Orders,
+    Email Automations, Aerial Learning (admin), Team (admin), MCP API Keys (admin),
+    Settings, Account
+Settings entry points: dock gear, More tile, JobBar menu, Order gear, Quote gear
+Desktop rail: Field, Business, Jobs, Measure, Flashings, Quote, Order, Site,
+  Library, Company + Settings, Account, Collapse
+Job shell: JobBar (Back, identity, step line, primary next step, search, overflow:
+  Client portal, Site approvals, Logistics, Assign, Log site hours, OneDrive,
+  Jobs list, Settings, Preview client view). Stage switching via desktop rail
+  or phone More sheet. Stages: Job Brief, Measure, Flashings, Order, Quote, Site.
+Jobs: List | Board | Leads (Leads embedded a second time)
+Leads: Leads screen plus lead drawer, also reachable inside Jobs
+Sheets: More, New Enquiry, Job Files, Assign Job, Logistics, Plan Triage,
+  Aerial, Log Time, OneDrive, Site Approvals, lead drawer, command palette
+```
+
+#### Route tree after
+
+```
+Phone dock: Jobs | Field | Measure | Quote | More | Settings (fixed gear)
+  Jobs       1 tap   Jobs list/board -> job row (2 taps) -> job shell
+  Field      1 tap   Next moves / job card -> job shell (2 taps)
+  Measure    1 tap   standalone Measure, or the active job's Measure stage
+  Quote      1 tap   standalone Quotes, or the active job's Quote stage
+  More       1 tap   opens one flat Company views sheet; any destination is 2 taps:
+                     Business, Leads, Schedule, Site approvals, Price Book,
+                     Coil & Stock, Flashing Library, Flashing Orders,
+                     Email Automations, Aerial Learning (admin), Team (admin),
+                     MCP API Keys (admin). Dock screens (Jobs, Field), Settings
+                     and Account (top-bar avatar) are not repeated.
+  Settings   1 tap   one fixed gear, opens Settings
+Desktop rail: Field, Business, Jobs, Measure, Quote, Library, Company
+  + Settings, Account, Collapse. Inside a job the rail does not repeat stages.
+Job shell
+  JobBar: Back, identity, step line, primary next step, ActionMenu
+    (Client portal, Site approvals, Logistics, Assign [permission],
+     Log site hours, OneDrive, Preview client view)
+  Permanent stage row (all sizes, one marked): Brief | Measure | Flashings |
+    Order | Quote | Site. Switching a stage never pushes history.
+  Stages
+    Brief    -> SiteContextStage
+    Measure  -> ExactRoofingHub; Trace roof opens the Plan trace sheet
+    Flashings-> FlashingsStreamShell (Assign | Design | Workshop inside the stage)
+    Order    -> TakeoffOrderStage; purchase orders inside the stage
+    Quote    -> QuoteBuilder; follow-up settings stay inline in the stage
+    Site     -> Progress & QA | Field Sheet (inside the stage)
+Top bar: one quiet location line on inner screens, for example
+  "Field / ARCH-2026-041 / Measure" or "Leads" or "Settings".
+Sheets and modals (never more than one deep; a second choice happens inside the
+same sheet): More, New Enquiry, Job Files, Assign Job, Logistics, Plan trace,
+Aerial, Log Time, OneDrive, Site Approvals, lead drawer, command palette.
+```
+
+**Rules now enforced**
+
+1. Every top-level screen is one tap from the dock; every More destination is two taps. Every inner screen has one Back control or the dock.
+2. The job shell owns one flat, permanent six-stage row with the current stage marked. Stage switching replaces the stage in place; it adds no history level.
+3. Back from a stage opened directly from a list goes to the job first; back from the job returns to the screen it was opened from (Field, Jobs, Leads, Schedule, Business and so on).
+4. One place per thing:
+   - Settings is only the shell gear on phone and the rail foot on desktop. Account is only the top-bar avatar. Removed the More Settings, Jobs, Field and Account tiles, the JobBar Settings item, the Order settings gear and the Quote settings gear.
+   - Leads is only the Leads screen. Removed the embedded Leads view from Jobs.
+   - Job stages are only the job shell stage row. Removed the More Job tools / Quick actions / Start a measure blocks, the desktop rail Flashings/Order/Site items, and the JobBar Jobs list item (Back owns that path).
+   - Command search is only the top-bar search control. Removed the duplicate JobBar search icon.
+5. Sheets and modals do not open another sheet or modal. Where a choice is needed, it is drawn inside the same sheet.
+6. The Plan trace viewer (Measure -> Trace roof) is light, fills the usable width, fits the roof to usable width by default, and shows the PDF sheet scale, the fitted screen scale, visible width in metres, and a read-only Scale check for a known eave dimension. Eave/ridge/hip/valley labels are screen-size constant, readable and collision-aware. Actions are one primary (Create model & run takeoff), one secondary (Create roof model), with Print check sheet / Import best-effort / Cancel in the action menu and the header close control.
+
 ## 7. Proposal and print protection
 
 The proposal/print CSS is frozen. Phase 1 records its SHA-256. The static design contract recomputes the hash on every CI run. Phase 2 moves the exact block to `src/styles/proposal.css` without editing it. Any hash difference fails CI. No later phase may change that file unless the owner approves a separate print/proposal change.

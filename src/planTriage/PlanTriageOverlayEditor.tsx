@@ -45,19 +45,107 @@ interface PlanTriageOverlayEditorProps {
 
 const EDGE_CYCLE: TriageEdgeType[] = ['eave', 'gable', 'wall', 'apron', 'unclassified'];
 
+const EDGE_LABELS_SHORT: Record<TriageEdgeType, string> = {
+  eave: 'Eave',
+  gable: 'Gable',
+  wall: 'Wall',
+  apron: 'Apron',
+  unclassified: 'Edge'
+};
+
 const EDGE_COLORS: Record<TriageEdgeType, string> = {
-  eave: '#10b981',
-  gable: '#38bdf8',
-  wall: '#f59e0b',
-  apron: '#a78bfa',
-  unclassified: '#94a3b8'
+  eave: '#047857',
+  gable: '#0369a1',
+  wall: '#b45309',
+  apron: '#6d28d9',
+  unclassified: '#475569'
 };
 
 const SKEL_COLORS: Record<TriageSkeletonType, string> = {
-  ridge: '#f59e0b',
-  hip: '#22d3ee',
-  valley: '#fb7185'
+  ridge: '#b45309',
+  hip: '#0e7490',
+  valley: '#be123c'
 };
+
+const MM_PER_CSS_PX = 25.4 / 96;
+
+interface LabelCandidate {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  px: number;
+  priority: number;
+  weight?: number;
+}
+
+interface PlacedLabel extends LabelCandidate {
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  tx: number;
+  ty: number;
+}
+
+function layoutLabels(
+  candidates: LabelCandidate[],
+  viewBox: { x: number; y: number; w: number; h: number },
+  viewport: { w: number; h: number }
+): PlacedLabel[] {
+  const vw = Math.max(1, viewport.w);
+  const vh = Math.max(1, viewport.h);
+  const pxPerUnit = vw / Math.max(1, viewBox.w);
+  const placed: PlacedLabel[] = [];
+  const offsets: [number, number][] = [
+    [0, -10],
+    [0, 10],
+    [18, 0],
+    [-18, 0],
+    [20, -14],
+    [-20, 14],
+    [0, -24],
+    [0, 24],
+    [22, 18],
+    [-22, -18]
+  ];
+  const sorted = [...candidates].sort((a, b) => b.priority - a.priority);
+  for (const c of sorted) {
+    const ax = (c.x - viewBox.x) * pxPerUnit;
+    const ay = (c.y - viewBox.y) * pxPerUnit;
+    const w = c.text.length * c.px * 0.62 + 8;
+    const h = c.px + 6;
+    let chosen: { bx: number; by: number; tx: number; ty: number } | null = null;
+    for (const [ox, oy] of offsets) {
+      const bx = ax + ox - w / 2;
+      const by = ay + oy - h / 2;
+      if (bx < 2 || by < 2 || bx + w > vw - 2 || by + h > vh - 2) continue;
+      const collides = placed.some(
+        (p) =>
+          bx < p.boxX + p.boxW + 3 &&
+          bx + w + 3 > p.boxX &&
+          by < p.boxY + p.boxH + 3 &&
+          by + h + 3 > p.boxY
+      );
+      if (!collides) {
+        chosen = { bx, by, tx: ax + ox, ty: ay + oy };
+        break;
+      }
+    }
+    if (!chosen) continue;
+    placed.push({
+      ...c,
+      boxX: chosen.bx,
+      boxY: chosen.by,
+      boxW: w,
+      boxH: h,
+      tx: viewBox.x + chosen.tx / pxPerUnit,
+      ty: viewBox.y + chosen.ty / pxPerUnit
+    });
+  }
+  return placed;
+}
 
 function roundM(val: number): number {
   return Math.round(val * 100) / 100;
@@ -90,9 +178,33 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   const [ignoreDragStartDisp, setIgnoreDragStartDisp] = useState<{ x: number; y: number } | null>(null);
   const [ignoreDragCurrDisp, setIgnoreDragCurrDisp] = useState<{ x: number; y: number } | null>(null);
   const [pageMeta, setPageMeta] = useState<{ widthMm: number; heightMm: number } | null>(null);
+  const hasAutoScrolledRef = useRef(false);
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 800, h: 460 });
+  const [scaleCheckEdgeIdx, setScaleCheckEdgeIdx] = useState<number | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const sync = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 20 && rect.height > 20) {
+        setViewportSize((prev) =>
+          Math.abs(prev.w - Math.round(rect.width)) > 1 ||
+          Math.abs(prev.h - Math.round(rect.height)) > 1
+            ? { w: Math.round(rect.width), h: Math.round(rect.height) }
+            : prev
+        );
+      }
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const body: EnvelopeIntentBody | null =
     intent.bodies[activeBodyIndex] ?? intent.bodies[0] ?? null;
@@ -130,6 +242,18 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
       setPendingSkelStart(null);
     }
   }, [canEditSkeleton, tool]);
+
+  // On short landscape phones bring the plan viewport into view once it is ready,
+  // so the drawing is the first thing the owner sees.
+  useEffect(() => {
+    if (hasAutoScrolledRef.current || !body || body.outline.length < 3) return;
+    if (window.innerHeight > 520) return;
+    hasAutoScrolledRef.current = true;
+    const timer = window.setTimeout(() => {
+      viewportRef.current?.scrollIntoView({ block: 'center' });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [body]);
 
   const origin = body?.sourceOriginMm ?? null;
   const pageWidthMm = origin?.pageWidthMm ?? pageMeta?.widthMm ?? 420;
@@ -218,12 +342,27 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   };
 
   const viewBox = useMemo(() => {
-    if (fitMode === 'sheet' || !body || body.outline.length === 0) {
-      const cx = pageWidthMm / 2;
-      const cy = pageHeightMm / 2;
-      const w = pageWidthMm / zoomMult;
-      const h = pageHeightMm / zoomMult;
+    const vw = Math.max(1, viewportSize.w);
+    const vh = Math.max(1, viewportSize.h);
+    const fitRectToViewport = (
+      minX: number,
+      maxX: number,
+      minY: number,
+      maxY: number
+    ) => {
+      const spanW = Math.max(25, maxX - minX);
+      const spanH = Math.max(25, maxY - minY);
+      const pad = Math.max(spanW, spanH) * 0.1;
+      const scale = Math.min(vw / (spanW + pad * 2), vh / (spanH + pad * 2)) * zoomMult;
+      const safeScale = Math.max(0.001, scale);
+      const w = vw / safeScale;
+      const h = vh / safeScale;
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
       return { x: cx - w / 2, y: cy - h / 2, w, h };
+    };
+    if (fitMode === 'sheet' || !body || body.outline.length === 0) {
+      return fitRectToViewport(0, pageWidthMm, 0, pageHeightMm);
     }
     const pts = body.outline.map((p) => ({
       x: originMinX + p.x * mmPerMetre,
@@ -231,29 +370,41 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
     }));
     const xs = pts.map((p) => p.x);
     const ys = pts.map((p) => p.y);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    const spanW = Math.max(25, maxX - minX);
-    const spanH = Math.max(25, maxY - minY);
-    const pad = Math.max(spanW, spanH) * 0.28;
-    const baseW = spanW + pad * 2;
-    const baseH = spanH + pad * 2;
-    const sheetAspect = pageWidthMm / Math.max(1, pageHeightMm);
-    let boxW = baseW;
-    let boxH = baseH;
-    if (boxW / boxH > sheetAspect) {
-      boxH = boxW / sheetAspect;
-    } else {
-      boxW = boxH * sheetAspect;
-    }
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const finalW = boxW / zoomMult;
-    const finalH = boxH / zoomMult;
-    return { x: cx - finalW / 2, y: cy - finalH / 2, w: finalW, h: finalH };
-  }, [fitMode, zoomMult, body, originMinX, originMinY, mmPerMetre, pageWidthMm, pageHeightMm]);
+    return fitRectToViewport(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys));
+  }, [fitMode, zoomMult, body, originMinX, originMinY, mmPerMetre, pageWidthMm, pageHeightMm, viewportSize]);
+
+  const pxPerMm = Math.max(0.0001, viewportSize.w / Math.max(1, viewBox.w));
+  const svgPerPx = 1 / pxPerMm;
+  const visibleWidthM = viewBox.w / Math.max(0.001, mmPerMetre);
+  const visibleHeightM = viewBox.h / Math.max(0.001, mmPerMetre);
+  const sheetScaleLabel = intent.scale ?? `1:${Math.round(1000 / Math.max(0.001, mmPerMetre))}`;
+  const screenMmPerM = (viewportSize.w / Math.max(0.001, visibleWidthM)) * MM_PER_CSS_PX;
+  const fittedScaleDenom = Math.max(1, Math.round(1000 / Math.max(0.001, screenMmPerM)));
+  const scaleCheckOptions = useMemo(() => {
+    if (!body || body.outline.length < 3) return [] as { idx: number; label: string; lengthM: number; type: TriageEdgeType }[];
+    return body.outline.map((pt, idx) => {
+      const next = body.outline[(idx + 1) % body.outline.length];
+      const edgeMeta = body.edges[idx];
+      return {
+        idx,
+        type: edgeMeta?.type ?? 'unclassified',
+        lengthM: Math.hypot(next.x - pt.x, next.y - pt.y),
+        label: `${EDGE_LABELS_SHORT[edgeMeta?.type ?? 'unclassified']} ${Math.hypot(next.x - pt.x, next.y - pt.y).toFixed(2)} m`
+      };
+    });
+  }, [body]);
+  const autoCheckEdge = useMemo(() => {
+    const eaves = scaleCheckOptions.filter((e) => e.type === 'eave');
+    const pool = eaves.length > 0 ? eaves : scaleCheckOptions;
+    return [...pool].sort((a, b) => b.lengthM - a.lengthM)[0] ?? null;
+  }, [scaleCheckOptions]);
+  const checkEdge =
+    scaleCheckEdgeIdx !== null
+      ? scaleCheckOptions.find((e) => e.idx === scaleCheckEdgeIdx) ?? autoCheckEdge
+      : autoCheckEdge;
+  const scaleCheckOnScreenPx = checkEdge
+    ? (checkEdge.lengthM / Math.max(0.001, visibleWidthM)) * viewportSize.w
+    : 0;
 
   const getPointerDisplayMm = (
     e: React.PointerEvent<SVGSVGElement>
@@ -453,18 +604,79 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   };
 
   const canvasStyle = useMemo<React.CSSProperties>(() => {
-    const scaleX = pageWidthMm / Math.max(1, viewBox.w);
-    const scaleY = pageHeightMm / Math.max(1, viewBox.h);
-    const txPct = -(viewBox.x / pageWidthMm) * 100;
-    const tyPct = -(viewBox.y / pageHeightMm) * 100;
+    const pxPerUnit = viewportSize.w / Math.max(1, viewBox.w);
     return {
-      transformOrigin: '0 0',
-      transform: `scale(${scaleX}, ${scaleY}) translate(${txPct}%, ${tyPct}%)`,
+      position: 'absolute',
+      left: -viewBox.x * pxPerUnit,
+      top: -viewBox.y * pxPerUnit,
+      width: pageWidthMm * pxPerUnit,
+      height: pageHeightMm * pxPerUnit,
+      maxWidth: 'none',
       opacity: showPdfLayer ? pdfOpacity : 0
     };
-  }, [pageWidthMm, pageHeightMm, viewBox, showPdfLayer, pdfOpacity]);
+  }, [pageWidthMm, pageHeightMm, viewBox, viewportSize, showPdfLayer, pdfOpacity]);
 
   const strokeScale = Math.max(0.2, viewBox.w / 180);
+  const labelFont = (px: number) => px * svgPerPx;
+
+  const labelCandidates = useMemo<LabelCandidate[]>(() => {
+    const out: LabelCandidate[] = [];
+    if (!body || body.outline.length < 3) return out;
+    body.outline.forEach((pt, idx) => {
+      const next = body.outline[(idx + 1) % body.outline.length];
+      const a = toDisplayMm(pt);
+      const b = toDisplayMm(next);
+      const edgeType = body.edges[idx]?.type ?? 'unclassified';
+      const lenM = Math.hypot(next.x - pt.x, next.y - pt.y);
+      const isEave = edgeType === 'eave';
+      out.push({
+        id: `edge-${idx}`,
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        text: `${EDGE_LABELS_SHORT[edgeType].toUpperCase()} ${lenM.toFixed(2)}m`,
+        color: EDGE_COLORS[edgeType],
+        px: isEave ? 12 : 11,
+        priority: isEave ? 4 : 2,
+        weight: 700
+      });
+    });
+    body.skeleton.forEach((s, idx) => {
+      const a = toDisplayMm(s.from);
+      const b = toDisplayMm(s.to);
+      out.push({
+        id: `skel-${idx}`,
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        text: s.type.toUpperCase(),
+        color: SKEL_COLORS[s.type],
+        px: 12,
+        priority: 6,
+        weight: 800
+      });
+    });
+    if (activeBodyIndex === 0) {
+      intent.openings.forEach((op, idx) => {
+        const c = toDisplayMm(op.center);
+        out.push({
+          id: `op-${idx}`,
+          x: c.x,
+          y: c.y,
+          text: op.type === 'skylight' ? 'SKY' : 'PEN',
+          color: op.type === 'skylight' ? '#0369a1' : '#be123c',
+          px: 11,
+          priority: 1,
+          weight: 700
+        });
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body, intent.openings, activeBodyIndex, mmPerMetre, pageHeightMm, originMinX, originMinY]);
+
+  const placedLabels = useMemo(
+    () => layoutLabels(labelCandidates, viewBox, viewportSize),
+    [labelCandidates, viewBox, viewportSize]
+  );
 
   const nonPrimaryCandidates = useMemo(
     () => (intent.candidateOutlines ?? []).filter((c) => !c.isPrimary),
@@ -472,9 +684,9 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
   );
 
   return (
-    <div className="flex flex-col border border-slate-800 bg-slate-950 rounded-xl overflow-hidden">
+    <div className="flex flex-col border border-line bg-surface rounded-lg overflow-hidden">
       {/* CAD Toolbar */}
-      <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3 py-2 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
@@ -482,14 +694,14 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               setTool('select');
               setPendingSkelStart(null);
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-11 md:min-h-8 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               tool === 'select'
-                ? 'bg-sky-600 text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                ? 'bg-cobalt text-white'
+                : 'border border-line bg-surface text-ink hover:bg-raised'
             }`}
           >
             <MousePointer className="w-3 h-3" />
-            <span>Select / Pick</span>
+            <span className="hidden md:inline">Select / Pick</span><span className="md:hidden">Select</span>
           </button>
           <button
             type="button"
@@ -497,14 +709,14 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               setTool('edge');
               setPendingSkelStart(null);
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-11 md:min-h-8 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               tool === 'edge'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                ? 'bg-cobalt text-white'
+                : 'border border-line bg-surface text-ink hover:bg-raised'
             }`}
           >
             <Scissors className="w-3 h-3" />
-            <span>Cycle Edge</span>
+            <span className="hidden md:inline">Cycle Edge</span><span className="md:hidden">Edge</span>
           </button>
           <button
             type="button"
@@ -519,16 +731,16 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               setTool('skeleton');
               setPendingSkelStart(null);
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-11 md:min-h-8 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               !canEditSkeleton
-                ? 'bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed'
+                ? 'border border-line bg-sunken text-muted cursor-not-allowed'
                 : tool === 'skeleton'
-                  ? 'bg-amber-600 text-white cursor-pointer'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer'
+                  ? 'bg-cobalt text-white cursor-pointer'
+                  : 'border border-line bg-surface text-ink hover:bg-raised cursor-pointer'
             }`}
           >
             {canEditSkeleton ? <Plus className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-            <span>Draw Line</span>
+            <span className="hidden md:inline">Draw Line</span><span className="md:hidden">Line</span>
           </button>
           <button
             type="button"
@@ -536,14 +748,14 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               setTool('opening');
               setPendingSkelStart(null);
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-11 md:min-h-8 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               tool === 'opening'
-                ? 'bg-violet-600 text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                ? 'bg-cobalt text-white'
+                : 'border border-line bg-surface text-ink hover:bg-raised'
             }`}
           >
             <Scan className="w-3 h-3" />
-            <span>Add Opening</span>
+            <span className="hidden md:inline">Add Opening</span><span className="md:hidden">Opening</span>
           </button>
           {onIgnoreRegion && (
             <button
@@ -554,14 +766,14 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                 setFitMode('sheet');
               }}
               title="Drag a box over a notes panel or legend to exclude it from extraction"
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              className={`min-h-11 md:min-h-8 px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                 tool === 'ignore'
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  ? 'bg-danger text-white'
+                  : 'border border-line bg-surface text-ink hover:bg-raised'
               }`}
             >
               <Ban className="w-3 h-3" />
-              <span>Ignore Notes</span>
+              <span className="hidden md:inline">Ignore Notes</span><span className="md:hidden">Ignore</span>
             </button>
           )}
         </div>
@@ -572,10 +784,10 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
             type="button"
             onClick={() => setShowPdfLayer((v) => !v)}
             title={showPdfLayer ? 'Hide PDF sheet backdrop' : 'Show PDF sheet backdrop'}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+            className={`min-h-11 md:min-h-8 px-2 py-1 rounded-md border text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors ${
               showPdfLayer
-                ? 'bg-slate-800 border-slate-700 text-slate-200'
-                : 'bg-slate-900 border-slate-800 text-slate-400'
+                ? 'border-line-strong bg-raised text-ink'
+                : 'border-line bg-surface text-muted'
             }`}
           >
             {showPdfLayer ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
@@ -590,7 +802,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               value={pdfOpacity}
               onChange={(e) => setPdfOpacity(Number(e.target.value))}
               aria-label="PDF backdrop opacity"
-              className="w-14 accent-sky-500 cursor-pointer"
+              className="w-14 accent-cobalt cursor-pointer"
             />
           )}
           <button
@@ -599,26 +811,26 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               setFitMode((m) => (m === 'roof' ? 'sheet' : 'roof'));
               setZoomMult(1);
             }}
-            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-slate-200 flex items-center gap-1 cursor-pointer"
+            className="min-h-11 md:min-h-8 px-2 py-1 rounded-md border border-line bg-surface hover:bg-raised text-xs font-mono text-ink flex items-center gap-1 cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" />
-            <span>{fitMode === 'roof' ? 'Fit Sheet' : 'Fit Roof'}</span>
+            <span className="hidden md:inline">{fitMode === 'roof' ? 'Fit sheet' : 'Fit roof'}</span><span className="md:hidden">{fitMode === 'roof' ? 'Fit' : 'Roof'}</span>
           </button>
           <button
             type="button"
             onClick={() => setZoomMult((z) => Math.min(4, +(z * 1.25).toFixed(2)))}
             aria-label="Zoom in"
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
+            className="inline-flex h-11 w-11 md:h-8 md:w-8 items-center justify-center rounded-md border border-line bg-surface hover:bg-raised text-ink cursor-pointer"
           >
-            <ZoomIn className="w-3 h-3" />
+            <ZoomIn className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => setZoomMult((z) => Math.max(0.6, +(z / 1.25).toFixed(2)))}
             aria-label="Zoom out"
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
+            className="inline-flex h-11 w-11 md:h-8 md:w-8 items-center justify-center rounded-md border border-line bg-surface hover:bg-raised text-ink cursor-pointer"
           >
-            <ZoomOut className="w-3 h-3" />
+            <ZoomOut className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -630,23 +842,23 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
         !canEditSkeleton ||
         intent.bodies.length > 1 ||
         (intent.candidateOutlines && intent.candidateOutlines.length > 1)) && (
-        <div className="px-3 py-1.5 border-b border-slate-800/80 bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="px-3 py-1.5 border-b border-line bg-sunken/60 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
           {tool === 'ignore' && (
-            <div className="flex items-center gap-1.5 text-rose-300 font-medium">
+            <div className="flex items-center gap-1.5 text-danger font-medium">
               <Ban className="w-3.5 h-3.5 shrink-0" />
               <span>Drag a rectangle around a notes box or title clutter to ignore it and re-extract.</span>
             </div>
           )}
 
           {tool !== 'ignore' && !canEditSkeleton && body && (
-            <div className="flex items-center gap-2 text-amber-300">
+            <div className="flex items-center gap-2 text-warning">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>Pick/accept envelope before editing ridge, hip, or valley lines</span>
               {onAcceptEnvelope && (
                 <button
                   type="button"
                   onClick={onAcceptEnvelope}
-                  className="px-2 py-0.5 rounded bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/70 text-amber-100 font-semibold flex items-center gap-1 cursor-pointer"
+                  className="min-h-11 md:min-h-8 px-2 py-0.5 rounded-md bg-cobalt hover:bg-cobalt-hover text-white font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3 h-3" />
                   <span>Accept Envelope</span>
@@ -665,8 +877,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   onClick={() => setNewSkelType(t)}
                   className={`px-2 py-0.5 rounded border font-mono uppercase cursor-pointer ${
                     newSkelType === t
-                      ? 'bg-amber-600/30 border-amber-500 text-amber-200'
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
+                      ? 'bg-cobalt text-white border-cobalt'
+                      : 'bg-surface border-line text-ink-2'
                   }`}
                 >
                   {t}
@@ -690,8 +902,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   onClick={() => setNewOpeningType(t)}
                   className={`px-2 py-0.5 rounded border font-mono uppercase cursor-pointer ${
                     newOpeningType === t
-                      ? 'bg-violet-600/30 border-violet-500 text-violet-200'
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
+                      ? 'bg-cobalt text-white border-cobalt'
+                      : 'bg-surface border-line text-ink-2'
                   }`}
                 >
                   {t}
@@ -711,8 +923,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   onClick={() => onSelectBodyIndex(idx)}
                   className={`px-2 py-0.5 rounded border font-mono text-[10px] cursor-pointer ${
                     activeBodyIndex === idx
-                      ? 'bg-sky-950 border-sky-500 text-sky-200'
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
+                      ? 'bg-cobalt-tint border-cobalt text-cobalt'
+                      : 'bg-surface border-line text-ink-2'
                   }`}
                 >
                   {b.label || b.id}
@@ -728,7 +940,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                     intent.candidateOutlines[0].id
                   }
                   onChange={(e) => onSwitchCandidate(e.target.value)}
-                  className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-mono text-[10px] cursor-pointer max-w-[220px]"
+                  className="min-h-11 md:min-h-8 px-2 py-0.5 rounded-md bg-surface border border-line text-ink font-mono text-[11px] cursor-pointer max-w-[220px]"
                 >
                   {intent.candidateOutlines.map((c, idx) => (
                     <option key={c.id} value={c.id}>
@@ -744,22 +956,20 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
 
       {/* Interactive Viewport (PDF Canvas + Calibrated SVG Overlay) */}
       <div
-        className="relative w-full bg-slate-950 overflow-hidden select-none"
-        style={{ aspectRatio: `${pageWidthMm} / ${pageHeightMm}`, minHeight: 300, maxHeight: 460 }}
+        ref={viewportRef}
+        data-testid="plan-triage-viewport"
+        className="relative w-full bg-white overflow-hidden select-none h-[min(38vh,620px)] min-h-[200px] md:h-[min(46vh,430px)] md:min-h-[300px]"
       >
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-150"
+          className="pointer-events-none transition-opacity duration-150"
           style={canvasStyle}
         />
-
-        {showPdfLayer && (
-          <div className="absolute inset-0 bg-slate-950/25 pointer-events-none" />
-        )}
 
         <svg
           ref={svgRef}
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+          preserveAspectRatio="none"
           className={`absolute inset-0 w-full h-full ${
             tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
           }`}
@@ -826,12 +1036,12 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   x={labelX}
                   y={labelY}
                   textAnchor="middle"
-                  fontSize={3.1 * strokeScale}
+                  fontSize={labelFont(11)}
                   fontFamily="monospace"
                   fontWeight={700}
-                  fill={strokeColor}
-                  stroke="#020617"
-                  strokeWidth={0.7 * strokeScale}
+                  fill={isNotes ? '#475569' : strokeColor}
+                  stroke="#ffffff"
+                  strokeWidth={labelFont(3)}
                   paintOrder="stroke"
                 >
                   {isNotes
@@ -910,20 +1120,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                       strokeWidth={(isSelected ? 2.1 : 1.35) * strokeScale}
                       strokeLinecap="round"
                     />
-                    <text
-                      x={midX}
-                      y={midY - 1.8 * strokeScale}
-                      textAnchor="middle"
-                      fontSize={3.2 * strokeScale}
-                      fontFamily="monospace"
-                      fontWeight={700}
-                      fill="#ffffff"
-                      stroke="#020617"
-                      strokeWidth={0.7 * strokeScale}
-                      paintOrder="stroke"
-                    >
-                      {`${edgeType.slice(0, 4).toUpperCase()} ${edgeLenM.toFixed(2)}m`}
-                    </text>
+                    {/* Edge label is drawn by the collision-aware label layer. */}
+                    <title>{`${EDGE_LABELS_SHORT[edgeType]} ${edgeLenM.toFixed(2)} m`}</title>
                   </g>
                 );
               })}
@@ -945,20 +1143,8 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                       strokeWidth={1.3 * strokeScale}
                       strokeDasharray={`${2.6 * strokeScale} ${1.5 * strokeScale}`}
                     />
-                    <text
-                      x={mx}
-                      y={my - 1.5 * strokeScale}
-                      textAnchor="middle"
-                      fontSize={3 * strokeScale}
-                      fontFamily="monospace"
-                      fontWeight={700}
-                      fill={SKEL_COLORS[s.type]}
-                      stroke="#020617"
-                      strokeWidth={0.6 * strokeScale}
-                      paintOrder="stroke"
-                    >
-                      {s.type.toUpperCase()}
-                    </text>
+                    {/* Skeleton label is drawn by the collision-aware label layer. */}
+                    <title>{s.type.toUpperCase()}</title>
                     {tool === 'select' && canEditSkeleton && (
                       <g
                         onClick={(ev) => handleDeleteSkeleton(ev, idx)}
@@ -1010,20 +1196,7 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                         stroke={color}
                         strokeWidth={0.9 * strokeScale}
                       />
-                      <text
-                        x={c.x}
-                        y={c.y - hMm / 2 - 1.4 * strokeScale}
-                        textAnchor="middle"
-                        fontSize={2.8 * strokeScale}
-                        fontFamily="monospace"
-                        fontWeight={700}
-                        fill="#ffffff"
-                        stroke="#020617"
-                        strokeWidth={0.55 * strokeScale}
-                        paintOrder="stroke"
-                      >
-                        {op.type === 'skylight' ? 'SKY' : 'PEN'}
-                      </text>
+                      {/* Opening label is drawn by the collision-aware label layer. */}
                       {tool === 'select' && (
                         <g
                           onClick={(ev) => handleDeleteOpening(ev, idx)}
@@ -1091,6 +1264,28 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
             </>
           )}
 
+          {/* Collision-aware, screen-size-constant labels */}
+          {placedLabels.map((label) => (
+            <text
+              key={`label-${label.id}`}
+              x={label.tx}
+              y={label.ty}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={labelFont(label.px)}
+              fontFamily="monospace"
+              fontWeight={label.weight ?? 700}
+              fill={label.color}
+              stroke="#ffffff"
+              strokeWidth={labelFont(3.5)}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+              className="pointer-events-none select-none"
+            >
+              {label.text}
+            </text>
+          ))}
+
           {/* Ignore-Notes Drag Marquee */}
           {tool === 'ignore' && ignoreDragStartDisp && ignoreDragCurrDisp && (
             <rect
@@ -1111,12 +1306,9 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
               x={viewBox.x + viewBox.w / 2}
               y={viewBox.y + viewBox.h / 2}
               textAnchor="middle"
-              fontSize={5 * strokeScale}
+              fontSize={labelFont(14)}
               fontFamily="sans-serif"
-              fill="#cbd5e1"
-              stroke="#020617"
-              strokeWidth={1 * strokeScale}
-              paintOrder="stroke"
+              fill="#475569"
             >
               No perimeter loop extracted on this sheet
             </text>
@@ -1124,28 +1316,80 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
         </svg>
       </div>
 
+      {/* Scale readout and ruler check — read-only confirmation of the framing */}
+      <div
+        data-testid="plan-scale-readout"
+        className="border-t border-line bg-sunken/60 px-3 py-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] sm:grid-cols-4"
+      >
+        <div>
+          <div className="text-muted">Sheet scale</div>
+          <div className="font-mono font-semibold tabular-nums text-ink">{sheetScaleLabel}</div>
+        </div>
+        <div>
+          <div className="text-muted">Fit on screen</div>
+          <div className="font-mono font-semibold tabular-nums text-ink">≈ 1:{fittedScaleDenom}</div>
+        </div>
+        <div>
+          <div className="text-muted">Visible width</div>
+          <div className="font-mono font-semibold tabular-nums text-ink">{visibleWidthM.toFixed(2)} m</div>
+        </div>
+        <div>
+          <div className="text-muted">Visible height</div>
+          <div className="font-mono font-semibold tabular-nums text-ink">{visibleHeightM.toFixed(2)} m</div>
+        </div>
+        <div className="col-span-2 sm:col-span-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-2 text-ink-2">
+          <span className="font-semibold text-ink">Scale check</span>
+          {scaleCheckOptions.length > 0 ? (
+            <>
+              <select
+                aria-label="Known dimension to check"
+                value={checkEdge?.idx ?? ''}
+                onChange={(e) =>
+                  setScaleCheckEdgeIdx(e.target.value === '' ? null : Number(e.target.value))
+                }
+                className="min-h-11 md:min-h-8 rounded-md border border-line-strong bg-surface px-2 text-xs text-ink cursor-pointer"
+              >
+                {scaleCheckOptions.map((edge) => (
+                  <option key={edge.idx} value={edge.idx}>
+                    {edge.label}
+                  </option>
+                ))}
+              </select>
+              {checkEdge && (
+                <span className="font-mono tabular-nums">
+                  {checkEdge.lengthM.toFixed(2)} m = {(checkEdge.lengthM * mmPerMetre).toFixed(0)} mm on
+                  the sheet = {scaleCheckOnScreenPx.toFixed(0)} px (≈{' '}
+                  {(scaleCheckOnScreenPx * MM_PER_CSS_PX).toFixed(0)} mm) on screen
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-muted">No traced edge to check yet.</span>
+          )}
+        </div>
+      </div>
+
       {/* Legend & Quick Hint Strip */}
-      <div className="px-3 py-1.5 border-t border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+      <div className="px-3 py-1.5 border-t border-line bg-surface flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-ink-2">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-emerald-500 inline-block" /> Eave
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-sky-400 inline-block" /> Gable
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-amber-500 inline-block" /> Wall / Ridge
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-cyan-400 inline-block" /> Hip
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> Valley / Void
-          </span>
+          {(
+            [
+              ['Eave', EDGE_COLORS.eave],
+              ['Gable', EDGE_COLORS.gable],
+              ['Wall', EDGE_COLORS.wall],
+              ['Ridge', SKEL_COLORS.ridge],
+              ['Hip', SKEL_COLORS.hip],
+              ['Valley / Void', SKEL_COLORS.valley]
+            ] as const
+          ).map(([label, color]) => (
+            <span key={label} className="flex items-center gap-1">
+              <span className="w-2.5 h-0.5 inline-block" style={{ backgroundColor: color }} /> {label}
+            </span>
+          ))}
           {nonPrimaryCandidates.length > 0 && (
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-0.5 border-t border-dashed border-amber-400 inline-block" />{' '}
-              Alt Candidate
+              <span className="w-2.5 h-0.5 border-t border-dashed border-warning inline-block" />{' '}
+              Alt candidate
             </span>
           )}
         </div>
@@ -1167,9 +1411,9 @@ export const PlanTriageOverlayEditor: React.FC<PlanTriageOverlayEditorProps> = (
                   )
                 }))
               }
-              className="text-rose-400 hover:text-rose-300 flex items-center gap-0.5 cursor-pointer"
+              className="min-h-11 md:min-h-8 text-danger hover:text-danger/80 flex items-center gap-0.5 cursor-pointer"
             >
-              <Trash2 className="w-2.5 h-2.5" />
+              <Trash2 className="w-3 h-3" />
               <span>Clear lines</span>
             </button>
           )}

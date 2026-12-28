@@ -50,35 +50,18 @@ interface Props {
   onOpenSettings?: () => void;
 }
 
-const TOOL_ICONS: Record<ActiveToolId, React.FC<{ className?: string }>> = {
-  site_context: SlidersHorizontal,
-  measure_model: Compass,
-  flashings: PenTool,
-  takeoff_order: Package,
-  quote_proposal: FileText,
-  site_install: HardHat
-};
-
-const TILE_BASE =
-  'flex min-h-[48px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors';
-const TILE_SECONDARY = 'border-line-strong bg-surface text-ink hover:bg-raised';
-
 /**
  * Phone bottom tab bar and More sheet. Light only.
  * Order stays Jobs, Field, Measure, Quote, More.
  */
 export const JobRail: React.FC<Props> = ({
   projects,
-  selectedProjectId,
   activeTab,
   activeStage,
   inJobShell,
   onSelectTool,
   onNavigateTab,
-  onLaunchMeasureIntake,
   onNavigateCompanyTab,
-  onOpenClientPortal,
-  onQuickNewJob,
   onOpenSettings
 }) => {
   const { activeRole, profile } = useAuth();
@@ -101,8 +84,6 @@ export const JobRail: React.FC<Props> = ({
     badge?: number;
     adminOnly?: boolean;
   }[] = [
-    { tab: 'status_board', label: 'Jobs', icon: FolderKanban },
-    { tab: 'operation', label: 'Field', icon: Activity },
     { tab: 'business', label: 'Business', icon: BarChart3 },
     { tab: 'leads', label: 'Leads', icon: Users },
     { tab: 'schedule', label: 'Schedule', icon: Calendar },
@@ -120,8 +101,6 @@ export const JobRail: React.FC<Props> = ({
     { tab: 'admin_learning', label: 'Aerial Learning', icon: MapIcon, adminOnly: true },
     { tab: 'admin', label: 'Team', icon: Users, adminOnly: true },
     { tab: 'admin_mcp_keys', label: 'MCP API Keys', icon: KeyRound, adminOnly: true },
-    { tab: 'settings', label: 'Settings', icon: Settings },
-    { tab: 'account', label: 'Account & Role', icon: UserCircle }
   ];
 
   const visibleCompanyItems = companyItems.filter(
@@ -174,10 +153,6 @@ export const JobRail: React.FC<Props> = ({
       ? activeStage !== 'measure_model' && activeStage !== 'quote_proposal'
       : activeTab !== 'status_board' && activeTab !== 'operation' && !settingsActive);
   const openSettings = onOpenSettings ?? (() => onNavigateCompanyTab('settings'));
-
-  const secondaryTools = JOB_TOOLS.filter((tool) =>
-    ['flashings', 'takeoff_order', 'site_install'].includes(tool.id)
-  );
 
   return (
     <>
@@ -250,133 +225,9 @@ export const JobRail: React.FC<Props> = ({
       <BottomSheet
         open={isCompanyOpen}
         onClose={() => setIsCompanyOpen(false)}
-        title="Job Brief & Company"
-        description={profile?.full_name || ROLE_LABELS[activeRole]}
+        title="More"
+        description="All company views, two taps from the dock"
       >
-        <section>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            Job tools
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            {secondaryTools.map((tool) => {
-              const Icon = TOOL_ICONS[tool.id];
-              const isActive = inJobShell && activeStage === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => {
-                    setIsCompanyOpen(false);
-                    onSelectTool(tool.id);
-                  }}
-                  className={cn(
-                    'flex min-h-[48px] cursor-pointer flex-col items-start justify-center gap-1 rounded-lg border px-2 py-2 text-left font-semibold transition-colors',
-                    isActive
-                      ? 'border-cobalt bg-cobalt-tint text-cobalt hover:bg-cobalt-tint'
-                      : 'border-line bg-surface text-ink hover:bg-raised',
-                    UI_FOCUS_RING
-                  )}
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className={cn('h-4 w-4', isActive ? 'text-cobalt' : 'text-muted')}
-                  />
-                  <span className="truncate text-xs">{tool.toolLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            Quick actions
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsCompanyOpen(false);
-                onSelectTool('site_context');
-              }}
-              className={cn(
-                TILE_BASE,
-                inJobShell && activeStage === 'site_context'
-                  ? 'border-cobalt bg-cobalt-tint text-cobalt hover:bg-cobalt-tint'
-                  : TILE_SECONDARY,
-                UI_FOCUS_RING
-              )}
-            >
-              <SlidersHorizontal
-                aria-hidden="true"
-                className={cn(
-                  'h-4 w-4 shrink-0',
-                  inJobShell && activeStage === 'site_context' ? 'text-cobalt' : 'text-muted'
-                )}
-              />
-              <span className="truncate">Job Brief</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsCompanyOpen(false);
-                onQuickNewJob();
-              }}
-              className={cn(
-                TILE_BASE,
-                'border-transparent bg-cobalt text-white hover:bg-cobalt-hover',
-                UI_FOCUS_RING
-              )}
-            >
-              <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-              <span className="truncate">New Job</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsCompanyOpen(false);
-                onOpenClientPortal(selectedProjectId);
-              }}
-              className={cn(TILE_BASE, TILE_SECONDARY, UI_FOCUS_RING)}
-            >
-              <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-              <span className="truncate">Portal</span>
-            </button>
-          </div>
-        </section>
-
-        {onLaunchMeasureIntake ? (
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-              Start a measure
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCompanyOpen(false);
-                  onLaunchMeasureIntake('aerial');
-                }}
-                className={cn(TILE_BASE, TILE_SECONDARY, UI_FOCUS_RING)}
-              >
-                <Compass aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-                <span className="truncate">Aerial</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCompanyOpen(false);
-                  onLaunchMeasureIntake('plan_triage');
-                }}
-                className={cn(TILE_BASE, TILE_SECONDARY, UI_FOCUS_RING)}
-              >
-                <FileUp aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
-                <span className="truncate">Plan Triage</span>
-              </button>
-            </div>
-          </section>
-        ) : null}
-
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
             Company views

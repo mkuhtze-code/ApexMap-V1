@@ -43,43 +43,39 @@ async function openField(page: Page): Promise<void> {
   await expect(page.locator('[aria-label="Next moves"]')).toBeVisible();
 }
 
-/** Select a job stage from the desktop rail or the phone More sheet. */
+/** Select a job stage from the job shell's permanent stage row. */
 async function selectJobTool(page: Page, label: string): Promise<void> {
-  const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
-  if (await mobileNav.isVisible().catch(() => false)) {
-    if (label === 'Measure' || label === 'Quote') {
-      await mobileNav.getByRole('button', { name: label, exact: true }).click();
-      await settlePage(page);
-      return;
-    }
-    await mobileNav.getByRole('button', { name: /^More/ }).click();
-    await settlePage(page);
-    const dialog = page.locator('[role="dialog"]').last();
-    await dialog.getByRole('button', { name: label, exact: true }).first().click();
-    await settlePage(page);
-    if (await dialog.isVisible().catch(() => false)) {
-      await page.keyboard.press('Escape');
-      await settlePage(page);
-    }
-    return;
-  }
-  const rail = page.locator('aside[aria-label="Primary tool rail"]');
-  if (label === 'Job Brief') {
-    // Desktop opens the brief as the job's default stage. Set the last stage
-    // for the rich fixture job, then reopen it from Field.
-    await page.evaluate(() => {
-      localStorage.setItem(
-        'archtech_job_last_stage_v1',
-        JSON.stringify({ 'proj-1': 'site_context' })
-      );
-    });
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await settlePage(page);
-    await openRichJob(page);
-    return;
-  }
-  await rail.getByRole('button', { name: label, exact: true }).click();
+  const stageLabel = label === 'Job Brief' ? 'Brief' : label;
+  const stageBar = page.locator('nav[aria-label="Job stages"]');
+  await expect(stageBar).toBeVisible();
+  await stageBar.getByRole('button', { name: stageLabel, exact: true }).click();
   await settlePage(page);
+}
+
+/** Open Measure -> Trace roof from plan and load fixture R01. */
+async function openTraceFromPlan(page: Page): Promise<void> {
+  await selectJobTool(page, 'Measure');
+  await page.waitForTimeout(900);
+  const triggers = page.getByRole('button', { name: /^(Trace roof|Plan Triage)$/ });
+  const count = await triggers.count();
+  let clicked = false;
+  for (let i = 0; i < count; i += 1) {
+    const trigger = triggers.nth(i);
+    if (await trigger.isVisible().catch(() => false)) {
+      await trigger.click();
+      clicked = true;
+      break;
+    }
+  }
+  expect(clicked, 'Measure must offer Trace roof / Plan Triage').toBe(true);
+  await expect(page.getByRole('heading', { name: 'Trace roof from plan', exact: true })).toBeVisible();
+  await page.getByLabel('Load fixture').selectOption('R01');
+  const readout = page.locator('[data-testid="plan-scale-readout"]');
+  await expect(readout).toBeVisible();
+  await expect(readout).toContainText(/Sheet scale/);
+  await expect(readout).toContainText(/1:\d+/);
+  await expect.poll(async () => (await readout.innerText()).includes(' on screen')).toBe(true);
+  await page.waitForTimeout(700);
 }
 
 async function openRichJob(page: Page): Promise<void> {
@@ -522,13 +518,13 @@ test.describe('Apex surfaces and controls', () => {
     await audit('job');
 
     // Measure inside the empty-data job
-    await clickNav(page, 'Measure');
+    await selectJobTool(page, 'Measure');
     await page.waitForTimeout(900);
     await capture(page, 'measure');
     await audit('measure');
 
     // Quote inside the empty-data job
-    await clickNav(page, 'Quote');
+    await selectJobTool(page, 'Quote');
     await page.waitForTimeout(900);
     await capture(page, 'quote');
     await audit('quote');
@@ -555,7 +551,7 @@ test.describe('Apex surfaces and controls', () => {
       const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
       await mobileNav.getByRole('button', { name: /^More/ }).click();
       await settlePage(page);
-      await expect(page.getByRole('heading', { name: 'Job Brief & Company' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
       await capture(page, 'more-sheet');
       await audit('more-sheet');
       await closeOverlay(page);
@@ -638,6 +634,199 @@ test.describe('Apex surfaces and controls', () => {
     await searchAndClear('/?tab=status_board', 'Filter jobs', 'No jobs match');
     await searchAndClear('/?tab=leads', 'Filter leads', 'No enquiries match');
     await searchAndClear('/?tab=schedule', 'Search scheduled events', 'No site visits match');
+  });
+
+  test('flat route tree: dock depth, one place per thing and flat job stages', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    const projectName = testInfo.project.name;
+    await seedLocalFixture(page);
+    await openField(page);
+
+    const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
+    const rail = page.locator('aside[aria-label="Primary tool rail"]');
+    const phone = isPhone(projectName);
+
+    if (phone) {
+      // Every More destination is one tap to open More + one tap to the screen.
+      await mobileNav.getByRole('button', { name: /^More/ }).click();
+      await settlePage(page);
+      await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Job Brief & Company' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Job tools' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Quick actions' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Start a measure' })).toHaveCount(0);
+      const moreSheet = page.locator('[role="dialog"]').last();
+      for (const duplicate of ['Settings', 'Jobs', 'Field', 'Account & Role']) {
+        expect(await moreSheet.getByRole('button', { name: duplicate, exact: true }).count()).toBe(0);
+      }
+      for (const destination of ['Business', 'Leads', 'Schedule', 'Site approvals', 'Price Book']) {
+        await expect(moreSheet.getByRole('button', { name: new RegExp(`^${destination}`) }).first()).toBeVisible();
+      }
+      await page.keyboard.press('Escape');
+      await settlePage(page);
+
+      for (const destination of ['Business', 'Leads', 'Schedule']) {
+        await mobileNav.getByRole('button', { name: /^More/ }).click();
+        await settlePage(page);
+        await page
+          .locator('[role="dialog"]')
+          .last()
+          .getByRole('button', { name: new RegExp(`^${destination}`) })
+          .first()
+          .click();
+        await settlePage(page);
+        await expect(page.locator('header[data-testid="app-topbar"]')).toContainText(destination);
+        await expect(mobileNav).toBeVisible();
+      }
+
+      // Settings is one fixed tap from the dock.
+      await mobileNav.getByRole('button', { name: 'Settings', exact: true }).click();
+      await settlePage(page);
+      await expect(page.locator('header[data-testid="app-topbar"]')).toContainText('Settings');
+    } else {
+      await expect(rail).toBeVisible();
+    }
+
+    // The job shell owns one flat, permanent row of all six stages.
+    await openField(page);
+    await page
+      .locator('article[role="button"]')
+      .filter({ hasText: '88 Matakana Valley Road' })
+      .first()
+      .click();
+    await settlePage(page);
+    const stageBar = page.locator('nav[aria-label="Job stages"]');
+    await expect(stageBar).toBeVisible();
+    for (const stage of ['Brief', 'Measure', 'Flashings', 'Order', 'Quote', 'Site']) {
+      await expect(stageBar.getByRole('button', { name: stage, exact: true })).toBeVisible();
+    }
+    expect(await stageBar.locator('button[aria-current="step"]').count()).toBe(1);
+
+    // Stage switching is flat: one marked stage, no new history entry.
+    const beforeHistory = await page.evaluate(() => window.history.length);
+    const currentStage = await stageBar.locator('button[aria-current="step"]').innerText();
+    const targetStage = currentStage.trim() === 'Order' ? 'Site' : 'Order';
+    await stageBar.getByRole('button', { name: targetStage, exact: true }).click();
+    await settlePage(page);
+    await expect(stageBar.locator('button[aria-current="step"]')).toHaveText(targetStage);
+    expect(await page.evaluate(() => window.history.length)).toBe(beforeHistory);
+
+    if (!phone) {
+      // Desktop rail does not repeat job stages; the stage row is the single place.
+      for (const stage of ['Flashings', 'Order', 'Site']) {
+        await expect(rail.getByRole('button', { name: stage, exact: true })).toHaveCount(0);
+      }
+    }
+
+    // No stage-local settings gears; settings lives in one shell entry point.
+    await stageBar.getByRole('button', { name: 'Order', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('button', { name: 'Order settings', exact: true })).toHaveCount(0);
+    await stageBar.getByRole('button', { name: 'Quote', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('button', { name: 'Open quote settings', exact: true })).toHaveCount(0);
+
+    // JobBar menu does not repeat Settings or the jobs list.
+    await page.getByRole('button', { name: 'Job actions', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('menuitem', { name: /Client portal/ })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Settings$/ })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: /Jobs list/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await settlePage(page);
+
+    // Back from a stage opened directly returns to the job; back again returns to its origin.
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+    await expect(stageBar).toBeVisible();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('heading', { name: 'Field', exact: true })).toBeVisible();
+
+    // Jobs list has one view per thing: Leads lives only on its own screen.
+    await clickNav(page, 'Jobs');
+    await expect(page.getByRole('button', { name: /^Leads/ })).toHaveCount(0);
+  });
+
+  test('trace roof plan viewer fits the screen, shows trusted scale and clear actions', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    const projectName = testInfo.project.name;
+    const viewport = page.viewportSize()!;
+    await seedLocalFixture(page);
+    await openRichJob(page);
+    await openTraceFromPlan(page);
+
+    // Light viewer that uses the full usable width.
+    const viewportBox = await page.locator('[data-testid="plan-triage-viewport"]').boundingBox();
+    expect(viewportBox).not.toBeNull();
+    expect(viewportBox!.width / viewport.width).toBeGreaterThan(0.88);
+    const viewportBg = await page
+      .locator('[data-testid="plan-triage-viewport"]')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const rgb = viewportBg.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+    expect(Math.min(rgb[0], rgb[1], rgb[2])).toBeGreaterThan(230);
+
+    const readout = page.locator('[data-testid="plan-scale-readout"]');
+    const readoutText = await readout.innerText();
+    expect(readoutText).toMatch(/Sheet scale[\s\S]*1:\d+/);
+    expect(readoutText).toMatch(/Fit on screen[\s\S]*1:\d+/);
+    expect(readoutText).toMatch(/Visible width[\s\S]*\d+(\.\d+)? m/);
+    expect(readoutText).toMatch(/Scale check/);
+    expect(readoutText).toMatch(/on screen/);
+    await expect(readout.getByLabel('Known dimension to check')).toBeVisible();
+
+    // Labels are readable, light and do not overlap at phone size.
+    const labelReport = await page.evaluate(() => {
+      const svg = document.querySelector('[data-testid="plan-triage-viewport"] svg');
+      if (!svg) return { labels: [], overlaps: 0 };
+      const labels = Array.from(svg.querySelectorAll('text'))
+        .map((node) => {
+          const text = (node.textContent || '').trim();
+          const rect = node.getBoundingClientRect();
+          return { text, x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+        })
+        .filter((item) => /^(EAVE|GABLE|WALL|APRON|UNCLASSIFIED|RIDGE|HIP|VALLEY)\b/i.test(item.text) && item.w > 0);
+      let overlaps = 0;
+      for (let i = 0; i < labels.length; i += 1) {
+        for (let j = i + 1; j < labels.length; j += 1) {
+          const a = labels[i];
+          const b = labels[j];
+          const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+          const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+          if (ix * iy > 12) overlaps += 1;
+        }
+      }
+      return { labels, overlaps };
+    });
+    expect(labelReport.labels.length).toBeGreaterThanOrEqual(3);
+    for (const label of labelReport.labels) {
+      expect(label.h, `label ${label.text} must be readable`).toBeGreaterThanOrEqual(9);
+    }
+    expect(labelReport.overlaps, 'eave/ridge/hip/valley labels must not overlap').toBe(0);
+
+    // One primary, one secondary; print and cancel sit in the action menu.
+    const primary = page.getByRole('button', { name: 'Create model & run takeoff', exact: true });
+    const secondary = page.getByRole('button', { name: 'Create roof model', exact: true });
+    await expect(primary).toBeVisible();
+    await expect(secondary).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Print check sheet', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+    if (viewport.width < 640) {
+      const primaryBox = await primary.boundingBox();
+      const secondaryBox = await secondary.boundingBox();
+      expect(primaryBox!.width).toBeGreaterThan(viewport.width * 0.75);
+      expect(Math.abs(primaryBox!.width - secondaryBox!.width)).toBeLessThan(4);
+      expect(secondaryBox!.y).toBeLessThan(primaryBox!.y);
+    }
+    await page.getByRole('button', { name: 'More plan actions', exact: true }).click();
+    await settlePage(page);
+    await expect(page.getByRole('menuitem', { name: /Print check sheet/ })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Cancel$/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await settlePage(page);
+
+    await expect(page).toHaveScreenshot('plan-trace.png', { animations: 'disabled', caret: 'hide' });
   });
 
   test('shell and nav on every top-level screen', async ({ page }, testInfo) => {

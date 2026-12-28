@@ -395,7 +395,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
         totalLinearMetres: a.totalLinearMetres,
         girthTier: a.girthTier || prof?.girthTier || '301-450mm',
         developedBlankWidthMm: a.developedBlankWidthMm || prof?.developedBlankWidthMm || 350,
-        notes: a.notes || `${a.lineLabel} (${a.trueSlopeLengthM.toFixed(2)}m slope)`,
+        notes: a.notes || `${a.lineLabel} (${a.trueSlopeLengthM.toFixed(2)} m slope)`,
         leftEndTreatment: prof?.endTreatments?.left?.type,
         rightEndTreatment: prof?.endTreatments?.right?.type
       };
@@ -1168,13 +1168,13 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
             <div className="bg-surface border border-line rounded-xl p-3">
               <div className="text-[11px] font-bold uppercase text-muted">Roof Sheets</div>
               <div className="text-lg font-bold font-mono text-cobalt tabular-nums mt-0.5">
-                {bom.totalSheetsCount} ({bom.totalOrderedLm.toFixed(1)}m)
+                {bom.totalSheetsCount} ({bom.totalOrderedLm.toFixed(1)} m)
               </div>
             </div>
             <div className="bg-surface border border-line rounded-xl p-3">
               <div className="text-[11px] font-bold uppercase text-muted">Flashings</div>
               <div className="text-lg font-bold font-mono text-success tabular-nums mt-0.5">
-                {bom.totalFlashingSticks} pcs ({bom.totalFlashingLm.toFixed(1)}m)
+                {bom.totalFlashingSticks} pcs ({bom.totalFlashingLm.toFixed(1)} m)
               </div>
             </div>
             <div className="bg-surface border border-line rounded-xl p-3">
@@ -1512,16 +1512,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       Practical:{' '}
                       {(
                         resolvedOrderPack.assumptions.comparisonSummary || resolvedComparison!
-                      ).practicalOrderedLm.toFixed(1)}{' '}
-                      lm (
+                      ).practicalOrderedLm.toFixed(1)}{' '} lm (
                       {(
                         resolvedOrderPack.assumptions.comparisonSummary || resolvedComparison!
                       ).practicalDistinctLengths}{' '}
                       len) · Optimized:{' '}
                       {(
                         resolvedOrderPack.assumptions.comparisonSummary || resolvedComparison!
-                      ).optimizedOrderedLm.toFixed(1)}{' '}
-                      lm (
+                      ).optimizedOrderedLm.toFixed(1)}{' '} lm (
                       {(
                         resolvedOrderPack.assumptions.comparisonSummary || resolvedComparison!
                       ).optimizedDistinctLengths}{' '}
@@ -1587,14 +1585,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               <td className="py-2 px-3 font-bold text-cobalt whitespace-nowrap">{sh.code}</td>
                               <td className="py-2 px-3 text-right font-bold text-ink">{sh.qty}</td>
                               <td className="py-2 px-3 text-right font-bold text-ink whitespace-nowrap">
-                                {sh.length_mm}mm
+                                {sh.length_mm} mm
                               </td>
                               <td className="py-2 px-3 font-sans text-ink-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span>{sh.notes}</span>
                                   {sh.is_override && (
                                     <span className="px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-bold">
-                                      Site Override (was {sh.modeled_length_mm}mm)
+                                      Site Override (was {sh.modeled_length_mm} mm)
                                     </span>
                                   )}
                                   {hasCutDowns && (
@@ -1640,8 +1638,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                         </span>
                                         <span className="font-sans text-[11px] text-cobalt">
                                           {d.requiredCutMm < sh.length_mm - 2
-                                            ? `cut from ${sh.length_mm}mm`
-                                            : `full ${sh.length_mm}mm run`}
+                                            ? `cut from ${sh.length_mm} mm`
+                                            : `full ${sh.length_mm} mm run`}
                                         </span>
                                       </div>
                                     ))}
@@ -1707,15 +1705,15 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               <div className="text-[11px] font-mono text-muted">
                                 {fl.girth_tier} · {fl.color}
                                 {fl.key_angles_deg.length > 0
-                                  ? ` · [${fl.key_angles_deg.join('°/')}°]`
+                                  ? ` · [${fl.key_angles_deg.join('°/')} °]`
                                   : ''}
                               </div>
                             </td>
                             <td className="py-2 px-3 text-right font-mono text-ink-2 whitespace-nowrap">
-                              {fl.cover_mm ? `${fl.cover_mm}mm` : '—'}
+                              {fl.cover_mm ? `${fl.cover_mm} mm` : '—'}
                             </td>
                             <td className="py-2 px-3 text-right font-bold text-ink whitespace-nowrap">
-                              {fl.qty} × {fl.length_mm}mm
+                              {fl.qty} × {fl.length_mm} mm
                             </td>
                             <td className="py-2 px-3 text-right font-bold text-success whitespace-nowrap">
                               {fl.total_lm.toFixed(2)}
@@ -1813,7 +1811,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     <div className="text-[11px] font-mono text-ink-2 bg-paper border border-line rounded-xl p-2.5">
                       Openings ({resolvedOrderPack.walls.openingsSchedule.length}):{' '}
                       {resolvedOrderPack.walls.openingsSchedule
-                        .map((op) => `${op.wall_code} ${op.label} ${op.width_mm}×${op.height_mm}mm`)
+                        .map((op) => `${op.wall_code} ${op.label} ${op.width_mm}×${op.height_mm} mm`)
                         .join(' · ')}
                     </div>
                   )}
@@ -1823,9 +1821,9 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
               {/* Assumptions & Completeness */}
               <div className="bg-paper border border-line rounded-xl p-3.5 text-[11px] text-muted flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Cover {resolvedOrderPack.assumptions.coverWidthMm}mm · End-lap{' '}
-                  {resolvedOrderPack.assumptions.endLapMm}mm · Overhang{' '}
-                  {resolvedOrderPack.assumptions.overhangMm}mm ·{' '}
+                  Cover {resolvedOrderPack.assumptions.coverWidthMm} mm · End-lap{' '}
+                  {resolvedOrderPack.assumptions.endLapMm} mm · Overhang{' '}
+                  {resolvedOrderPack.assumptions.overhangMm} mm ·{' '}
                   {resolvedOrderPack.assumptions.productCodePolicy}
                 </span>
                 <span className="font-mono font-bold text-ink-2">
@@ -1851,7 +1849,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-muted mt-0.5 font-mono tabular-nums">
-                        {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)}m saved)
+                        {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} m saved)
                       </p>
                     </div>
                     {!measureLocked && !isInstalling && onChangeSheetOrderMode && (
@@ -1911,10 +1909,10 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               <tr className="hover:bg-raised">
                                 <td className="py-2 px-3 font-bold text-ink">{grp.count} @</td>
                                 <td className="py-2 px-3 font-bold text-cobalt">
-                                  {grp.lengthMm} mm ({grp.lengthMm % 10 !== 0 ? grp.lengthM.toFixed(3) : grp.lengthM.toFixed(2)}m)
+                                  {grp.lengthMm} mm ({grp.lengthMm % 10 !== 0 ? grp.lengthM.toFixed(3) : grp.lengthM.toFixed(2)} m)
                                   {grp.hasSiteOverride && (
                                     <span className="ml-2 px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-sans font-bold">
-                                      Site Override (was {grp.modeledLengthMm}mm)
+                                      Site Override (was {grp.modeledLengthMm} mm)
                                     </span>
                                   )}
                                 </td>
@@ -1967,8 +1965,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                           </span>
                                           <span className="font-sans text-[11px] text-cobalt">
                                             {d.requiredCutMm < grp.lengthMm - 2
-                                              ? `cut from ${grp.lengthMm}mm`
-                                              : `full ${grp.lengthMm}mm run`}
+                                              ? `cut from ${grp.lengthMm} mm`
+                                              : `full ${grp.lengthMm} mm run`}
                                           </span>
                                         </div>
                                       ))}
@@ -2095,7 +2093,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                 [{resolveFlashingProductCode({ profileId: assign.profileId, flashingKind: assign.flashingKind, explicitCode: assign.productCode, blankWidthMm: assign.developedBlankWidthMm })}] {assign.profileName}
                               </div>
                               <div className="text-[11px] font-mono text-ink-2 tabular-nums">
-                                Order: <strong className="text-ink">{assign.quantity} × {assign.pieceLengthLm.toFixed(2)}m</strong> ({assign.totalLinearMetres.toFixed(1)}m total) · Girth {assign.developedBlankWidthMm || 350}mm{assign.bendCount !== undefined ? ` · ${assign.bendCount} bends` : ''}{assign.hasHemCrush ? ' · Hem/Crush' : ''} · {assign.colorName || 'FlaxPod'}
+                                Order: <strong className="text-ink">{assign.quantity} × {assign.pieceLengthLm.toFixed(2)} m</strong> ({assign.totalLinearMetres.toFixed(1)} m total) · Girth {assign.developedBlankWidthMm || 350} mm{assign.bendCount !== undefined ? ` · ${assign.bendCount} bends` : ''}{assign.hasHemCrush ? ' · Hem/Crush' : ''} · {assign.colorName || 'FlaxPod'}
                               </div>
                             </div>
                           </div>
@@ -2186,9 +2184,9 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               </td>
                               <td className="py-2 px-3 text-right text-ink whitespace-nowrap">
                                 {row.isTapered && row.startBlankWidthMm && row.endBlankWidthMm
-                                  ? `${row.startBlankWidthMm}→${row.endBlankWidthMm}mm`
-                                  : `${row.blankWidthMm}mm`}{' '}
-                                / {row.recommendedSlitWidthMm}mm
+                                  ? `${row.startBlankWidthMm}→${row.endBlankWidthMm} mm`
+                                  : `${row.blankWidthMm} mm`}{' '}
+                                / {row.recommendedSlitWidthMm} mm
                               </td>
                               <td className="py-2 px-3 text-right font-bold text-ink whitespace-nowrap">
                                 {row.totalPieces}
@@ -2244,7 +2242,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                 )}
                               </div>
                               <div className="text-[11px] font-mono text-muted tabular-nums">
-                                {getFlashingKindDisplayLabel(line.flashingKind)} · {line.trueSlopeLengthM.toFixed(2)}m slope run
+                                {getFlashingKindDisplayLabel(line.flashingKind)} · {line.trueSlopeLengthM.toFixed(2)} m slope run
                               </div>
                             </div>
                             <button
@@ -2281,7 +2279,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               {line.label}
                             </div>
                             <div className="text-[11px] font-mono text-muted tabular-nums">
-                              {line.trueSlopeLengthM.toFixed(2)}m
+                              {line.trueSlopeLengthM.toFixed(2)} m
                             </div>
                           </div>
                           <button
@@ -2314,7 +2312,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Underlay (75m² rolls)</div>
+                    <div className="text-[11px] font-sans text-muted">Underlay (75 m² rolls)</div>
                     <div className="text-cobalt font-bold mt-0.5">
                       {bom.estimatedUnderlayRolls} rolls
                     </div>
@@ -2349,8 +2347,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               {sugg.assetLabel} · {sugg.assetType === 'skylight' ? 'Skylight' : 'Chimney'}
                             </div>
                             <div className="text-[11px] font-mono text-cobalt tabular-nums">
-                              {sugg.recommendedProfileName} · {sugg.perimeterM.toFixed(2)}m perim ·{' '}
-                              {sugg.backTrayWidthMm}mm back-tray
+                              {sugg.recommendedProfileName} · {sugg.perimeterM.toFixed(2)} m perim ·{' '}
+                              {sugg.backTrayWidthMm} mm back-tray
                             </div>
                             <div className="text-[11px] text-muted leading-snug">{sugg.notes}</div>
                           </div>
@@ -2442,7 +2440,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     (g) => g.lengthM > companySettings.rollForming.maxRunLengthM
                   ) && (
                     <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-[11px] text-warning tabular-nums">
-                      Run length warning: one or more sheets exceed {companySettings.rollForming.maxRunLengthM}m practical limit ({companySettings.rollForming.workshopLocation} · {companySettings.rollForming.defaultLeadDays}d lead).
+                      Run length warning: one or more sheets exceed {companySettings.rollForming.maxRunLengthM} m practical limit ({companySettings.rollForming.workshopLocation} · {companySettings.rollForming.defaultLeadDays}d lead).
                     </div>
                   )}
 

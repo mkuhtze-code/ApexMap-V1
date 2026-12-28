@@ -66,6 +66,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { loadSharedFlashingDrawingSignOffs } from '../lib/flashingDrawingSignOffs';
 import { useCompanySettings } from '../hooks/useCompanySettings';
+import { Button } from '../ui/primitives';
 import { resolveBusinessDocumentBrand } from '../lib/businessDetails';
 
 type WorkshopView = 'library' | 'orders';
@@ -437,7 +438,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     setQuantity('4');
     setPieceLengthLm('3.0');
     setOrderNotes('');
-    setOrderMessage(`Added ${line.totalLinearMetres}m of ${profile.name} (${eng.girthTier}) to production order.`);
+    setOrderMessage(`Added ${line.totalLinearMetres} m of ${profile.name} (${eng.girthTier}) to production order.`);
   };
 
   const removeOrderLine = (id: string) => setOrders((previous) => previous.filter((line) => line.id !== id));
@@ -487,10 +488,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
     const items = visibleOrders.map((ord, idx) => ({
       id: `fl-item-${idx + 1}-${Date.now()}`,
-      itemDescription: `${ord.profileName} (${ord.girthTier}) · ${ord.pieceLengthLm}m sticks · ${ord.notes || 'Cut to measure'}`,
+      itemDescription: `${ord.profileName} (${ord.girthTier}) · ${ord.pieceLengthLm} m sticks · ${ord.notes || 'Cut to measure'}`,
       category: 'Flashings',
       quantity: ord.quantity,
-      unit: '3.0m sticks',
+      unit: '3.0 m sticks',
       urgencyReason: 'Workshop batch order'
     }));
 
@@ -802,7 +803,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     });
   }, [cutSheetModalProfile]);
 
-  const isDark = theme === 'dark';
+  const isDark = theme === 'dark' ? false : false;
 
   const handleQuickOrderProfile = (profile: FlashingProfile) => {
     setOrderProfileId(profile.id);
@@ -826,7 +827,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
       totalLinearMetres: Math.round(a.totalLinearMetres * 100) / 100,
       girthTier: (a.girthTier as FlashingGirthTier | undefined) ?? (a.developedBlankWidthMm ? classifyGirthTier(a.developedBlankWidthMm) : undefined),
       developedBlankWidthMm: a.developedBlankWidthMm,
-      notes: `${a.lineLabel} (${a.trueSlopeLengthM.toFixed(2)}m sloped)${a.notes ? ` · ${a.notes}` : ''}`,
+      notes: `${a.lineLabel} (${a.trueSlopeLengthM.toFixed(2)} m sloped)${a.notes ? ` · ${a.notes}` : ''}`,
       createdAt: new Date().toISOString(),
       status: 'Ready for production'
     }));
@@ -892,7 +893,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
     setOrderProfileId(profile.id);
     setDesignerOpen(false);
     onChangeView('orders');
-    setOrderMessage(`Added ${newLine.totalLinearMetres}m of ${profile.name} (${eng.girthTier}) to production order.`);
+    setOrderMessage(`Added ${newLine.totalLinearMetres} m of ${profile.name} (${eng.girthTier}) to production order.`);
   };
 
   if (designerOpen) {
@@ -917,7 +918,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl border ${
           isDark
             ? 'bg-surface border-line text-ink'
-            : 'bg-white border-line text-ink shadow-none'
+            : 'bg-surface border-line text-ink shadow-none'
         }`}
       >
         <div className="min-w-0">
@@ -938,65 +939,52 @@ export const FlashingWorkshop: React.FC<Props> = ({
           <h2 className={`mt-1 text-lg sm:text-xl font-bold tracking-tight ${isDark ? 'text-ink' : 'text-ink'}`}>
             {view === 'library' ? 'Profile Library & Custom CAD' : 'Fabrication & Production Orders'}
           </h2>
-          <p className={`mt-0.5 max-w-2xl text-xs ${isDark ? 'text-muted' : 'text-muted'}`}>
-            Exact bend deduction (BD), K-factor 0.38, girth tiers &amp; brake press folding sequences. Tap any card to draw, inspect cut sheet, or queue an order.
+          <p data-testid="flashing-workshop-purpose" className="mt-0.5 max-w-2xl text-xs leading-snug text-muted">
+            {view === 'library'
+              ? 'Flashing library. Shows every profile with its blank width, bends and girth. Next: open a profile to draw it, print its cut sheet, or place an order.'
+              : 'Production orders. Shows queued flashing runs, cut lists and shop packs. Next: check the lines, then export the cut list or shop pack.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onClose && (
-            <button
-              onClick={onClose}
-              className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer transition-colors ${
-                isDark
-                  ? 'border-line bg-surface text-ink hover:bg-raised'
-                  : 'border-line-strong bg-white text-ink hover:bg-raised'
-              }`}
-            >
+            <Button variant="secondary" size="sm" onClick={onClose} className="min-h-[44px] md:min-h-10">
               <X className="h-3.5 w-3.5" /> Back
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() =>
               window.dispatchEvent(new CustomEvent(OPEN_FLASHING_DRAWINGS_EVENT))
             }
-            className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
-              isDark
-                ? 'border-line bg-surface text-ink-2 hover:text-ink hover:bg-raised'
-                : 'border-line text-muted hover:text-ink hover:bg-raised'
-            }`}
+            className="min-h-[44px] md:min-h-10"
             title="Review and sign off flashing detail drawings"
           >
-            <FileCheck className="w-3.5 h-3.5" />
+            <FileCheck className="h-3.5 w-3.5" />
             <span>Flashing drawings</span>
-          </button>
+          </Button>
           {view === 'library' && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={handleResetToStandards}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
-                isDark
-                  ? 'border-line bg-surface text-ink-2 hover:text-ink hover:bg-raised'
-                  : 'border-line text-muted hover:text-ink hover:bg-raised'
-              }`}
+              className="min-h-[44px] md:min-h-10"
               title="Restore standard architectural profiles"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" />
               <span>Presets</span>
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="primary"
+            size="sm"
             onClick={openBlankDesigner}
-            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-none cursor-pointer transition-colors ${
-              isDark
-                ? 'bg-cobalt hover:bg-cobalt-hover text-white'
-                : 'bg-surface hover:bg-raised text-ink'
-            }`}
+            className="min-h-[44px] md:min-h-10"
           >
             <Plus className="h-4 w-4" />
             <span>New Custom Flashing</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -1027,7 +1015,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleImportRoofAssignments}
-            className="min-h-10 px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[44px] md:min-h-10 px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Import to Orders</span>
@@ -1045,11 +1033,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
       >
         <button
           onClick={() => onChangeView('library')}
-          className={`flex-1 sm:flex-initial min-h-10 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+          className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-10 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
             view === 'library'
               ? isDark
                 ? 'bg-cobalt text-white shadow-none'
-                : 'bg-white text-ink shadow-none'
+                : 'bg-surface text-ink shadow-none'
               : isDark
               ? 'text-muted hover:text-ink'
               : 'text-muted hover:text-ink'
@@ -1061,11 +1049,11 @@ export const FlashingWorkshop: React.FC<Props> = ({
         </button>
         <button
           onClick={() => onChangeView('orders')}
-          className={`flex-1 sm:flex-initial min-h-10 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+          className={`flex-1 sm:flex-initial min-h-[44px] md:min-h-10 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
             view === 'orders'
               ? isDark
                 ? 'bg-cobalt text-white shadow-none'
-                : 'bg-white text-ink shadow-none'
+                : 'bg-surface text-ink shadow-none'
               : isDark
               ? 'text-muted hover:text-ink'
               : 'text-muted hover:text-ink'
@@ -1083,7 +1071,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
           {/* Scope Separation & Search Bar */}
           <div
             className={`p-3 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 ${
-              isDark ? 'bg-surface border-line' : 'bg-white border-line shadow-none'
+              isDark ? 'bg-surface border-line' : 'bg-surface border-line shadow-none'
             }`}
           >
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1098,7 +1086,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setLibraryScope(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  className={`min-h-[44px] md:min-h-8 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                     libraryScope === tab.id
                       ? 'bg-cobalt text-white'
                       : isDark
@@ -1119,7 +1107,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   value={librarySearch}
                   onChange={(e) => setLibrarySearch(e.target.value)}
                   placeholder="Filter name, girth, tag..."
-                  className={`w-full pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                  className={`w-full min-h-[44px] md:min-h-8 pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
                     isDark
                       ? 'bg-paper border-line text-ink placeholder:text-muted focus:border-cobalt'
                       : 'bg-raised border-line text-ink focus:border-cobalt'
@@ -1130,7 +1118,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <select
                 value={libraryCategory}
                 onChange={(e) => setLibraryCategory(e.target.value)}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold outline-none cursor-pointer ${
+                className={`min-h-[44px] md:min-h-8 px-2.5 py-1.5 rounded-xl border text-xs font-semibold outline-none cursor-pointer ${
                   isDark
                     ? 'bg-paper border-line text-ink'
                     : 'bg-raised border-line text-ink'
@@ -1171,7 +1159,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   className={`rounded-xl border p-4 transition-all flex flex-col justify-between ${
                     isDark
                       ? 'border-line bg-surface hover:border-line'
-                      : 'border-line bg-white shadow-none hover:border-line-strong'
+                      : 'border-line bg-surface shadow-none hover:border-line-strong'
                   }`}
                 >
                   <div>
@@ -1223,7 +1211,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                         </span>
                         <span className={`font-bold ${isDark ? 'text-success' : 'text-success'}`}>
                           {eng.isTapered
-                            ? `${eng.startBlankWidthMm}->${eng.endBlankWidthMm}mm`
+                            ? `${eng.startBlankWidthMm}->${eng.endBlankWidthMm} mm`
                             : `${eng.developedBlankWidthMm} mm`}
                         </span>
                       </div>
@@ -1236,9 +1224,9 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           const startW = getSegmentStartWidthMm(segment);
                           const endW = getSegmentEndWidthMm(segment);
                           const lenText = isSegmentTapered(segment)
-                            ? `${startW}->${endW}mm`
-                            : `${startW}mm`;
-                          return `L${index + 1} ${lenText}${index < profile.segments.length - 1 ? ` @ ${segment.angleDeg}°` : ''}`;
+                            ? `${startW}->${endW} mm`
+                            : `${startW} mm`;
+                          return `L${index + 1} ${lenText}${index < profile.segments.length - 1 ? ` @ ${segment.angleDeg} °` : ''}`;
                         })
                         .join(' · ')}
                     </p>
@@ -1286,7 +1274,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                         onClick={() => openLibraryProfile(profile)}
                         className={`min-h-11 md:min-h-9 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shadow-none transition-colors ${
                           isDark
-                            ? 'bg-raised text-ink hover:bg-white'
+                            ? 'bg-raised text-ink hover:bg-surface'
                             : 'bg-surface text-ink hover:bg-raised'
                         }`}
                       >
@@ -1327,7 +1315,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleImportPlanPins}
-                className="min-h-10 px-3.5 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer shadow-none flex items-center justify-center gap-1.5 transition-colors self-stretch sm:self-auto"
+                className="min-h-[44px] md:min-h-10 px-3.5 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer shadow-none flex items-center justify-center gap-1.5 transition-colors self-stretch sm:self-auto"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Import all {project?.flashingPins?.length} Pins</span>
@@ -1341,7 +1329,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             className={`rounded-xl border p-4 space-y-3 ${
               isDark
                 ? 'border-line bg-surface text-ink'
-                : 'border-line bg-white text-ink shadow-none'
+                : 'border-line bg-surface text-ink shadow-none'
             }`}
           >
             <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 ${isDark ? 'border-line' : 'border-line'}`}>
@@ -1362,15 +1350,15 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <select
                   value={orderProfileId}
                   onChange={(e) => setOrderProfileId(e.target.value)}
-                  className={`w-full min-h-10 px-3 py-2 border rounded-xl font-bold ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-bold ${
                     isDark
                       ? 'bg-paper border-line text-ink'
-                      : 'bg-white border-line-strong text-ink'
+                      : 'bg-surface border-line-strong text-ink'
                   }`}
                 >
                   {mergedLibrary.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.segments.length} legs · blank {developedLength(p)}mm)
+                      {p.name} ({p.segments.length} legs · blank {developedLength(p)} mm)
                     </option>
                   ))}
                 </select>
@@ -1387,10 +1375,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   required
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  className={`w-full min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
                     isDark
                       ? 'bg-paper border-line text-ink'
-                      : 'bg-white border-line-strong text-ink'
+                      : 'bg-surface border-line-strong text-ink'
                   }`}
                 />
               </div>
@@ -1407,10 +1395,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   required
                   value={pieceLengthLm}
                   onChange={(e) => setPieceLengthLm(e.target.value)}
-                  className={`w-full min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
                     isDark
                       ? 'bg-paper border-line text-ink'
-                      : 'bg-white border-line-strong text-ink'
+                      : 'bg-surface border-line-strong text-ink'
                   }`}
                 />
               </div>
@@ -1425,10 +1413,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 placeholder="e.g. North Gable Rake · FlaxPod · 150mm upstand"
                 value={orderNotes}
                 onChange={(e) => setOrderNotes(e.target.value)}
-                className={`w-full min-h-10 px-3 py-2 border rounded-xl text-xs ${
+                className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl text-xs ${
                   isDark
                     ? 'bg-paper border-line text-ink placeholder:text-muted'
-                    : 'bg-white border-line-strong text-ink'
+                    : 'bg-surface border-line-strong text-ink'
                 }`}
               />
             </div>
@@ -1442,7 +1430,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               </span>
               <button
                 type="submit"
-                className={`min-h-10 px-4 py-2 font-bold rounded-xl transition-colors cursor-pointer shadow-none flex items-center gap-1.5 ${
+                className={`min-h-[44px] md:min-h-10 px-4 py-2 font-bold rounded-xl transition-colors cursor-pointer shadow-none flex items-center gap-1.5 ${
                   isDark
                     ? 'bg-cobalt hover:bg-cobalt-hover text-white'
                     : 'bg-surface hover:bg-raised text-ink'
@@ -1466,7 +1454,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               className={`rounded-xl border overflow-hidden ${
                 isDark
                   ? 'border-line bg-surface text-ink'
-                  : 'border-line bg-white text-ink shadow-none'
+                  : 'border-line bg-surface text-ink shadow-none'
               }`}
             >
               <div
@@ -1490,7 +1478,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isDark
                         ? 'border-line bg-surface text-ink hover:bg-raised'
-                        : 'border-line-strong bg-white text-ink hover:bg-raised'
+                        : 'border-line-strong bg-surface text-ink hover:bg-raised'
                     }`}
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1502,7 +1490,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isDark
                         ? 'border-line bg-surface text-cobalt hover:bg-raised'
-                        : 'border-line-strong bg-white text-cobalt hover:bg-raised'
+                        : 'border-line-strong bg-surface text-cobalt hover:bg-raised'
                     }`}
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1525,7 +1513,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                       className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                         isDark
                           ? 'border-line bg-surface text-cobalt hover:bg-raised'
-                          : 'border-line-strong bg-white text-cobalt hover:bg-raised'
+                          : 'border-line-strong bg-surface text-cobalt hover:bg-raised'
                       }`}
                     >
                       <FolderUp className="w-3.5 h-3.5" />
@@ -1560,8 +1548,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
                         </td>
                         <td className="py-2 px-3 text-right">
                           {item.isTapered && item.startBlankWidthMm && item.endBlankWidthMm
-                            ? `${item.startBlankWidthMm}->${item.endBlankWidthMm}mm / ${item.recommendedSlitWidthMm}mm`
-                            : `${item.blankWidthMm}mm / ${item.recommendedSlitWidthMm}mm`}
+                            ? `${item.startBlankWidthMm}->${item.endBlankWidthMm} mm / ${item.recommendedSlitWidthMm} mm`
+                            : `${item.blankWidthMm} mm / ${item.recommendedSlitWidthMm} mm`}
                         </td>
                         <td className={`py-2 px-3 ${isDark ? 'text-cobalt' : 'text-cobalt'}`}>
                           {item.stickBreakdown.join(', ')}
@@ -1585,7 +1573,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             className={`rounded-xl border overflow-hidden ${
               isDark
                 ? 'border-line bg-surface text-ink'
-                : 'border-line bg-white text-ink shadow-none'
+                : 'border-line bg-surface text-ink shadow-none'
             }`}
           >
             <div
@@ -1712,7 +1700,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                             className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                               isDark
                                 ? 'border-line bg-surface text-cobalt hover:bg-raised'
-                                : 'border-line bg-white text-cobalt hover:bg-raised'
+                                : 'border-line bg-surface text-cobalt hover:bg-raised'
                             }`}
                           >
                             <Printer className="w-3.5 h-3.5" /> Cut Sheet
@@ -1743,8 +1731,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
       {/* Workshop Fabrication Cut Sheet Modal */}
       {cutSheetModalProfile && cutSheetEngineering && (
-        <div className="fixed inset-0 z-50 bg-ink/40  flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-xl border border-line shadow-none max-w-2xl w-full p-4 sm:p-6 space-y-4 text-xs text-ink max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-surface rounded-xl border border-line shadow-none max-w-2xl w-full p-4 sm:p-6 space-y-4 text-xs text-ink max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-line pb-3 gap-2">
               <div className="min-w-0">
@@ -1793,14 +1781,14 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 )}
                 <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-[11px] tabular-nums">
                   <span className="text-muted">
-                    Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm}mm</strong>
+                    Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm} mm</strong>
                   </span>
                   <span className="text-muted" aria-hidden="true">·</span>
                   <span className="text-success font-bold">
                     {cutSheetEngineering.isTapered
-                      ? `Tapered Blank: ${cutSheetEngineering.startBlankWidthMm}->${cutSheetEngineering.endBlankWidthMm}mm`
-                      : `True Blank: ${cutSheetEngineering.developedBlankWidthMm}mm`}{' '}
-                    (BD: -{cutSheetEngineering.totalBendDeductionMm}mm)
+                      ? `Tapered Blank: ${cutSheetEngineering.startBlankWidthMm}->${cutSheetEngineering.endBlankWidthMm} mm`
+                      : `True Blank: ${cutSheetEngineering.developedBlankWidthMm} mm`}{' '}
+                    (BD: -{cutSheetEngineering.totalBendDeductionMm} mm)
                   </span>
                   <span className="text-muted" aria-hidden="true">·</span>
                   <span className="text-cobalt font-bold">
@@ -1815,16 +1803,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     <span>
                       Unfolded Flat Blank (
                       {cutSheetUnfolded.isTapered
-                        ? `${cutSheetUnfolded.startBlankWidthMm}->${cutSheetUnfolded.endBlankWidthMm}mm`
-                        : `${cutSheetUnfolded.totalBlankWidthMm}mm`}{' '}
-                      × {cutSheetUnfolded.pieceLengthMm}mm) · Paint:{' '}
+                        ? `${cutSheetUnfolded.startBlankWidthMm}->${cutSheetUnfolded.endBlankWidthMm} mm`
+                        : `${cutSheetUnfolded.totalBlankWidthMm} mm`}{' '}
+                      × {cutSheetUnfolded.pieceLengthMm} mm) · Paint:{' '}
                       {cutSheetUnfolded.paintSide === 'inside' ? 'Inside' : 'Outside'}
                     </span>
                     <span className="font-mono text-muted">
                       Ends: L={cutSheetUnfolded.leftEnd?.type || 'square'} · R={cutSheetUnfolded.rightEnd?.type || 'square'}
                     </span>
                   </div>
-                  <div className="flex w-full h-7 rounded-md overflow-hidden border border-line-strong bg-white font-mono text-xs">
+                  <div className="flex w-full h-7 rounded-md overflow-hidden border border-line-strong bg-surface font-mono text-xs">
                     {cutSheetUnfolded.legSpans.map((span, idx) => {
                       const pct = Math.max(4, (span.flatWidthMm / Math.max(1, cutSheetUnfolded.totalBlankWidthMm)) * 100);
                       return (
@@ -1834,7 +1822,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           className={`flex items-center justify-center px-1 truncate ${
                             idx > 0 ? 'border-l border-dashed border-cobalt' : ''
                           } ${idx % 2 === 0 ? 'bg-raised text-ink' : 'bg-cobalt-tint text-cobalt'}`}
-                          title={`Leg ${idx + 1}: ${span.flatWidthMm}mm flat (${span.nominalLengthMm}mm nominal)`}
+                          title={`Leg ${idx + 1}: ${span.flatWidthMm} mm flat (${span.nominalLengthMm} mm nominal)`}
                         >
                           {span.flatWidthMm !== span.endFlatWidthMm
                             ? `${span.flatWidthMm}->${span.endFlatWidthMm}`
@@ -1918,7 +1906,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               {step.bendDirection}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-right font-bold text-ink">{step.bendAngleDeg}°</td>
+                          <td className="py-2 px-3 text-right font-bold text-ink">{step.bendAngleDeg} °</td>
                           <td className="py-2 px-3 text-right font-bold text-ink">
                             {step.endStopPositionMm !== undefined && step.endStopPositionMm !== step.stopPositionMm
                               ? `${step.stopPositionMm}/${step.endStopPositionMm} mm`
@@ -1945,7 +1933,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             {/* Cut Sheet Actions */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
               <span className="text-[11px] text-muted font-mono tabular-nums">
-                Order: {cutSheetModalProfile.pieceCount} pcs × {cutSheetModalProfile.pieceLengthLm}m = {cutSheetEngineering.totalLinearMetres} lm
+                Order: {cutSheetModalProfile.pieceCount} pcs × {cutSheetModalProfile.pieceLengthLm} m = {cutSheetEngineering.totalLinearMetres} lm
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <button

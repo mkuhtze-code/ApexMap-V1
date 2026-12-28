@@ -541,7 +541,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
           pitchDegrees: 15,
           method: 'laser',
           linkedFlashingPresetId: 'f-barge-roll',
-          notes: 'True raking slope length (15° multiplier 1.0353x)'
+          notes: 'True raking slope length (15 ° multiplier 1.0353x)'
         },
         {
           id: 'ml-03',
@@ -563,7 +563,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
           pitchDegrees: 5,
           method: 'laser',
           linkedFlashingPresetId: 'f-parapet-capping',
-          notes: '5° slope inwards to roof pan drainage'
+          notes: '5 ° slope inwards to roof pan drainage'
         }
       ],
       createdAt: new Date().toISOString(),
@@ -684,7 +684,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
   const handleSaveMeasure = () => {
     const calc = calculateSlopeDistanceMm(calcRunMm, calcPitchDeg);
     const lengthMm = calc.slopeMm;
-    const ref = measureRef.trim() || `${measureCategory} Run (${calcPitchDeg}°)`;
+    const ref = measureRef.trim() || `${measureCategory} Run (${calcPitchDeg} °)`;
 
     const newLine: SiteMeasureLineItem = {
       id: `meas-${Date.now()}`,
@@ -710,7 +710,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
       entityType: 'project',
       type: 'site_visit',
       title: `Laser Measure: ${ref}`,
-      details: `${lengthMm}mm true slope (${calcPitchDeg}° pitch from ${calcRunMm}mm run). Logged by ${activeMember.name}.`,
+      details: `${lengthMm} mm true slope (${calcPitchDeg} ° pitch from ${calcRunMm} mm run). Logged by ${activeMember.name}.`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
     };
@@ -726,7 +726,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
     setMeasureRef('');
     setMeasureNotes('');
     setActiveCaptureModal(null);
-    triggerNotice(`Measure ${ref} (${lengthMm}mm) saved to register`);
+    triggerNotice(`Measure ${ref} (${lengthMm} mm) saved to register`);
   };
 
   // 3. Save Daily Progress Tally
@@ -1526,7 +1526,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                         : 'bg-sunken hover:bg-sunken text-ink-2'
                     }`}
                   >
-                    {pitch}°
+                    {pitch} °
                   </button>
                 ))}
               </div>
@@ -1568,7 +1568,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
 
                 <button
                   onClick={() => {
-                    setMeasureRef(`Rake Run (${calcPitchDeg}°)`);
+                    setMeasureRef(`Rake Run (${calcPitchDeg} °)`);
                     setMeasureCategory('Barge');
                     setActiveCaptureModal('measure');
                   }}
@@ -1598,8 +1598,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                       (acc, curr) => acc + (curr.measuredLengthMm || curr.lengthMm || 0),
                       0
                     ) / 1000
-                  ).toFixed(2)}{' '}
-                  lm
+                  ).toFixed(2)}{' '} lm
                 </p>
               </div>
 
@@ -1635,7 +1634,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                           </span>
                           <span className="text-xs font-bold text-ink">{item.reference}</span>
                           <span className="text-xs font-mono px-2 py-0.5 rounded bg-sunken text-ink-2">
-                            {item.pitchDegrees ?? 0}° pitch
+                            {item.pitchDegrees ?? 0} ° pitch
                           </span>
                           <span className="text-xs font-medium px-2 py-0.5 rounded bg-success-tint text-success uppercase">
                             {item.method || 'laser'}
@@ -1658,7 +1657,7 @@ export const OnsiteJobHub: React.FC<Props> = ({
                               delta > 0 ? 'text-warning' : 'text-success'
                             }`}
                           >
-                            Plan: {planLen}mm ({delta > 0 ? `+${delta}` : delta}mm)
+                            Plan: {planLen} mm ({delta > 0 ? `+${delta}` : delta} mm)
                           </div>
                         )}
                       </div>

@@ -311,7 +311,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
       laserScanCompleted: true,
       substrateMoisturePercent: 13.8,
       flashingGirthNotes: measureNotes || 'Confirmed on roof with tape / laser',
-      customNotes: `${measureLabel}: ${measureValueLm}m at ${measurePitchDeg}°`
+      customNotes: `${measureLabel}: ${measureValueLm} m at ${measurePitchDeg} °`
     };
 
     const newLogItem: ActivityLogItem = {
@@ -319,8 +319,8 @@ export const MobileSiteVisit: React.FC<Props> = ({
       entityId: selectedProject.id,
       entityType: 'project',
       type: 'site_visit',
-      title: `Measure: ${measureLabel} · ${measureValueLm}m`,
-      details: `${measureLabel} measured at ${measureValueLm} lm (Pitch: ${measurePitchDeg}°). Notes: ${measureNotes || 'None'}`,
+      title: `Measure: ${measureLabel} · ${measureValueLm} m`,
+      details: `${measureLabel} measured at ${measureValueLm} lm (Pitch: ${measurePitchDeg} °). Notes: ${measureNotes || 'None'}`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
     };
@@ -334,7 +334,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
     onUpdateProject(updatedProject);
     setMeasureNotes('');
     setActiveCaptureType(null);
-    showToast(`Measure saved: ${measureValueLm}m`);
+    showToast(`Measure saved: ${measureValueLm} m`);
   };
 
   // Save Quick Issue / Blocker
@@ -383,7 +383,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
       entityId: selectedProject.id,
       entityType: 'project',
       type: 'time_logged',
-      title: `Work today: ${logTraysCount} trays (${logLinearMetres}m)`,
+      title: `Work today: ${logTraysCount} trays (${logLinearMetres} m)`,
       details: `${logTraysCount} trays laid (${logLinearMetres} lm). Double seaming at ${logSeamingPercent}%. Crew: ${logTradesmenCount} on site. Notes: ${logNotes || 'Smooth progress, good weather.'}`,
       author: activeMember.name,
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16)
@@ -757,7 +757,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                   <div className="w-2 h-2 rounded-full bg-cobalt mt-1.5 shrink-0" />
                   <div>
                     <span className="font-semibold text-ink block">Rollform & lay south wing trays</span>
-                    <span className="text-muted text-xs">MagnaFlow 0.55 Anthracite · 14.5m trays with sliding clips</span>
+                    <span className="text-muted text-xs">MagnaFlow 0.55 Anthracite · 14.5 m trays with sliding clips</span>
                   </div>
                 </div>
 
@@ -894,7 +894,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
           {/* SECTION 1: MEASURES & GEOMETRY */}
           <JobDepthDrawer
             title="Measures & Geometry"
-            summary={`${selectedProject?.roofPitchDegrees || 15}° pitch · 76 trays · longest cut 14.5m`}
+            summary={`${selectedProject?.roofPitchDegrees || 15} ° pitch · 76 trays · longest cut 14.5 m`}
             isOpen={expandedSection === 'measures'}
             onToggle={() => setExpandedSection(expandedSection === 'measures' ? null : 'measures')}
             icon={<Ruler className="w-4 h-4 text-ink-2" />}
@@ -918,7 +918,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
                 <div className="p-3 bg-raised rounded-lg border border-line">
                   <span className="text-xs font-bold text-muted uppercase block">Roof Pitch</span>
                   <div className="text-base font-bold text-ink mt-0.5">
-                    {selectedProject?.roofPitchDegrees || 15}°
+                    {selectedProject?.roofPitchDegrees || 15} °
                   </div>
                 </div>
 
@@ -932,7 +932,7 @@ export const MobileSiteVisit: React.FC<Props> = ({
 
               <div className="flex items-center justify-between text-xs text-ink-2 bg-raised p-3 rounded-lg border border-line">
                 <div>
-                  <strong>Longest tray:</strong> {selectedProject?.siteMeasures?.[0]?.longestTrayLm || 14.5}m (Thermal sliding clips required)
+                  <strong>Longest tray:</strong> {selectedProject?.siteMeasures?.[0]?.longestTrayLm || 14.5} m (Thermal sliding clips required)
                 </div>
                 <button
                   onClick={() => setActiveCaptureType('measure')}

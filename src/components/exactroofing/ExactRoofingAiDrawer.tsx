@@ -157,6 +157,8 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
   const [aiTradeNotes, setAiTradeNotes] = useState<string[]>([]);
   const [aiProposedPatches, setAiProposedPatches] = useState<DeterministicRoofPatch[] | null>(null);
   const [appliedPatchIds, setAppliedPatchIds] = useState<Set<string>>(new Set());
+  const [assistantError, setAssistantError] = useState<string | null>(null);
+  const [pendingPatchApply, setPendingPatchApply] = useState<DeterministicRoofPatch[] | null>(null);
 
   // Field Assistant State
   const [question, setQuestion] = useState<string>('');
@@ -360,25 +362,31 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
     }
   };
 
+  const commitPatches = (patches: DeterministicRoofPatch[]) => {
+    if (isReadOnlyStage || patches.length === 0) return;
+    onApplyDeterministicPatches(patches);
+    setAppliedPatchIds((prev) => {
+      const next = new Set(prev);
+      patches.forEach((p) => next.add(p.id));
+      return next;
+    });
+    setPendingPatchApply(null);
+  };
+
   const handleApplyPatch = (patch: DeterministicRoofPatch) => {
     if (isReadOnlyStage) return;
-    onApplyDeterministicPatches([patch]);
-    setAppliedPatchIds((prev) => new Set(prev).add(patch.id));
+    setPendingPatchApply([patch]);
   };
 
   const handleApplyAllPatches = () => {
     if (isReadOnlyStage || activePatches.length === 0) return;
-    onApplyDeterministicPatches(activePatches);
-    setAppliedPatchIds((prev) => {
-      const next = new Set(prev);
-      activePatches.forEach((p) => next.add(p.id));
-      return next;
-    });
+    setPendingPatchApply(activePatches);
   };
 
   const handleAsk = async (qOverride?: string) => {
     const q = (qOverride ?? question).trim() || STAGE_PROMPTS[lifecycleStage][0];
     setQuestion(q);
+    setAssistantError(null);
     setIsLoadingReply(true);
     try {
       const res = await fetch('/api/ai/roof-field-assistant', {
@@ -431,9 +439,11 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
           }))
         })
       });
+      if (!res.ok) throw new Error('The assistant service did not answer.');
       const data = await res.json();
       setReply(data);
     } catch (err) {
+      setAssistantError('Could not get an answer. Check the connection, then retry.');
       console.error('Field assistant request failed:', err);
     } finally {
       setIsLoadingReply(false);
@@ -504,26 +514,26 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[80] bg-ink/40  flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#0b101d] border border-slate-800 text-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden"
+        className="bg-paper border border-line text-ink w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-none flex flex-col max-h-[88dvh] overflow-hidden"
       >
-        <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
+        <div className="sm:hidden w-10 h-1 bg-raised rounded-full mx-auto mt-2.5 shrink-0" />
 
         {/* Calm Header */}
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[#101726] border border-slate-700 flex items-center justify-center text-sky-400 shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-surface border border-line flex items-center justify-center text-cobalt shrink-0">
               <Sparkles className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-black text-white truncate">
+              <h3 className="text-sm font-black text-ink truncate">
                 {stageLabel} Assistant
               </h3>
-              <p className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+              <p className="text-[11px] text-muted font-mono tabular-nums truncate">
                 {stageGuidance.metricsLine}
               </p>
             </div>
@@ -532,7 +542,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-9 min-w-9 rounded-xl bg-[#101726] hover:bg-slate-800 border border-slate-800 flex items-center justify-center text-slate-300 cursor-pointer shrink-0"
+            className="min-h-11 min-w-11 rounded-xl bg-surface hover:bg-raised border border-line flex items-center justify-center text-ink-2 cursor-pointer shrink-0"
             aria-label="Close Assistant"
           >
             <X className="w-4 h-4" />
@@ -541,45 +551,49 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
 
         {/* Single-Column Progressive Body */}
         <div className="p-4 overflow-y-auto space-y-3.5 flex-1 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <p className="rounded-xl border border-line bg-paper px-3 py-2 text-[11px] leading-snug text-muted">
+            <span className="font-semibold text-ink-2">What it does:</span> answers questions about this stage and proposes fixes.{' '}
+            <span className="text-ink-2">Next: read the answer, then confirm any change before it applies.</span>
+          </p>
           {/* 1. Calm Deterministic Stage Guidance */}
-          <section className="p-3.5 rounded-2xl bg-[#101726] border border-slate-800 space-y-2.5">
+          <section className="p-3.5 rounded-2xl bg-surface border border-line space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                   {stageGuidance.statusTone === 'blocked' ? (
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
                   ) : stageGuidance.statusTone === 'attention' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                   )}
                   <span>{stageGuidance.headline}</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">{stageGuidance.summary}</p>
+                <p className="text-xs text-ink-2 leading-relaxed">{stageGuidance.summary}</p>
               </div>
             </div>
 
             {stageGuidance.actions.length > 0 && (
-              <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+              <div className="space-y-1.5 pt-1 border-t border-line">
                 {stageGuidance.actions.map((item) => (
                   <div
                     key={item.id}
-                    className="p-2.5 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2"
+                    className="p-2.5 rounded-xl bg-paper border border-line flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-100 truncate">{item.label}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{item.detail}</div>
+                      <div className="text-xs font-bold text-ink-2 truncate">{item.label}</div>
+                      <div className="text-[11px] text-muted truncate">{item.detail}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleTriggerStageAction(item)}
                       disabled={item.kind === 'apply_patch' && isReadOnlyStage}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
+                      className={`min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
                         item.severity === 'blocker'
-                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          ? 'bg-warning hover:bg-warning text-ink'
                           : item.kind === 'apply_patch'
-                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          : 'bg-sky-600 hover:bg-sky-500 text-white'
+                          ? 'bg-success hover:bg-success text-white'
+                          : 'bg-cobalt hover:bg-cobalt text-white'
                       }`}
                     >
                       {item.kind === 'fix_issue'
@@ -597,8 +611,8 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
           </section>
 
           {/* 2. Calm Field Q&A (Read-only on crew stage, never invents quantities) */}
-          <section className="p-3.5 rounded-2xl bg-[#101726] border border-slate-800 space-y-2.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <section className="p-3.5 rounded-2xl bg-surface border border-line space-y-2.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
               Ask About This {stageLabel}
             </div>
 
@@ -609,7 +623,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                   type="button"
                   onClick={() => handleAsk(chip)}
                   disabled={isLoadingReply}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#070b14] hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-200 text-left cursor-pointer transition-colors"
+                  className="min-h-11 md:min-h-0 px-2.5 py-1.5 rounded-lg bg-paper hover:bg-raised border border-line text-[11px] font-semibold text-ink-2 text-left cursor-pointer transition-colors"
                 >
                   {chip}
                 </button>
@@ -627,16 +641,16 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                     ? 'Ask about next pack, lap side, or pitch...'
                     : 'Ask about gaps, pitch, or flashings...'
                 }
-                className="flex-1 min-h-10 bg-[#070b14] border border-slate-800 rounded-xl px-3 text-xs text-white focus:outline-hidden focus:border-sky-500"
+                className="flex-1 min-h-10 bg-paper border border-line rounded-xl px-3 text-xs text-ink focus:outline-hidden focus:border-cobalt"
               />
               {speechSupported && (
                 <button
                   type="button"
                   onClick={handleToggleVoice}
-                  className={`min-h-10 min-w-10 rounded-xl flex items-center justify-center border cursor-pointer shrink-0 ${
+                  className={`min-h-11 md:min-h-0 min-h-10 min-w-10 rounded-xl flex items-center justify-center border cursor-pointer shrink-0 ${
                     isListening
-                      ? 'bg-rose-600 border-rose-400 text-white'
-                      : 'bg-[#070b14] border-slate-800 text-slate-300 hover:text-white'
+                      ? 'bg-danger border-danger/30 text-white'
+                      : 'bg-paper border-line text-ink-2 hover:text-ink'
                   }`}
                   aria-label="Speak question"
                 >
@@ -647,7 +661,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 type="button"
                 onClick={() => handleAsk()}
                 disabled={isLoadingReply}
-                className="min-h-10 min-w-10 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white flex items-center justify-center cursor-pointer shrink-0"
+                className="min-h-11 min-w-11 rounded-xl bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Ask Assistant"
               >
                 {isLoadingReply ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -655,21 +669,34 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
             </div>
 
             {isLoadingReply && (
-              <div className="p-3 rounded-xl bg-[#070b14] border border-slate-800 flex items-center gap-2 text-xs text-slate-300">
-                <Loader2 className="w-4 h-4 text-sky-400 animate-spin shrink-0" />
+              <div className="p-3 rounded-xl bg-paper border border-line flex items-center gap-2 text-xs text-ink-2">
+                <Loader2 className="w-4 h-4 text-cobalt animate-spin shrink-0" />
                 <span>Checking current model...</span>
               </div>
             )}
 
+            {!isLoadingReply && assistantError && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger-tint px-3 py-2 text-xs text-danger">
+                <span>{assistantError}</span>
+                <button
+                  type="button"
+                  onClick={() => handleAsk()}
+                  className="inline-flex min-h-11 md:min-h-8 items-center rounded-lg border border-danger/30 bg-surface px-3 text-xs font-semibold text-danger"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
             {!isLoadingReply && reply && (
-              <div className="p-3 rounded-xl bg-[#070b14] border border-slate-800 space-y-2 animate-in fade-in">
-                <div className="text-xs font-extrabold text-sky-300">{reply.headline}</div>
-                <p className="text-xs text-slate-200 leading-relaxed">{reply.answer}</p>
+              <div className="p-3 rounded-xl bg-paper border border-line space-y-2 animate-in fade-in">
+                <div className="text-xs font-extrabold text-cobalt">{reply.headline}</div>
+                <p className="text-xs text-ink-2 leading-relaxed">{reply.answer}</p>
                 {reply.checklist?.length > 0 && (
-                  <ul className="space-y-1 pt-1 border-t border-slate-800">
+                  <ul className="space-y-1 pt-1 border-t border-line">
                     {reply.checklist.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5 text-[11px] text-slate-300">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      <li key={idx} className="flex items-start gap-1.5 text-[11px] text-ink-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0 mt-0.5" />
                         <span>{item}</span>
                       </li>
                     ))}
@@ -682,7 +709,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                       onExecuteAction(reply.suggestedAction!);
                       onClose();
                     }}
-                    className="w-full min-h-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-11 md:min-h-0 w-full min-h-9 rounded-lg bg-success hover:bg-success text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>{reply.suggestedAction.label}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -694,20 +721,20 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
 
           {/* 3. Collapsible Proposed Fixes & Audit (Quote & unlocked Measure only) */}
           {!isReadOnlyStage && (
-            <details className="rounded-2xl bg-[#101726] border border-slate-800 overflow-hidden">
-              <summary className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-200 cursor-pointer select-none">
+            <details className="rounded-2xl bg-surface border border-line overflow-hidden">
+              <summary className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-ink-2 cursor-pointer select-none">
                 <span className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-sky-400" />
+                  <ShieldCheck className="w-4 h-4 text-cobalt" />
                   <span>
                     {auditLoading && !deterministicAudit
                       ? 'Engine Check (checking…)'
                       : `Engine Check (${deterministicAudit?.overallScore ?? '—'}/100 · ${activePatches.length} patch${activePatches.length === 1 ? '' : 'es'})`}
                   </span>
                 </span>
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-4 h-4 text-muted" />
               </summary>
 
-              <div className="p-3.5 pt-1 space-y-2.5 border-t border-slate-800/80">
+              <div className="p-3.5 pt-1 space-y-2.5 border-t border-line">
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"
@@ -715,13 +742,13 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                     onChange={(e) => setIntentPrompt(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleRunHybridSolver()}
                     placeholder="Ask engine (e.g. optimize start face)..."
-                    className="flex-1 min-h-9 bg-[#070b14] border border-slate-800 rounded-xl px-3 text-xs text-white focus:outline-hidden focus:border-sky-500"
+                    className="flex-1 min-h-9 bg-paper border border-line rounded-xl px-3 text-xs text-ink focus:outline-hidden focus:border-cobalt"
                   />
                   <button
                     type="button"
                     onClick={() => handleRunHybridSolver()}
                     disabled={isSolvingEngine}
-                    className="min-h-9 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-11 md:min-h-0 min-h-9 px-3 rounded-xl bg-cobalt hover:bg-cobalt disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     {isSolvingEngine ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -733,10 +760,10 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 </div>
 
                 {aiSolverSummary && (
-                  <div className="p-2.5 rounded-xl bg-[#070b14] border border-slate-800 space-y-1">
-                    <p className="text-xs text-slate-200">{aiSolverSummary}</p>
+                  <div className="p-2.5 rounded-xl bg-paper border border-line space-y-1">
+                    <p className="text-xs text-ink-2">{aiSolverSummary}</p>
                     {aiTradeNotes.length > 0 && (
-                      <ul className="space-y-0.5 text-[11px] text-slate-400">
+                      <ul className="space-y-0.5 text-[11px] text-muted">
                         {aiTradeNotes.map((note, idx) => (
                           <li key={idx}>· {note}</li>
                         ))}
@@ -748,33 +775,62 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 {activePatches.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-400">
+                      <span className="text-[11px] font-bold text-muted">
                         Proposed Patches (Accept to apply)
                       </span>
                       {activePatches.length > 1 && (
                         <button
                           type="button"
                           onClick={handleApplyAllPatches}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          className="min-h-11 md:min-h-0 px-2.5 py-1 rounded-lg bg-success hover:bg-success text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Wrench className="w-3 h-3" />
                           <span>Apply All</span>
                         </button>
                       )}
                     </div>
+                    {pendingPatchApply && (
+                      <div role="alertdialog" aria-label="Confirm roof patch" className="rounded-xl border border-warning/30 bg-warning-tint p-3 space-y-2 text-xs text-ink">
+                        <p className="font-semibold">Check before this changes the roof</p>
+                        <p>
+                          This applies {pendingPatchApply.length === 1 ? '1 roof patch' : `${pendingPatchApply.length} roof patches`}: {pendingPatchApply.map((p) => p.label).join(', ')}. Geometry, areas and takeoff numbers will change after the rebuild.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => commitPatches(pendingPatchApply)}
+                            className="min-h-11 md:min-h-0 rounded-lg bg-cobalt px-3 py-1.5 text-xs font-semibold text-white hover:bg-cobalt-hover"
+                          >
+                            Confirm and apply
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingPatchApply(null)}
+                            className="min-h-11 md:min-h-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {appliedPatchIds.size > 0 && (
+                      <p className="rounded-lg border border-success/30 bg-success-tint px-2.5 py-1.5 text-[11px] text-success">
+                        Patch applied. To undo it, use Undo last edit in Measure.
+                      </p>
+                    )}
                     {activePatches.map((patch) => (
                       <div
                         key={patch.id}
-                        className="p-2.5 rounded-xl bg-[#070b14] border border-slate-800 flex items-center justify-between gap-2"
+                        className="p-2.5 rounded-xl bg-paper border border-line flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-white truncate">{patch.label}</div>
-                          <div className="text-[11px] text-slate-400">{patch.reason}</div>
+                          <div className="text-xs font-bold text-ink truncate">{patch.label}</div>
+                          <div className="text-[11px] text-muted">{patch.reason}</div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleApplyPatch(patch)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                          className="min-h-11 md:min-h-0 px-2.5 py-1 rounded-lg bg-success hover:bg-success text-white text-[11px] font-bold cursor-pointer shrink-0"
                         >
                           Apply
                         </button>
@@ -784,7 +840,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                 )}
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-muted">
                     {auditLoading && !deterministicAudit
                       ? 'Running engine checks…'
                       : `${deterministicAudit?.findings.filter((f) => f.severity === 'pass').length ?? 0}/${deterministicAudit?.findings.length ?? 0} checks passing`}
@@ -795,7 +851,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                       onClose();
                       onOpenFullCopilot();
                     }}
-                    className="text-[11px] font-bold text-sky-300 hover:text-sky-200 cursor-pointer flex items-center gap-1"
+                    className="min-h-11 md:min-h-0 text-[11px] font-bold text-cobalt hover:text-cobalt cursor-pointer flex items-center gap-1"
                   >
                     <Zap className="w-3 h-3" />
                     <span>Open Generator</span>
@@ -807,22 +863,22 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
 
           {/* 4. Collapsible Plan Photo Scan (Quote / unlocked Measure only) */}
           {!isReadOnlyStage && (
-            <details className="rounded-2xl bg-[#101726] border border-slate-800 overflow-hidden">
-              <summary className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-200 cursor-pointer select-none">
+            <details className="rounded-2xl bg-surface border border-line overflow-hidden">
+              <summary className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-ink-2 cursor-pointer select-none">
                 <span className="flex items-center gap-2">
-                  <Camera className="w-4 h-4 text-emerald-400" />
+                  <Camera className="w-4 h-4 text-success" />
                   <span>Scan Plan Photo to Footprint</span>
                 </span>
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-4 h-4 text-muted" />
               </summary>
 
-              <div className="p-3.5 pt-1 space-y-2.5 border-t border-slate-800/80">
+              <div className="p-3.5 pt-1 space-y-2.5 border-t border-line">
                 <input
                   type="text"
                   value={scanHint}
                   onChange={(e) => setScanHint(e.target.value)}
-                  placeholder="Optional scale hint (e.g. Front eave 14m, 22.5°)"
-                  className="w-full min-h-9 bg-[#070b14] border border-slate-800 rounded-xl px-3 text-xs text-white focus:outline-hidden focus:border-emerald-500"
+                  placeholder="Optional scale hint (e.g. Front eave 14m, 22.5 °)"
+                  className="w-full min-h-9 bg-paper border border-line rounded-xl px-3 text-xs text-ink focus:outline-hidden focus:border-success/30"
                 />
                 <input
                   ref={fileInputRef}
@@ -836,7 +892,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isScanning}
-                  className="w-full min-h-11 rounded-xl border border-dashed border-emerald-500/50 bg-emerald-950/20 hover:bg-emerald-950/35 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-11 rounded-xl border border-dashed border-success/30 bg-success-tint hover:bg-success-tint text-success font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isScanning ? (
                     <>
@@ -851,7 +907,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                   )}
                 </button>
                 {previewUrl && (
-                  <div className="rounded-xl overflow-hidden border border-slate-800 max-h-36 bg-[#070b14] flex items-center justify-center">
+                  <div className="rounded-xl overflow-hidden border border-line max-h-36 bg-paper flex items-center justify-center">
                     <img
                       src={previewUrl}
                       alt="Uploaded roof plan preview"
@@ -860,14 +916,14 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                   </div>
                 )}
                 {scanResult && (
-                  <div className="p-3 rounded-xl bg-[#070b14] border border-emerald-500/40 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-emerald-300 font-mono tabular-nums">
+                  <div className="p-3 rounded-xl bg-paper border border-success/30 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-success font-mono tabular-nums">
                       <span>
-                        {scanResult.points.length} Corners · {scanResult.recommendedPitchDeg}° Pitch
+                        {scanResult.points.length} Corners · {scanResult.recommendedPitchDeg} ° Pitch
                       </span>
-                      <span className="capitalize font-sans text-slate-300">{scanResult.roofStyle}</span>
+                      <span className="capitalize font-sans text-ink-2">{scanResult.roofStyle}</span>
                     </div>
-                    <p className="text-xs text-slate-300">{scanResult.summary}</p>
+                    <p className="text-xs text-ink-2">{scanResult.summary}</p>
                     <button
                       type="button"
                       onClick={() => {
@@ -878,7 +934,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                         );
                         onClose();
                       }}
-                      className="w-full min-h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-11 md:min-h-0 w-full min-h-10 rounded-xl bg-success hover:bg-success text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Compass className="w-4 h-4" />
                       <span>Apply Scanned Footprint</span>

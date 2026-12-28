@@ -613,7 +613,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
         emitAerialEvent(
           'aerial_auto_seeded',
-          `Auto-seeded ${passResult.finalTypology} (${passResult.finalPitchDeg}°) at High confidence`,
+          `Auto-seeded ${passResult.finalTypology} (${passResult.finalPitchDeg} °) at High confidence`,
           {
             confidence_tier: passResult.assessment.tier,
             confidence_score: passResult.assessment.score,
@@ -631,7 +631,7 @@ export const LinzAerialModal: React.FC<Props> = ({
         );
         emitAerialEvent(
           'aerial_typology_chosen',
-          `Auto typology: ${passResult.finalTypology} @ ${passResult.finalPitchDeg}°`,
+          `Auto typology: ${passResult.finalTypology} @ ${passResult.finalPitchDeg} °`,
           {
             typology: passResult.finalTypology,
             typology_auto: passResult.finalTypology,
@@ -1491,7 +1491,7 @@ export const LinzAerialModal: React.FC<Props> = ({
 
     emitAerialEvent(
       'aerial_typology_chosen',
-      eventTitle || `Changed typology to ${nextTypology} (${resolvedPitch}°)`,
+      eventTitle || `Changed typology to ${nextTypology} (${resolvedPitch} °)`,
       {
         typology: nextTypology,
         typology_auto: autoTyp,
@@ -1536,7 +1536,7 @@ export const LinzAerialModal: React.FC<Props> = ({
     setSplitWing(nextSplit);
     hasExplicitStyleOverrideRef.current = true;
     setSeedReady(true);
-    emitAerialEvent('aerial_typology_chosen', `Confirmed typology: ${pickedTypology} @ ${pickedPitch}°`, {
+    emitAerialEvent('aerial_typology_chosen', `Confirmed typology: ${pickedTypology} @ ${pickedPitch} °`, {
       typology: pickedTypology,
       typology_auto: autoTyp,
       typology_changed_from_auto: changedFromAuto,
@@ -2424,7 +2424,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                               fontFamily="ui-monospace, monospace"
                               fontWeight={600}
                             >
-                              #{cand.rank} · {cand.areaM2.toFixed(0)}m²
+                              #{cand.rank} · {cand.areaM2.toFixed(0)} m²
                             </text>
                           </g>
                         </g>
@@ -2833,7 +2833,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         </div>
                       ) : confidenceAssessment.tier === 'high' ? (
                         <div className="text-[11px] text-ink-2">
-                          Auto-seeded: {activeTypologyLabel} · {pitchDeg}°
+                          Auto-seeded: {activeTypologyLabel} · {pitchDeg} °
                           {splitWing ? ' · Split wings' : ''}
                         </div>
                       ) : confidenceAssessment.tier === 'medium' && !seedReady ? (
@@ -2906,7 +2906,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                                     #{cand.rank} · {cand.label}
                                   </span>
                                   <span className="font-mono tabular-nums shrink-0 text-ink-2">
-                                    {cand.areaM2.toFixed(0)} m² · {cand.distanceFromPinM}m
+                                    {cand.areaM2.toFixed(0)} m² · {cand.distanceFromPinM} m
                                   </span>
                                 </button>
                               );
@@ -2944,7 +2944,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                                       : 'bg-ink/40 border-line text-ink-2 hover:text-ink'
                                   }`}
                                 >
-                                  {opt.template.name} ({opt.template.defaultPitchDeg}°)
+                                  {opt.template.name} ({opt.template.defaultPitchDeg} °)
                                 </button>
                               );
                             })}
@@ -2960,7 +2960,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                       >
                         <Play className="w-3.5 h-3.5" />
                         <span>
-                          Build {activeTypologyLabel} ({pitchDeg}°)
+                          Build {activeTypologyLabel} ({pitchDeg} °)
                         </span>
                       </button>
                     </div>
@@ -2980,7 +2980,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-muted">
-                    Pitched ({pitchDeg}°)
+                    Pitched ({pitchDeg} °)
                   </div>
                   <div className="text-sm font-semibold font-mono tabular-nums text-cobalt mt-0.5">
                     {seedReady || canUseTrace
@@ -3047,7 +3047,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                         }
                         className="text-[11px] text-muted hover:text-ink cursor-pointer whitespace-nowrap"
                       >
-                        Expand ({activeSearchRadiusM < 95 ? '95m' : '140m'})
+                        Expand ({activeSearchRadiusM < 95 ? '95 m' : '140 m'})
                       </button>
                     )}
                   </div>
@@ -3275,7 +3275,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                                 applyUserTypologySelection(
                                   opt.template.seedTypology,
                                   opt.template.defaultPitchDeg,
-                                  `Selected pattern ${opt.template.name} (${opt.template.defaultPitchDeg}°)`
+                                  `Selected pattern ${opt.template.name} (${opt.template.defaultPitchDeg} °)`
                                 )
                               }
                               title={opt.reason}
@@ -3285,7 +3285,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                                   : 'bg-paper border-line text-ink-2 hover:text-ink'
                               }`}
                             >
-                              {opt.template.name} ({opt.template.defaultPitchDeg}°)
+                              {opt.template.name} ({opt.template.defaultPitchDeg} °)
                             </button>
                           );
                         })}
@@ -3352,7 +3352,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                             : 'bg-paper border-line text-muted hover:text-ink'
                         }`}
                       >
-                        {preset}°
+                        {preset} °
                       </button>
                     ))}
                     <button
@@ -3469,11 +3469,11 @@ export const LinzAerialModal: React.FC<Props> = ({
                             }}
                             className="px-2 py-0.5 rounded bg-raised hover:bg-raised border border-line text-ink text-[11px] cursor-pointer"
                           >
-                            -0.25m
+                            -0.25 m
                           </button>
                           <span className="w-14 text-center text-[11px] text-ink">
                             {ridgeOffsetM >= 0 ? '+' : ''}
-                            {ridgeOffsetM.toFixed(2)}m
+                            {ridgeOffsetM.toFixed(2)} m
                           </span>
                           <button
                             type="button"
@@ -3483,7 +3483,7 @@ export const LinzAerialModal: React.FC<Props> = ({
                             }}
                             className="px-2 py-0.5 rounded bg-raised hover:bg-raised border border-line text-ink text-[11px] cursor-pointer"
                           >
-                            +0.25m
+                            +0.25 m
                           </button>
                         </div>
                       </div>

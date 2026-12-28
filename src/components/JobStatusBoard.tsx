@@ -582,8 +582,8 @@ export const JobStatusBoard: React.FC<Props> = ({
                                 {signal.areaM2 > 0 || signal.pitchDeg > 0 ? (
                                   <span className="mt-0.5 block font-mono text-xs tabular-nums text-muted">
                                     {[
-                                      signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
-                                      signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null
+                                      signal.areaM2 > 0 ? `${signal.areaM2} m²` : null,
+                                      signal.pitchDeg > 0 ? `${signal.pitchDeg} °` : null
                                     ]
                                       .filter(Boolean)
                                       .join(' · ')}
@@ -862,13 +862,13 @@ export const JobStatusBoard: React.FC<Props> = ({
                             title={signal.address || signal.title}
                             code={signal.projectNumber}
                             subtitle={signal.clientName}
-                            metricRight={signal.areaM2 > 0 ? `${signal.areaM2}m²` : undefined}
+                            metricRight={signal.areaM2 > 0 ? `${signal.areaM2} m²` : undefined}
                             severity={signal.severity}
                             severityLabel={signal.severityLabel}
                             metaText={
                               signal.conflictMessages[0] ||
                               [
-                                signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null,
+                                signal.pitchDeg > 0 ? `${signal.pitchDeg} °` : null,
                                 signal.profile || null
                               ]
                                 .filter(Boolean)

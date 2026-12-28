@@ -1584,7 +1584,7 @@ export default function App() {
           colorName: opts.colorName,
           roofAreaM2: effectiveEnvelope.areaM2,
           markupPercent: opts.markupPercent,
-          notes: `ApexMap Studio ${effectiveEnvelope.kind === 'measured' ? 'Measured' : 'Estimated'} Rev ${effectiveEnvelope.revision} (${effectiveEnvelope.areaM2}m² · ${effectiveEnvelope.totalSheets} sheets)`
+          notes: `ApexMap Studio ${effectiveEnvelope.kind === 'measured' ? 'Measured' : 'Estimated'} Rev ${effectiveEnvelope.revision} (${effectiveEnvelope.areaM2} m² · ${effectiveEnvelope.totalSheets} sheets)`
         }
       );
 

@@ -232,7 +232,7 @@ export function computeDynamicScaleBar(pixelsPerMetre: number): ScaleBarSpec {
   return {
     worldLengthM: best,
     halfLabel: Number.isInteger(half) ? `${half}` : `${half.toFixed(1)}`,
-    fullLabel: `${best}m`,
+    fullLabel: `${best} m`,
     pixelWidth
   };
 }

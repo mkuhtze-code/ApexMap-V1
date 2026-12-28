@@ -978,3 +978,152 @@ test('Measure surfaces: light chrome, plain guidance, wall list and 3D at every 
   await aerialClose.click();
   await settlePage(page);
 });
+
+/** Hide transient audit badges so screenshots are the same on slow and fast machines. */
+async function hideTransientBadges(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const hits: Node[] = [];
+    while (walker.nextNode()) {
+      if (/auditing engine/i.test(walker.currentNode.textContent || '')) hits.push(walker.currentNode);
+    }
+    for (const node of hits) {
+      const badge = node.parentElement?.closest('[class*="rounded-full"], [class*="rounded-md"]') as HTMLElement | null;
+      if (badge) badge.style.visibility = 'hidden';
+    }
+  });
+}
+
+/** Assert every visible phone control in the current surface is at least 44px on both axes. */
+async function expectPhoneTargets(page: Page, label: string, rootSelector?: string): Promise<void> {
+  const small = await page.evaluate((selector) => {
+    const root = selector ? document.querySelector(selector) : document.body;
+    if (!root) return [{ text: `Missing root ${selector}`, w: 0, h: 0 }];
+    const els = Array.from(
+      root.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"]')
+    ) as HTMLElement[];
+    const out: { tag: string; text: string; w: number; h: number }[] = [];
+    for (const el of els) {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+      if (r.width === 0 || r.height === 0) continue;
+      if (el.closest('[aria-hidden="true"]') || (el as HTMLButtonElement).disabled) continue;
+      if (el.getAttribute('type') === 'hidden') continue;
+      if (Math.min(r.width, r.height) < 43.5) {
+        out.push({
+          tag: el.tagName.toLowerCase(),
+          text: (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 40),
+          w: Math.round(r.width),
+          h: Math.round(r.height)
+        });
+      }
+    }
+    return out;
+  }, rootSelector ?? null);
+  expect(small, `${label}: phone controls under 44px: ${JSON.stringify(small)}`).toEqual([]);
+}
+
+test('Flashing surfaces: light chrome, plain rules, AI modal and phone tap targets', async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
+  const phone = isPhone(testInfo.project.name);
+  await seedLocalFixture(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Flashings');
+  await page.waitForTimeout(1400);
+
+  // Flashing designer.
+  await expect(page.locator('[data-testid="flashing-designer-purpose"]').first()).toContainText(/Flashing designer/i);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-designer.png');
+  if (phone) await expectPhoneTargets(page, 'flashing designer', '[data-testid="flashing-surface"]');
+
+  // Advanced draw mode stays light around the canvas.
+  await page.getByRole('button', { name: /Advanced Draw/i }).first().click();
+  await page.waitForTimeout(700);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-designer-advanced.png');
+  if (phone) await expectPhoneTargets(page, 'flashing designer advanced', '[data-testid="flashing-surface"]');
+  await page.getByRole('button', { name: /Done to Field/i }).first().evaluate((el) => (el as HTMLButtonElement).click());
+  await page.waitForTimeout(600);
+
+  // Flashing assignment screen.
+  await page.getByRole('button', { name: 'Assign', exact: true }).first().click();
+  await page.waitForTimeout(800);
+  await expect(page.locator('[data-testid="flashing-assign-purpose"]')).toContainText(/Flashing assignment/i);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-assign.png');
+  if (phone) await expectPhoneTargets(page, 'flashing assignment', '[data-testid="flashing-surface"]');
+
+  // Flashing workshop: profile library and production orders.
+  await page.getByRole('button', { name: 'Workshop', exact: true }).first().click();
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-testid="flashing-workshop-purpose"]').first()).toContainText(/Production orders|Profile library|Flashing/i);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-workshop-library.png');
+  if (phone) await expectPhoneTargets(page, 'flashing workshop library', '[data-testid="flashing-surface"]');
+  await page.getByRole('button', { name: /Production Orders/i }).first().click();
+  await page.waitForTimeout(800);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-workshop-orders.png');
+  if (phone) await expectPhoneTargets(page, 'flashing workshop orders', '[data-testid="flashing-surface"]');
+
+  // Flashing rules: opened from Measure tools; one sheet, rules rows with applies/produces.
+  await selectJobTool(page, 'Measure');
+  await page.waitForTimeout(1400);
+  const measureNav = page.locator('nav[aria-label="Measure views"]');
+  if (phone) {
+    await measureNav.getByRole('button', { name: /^Tools$/ }).first().click();
+  } else {
+    await page.locator('header').getByRole('button', { name: /^Tools/ }).first().click();
+  }
+  await settlePage(page);
+  const rulesTrigger = page.getByRole('button', { name: /^(Edit Rules|Flashing rules \(Admin\)|Flashing rules)$/ }).first();
+  await rulesTrigger.evaluate((el) => (el as HTMLButtonElement).click());
+  const rulesDialog = page.locator('[role="dialog"]:visible').first();
+  await expect(rulesDialog).toBeVisible();
+  await expect(rulesDialog.getByText('Flashing rules', { exact: true }).first()).toBeVisible();
+  await expect(rulesDialog.getByText(/What this does/i).first()).toBeVisible();
+  await expect(rulesDialog.getByText(/Applies to:/).first()).toBeVisible();
+  await expect(rulesDialog.getByText(/Produces:/).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-rules.png');
+  if (phone) await expectPhoneTargets(page, 'flashing rules', '[role="dialog"]');
+
+  // Turning a rule off shows the shared warning in the same row/sheet; no second sheet opens.
+  const onToggle = rulesDialog.getByRole('button', { name: 'On', exact: true }).first();
+  await onToggle.evaluate((el) => (el as HTMLButtonElement).click());
+  await expect(rulesDialog.getByText(/This rule is off/i).first()).toBeVisible();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('flash-rules-off.png');
+  if (phone) await expectPhoneTargets(page, 'flashing rules off', '[role="dialog"]');
+  await rulesDialog.getByRole('button', { name: /Close/i }).first().evaluate((el) => (el as HTMLButtonElement).click());
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
+  // AI Copilot modal: opened from the Inspector; light, one input, plain guidance.
+  let aiTrigger = page.locator('button:visible').filter({ hasText: /AI Copilot/i }).first();
+  if ((await aiTrigger.count()) === 0 && phone) {
+    const inspect = page.getByRole('button', { name: /Inspect Selection/ }).first();
+    if (await inspect.count()) {
+      await inspect.evaluate((el) => (el as HTMLButtonElement).click());
+      await page.waitForTimeout(900);
+    }
+    aiTrigger = page.getByRole('button', { name: /AI Copilot/i }).filter({ visible: true }).first();
+  } else if ((await aiTrigger.count()) === 0) {
+    const tools = page.locator('button:visible').filter({ hasText: /^Tools$/ }).first();
+    await tools.evaluate((el) => (el as HTMLButtonElement).click());
+    await page.waitForTimeout(700);
+    aiTrigger = page.locator('button:visible').filter({ hasText: /AI Copilot/i }).first();
+  }
+  await aiTrigger.evaluate((el) => (el as HTMLButtonElement).click());
+  const aiDialog = page.locator('[role="dialog"]:visible').first();
+  await expect(aiDialog).toBeVisible();
+  await expect(aiDialog.getByText(/ApexMap™ AI Engineering Copilot/i).first()).toBeVisible();
+  await expect(aiDialog.getByText(/What it does/i).first()).toBeVisible();
+  await expect(aiDialog.locator('textarea').first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('ai-copilot.png');
+  if (phone) await expectPhoneTargets(page, 'AI Copilot modal', '[role="dialog"]');
+  await aiDialog.getByRole('button', { name: /Close/i }).first().evaluate((el) => (el as HTMLButtonElement).click());
+});

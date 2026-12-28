@@ -453,7 +453,7 @@ export const ClientPortal: React.FC<Props> = ({
     <tr><th>Profile</th><td>${compliance.spec.displayName} (${compliance.spec.effectiveCoverDisplay} cover)</td></tr>
     <tr><th>Material &amp; Colour</th><td>${project.material} — ${project.colorName} (${compliance.selectedGaugeMm} BMT)</td></tr>
     <tr><th>Wind &amp; Exposure Zone</th><td>${project.windZone} Wind Zone · ${project.exposureZone}</td></tr>
-    <tr><th>Roof Area &amp; Pitch</th><td>${modelMetrics.areaM2} m² · ${modelMetrics.pitchDeg}°</td></tr>
+    <tr><th>Roof Area &amp; Pitch</th><td>${modelMetrics.areaM2} m² · ${modelMetrics.pitchDeg} °</td></tr>
   </table>
 
   <h2>2. Licensed Building Practitioner &amp; Code Compliance</h2>

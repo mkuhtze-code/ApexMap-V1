@@ -75,7 +75,7 @@ function resolveDriver(driver: KitDriver, facts: RoofFacts, kit: SystemKit): Dri
     case 'trayLm': {
       const pan = facts.panWidthMm ?? kit.panWidthMm;
       const qty = facts.roofAreaM2 * (1000 / pan);
-      return { qty, formula: `area ${facts.roofAreaM2} m² ÷ ${pan}mm pan → ${round2(qty)} lm` };
+      return { qty, formula: `area ${facts.roofAreaM2} m² ÷ ${pan} mm pan → ${round2(qty)} lm` };
     }
 
     case 'ridgeLm':
@@ -268,7 +268,7 @@ export function resolveSystemKit(
       ruleId: 'KIT-PITCH',
       severity: 'stop',
       message:
-        `Pitch ${facts.pitchDeg}° is below the ${kit.name} minimum of ${kit.minPitchDeg}°. ` +
+        `Pitch ${facts.pitchDeg} ° is below the ${kit.name} minimum of ${kit.minPitchDeg} °. ` +
         'Change the roof system or increase the pitch before this quote goes out.',
     });
   }
@@ -278,8 +278,8 @@ export function resolveSystemKit(
       ruleId: 'KIT-PAN',
       severity: 'check',
       message:
-        `Roof facts say ${facts.panWidthMm}mm pan, but this kit is priced at ` +
-        `${kit.panWidthMm}mm. Add a priced variant for the other pan width.`,
+        `Roof facts say ${facts.panWidthMm} mm pan, but this kit is priced at ` +
+        `${kit.panWidthMm} mm. Add a priced variant for the other pan width.`,
     });
   }
 
@@ -362,7 +362,7 @@ export function resolveSystemKit(
       if (line.multipliers.includes('pitch')) {
         rateNZD *= labour.pitchFactor;
         unitCostNZD *= labour.pitchFactor;
-        labourParts.push(`pitch ${facts.pitchDeg}° × ${labour.pitchFactor}`);
+        labourParts.push(`pitch ${facts.pitchDeg} ° × ${labour.pitchFactor}`);
       }
       if (line.multipliers.includes('access')) {
         rateNZD *= labour.accessFactor;

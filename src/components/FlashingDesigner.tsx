@@ -76,6 +76,7 @@ import { useDeviceDetection } from '../hooks/useDeviceDetection';
 import { FlashingThreeViewer } from './flashing/FlashingThreeViewer';
 import { FieldLegListPanel } from './flashing/FieldLegListPanel';
 import { ProfileCanvas2D, SnapAngleMode } from './flashing/ProfileCanvas2D';
+import { Button } from '../ui/primitives';
 
 interface Props {
   project: Project;
@@ -115,9 +116,9 @@ const SEGMENT_KINDS: {
   defaultMm: number;
 }[] = [
   { value: 'leg', label: 'Standard Leg', shortLabel: 'Leg', defaultMm: 100 },
-  { value: 'crush_fold', label: 'Crush Fold (0°)', shortLabel: 'Crush 0°', defaultMm: 14 },
-  { value: 'closed_hem', label: 'Closed Hem (0°)', shortLabel: 'Closed Hem', defaultMm: 14 },
-  { value: 'open_hem', label: 'Open Hem (5°)', shortLabel: 'Open Hem', defaultMm: 15 },
+  { value: 'crush_fold', label: 'Crush Fold (0 °)', shortLabel: 'Crush 0°', defaultMm: 14 },
+  { value: 'closed_hem', label: 'Closed Hem (0 °)', shortLabel: 'Closed Hem', defaultMm: 14 },
+  { value: 'open_hem', label: 'Open Hem (5 °)', shortLabel: 'Open Hem', defaultMm: 15 },
   { value: 'drip', label: 'Drip Edge / Kick', shortLabel: 'Drip', defaultMm: 18 },
   { value: 'return', label: 'Return Upstand', shortLabel: 'Return', defaultMm: 15 },
   { value: 'safety_fold', label: 'Safety Edge', shortLabel: 'Safety', defaultMm: 15 }
@@ -129,11 +130,11 @@ function formatSegmentKindShort(kind?: FlashingSegment['kind']): string {
 }
 
 const END_TREATMENT_OPTIONS: { type: FlashingEndTreatmentType; label: string; defaultTurnMm?: number }[] = [
-  { type: 'square', label: 'Square Cut (0mm)' },
-  { type: 'mitre_left_45', label: '45° Left Mitre' },
-  { type: 'mitre_right_45', label: '45° Right Mitre' },
-  { type: 'stop_end', label: '25mm Folded Stop-End', defaultTurnMm: 25 },
-  { type: 'kick_out', label: '20mm Kick-Out Apron', defaultTurnMm: 20 }
+  { type: 'square', label: 'Square Cut (0 mm)' },
+  { type: 'mitre_left_45', label: '45 ° Left Mitre' },
+  { type: 'mitre_right_45', label: '45 ° Right Mitre' },
+  { type: 'stop_end', label: '25 mm Folded Stop-End', defaultTurnMm: 25 },
+  { type: 'kick_out', label: '20 mm Kick-Out Apron', defaultTurnMm: 20 }
 ];
 
 const COLORSTEEL_SWATCH_OPTIONS = [
@@ -858,7 +859,7 @@ export const FlashingDesigner: React.FC<Props> = ({
       return;
     }
 
-    const runSummary = `${pieceCount} pcs × ${pieceLengthLm}m`;
+    const runSummary = `${pieceCount} pcs × ${pieceLengthLm} m`;
     const notesText = `${colorName} · Paint ${saved.paintSide}${saved.taper?.enabled ? ' · Tapered' : ''} (${runSummary})`;
 
     if (onAddOrderLine) {
@@ -1744,7 +1745,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                     Unfolded Flat Pattern · Workshop Slit &amp; Backgauge Sheet
                   </div>
                   <h3 className="text-sm sm:text-base font-bold text-ink mt-0.5">
-                    {profileName || 'Custom Architectural Profile'} · {activeMaterialSpec.name} ({activeMaterialSpec.thicknessMm}mm)
+                    {profileName || 'Custom Architectural Profile'} · {activeMaterialSpec.name} ({activeMaterialSpec.thicknessMm} mm)
                   </h3>
                   <div className="text-[11px] font-mono text-ink-2 mt-1 tabular-nums">
                     Run: {pieceCount} pcs × {pieceLengthLm.toFixed(2)} m ({Math.round(pieceLengthLm * 1000)} mm stick) ={' '}
@@ -1756,7 +1757,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 <div className="text-right font-mono text-xs tabular-nums space-y-0.5">
                   <div className="text-success font-bold">
                     {unfoldedBlank.isTapered
-                      ? `Tapered Blank: ${unfoldedBlank.startBlankWidthMm}mm → ${unfoldedBlank.endBlankWidthMm}mm (Max ${unfoldedBlank.totalBlankWidthMm}mm)`
+                      ? `Tapered Blank: ${unfoldedBlank.startBlankWidthMm} mm → ${unfoldedBlank.endBlankWidthMm} mm (Max ${unfoldedBlank.totalBlankWidthMm} mm)`
                       : `Developed Blank: ${unfoldedBlank.totalBlankWidthMm} mm`}
                   </div>
                   <div className="text-[11px] text-muted">
@@ -1804,7 +1805,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                     fontSize="8.5"
                     fontFamily="ui-monospace, monospace"
                   >
-                    Run {Math.round(pieceLengthLm * 1000)}mm × {pieceCount} · Slit {unfoldedBlank.recommendedSlitWidthMm}mm
+                    Run {Math.round(pieceLengthLm * 1000)} mm × {pieceCount} · Slit {unfoldedBlank.recommendedSlitWidthMm} mm
                   </text>
 
                   {/* Active Blank Sheet with leg span polygons */}
@@ -1843,7 +1844,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         >
                           {isSpanTapered
                             ? `${span.flatWidthMm}→${span.endFlatWidthMm}`
-                            : `${span.flatWidthMm}mm`}
+                            : `${span.flatWidthMm} mm`}
                         </text>
                       </g>
                     );
@@ -1896,7 +1897,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         fontWeight="bold"
                         fontFamily="ui-monospace, monospace"
                       >
-                        F{b.recommendedFoldOrder} {b.bendDirection} {b.bendAngleDeg}°
+                        F{b.recommendedFoldOrder} {b.bendDirection} {b.bendAngleDeg} °
                       </text>
                       <text
                         x={b.endXMm}
@@ -1906,7 +1907,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         fontSize="8"
                         fontFamily="ui-monospace, monospace"
                       >
-                        {b.xMm !== b.endXMm ? `${b.xMm}→${b.endXMm}mm` : `${b.xMm}mm`}
+                        {b.xMm !== b.endXMm ? `${b.xMm}→${b.endXMm} mm` : `${b.xMm} mm`}
                       </text>
                     </g>
                   ))}
@@ -1939,7 +1940,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                     fontFamily="ui-monospace, monospace"
                   >
                     {unfoldedBlank.isTapered
-                      ? `TAPERED BLANK: ${unfoldedBlank.startBlankWidthMm}mm → ${unfoldedBlank.endBlankWidthMm}mm (SLIT ${unfoldedBlank.recommendedSlitWidthMm}mm)`
+                      ? `TAPERED BLANK: ${unfoldedBlank.startBlankWidthMm} mm → ${unfoldedBlank.endBlankWidthMm} mm (SLIT ${unfoldedBlank.recommendedSlitWidthMm} mm)`
                       : `TOTAL BLANK WIDTH = ${unfoldedBlank.totalBlankWidthMm} mm (NOM ${unfoldedBlank.nominalSumMm} mm)`}
                   </text>
                 </svg>
@@ -1973,15 +1974,15 @@ export const FlashingDesigner: React.FC<Props> = ({
                                 : 'bg-warning-tint text-warning'
                             }`}
                           >
-                            {st.bendDirection} {st.bendAngleDeg}°
+                            {st.bendDirection} {st.bendAngleDeg} °
                           </span>
                         </div>
                         <div className="text-muted text-xs">
                           Stop:{' '}
                           {st.endStopPositionMm !== undefined && st.endStopPositionMm !== st.stopPositionMm
-                            ? `${st.stopPositionMm}/${st.endStopPositionMm}mm`
-                            : `${st.stopPositionMm}mm`}{' '}
-                          · BD -{st.bendDeductionMm}mm
+                            ? `${st.stopPositionMm}/${st.endStopPositionMm} mm`
+                            : `${st.stopPositionMm} mm`}{' '}
+                          · BD -{st.bendDeductionMm} mm
                         </div>
                       </div>
                     ))}
@@ -2117,8 +2118,8 @@ export const FlashingDesigner: React.FC<Props> = ({
     <div
       className={
         embedded
-          ? 'flex-1 min-h-0 w-full h-full bg-paper text-ink flex flex-col select-none font-sans overflow-hidden rounded-xl border border-line'
-          : 'fixed inset-0 z-[90] bg-ink/40 text-ink flex flex-col select-none font-sans overflow-hidden'
+          ? 'relative flex-1 min-h-0 w-full h-full bg-paper text-ink flex flex-col select-none font-sans overflow-hidden rounded-xl border border-line'
+          : 'relative fixed inset-0 z-[90] bg-paper text-ink flex flex-col select-none font-sans overflow-hidden'
       }
     >
       {/* STREAMLINED FIELD-FIRST HEADER */}
@@ -2164,7 +2165,7 @@ export const FlashingDesigner: React.FC<Props> = ({
               setMode('field');
               setViewMode('profile');
             }}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               mode === 'field' && viewMode === 'profile'
                 ? 'bg-white text-ink font-bold shadow-none'
                 : 'text-muted hover:text-ink'
@@ -2177,7 +2178,7 @@ export const FlashingDesigner: React.FC<Props> = ({
               setMode('field');
               setViewMode('3d');
             }}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === '3d'
                 ? 'bg-cobalt text-white font-bold shadow-none'
                 : 'text-muted hover:text-ink'
@@ -2190,7 +2191,7 @@ export const FlashingDesigner: React.FC<Props> = ({
               setMode('field');
               setViewMode('blank');
             }}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === 'blank'
                 ? 'bg-cobalt text-white font-bold shadow-none'
                 : 'text-muted hover:text-ink'
@@ -2211,7 +2212,7 @@ export const FlashingDesigner: React.FC<Props> = ({
               setViewMode('profile');
               setMode('draw');
             }}
-            className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
               viewMode === 'profile' && mode === 'draw'
                 ? 'bg-cobalt text-white font-bold shadow-none'
                 : 'text-muted hover:text-ink'
@@ -2224,34 +2225,38 @@ export const FlashingDesigner: React.FC<Props> = ({
         {/* Right tools */}
         <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
           {assignmentContext && onAssignProfile && (
-            <button
+            <Button
+              variant="primary"
+              size="sm"
               onClick={handleCommitAndAssign}
               disabled={points.length < 2 && workingSegments.length === 0}
-              className="min-h-11 md:min-h-9 flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-none bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white whitespace-nowrap"
               title={`Save & assign to ${assignmentContext.lineLabel}`}
             >
               <Check className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate max-w-[110px] sm:max-w-[170px]">
                 Assign {isMobile ? '' : `to ${assignmentContext.lineLabel}`}
               </span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setShowPresetsModal(true)}
-            className="min-h-11 md:min-h-9 flex items-center gap-1 px-2.5 py-1.5 bg-surface hover:bg-raised border border-line text-cobalt text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             title="Browse all E2/AS1 Presets"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Presets</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setShowSavedSheet(true)}
-            className="min-h-11 md:min-h-9 px-2.5 py-1.5 bg-raised hover:bg-sunken text-ink text-xs font-semibold rounded-lg transition-colors cursor-pointer tabular-nums whitespace-nowrap"
+            className="tabular-nums"
           >
             {profiles.length} Saved
-          </button>
+          </Button>
 
           <button
             onClick={() => setShowInspector(!showInspector)}
@@ -2269,6 +2274,13 @@ export const FlashingDesigner: React.FC<Props> = ({
         </div>
       </header>
 
+      <p
+        data-testid="flashing-designer-purpose"
+        className="shrink-0 border-b border-line bg-surface px-3 py-2 text-xs lg:text-[11px] leading-snug text-ink-2"
+      >
+        <span className="font-semibold text-ink">Flashing designer.</span> Draw or edit the profile, check the legs and developed blank, then save it to the job.{' '}
+        <span className="text-ink-2">Next: pick a preset or edit the legs, then Save.</span>
+      </p>
       {/* TOAST NOTICE */}
       {notice && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-surface border border-line-strong text-ink text-xs font-semibold px-4 py-2 rounded-xl shadow-none flex items-center gap-2">
@@ -2322,11 +2334,11 @@ export const FlashingDesigner: React.FC<Props> = ({
                   {selectedSegIndex !== null && workingSegments[selectedSegIndex] && (
                     <span className="font-mono text-xs font-bold text-cobalt truncate tabular-nums">
                       · L{selectedSegIndex + 1}:{' '}
-                      {Math.round(getSegmentStartWidthMm(workingSegments[selectedSegIndex]))}mm
+                      {Math.round(getSegmentStartWidthMm(workingSegments[selectedSegIndex]))} mm
                     </span>
                   )}
                   <span className="font-mono text-[11px] text-success font-bold tabular-nums">
-                    · {developedBlankWidth}mm blank
+                    · {developedBlankWidth} mm blank
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2559,7 +2571,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                     key={t.id}
                     type="button"
                     onClick={() => setInspectorTab(t.id)}
-                    className={`py-1 rounded-md cursor-pointer transition-colors ${
+                    className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1 rounded-md cursor-pointer transition-colors ${
                       inspectorTab === t.id
                         ? 'bg-raised text-ink font-bold'
                         : 'text-muted hover:text-ink'
@@ -2584,21 +2596,21 @@ export const FlashingDesigner: React.FC<Props> = ({
                         type="button"
                         onClick={handleUndo}
                         disabled={undoPointsStack.length === 0}
-                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken disabled:opacity-40 text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken disabled:opacity-40 text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" /> Undo
                       </button>
                       <button
                         type="button"
                         onClick={flipProfile}
-                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <FlipHorizontal className="w-3.5 h-3.5" /> Mirror
                       </button>
                       <button
                         type="button"
                         onClick={reverseProfileDirection}
-                        className="py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 px-2 rounded-lg bg-raised hover:bg-sunken text-ink text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" /> Reverse
                       </button>
@@ -2612,15 +2624,15 @@ export const FlashingDesigner: React.FC<Props> = ({
                           onChange={(e) => setSnapToGrid(e.target.checked)}
                           className="accent-cobalt w-3.5 h-3.5"
                         />
-                        <span>Snap Grid ({Math.round(gridStep)}mm)</span>
+                        <span>Snap Grid ({Math.round(gridStep)} mm)</span>
                       </label>
                       <select
                         value={snapAngleMode}
                         onChange={(e) => setSnapAngleMode(e.target.value as SnapAngleMode)}
-                        className="bg-paper border border-line rounded px-2 py-1 text-[11px] text-ink outline-none"
+                        className="min-h-11 md:min-h-0 bg-paper border border-line rounded px-2 py-1 text-[11px] text-ink outline-none"
                       >
                         <option value="free">Free Angle</option>
-                        <option value="angle45">45° Snap</option>
+                        <option value="angle45">45 ° Snap</option>
                         <option value="ortho90">Ortho 90°</option>
                       </select>
                     </div>
@@ -2641,7 +2653,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={handleFitSelected}
-                          className="text-[11px] font-semibold text-cobalt hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
+                          className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-[11px] font-semibold text-cobalt hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
                         >
                           Focus <ArrowRight className="w-3 h-3" />
                         </button>
@@ -2651,7 +2663,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={handleSplitSelectedEdge}
-                          className="py-1.5 px-2 bg-raised hover:bg-sunken text-ink rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 px-2 bg-raised hover:bg-sunken text-ink rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Scissors className="w-3 h-3 text-cobalt" />
                           Split Leg
@@ -2659,7 +2671,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => deleteEdgeAt(selectedSegIndex)}
-                          className="py-1.5 px-2 bg-raised hover:bg-danger-tint text-danger rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                          className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 px-2 bg-raised hover:bg-danger-tint text-danger rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                           Delete Leg
@@ -2685,14 +2697,14 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <span>Developed Blank:</span>
                         <strong className="text-success">
                           {engineeringSummary.isTapered
-                            ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm}mm`
+                            ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm} mm`
                             : `${engineeringSummary.developedBlankWidthMm} mm`}
                         </strong>
                       </div>
                       <div className="flex justify-between text-ink-2">
                         <span>Girth Tier / Slit:</span>
                         <strong className="text-cobalt">
-                          {engineeringSummary.girthTier} ({engineeringSummary.recommendedSlitWidthMm}mm)
+                          {engineeringSummary.girthTier} ({engineeringSummary.recommendedSlitWidthMm} mm)
                         </strong>
                       </div>
                     </div>
@@ -2726,7 +2738,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                               endTreatments: { left: nextLeft, right: rightEnd }
                             });
                           }}
-                          className="w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
+                          className="min-h-11 md:min-h-0 w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
                         >
                           {END_TREATMENT_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
@@ -2754,7 +2766,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                               endTreatments: { left: leftEnd, right: nextRight }
                             });
                           }}
-                          className="w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
+                          className="min-h-11 md:min-h-0 w-full bg-paper border border-line rounded-lg px-2.5 py-1.5 text-xs text-ink font-semibold outline-none"
                         >
                           {END_TREATMENT_OPTIONS.map((opt) => (
                             <option key={opt.type} value={opt.type}>
@@ -2781,7 +2793,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                             linkedProjectId: project.id
                           });
                         }}
-                        className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           libraryScope === 'job'
                             ? 'bg-cobalt text-white'
                             : 'bg-raised text-ink-2'
@@ -2795,7 +2807,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                           setLibraryScope('company');
                           updateSelectedSpecMetadata({ libraryScope: 'company' });
                         }}
-                        className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                           libraryScope === 'company'
                             ? 'bg-cobalt text-white'
                             : 'bg-raised text-ink-2'
@@ -2816,7 +2828,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         <div className="p-2.5 rounded-xl bg-success-tint border border-success/30 text-success flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                           <span className="text-[11px] font-semibold">
-                            Passes NZ brake press limits ({activeMaterialSpec.thicknessMm}mm gauge).
+                            Passes NZ brake press limits ({activeMaterialSpec.thicknessMm} mm gauge).
                           </span>
                         </div>
                       ) : (
@@ -2847,7 +2859,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                         Bend Sequence ({engineeringSummary?.bendSteps.length || 0} folds)
                       </span>
                       <span className="text-xs font-mono text-muted tabular-nums">
-                        K={activeMaterialSpec.kFactor} · R={activeMaterialSpec.defaultInsideRadiusMm}mm
+                        K={activeMaterialSpec.kFactor} · R={activeMaterialSpec.defaultInsideRadiusMm} mm
                       </span>
                     </div>
 
@@ -2855,7 +2867,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setBendSortMode('recommended')}
-                        className={`py-1 rounded cursor-pointer transition-colors ${
+                        className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1 rounded cursor-pointer transition-colors ${
                           bendSortMode === 'recommended'
                             ? 'bg-cobalt text-white font-bold'
                             : 'text-muted hover:text-ink'
@@ -2866,7 +2878,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setBendSortMode('draw')}
-                        className={`py-1 rounded cursor-pointer transition-colors ${
+                        className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 py-1 rounded cursor-pointer transition-colors ${
                           bendSortMode === 'draw'
                             ? 'bg-raised text-ink font-bold'
                             : 'text-muted hover:text-ink'
@@ -2907,7 +2919,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                                       : 'bg-warning-tint text-warning'
                                   }`}
                                 >
-                                  {step.bendDirection} {step.bendAngleDeg}°
+                                  {step.bendDirection} {step.bendAngleDeg} °
                                 </span>
                               </div>
                               <div className="flex items-center justify-between text-xs text-muted">
@@ -2915,11 +2927,11 @@ export const FlashingDesigner: React.FC<Props> = ({
                                   Stop:{' '}
                                   {step.endStopPositionMm !== undefined &&
                                   step.endStopPositionMm !== step.stopPositionMm
-                                    ? `${step.stopPositionMm}/${step.endStopPositionMm}mm`
-                                    : `${step.stopPositionMm}mm`}
+                                    ? `${step.stopPositionMm}/${step.endStopPositionMm} mm`
+                                    : `${step.stopPositionMm} mm`}
                                 </span>
                                 <span>
-                                  BD: -{step.bendDeductionMm}mm · {step.faceOrientation}
+                                  BD: -{step.bendDeductionMm} mm · {step.faceOrientation}
                                 </span>
                               </div>
                             </div>
@@ -2938,8 +2950,8 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* NZBC E2/AS1 ARCHITECTURAL PRESETS MODAL */}
       {showPresetsModal && (
-        <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
-          <div className="bg-surface rounded-xl border border-line max-w-2xl w-full max-h-[85vh] overflow-y-auto p-4 space-y-3 shadow-none">
+        <div className="absolute inset-y-0 right-0 z-40 w-full max-w-2xl border-l border-line bg-surface overflow-y-auto p-4">
+          <div className="w-full space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div>
                 <h3 className="text-sm font-bold text-ink flex items-center gap-2">
@@ -2954,7 +2966,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 <select
                   value={presetCategoryFilter}
                   onChange={(e) => setPresetCategoryFilter(e.target.value)}
-                  className="bg-paper border border-line rounded-lg px-2.5 py-1 text-xs font-semibold text-ink outline-none"
+                  className="min-h-11 md:min-h-0 bg-paper border border-line rounded-lg px-2.5 py-1 text-xs font-semibold text-ink outline-none"
                 >
                   <option value="all">All Categories</option>
                   <option value="Apron & Abutment">Apron &amp; Abutment</option>
@@ -2966,7 +2978,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 </select>
                 <button
                   onClick={() => setShowPresetsModal(false)}
-                  className="text-muted hover:text-ink p-1 cursor-pointer"
+                  className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-muted hover:text-ink p-1 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2986,7 +2998,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                   <button
                     key={preset.id}
                     onClick={() => handleLoadPreset(preset)}
-                    className="p-3 rounded-xl bg-raised hover:bg-raised border border-line hover:border-cobalt text-left transition-all space-y-1.5 cursor-pointer group"
+                    className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 p-3 rounded-xl bg-raised hover:bg-raised border border-line hover:border-cobalt text-left transition-all space-y-1.5 cursor-pointer group"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-bold text-ink group-hover:text-cobalt transition-colors">
@@ -3000,7 +3012,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                       {preset.description}
                     </p>
                     <div className="text-xs text-ink-2 font-mono tabular-nums pt-0.5">
-                      Blank {blank}mm · {(preset.segments || []).length} legs · {mat.thicknessMm}mm
+                      Blank {blank} mm · {(preset.segments || []).length} legs · {mat.thicknessMm} mm
                     </div>
                   </button>
                 );
@@ -3012,13 +3024,13 @@ export const FlashingDesigner: React.FC<Props> = ({
 
       {/* SAVED PROFILES SHEET */}
       {showSavedSheet && (
-        <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
-          <div className="bg-surface rounded-xl border border-line max-w-md w-full max-h-[80vh] overflow-y-auto p-4 space-y-3 shadow-none">
+        <div className="absolute inset-y-0 right-0 z-40 w-full max-w-md border-l border-line bg-surface overflow-y-auto p-4">
+          <div className="w-full space-y-3">
             <div className="flex items-center justify-between border-b border-line pb-2">
               <span className="text-sm font-bold text-ink">Saved Project Profiles</span>
               <button
                 onClick={() => setShowSavedSheet(false)}
-                className="text-muted hover:text-ink p-1 cursor-pointer"
+                className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-muted hover:text-ink p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3037,11 +3049,11 @@ export const FlashingDesigner: React.FC<Props> = ({
                         setSelectedId(p.id);
                         setShowSavedSheet(false);
                       }}
-                      className="w-full text-left py-2.5 px-2 hover:bg-raised rounded-lg transition-colors cursor-pointer"
+                      className="min-h-11 min-w-11 md:min-h-0 md:min-w-0 w-full text-left py-2.5 px-2 hover:bg-raised rounded-lg transition-colors cursor-pointer"
                     >
                       <div className="text-xs font-bold text-ink">{p.name}</div>
                       <div className="text-xs text-muted font-mono mt-0.5 tabular-nums">
-                        {p.segments.length} legs · Blank {p.developedBlankWidthMm || p.developedLengthMm || 0}mm ·{' '}
+                        {p.segments.length} legs · Blank {p.developedBlankWidthMm || p.developedLengthMm || 0} mm ·{' '}
                         {p.girthTier || 'Standard'}
                       </div>
                     </button>

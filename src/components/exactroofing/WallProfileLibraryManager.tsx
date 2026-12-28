@@ -714,7 +714,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
               hint={draft.hiddenFixing ? 'Always off for hidden fixing.' : 'Back-lay from a full sheet.'}
             />
             <OnOffButton
-              label="180° turn allowed"
+              label="180 ° turn allowed"
               on={draft.turn180Allowed && !draft.hiddenFixing}
               disabled={draft.hiddenFixing}
               onChange={(on) => updateDraft({ turn180Allowed: on })}

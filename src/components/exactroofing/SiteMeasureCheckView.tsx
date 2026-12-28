@@ -543,7 +543,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                       {formatLengthM(eaveW)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">
-                      {modeledMm}mm
+                      {modeledMm} mm
                     </td>
                     <td
                       className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap"
@@ -581,7 +581,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                               type="button"
                               onClick={() => onUpdatePlaneOrderedSheetLength(p.id, undefined)}
                               className="px-1.5 py-1 rounded bg-raised hover:bg-sunken text-[11px] text-ink-2 font-sans font-bold cursor-pointer"
-                              title={`Reset to ${modeledMm}mm`}
+                              title={`Reset to ${modeledMm} mm`}
                             >
                               Reset
                             </button>
@@ -589,7 +589,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         </div>
                       ) : (
                         <span className={isOverridden ? 'font-bold text-success' : 'font-bold text-cobalt'}>
-                          {effectiveMm}mm
+                          {effectiveMm} mm
                           {isOverridden ? ' *' : ''}
                         </span>
                       )}
@@ -690,7 +690,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                           </span>
                           {grp.hasSiteOverride && (
                             <span className="px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-sans font-bold">
-                              Site Override (was {grp.modeledLengthMm}mm)
+                              Site Override (was {grp.modeledLengthMm} mm)
                             </span>
                           )}
                         </div>
@@ -796,7 +796,7 @@ export const SiteMeasureCheckView: React.FC<Props> = ({
                         <div className="text-success font-semibold">
                           {assigned.profileName}{' '}
                           <span className="text-muted font-mono text-[11px]">
-                            ({assigned.developedBlankWidthMm || 350}mm blank)
+                            ({assigned.developedBlankWidthMm || 350} mm blank)
                           </span>
                         </div>
                       ) : (

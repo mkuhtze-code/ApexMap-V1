@@ -99,7 +99,7 @@ export const ApexMapSectionLayout: React.FC<Props> = ({
         ...updates
       }
     }));
-    setSaveToast(`✓ Updated ${updates.name || 'Section'} (Pitch ${updates.pitchDeg}°, ${updates.layDirection})`);
+    setSaveToast(`✓ Updated ${updates.name || 'Section'} (Pitch ${updates.pitchDeg} °, ${updates.layDirection})`);
     setTimeout(() => setSaveToast(null), 3000);
   };
 
@@ -205,7 +205,7 @@ export const ApexMapSectionLayout: React.FC<Props> = ({
             Tap any section to adjust pitch or lay direction
           </span>
           <span className="font-mono text-[10px] text-slate-500 hidden sm:inline">
-            Cover: {settings.coverWidthM * 1000}mm · Overhang: {settings.eaveOverhangM * 1000}mm
+            Cover: {settings.coverWidthM * 1000} mm · Overhang: {settings.eaveOverhangM * 1000} mm
           </span>
         </div>
 
@@ -285,7 +285,7 @@ export const ApexMapSectionLayout: React.FC<Props> = ({
                     {sec.label}
                   </text>
 
-                  {/* Subtitle (e.g. "Main Run 6.0m", "East Hip", "West Valley") */}
+                  {/* Subtitle (e.g. "Main Run 6.0 m", "East Hip", "West Valley") */}
                   <text
                     x={sec.centerTextX}
                     y={sec.centerTextY + 16}
@@ -323,7 +323,7 @@ export const ApexMapSectionLayout: React.FC<Props> = ({
                         fontWeight="bold"
                         fontFamily="monospace"
                       >
-                        {sec.pitchDeg}° {sec.layDirection}
+                        {sec.pitchDeg} ° {sec.layDirection}
                       </text>
                     </g>
                   )}

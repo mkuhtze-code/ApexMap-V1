@@ -19,11 +19,11 @@ LABOUR MULTIPLIERS
 RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
  * = assumption, listed below
 SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         432.00  lm                   $34.50   $14,904.00
-         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm + 8% waste = 432 lm · TRS-SS38-VIT
+         ↳ trayLm = 400 · area 180 m² ÷ 450 mm pan → 400 lm + 8% waste = 432 lm · TRS-SS38-VIT
 SS38-02* 316 stainless sliding clips (2 per tray lm)       2.00  boxes (500 pcs)     $245.00      $490.00
-         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm × 2 ÷ 500 + 2% waste = 2 boxes (500 pcs) · TRS-CLIP-316S
+         ↳ trayLm = 400 · area 180 m² ÷ 450 mm pan → 400 lm × 2 ÷ 500 + 2% waste = 2 boxes (500 pcs) · TRS-CLIP-316S
 SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
-         ↳ trayLm = 400 · area 180 m² ÷ 450mm pan → 400 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+         ↳ trayLm = 400 · area 180 m² ÷ 450 mm pan → 400 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
 SS38-04* Breather underlay, laps included                  5.00  rolls (50m²)        $295.00    $1,475.00
          ↳ roofAreaM2 = 180 · area 180 m² × 1.15 ÷ 50 = 5 rolls (50m²) · TRS-UND-BRTH
 SS38-06* Class 4 colour-matched washer screws (8 per …     2.00  tubs (1000 pcs)     $135.00      $270.00
@@ -53,9 +53,9 @@ SS38-20  Downpipe dropper outlet nozzle                    4.00  ea             
 SS38-21* Spouting brackets at 500mm centres               84.00  ea                    $8.50      $714.00
          ↳ eaveLm = 42 · Eaves length 42 lm × 2 = 84 ea · RW-BRK-500
 SS38-22  Tray installation labour, LBP and mechanical…   180.00  m2                   $46.20    $8,316.00
-         ↳ roofAreaM2 = 180 · area 180 m² × $44.00 base × pitch 20° × 1.05 × 1 storey × 1 = 180 m2 · LBR-SS38-INST
+         ↳ roofAreaM2 = 180 · area 180 m² × $44.00 base × pitch 20 ° × 1.05 × 1 storey × 1 = 180 m2 · LBR-SS38-INST
 SS38-23  Flashing seaming and penetration labour          78.00  lm                   $23.10    $1,801.80
-         ↳ flashingLm = 78 · flashing total 78 lm × $22.00 base × pitch 20° × 1.05 × 1 storey × 1 = 78 lm · LBR-FL-SEAM
+         ↳ flashingLm = 78 · flashing total 78 lm × $22.00 base × pitch 20 ° × 1.05 × 1 storey × 1 = 78 lm · LBR-FL-SEAM
 SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
          ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
 SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00
@@ -110,11 +110,11 @@ SS38-26  Coil pallet and cradle return                     1.00  trip           
 RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
  * = assumption, listed below
 SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         230.40  lm                   $34.50    $7,948.80
-         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm + 8% waste = 230.4 lm · TRS-SS38-VIT
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450 mm pan → 213.33 lm + 8% waste = 230.4 lm · TRS-SS38-VIT
 SS38-02* 316 stainless sliding clips (2 per tray lm)       1.00  boxes (500 pcs)     $245.00      $245.00
-         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm × 2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-316S
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450 mm pan → 213.33 lm × 2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-316S
 SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
-         ↳ trayLm = 213.33 · area 96 m² ÷ 450mm pan → 213.33 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+         ↳ trayLm = 213.33 · area 96 m² ÷ 450 mm pan → 213.33 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
 SS38-04* Breather underlay, laps included                  3.00  rolls (50m²)        $295.00      $885.00
          ↳ roofAreaM2 = 96 · area 96 m² × 1.15 ÷ 50 = 3 rolls (50m²) · TRS-UND-BRTH
 SS38-06* Class 4 colour-matched washer screws (8 per …     1.00  tubs (1000 pcs)     $135.00      $135.00
@@ -142,9 +142,9 @@ SS38-20  Downpipe dropper outlet nozzle                    2.00  ea             
 SS38-21* Spouting brackets at 500mm centres               24.00  ea                    $8.50      $204.00
          ↳ eaveLm = 12 · Eaves length 12 lm × 2 = 24 ea · RW-BRK-500
 SS38-22  Tray installation labour, LBP and mechanical…    96.00  m2                   $44.00    $4,224.00
-         ↳ roofAreaM2 = 96 · area 96 m² × $44.00 base × pitch 6° × 1 × 1 storey × 1 = 96 m2 · LBR-SS38-INST
+         ↳ roofAreaM2 = 96 · area 96 m² × $44.00 base × pitch 6 ° × 1 × 1 storey × 1 = 96 m2 · LBR-SS38-INST
 SS38-23  Flashing seaming and penetration labour          30.00  lm                   $22.00      $660.00
-         ↳ flashingLm = 30 · flashing total 30 lm × $22.00 base × pitch 6° × 1 × 1 storey × 1 = 30 lm · LBR-FL-SEAM
+         ↳ flashingLm = 30 · flashing total 30 lm × $22.00 base × pitch 6 ° × 1 × 1 storey × 1 = 30 lm · LBR-FL-SEAM
 SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
          ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
 SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00
@@ -199,11 +199,11 @@ SS38-26  Coil pallet and cradle return                     1.00  trip           
 RULE     DESCRIPTION                                        QTY  UNIT                   RATE        TOTAL
  * = assumption, listed below
 SS38-01* Super Seam 38mm tray, 450mm pan, Vitor+         624.00  lm                   $34.50   $21,528.00
-         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm + 8% waste = 624 lm · TRS-SS38-VIT
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450 mm pan → 577.78 lm + 8% waste = 624 lm · TRS-SS38-VIT
 SS38-02* 316 stainless sliding clips (2 per tray lm)       3.00  boxes (500 pcs)     $245.00      $735.00
-         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm × 2 ÷ 500 + 2% waste = 3 boxes (500 pcs) · TRS-CLIP-316S
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450 mm pan → 577.78 lm × 2 ÷ 500 + 2% waste = 3 boxes (500 pcs) · TRS-CLIP-316S
 SS38-03* Fixed restraint clips at ridge and eaves          1.00  boxes (500 pcs)     $185.00      $185.00
-         ↳ trayLm = 577.78 · area 260 m² ÷ 450mm pan → 577.78 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
+         ↳ trayLm = 577.78 · area 260 m² ÷ 450 mm pan → 577.78 lm × 0.2 ÷ 500 + 2% waste = 1 boxes (500 pcs) · TRS-CLIP-FIX
 SS38-04* Breather underlay, laps included                  6.00  rolls (50m²)        $295.00    $1,770.00
          ↳ roofAreaM2 = 260 · area 260 m² × 1.15 ÷ 50 = 6 rolls (50m²) · TRS-UND-BRTH
 SS38-06* Class 4 colour-matched washer screws (8 per …     3.00  tubs (1000 pcs)     $135.00      $405.00
@@ -237,9 +237,9 @@ SS38-20  Downpipe dropper outlet nozzle                    5.00  ea             
 SS38-21* Spouting brackets at 500mm centres               80.00  ea                    $8.50      $680.00
          ↳ eaveLm = 40 · Eaves length 40 lm × 2 = 80 ea · RW-BRK-500
 SS38-22  Tray installation labour, LBP and mechanical…   260.00  m2                   $53.13   $13,813.80
-         ↳ roofAreaM2 = 260 · area 260 m² × $44.00 base × pitch 25° × 1.05 × 2 storey × 1.15 = 260 m2 · LBR-SS38-INST
+         ↳ roofAreaM2 = 260 · area 260 m² × $44.00 base × pitch 25 ° × 1.05 × 2 storey × 1.15 = 260 m2 · LBR-SS38-INST
 SS38-23  Flashing seaming and penetration labour          94.00  lm                   $26.57    $2,497.58
-         ↳ flashingLm = 94 · flashing total 94 lm × $22.00 base × pitch 25° × 1.05 × 2 storey × 1.15 = 94 lm · LBR-FL-SEAM
+         ↳ flashingLm = 94 · flashing total 94 lm × $22.00 base × pitch 25 ° × 1.05 × 2 storey × 1.15 = 94 lm · LBR-FL-SEAM
 SS38-24  PS3, SiteWise and scaffold tag sign-off           1.00  lump sum          $3,850.00    $3,850.00
          ↳ job = 1 · per job = 1 lump sum · LBR-SAFETY-PS3
 SS38-25  HIAB crane delivery, Auckland metro               1.00  trip                $385.00      $385.00

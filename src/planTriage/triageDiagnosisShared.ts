@@ -365,7 +365,7 @@ export function applyDiagnosisMerge(
         ...draft.evidence,
         {
           page: draft.selectedPage ?? 1,
-          text: `Diagnosis pitch: ${diagnosis.pitchDeg}° (${diagnosis.pitchSource ?? 'set context'})`
+          text: `Diagnosis pitch: ${diagnosis.pitchDeg} ° (${diagnosis.pitchSource ?? 'set context'})`
         }
       ]
     : draft.evidence;

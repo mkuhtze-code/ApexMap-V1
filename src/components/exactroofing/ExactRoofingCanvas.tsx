@@ -1257,7 +1257,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
         planeId: hostPlane.id,
         splitPlanDistM,
         lowerPitchDeg: lowerPitch,
-        label: `Apron ${lowerPitch}°`
+        label: `Apron ${lowerPitch} °`
       };
       onAddPitchBreak?.(newPb);
       onSelectPitchBreak?.(newPb.id);
@@ -2582,7 +2582,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     {selectedVertexIdx !== null && selectedCornerAngleDeg !== null ? (
                       <>
                         <span className="font-mono font-bold text-warning tabular-nums">
-                          C{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
+                          C{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)} °
                         </span>
                         <button
                           type="button"
@@ -2904,7 +2904,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               <FileImage className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate max-w-[140px] sm:max-w-[200px] tabular-nums">
                 {planUnderlay.isCalibrated
-                  ? `Plan · ${planUnderlay.calibratedDistanceM?.toFixed(1) || ''}m`
+                  ? `Plan · ${planUnderlay.calibratedDistanceM?.toFixed(1) || ''} m`
                   : 'Set 2-Pt Scale'}
               </span>
             </button>
@@ -2939,7 +2939,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   >
                     <span>{lvl.code}</span>
                     <span className={isAct ? 'text-ink' : 'text-warning'}>
-                      {lvl.eaveHeightM.toFixed(1)}m
+                      {lvl.eaveHeightM.toFixed(1)} m
                     </span>
                   </button>
                 );
@@ -3457,7 +3457,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           {selectedVertexIdx !== null && selectedCornerAngleDeg !== null ? (
             <>
               <span className="font-mono font-bold text-warning tabular-nums">
-                Corner #{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)}°
+                Corner #{selectedVertexIdx + 1} · {selectedCornerAngleDeg.toFixed(1)} °
               </span>
               <button
                 type="button"
@@ -3667,7 +3667,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     fontFamily="monospace"
                     fontWeight="700"
                   >
-                    {xl.coordM}m
+                    {xl.coordM} m
                   </text>
                 ))}
             {/* Subtle Origin Datum Mark (0,0) */}
@@ -4024,7 +4024,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     fontFamily="monospace"
                   >
                     {isInstalled ? '✓' : ''}
-                    {plane.code || 'A'}·{plane.pitchDeg}°
+                    {plane.code || 'A'}·{plane.pitchDeg} °
                   </text>
                   {hasOrderedOverride && (
                     <g transform="translate(0, 18)">
@@ -4048,7 +4048,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         fontWeight="800"
                         fontFamily="monospace"
                       >
-                        {Math.round(plane.orderedSheetLengthM! * 1000)}mm
+                        {Math.round(plane.orderedSheetLengthM! * 1000)} mm
                       </text>
                     </g>
                   )}
@@ -4413,7 +4413,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           <g transform={`translate(${svgCx}, ${svgCy - dPx / 2 - 14})`}>
                             <rect x="-54" y="-9" width="108" height="16" rx="4" fill="#090d16" fillOpacity="0.92" stroke="#38bdf8" strokeWidth="1" />
                             <text x="0" y="2" textAnchor="middle" fill="#bae6fd" fontSize="8" fontWeight="800" fontFamily="monospace">
-                              {`E:${m.distFromEaveM.toFixed(2)}m · A:${m.distFromApexM.toFixed(2)}m`}
+                              {`E:${m.distFromEaveM.toFixed(2)} m · A:${m.distFromApexM.toFixed(2)} m`}
                             </text>
                           </g>
                         </g>
@@ -4604,7 +4604,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <g transform={`translate(0, ${-dPx / 2 - 14}) rotate(${-angleDeg})`}>
                         <rect x="-54" y="-9" width="108" height="16" rx="4" fill="#090d16" fillOpacity="0.92" stroke="#38bdf8" strokeWidth="1" />
                         <text x="0" y="2" textAnchor="middle" fill="#bae6fd" fontSize="8" fontWeight="800" fontFamily="monospace">
-                          {`E:${m.distFromEaveM.toFixed(2)}m · A:${m.distFromApexM.toFixed(2)}m`}
+                          {`E:${m.distFromEaveM.toFixed(2)} m · A:${m.distFromApexM.toFixed(2)} m`}
                         </text>
                       </g>
                     </g>
@@ -4751,7 +4751,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       fontWeight="bold"
                       fontFamily="monospace"
                     >
-                      {lineLenM}m
+                      {lineLenM} m
                     </text>
                   </g>
                 ) : (
@@ -4996,7 +4996,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             fontWeight="800"
                             fontFamily="monospace"
                           >
-                            {edgeLenM}m
+                            {edgeLenM} m
                           </text>
                         </g>
                       </g>
@@ -5071,7 +5071,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       fontWeight="800"
                       fontFamily="monospace"
                     >
-                      Pin {(getPinnedEdgeHeightM(e) ?? 2.7).toFixed(2)}m
+                      Pin {(getPinnedEdgeHeightM(e) ?? 2.7).toFixed(2)} m
                     </text>
                   </g>
                 )}
@@ -5550,7 +5550,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         fontWeight="bold"
                         fontFamily="monospace"
                       >
-                        {selectedCornerAngleDeg.toFixed(1)}°
+                        {selectedCornerAngleDeg.toFixed(1)} °
                       </text>
                     </g>
                   )}
@@ -5610,7 +5610,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   <g key={`draft-dim-${i}`} transform={`translate(${mx}, ${my})`}>
                     <rect x="-22" y="-9" width="44" height="18" rx="9" fill="#0f172a" stroke="#22c55e" strokeWidth="1" />
                     <text x="0" y="3.5" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold" fontFamily="monospace">
-                      {d}m
+                      {d} m
                     </text>
                   </g>
                 );
@@ -5639,7 +5639,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       <g transform={`translate(${lmx}, ${lmy - 14})`}>
                         <rect x="-38" y="-9.5" width="76" height="19" rx="9.5" fill="#0284c7" stroke="#bae6fd" strokeWidth="0.9" />
                         <text x="0" y="3.2" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold" fontFamily="monospace">
-                          {liveDist}m · {angleDisp}°
+                          {liveDist} m · {angleDisp} °
                         </text>
                       </g>
                     );
@@ -5729,7 +5729,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   >
                     <rect x="-32" y="-9.5" width="64" height="19" rx="9.5" fill="#0369a1" stroke="#bae6fd" strokeWidth="1" />
                     <text x="0" y="3.2" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold" fontFamily="monospace">
-                      {typedSegmentPreview.lengthM.toFixed(2)}m ↵
+                      {typedSegmentPreview.lengthM.toFixed(2)} m ↵
                     </text>
                   </g>
                 </>
@@ -5751,7 +5751,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                       >
                         <rect x="-26" y="-9.5" width="52" height="19" rx="9.5" fill="#6b21a8" stroke="#e9d5ff" strokeWidth="0.9" />
                         <text x="0" y="3.2" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold" fontFamily="monospace">
-                          {dist(lineStartPt, mousePos).toFixed(2)}m
+                          {dist(lineStartPt, mousePos).toFixed(2)} m
                         </text>
                       </g>
                     )}
@@ -5786,7 +5786,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
               >
                 <rect x="-34" y="-9.5" width="68" height="19" rx="9.5" fill="#0369a1" stroke="#bae6fd" strokeWidth="1" />
                 <text x="0" y="3.2" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold" fontFamily="monospace">
-                  {typedSegmentPreview.lengthM.toFixed(2)}m ↵
+                  {typedSegmentPreview.lengthM.toFixed(2)} m ↵
                 </text>
               </g>
             </g>
@@ -5922,7 +5922,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
             </div>
             {mousePos && (
               <span className="text-[11px] font-mono text-ink-2 border-l border-line pl-2.5 tabular-nums">
-                X {mousePos.x.toFixed(2)}m · Y {mousePos.y.toFixed(2)}m
+                X {mousePos.x.toFixed(2)} m · Y {mousePos.y.toFixed(2)} m
               </span>
             )}
           </div>
@@ -6092,13 +6092,13 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     <div className="min-w-0">
                       <div className={`text-xs font-bold truncate ${isPaper ? 'text-ink' : 'text-ink'}`}>{badgeTitle}</div>
                       <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
-                        Plan: <strong className={isPaper ? 'text-ink' : 'text-ink'}>{planLenM}m</strong>
+                        Plan: <strong className={isPaper ? 'text-ink' : 'text-ink'}>{planLenM} m</strong>
                         {edgeObj && (
                           <span>
                             {' '}
                             · Z:{' '}
                             <strong className={isPaper ? 'text-warning' : 'text-warning'}>
-                              {currentEdgeZ.toFixed(1)}m
+                              {currentEdgeZ.toFixed(1)} m
                             </strong>
                           </span>
                         )}
@@ -6107,7 +6107,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             {' '}
                             · True:{' '}
                             <strong className={isPaper ? 'text-cobalt' : 'text-cobalt'}>
-                              {assignable.trueSlopeLengthM}m
+                              {assignable.trueSlopeLengthM} m
                             </strong>
                           </span>
                         )}
@@ -6194,7 +6194,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                     : 'bg-raised text-ink-2 border-transparent'
                               }`}
                             >
-                              {isPinned ? `Pinned ${displayZ.toFixed(2)}m` : 'Pitch-ruled'}
+                              {isPinned ? `Pinned ${displayZ.toFixed(2)} m` : 'Pitch-ruled'}
                             </span>
                           </div>
                         </div>
@@ -6252,7 +6252,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                             onClick={() => onUpdateEdgeEaveHeight(edgeObj.id, displayZ)}
                             className="px-2.5 py-1 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer tabular-nums"
                           >
-                            Pin {displayZ.toFixed(2)}m
+                            Pin {displayZ.toFixed(2)} m
                           </button>
                         ) : (
                           <button
@@ -6351,7 +6351,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                       : 'bg-raised hover:bg-sunken text-ink-2'
                                 }`}
                               >
-                                {sb === 0 ? '0m' : `${sb}m`}
+                                {sb === 0 ? '0 m' : `${sb} m`}
                               </button>
                             );
                           })}
@@ -6393,7 +6393,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         </span>
                         <span className={`font-mono ${isPaper ? 'text-muted' : 'text-muted'}`}>
                           {' '}
-                          ({assignment.quantity}×{assignment.pieceLengthLm}m)
+                          ({assignment.quantity}×{assignment.pieceLengthLm} m)
                         </span>
                       </>
                     ) : (
@@ -6731,7 +6731,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           : 'bg-raised hover:bg-cobalt-hover text-white'
                       }`}
                     >
-                      {deg}°
+                      {deg} °
                     </button>
                   ))}
                 </div>
@@ -6937,11 +6937,11 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         </span>
                         {isOverridden ? (
                           <span className={`font-mono font-bold tabular-nums ${isPaper ? 'text-success' : 'text-success'}`}>
-                            Order: {orderedMm}mm (Plan {modeledMm}mm)
+                            Order: {orderedMm} mm (Plan {modeledMm} mm)
                           </span>
                         ) : (
                           <span className={`font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
-                            Modeled: {modeledMm}mm
+                            Modeled: {modeledMm} mm
                           </span>
                         )}
                       </div>
@@ -7001,7 +7001,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                                 ? 'bg-sunken hover:bg-line text-ink-2'
                                 : 'bg-raised hover:bg-sunken text-ink hover:text-ink'
                             }`}
-                            title={`Reset to modeled ${modeledMm}mm`}
+                            title={`Reset to modeled ${modeledMm} mm`}
                           >
                             Reset
                           </button>
@@ -7101,10 +7101,10 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                         Wall {selectedWallFacetObj.code} · {kindMeta.shortLabel} · {cladMeta.shortLabel}
                       </div>
                       <div className={`text-[11px] font-mono tabular-nums ${isPaper ? 'text-ink-2' : 'text-ink-2'}`}>
-                        {selectedWallFacetObj.lengthM.toFixed(2)}m L × {selectedWallFacetObj.heightM.toFixed(2)}m H ·{' '}
-                        {wallM.netCladdingAreaM2.toFixed(1)}m² net
+                        {selectedWallFacetObj.lengthM.toFixed(2)} m L × {selectedWallFacetObj.heightM.toFixed(2)} m H ·{' '}
+                        {wallM.netCladdingAreaM2.toFixed(1)} m² net
                         {isStepRiser
-                          ? ` · Step ${(selectedWallFacetObj.bottomZ ?? 0).toFixed(2)}m→${selectedWallFacetObj.topZ.toFixed(2)}m`
+                          ? ` · Step ${(selectedWallFacetObj.bottomZ ?? 0).toFixed(2)} m→${selectedWallFacetObj.topZ.toFixed(2)} m`
                           : ''}
                       </div>
                     </div>
@@ -7262,7 +7262,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                   }}
                   className="min-h-[40px] sm:min-h-0 py-1.5 rounded-lg bg-surface hover:bg-sunken border border-line text-ink font-bold text-[11px] sm:text-[11px] font-mono tabular-nums cursor-pointer"
                 >
-                  {chip.label}m
+                  {chip.label} m
                 </button>
               ))}
             </div>

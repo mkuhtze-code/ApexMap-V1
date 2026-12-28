@@ -218,7 +218,7 @@ export const CutPack: React.FC<Props> = ({
               {sheet.cutLengthMm} mm
             </span>
             <span className="text-[13px] text-ink-2">
-              {sheet.facetName} · {sheet.pitchDeg}°
+              {sheet.facetName} · {sheet.pitchDeg} °
             </span>
             {showAttentionTag ? <StatusChip tone="due">Needs attention</StatusChip> : null}
           </div>
@@ -234,12 +234,12 @@ export const CutPack: React.FC<Props> = ({
             <span aria-hidden="true" className="text-muted">·</span>
             <span>
               Top {cutLabel(sheet.topCut)}
-              {sheet.topCut === 'square' ? ' 90°' : ` ${sheet.topAngleDeg}°`}
+              {sheet.topCut === 'square' ? ' 90°' : ` ${sheet.topAngleDeg} °`}
             </span>
             <span aria-hidden="true" className="text-muted">·</span>
             <span>
               Bottom {cutLabel(sheet.bottomCut)}
-              {sheet.bottomCut === 'square' ? ' +50 mm eaves' : ` ${sheet.bottomAngleDeg}°`}
+              {sheet.bottomCut === 'square' ? ' +50 mm eaves' : ` ${sheet.bottomAngleDeg} °`}
             </span>
           </div>
           <div>{offcutLabel(sheet)}</div>
@@ -497,7 +497,7 @@ export const CutPack: React.FC<Props> = ({
                       <tr key={sheet.id} className="hover:bg-raised">
                         <Td className="font-mono font-semibold">{sheet.sheetNumber}</Td>
                         <Td>{sheet.facetName}</Td>
-                        <Td align="right">{sheet.pitchDeg}°</Td>
+                        <Td align="right">{sheet.pitchDeg} °</Td>
                         <Td align="right">
                           {sheet.isFlippedOffcutPiece ? '0 mm (offcut)' : `${sheet.orderLengthMm} mm`}
                         </Td>
@@ -506,13 +506,13 @@ export const CutPack: React.FC<Props> = ({
                         </Td>
                         <Td>
                           {sheet.topCut === 'square'
-                            ? 'Square (90°)'
-                            : `${cutLabel(sheet.topCut)} (${sheet.topAngleDeg}°)`}
+                            ? 'Square (90 °)'
+                            : `${cutLabel(sheet.topCut)} (${sheet.topAngleDeg} °)`}
                         </Td>
                         <Td>
                           {sheet.bottomCut === 'square'
                             ? 'Square +50 mm eaves'
-                            : `${cutLabel(sheet.bottomCut)} (${sheet.bottomAngleDeg}°)`}
+                            : `${cutLabel(sheet.bottomCut)} (${sheet.bottomAngleDeg} °)`}
                         </Td>
                         <Td>{offcutLabel(sheet)}</Td>
                         <Td align="center">{statusButton(sheet)}</Td>

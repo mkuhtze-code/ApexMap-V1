@@ -409,7 +409,7 @@ export const PHASE3_POWER_TOOLS: McpToolDefinition<any, any>[] = [
         targetJobId: saved.project.id,
         warnings,
         conflicts: recomputed.conflicts,
-        auditSummary: `Seeded ${typology} roof (${recomputed.planes.length} planes, ${saved.project.roofAreaM2}m²) onto ${saved.project.projectNumber}`,
+        auditSummary: `Seeded ${typology} roof (${recomputed.planes.length} planes, ${saved.project.roofAreaM2} m²) onto ${saved.project.projectNumber}`,
         data: {
           jobId: saved.project.id,
           updatedAt: saved.updatedAt,

@@ -390,7 +390,7 @@ export function buildFlashingDrawingModel(profile: FlashingProfile): FlashingDra
       angleDeg: angle,
       x: round(vertex.x + (vx / len) * 18, 2),
       y: round(vertex.y + (vy / len) * 18, 2),
-      text: `${angle}°`
+      text: `${angle} °`
     });
   }
 

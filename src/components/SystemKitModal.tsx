@@ -138,7 +138,7 @@ export const SystemKitModal: React.FC<Props> = ({
                 </p>
               </div>
               <span className="text-[11px] font-mono tabular-nums text-muted">
-                {SUPER_SEAM_38_KIT.panWidthMm}mm pan · min {SUPER_SEAM_38_KIT.minPitchDeg}°
+                {SUPER_SEAM_38_KIT.panWidthMm} mm pan · min {SUPER_SEAM_38_KIT.minPitchDeg} °
               </span>
             </div>
 

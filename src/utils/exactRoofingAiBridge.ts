@@ -359,8 +359,8 @@ export function runDeterministicRoofAudit(params: {
         targetId: p.id,
         targetCode: p.code,
         valueNumber: minPitchRequired,
-        label: `Raise Area ${p.code} to ${minPitchRequired}°`,
-        reason: `${profileName} requires ≥${minPitchRequired}° to prevent capillary ponding (NZMRM COP §5.1).`,
+        label: `Raise Area ${p.code} to ${minPitchRequired} °`,
+        reason: `${profileName} requires ≥${minPitchRequired} ° to prevent capillary ponding (NZMRM COP §5.1).`,
         severity: 'critical',
         source: 'deterministic'
       };
@@ -369,8 +369,8 @@ export function runDeterministicRoofAudit(params: {
         id: `find-pitch-${p.id}`,
         category: 'pitch',
         severity: 'critical',
-        title: `Area ${p.code} (${p.name}) below ${minPitchRequired}° min pitch`,
-        detail: `Currently ${p.pitchDeg}° vs ${minPitchRequired}° required for ${profileName}.`,
+        title: `Area ${p.code} (${p.name}) below ${minPitchRequired} ° min pitch`,
+        detail: `Currently ${p.pitchDeg} ° vs ${minPitchRequired} ° required for ${profileName}.`,
         codeRef: 'NZBC E2/AS1 Table 11',
         suggestedPatch: patch
       });
@@ -380,7 +380,7 @@ export function runDeterministicRoofAudit(params: {
       id: 'find-pitch-ok',
       category: 'pitch',
       severity: 'pass',
-      title: `All ${planes.length} face pitches compliant (≥${minPitchRequired}°)`,
+      title: `All ${planes.length} face pitches compliant (≥${minPitchRequired} °)`,
       detail: `Minimum modeled pitch meets ${profileName} free-drainage standard.`,
       codeRef: 'NZBC E2/AS1 Table 11'
     });
@@ -484,7 +484,7 @@ export function runDeterministicRoofAudit(params: {
         op: 'set_start_plane',
         targetId: bestLayout.plane.id,
         targetCode: bestLayout.plane.code,
-        label: `Start laying at Area ${bestLayout.plane.code} (save ${improvementMetres}m steel)`,
+        label: `Start laying at Area ${bestLayout.plane.code} (save ${improvementMetres} m steel)`,
         reason: `Switching lay start face to Area ${bestLayout.plane.code} reduces waste from ${currentWastePercent}% to ${bestLayout.res.wastePercent}%.`,
         severity: 'optimization',
         source: 'deterministic'
@@ -504,7 +504,7 @@ export function runDeterministicRoofAudit(params: {
         category: 'offcut',
         severity: 'pass',
         title: `Start face sequencing optimal (${currentWastePercent}% waste)`,
-        detail: `${layout.totalOffcutsReused} offcut transfers saving ${layout.savedMetres}m of coil.`
+        detail: `${layout.totalOffcutsReused} offcut transfers saving ${layout.savedMetres} m of coil.`
       });
     }
   }
@@ -583,7 +583,7 @@ export function runDeterministicRoofAudit(params: {
       category: 'wall_z',
       severity: 'pass',
       title: `${levels.length}-tier Z-elevation roof structure verified`,
-      detail: `Eave elevations (${levels.map((l) => `${l.code}: ${l.eaveHeightM}m`).join(', ')}) aligned cleanly with non-protruding walls.`
+      detail: `Eave elevations (${levels.map((l) => `${l.code}: ${l.eaveHeightM} m`).join(', ')}) aligned cleanly with non-protruding walls.`
     });
   }
 
@@ -611,8 +611,8 @@ export function runDeterministicRoofAudit(params: {
           targetIds,
           targetCode: lvl.code,
           valueNumber: targetPitch,
-          label: `Unify ${lvl.code} pitches to ${targetPitch}° (${targetIds.length} faces)`,
-          reason: `Aligns ${lvl.code} roof slopes (${Array.from(pitchCounts.keys()).map((k) => `${k}°`).join(' vs ')}) so hips, valleys, and ridges intersect cleanly.`,
+          label: `Unify ${lvl.code} pitches to ${targetPitch} ° (${targetIds.length} faces)`,
+          reason: `Aligns ${lvl.code} roof slopes (${Array.from(pitchCounts.keys()).map((k) => `${k} °`).join(' vs ')}) so hips, valleys, and ridges intersect cleanly.`,
           severity: 'optimization',
           source: 'deterministic'
         };
@@ -622,7 +622,7 @@ export function runDeterministicRoofAudit(params: {
           category: 'pitch',
           severity: 'warning',
           title: `${lvl.code}: Mixed roof pitches across ${levelMainPlanes.length} faces`,
-          detail: `Distinct pitches found (${Array.from(pitchCounts.keys()).map((k) => `${k}°`).join(', ')}). Unify or keep deliberate skillion split.`,
+          detail: `Distinct pitches found (${Array.from(pitchCounts.keys()).map((k) => `${k} °`).join(', ')}). Unify or keep deliberate skillion split.`,
           suggestedPatch: batchPitchPatch
         });
       }

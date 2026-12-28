@@ -115,7 +115,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'critical',
         title: 'Corrugate Below 8° Absolute Minimum Pitch',
-        description: `Current roof pitch is ${pitch}°. NZBC E2/AS1 Table 7 mandates a minimum pitch of 8° for traditional corrugate iron (10° for runs >12m). Below 8°, capillary action and side-lap flooding will cause moisture ingress.`,
+        description: `Current roof pitch is ${pitch} °. NZBC E2/AS1 Table 7 mandates a minimum pitch of 8° for traditional corrugate iron (10° for runs >12m). Below 8°, capillary action and side-lap flooding will cause moisture ingress.`,
         codeReference: 'NZBC E2/AS1 Table 7',
         recommendation: 'Switch to TRS Plumbdeck Trapezoidal (certified down to 3°) or Archtech Super Seam 38mm.',
         autoFixLabel: 'Switch to TRS Plumbdeck 0.55',
@@ -131,7 +131,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'critical',
         title: 'Trapezoidal Profile Below 3° Absolute Minimum',
-        description: `Current pitch is ${pitch}°. NZBC E2/AS1 Table 7 allows crest-fixed trapezoidal profiles down to 3° minimum with continuous unbroken sheets. Below 3°, ponding will void coating warranties.`,
+        description: `Current pitch is ${pitch} °. NZBC E2/AS1 Table 7 allows crest-fixed trapezoidal profiles down to 3° minimum with continuous unbroken sheets. Below 3°, ponding will void coating warranties.`,
         codeReference: 'NZBC E2/AS1 Table 7',
         recommendation: 'Repitch rafters/purlins to 3° minimum or install an approved membrane roofing substrate.',
         autoFixLabel: 'Lock Warning on Quote'
@@ -146,7 +146,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'critical',
         title: 'Snaplock 25mm Minimum Pitch Violation',
-        description: `Current roof pitch is ${pitch}°. NZBC E2/AS1 Table 7 and manufacturer specifications require a minimum pitch of 8° for Snaplock 25mm to avoid water ingress at the clip interlock.`,
+        description: `Current roof pitch is ${pitch} °. NZBC E2/AS1 Table 7 and manufacturer specifications require a minimum pitch of 8° for Snaplock 25mm to avoid water ingress at the clip interlock.`,
         codeReference: 'NZBC E2/AS1 Table 7 & MRM COP 8.2',
         recommendation: 'Switch to Archtech Super Seam 38mm (mechanically seamed) which is certified down to 3° pitch.',
         autoFixLabel: 'Switch to Super Seam 38mm',
@@ -162,7 +162,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'critical',
         title: 'Snaplock 38mm Minimum Pitch Violation',
-        description: `Current roof pitch is ${pitch}°. Snaplock 38mm requires a minimum pitch of 5°.`,
+        description: `Current roof pitch is ${pitch} °. Snaplock 38mm requires a minimum pitch of 5°.`,
         codeReference: 'NZBC E2/AS1 Table 7',
         recommendation: 'Upgrade to Archtech Super Seam 38mm (seamed) for pitches between 3° and 5°.',
         autoFixLabel: 'Switch to Super Seam 38mm',
@@ -178,7 +178,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'critical',
         title: 'Standing Seam Below 3° Absolute Minimum',
-        description: `Pitch is ${pitch}°. NZBC E2/AS1 mandates a strict 3° minimum fall for all standing seam metal roofs. Below 3°, ponding will void metal substrate warranties.`,
+        description: `Pitch is ${pitch} °. NZBC E2/AS1 mandates a strict 3° minimum fall for all standing seam metal roofs. Below 3°, ponding will void metal substrate warranties.`,
         codeReference: 'NZBC E2/AS1 Clause 8.4.4',
         recommendation: 'Notify structural engineer/builder to adjust purlin falls or install a membrane roof substrate.',
         autoFixLabel: 'Lock Warning on Quote'
@@ -190,7 +190,7 @@ export function runCodeComplianceAudit(quote: Quote): QuoteAuditResult {
         category: 'pitch',
         severity: 'warning',
         title: 'Low Slope Sealant Requirement (3° - 5°)',
-        description: `Roof pitch is ${pitch}°. At low pitches under 5°, NZMRM Code of Practice requires double-lock mechanical seaming with continuous non-skinning butyl mastic in all seams and eave turn-downs.`,
+        description: `Roof pitch is ${pitch} °. At low pitches under 5°, NZMRM Code of Practice requires double-lock mechanical seaming with continuous non-skinning butyl mastic in all seams and eave turn-downs.`,
         codeReference: 'NZMRM Code of Practice Clause 8.4.6',
         recommendation: 'Ensure butyl sealant infill and double-locking seamer tool allowance are itemized in scope.',
         autoFixLabel: 'Verify Sealant Allowance'
@@ -550,8 +550,8 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
   allSections.push(roofSection);
 
   const roofDescription = isStandardProfiled
-    ? `${preferredProfile} Continuous Custom-Cut Profiled Iron (${recommendedPanWidthMm}mm effective cover, 0.40/0.55mm)`
-    : `${preferredProfile} Continuous Standing Seam Trays (${recommendedPanWidthMm}mm pan width, architectural grade)`;
+    ? `${preferredProfile} Continuous Custom-Cut Profiled Iron (${recommendedPanWidthMm} mm effective cover, 0.40/0.55mm)`
+    : `${preferredProfile} Continuous Standing Seam Trays (${recommendedPanWidthMm} mm pan width, architectural grade)`;
 
   allRows.push({
     id: 'row-smart-tray',
@@ -600,7 +600,7 @@ export function generateSmartScopeOfWorks(input: SmartTakeoffInput): SmartQuoteG
       id: 'row-smart-wall',
       sectionId: wallSectionId,
       itemCode: 'WALL-CLAD',
-      description: `${wallProfile} Interlocking Panels (${wallPanMm}mm reveal, 25mm shadow express)`,
+      description: `${wallProfile} Interlocking Panels (${wallPanMm} mm reveal, 25mm shadow express)`,
       category: 'Material',
       quantity: wallLm,
       unit: 'lm',

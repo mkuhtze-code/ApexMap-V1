@@ -185,7 +185,7 @@ const SECTION_FACTS: Record<
   },
   takeoff: {
     changes: 'Waste factor, default profile, material, pitch and supplier branch for take-offs.',
-    fallback: 'Waste 5% · Super Seam 38mm · pitch 22.5° · TRS Albany',
+    fallback: 'Waste 5% · Super Seam 38mm · pitch 22.5 ° · TRS Albany',
     editor: 'Owner / Admin'
   },
   ordering: {
@@ -210,7 +210,7 @@ const SECTION_FACTS: Record<
   },
   personal: {
     changes: 'Your name, phone, display density and starting pitch.',
-    fallback: 'Comfortable density · 22.5° pitch',
+    fallback: 'Comfortable density · 22.5 ° pitch',
     editor: 'Any staff user (own settings)'
   },
   company: {
@@ -378,7 +378,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return `${name} · ${bd.email.trim() || 'No email'}`;
       }
       case 'personal':
-        return `${draftPersonal.uiDensity === 'compact' ? 'Compact' : 'Comfortable'} · ${draftPersonal.defaultPitchDeg}°`;
+        return `${draftPersonal.uiDensity === 'compact' ? 'Compact' : 'Comfortable'} · ${draftPersonal.defaultPitchDeg} °`;
       case 'company':
         return `${draftCompany.companyProfile.tradeName} · ${draftCompany.companyProfile.defaultRegion}`;
       case 'jobs': {
@@ -390,7 +390,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return `${daysCount}d/wk · ${draftCompany.schedule.dayStart}–${draftCompany.schedule.dayEnd}`;
       }
       case 'roll_forming':
-        return `${draftCompany.rollForming.defaultLeadDays}d lead · max ${draftCompany.rollForming.maxRunLengthM}m`;
+        return `${draftCompany.rollForming.defaultLeadDays}d lead · max ${draftCompany.rollForming.maxRunLengthM} m`;
       case 'delivery': {
         const def =
           draftCompany.delivery.methods.find((m) => m.id === draftCompany.delivery.defaultMethodId) ||
@@ -400,7 +400,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'catalogue':
         return `${draftCompany.catalogueDefaults.defaultSupplier} · GST ${draftCompany.commercial.gstPercent}%`;
       case 'geometry':
-        return `${draftCompany.geometryDefaults.defaultPitchDeg}° · ${draftCompany.geometryDefaults.defaultProfileFamily}`;
+        return `${draftCompany.geometryDefaults.defaultPitchDeg} ° · ${draftCompany.geometryDefaults.defaultProfileFamily}`;
       case 'flashing_drawings':
         return 'Approve or reject each detail drawing';
     }

@@ -1034,7 +1034,7 @@ export const TakeoffOrderStage: React.FC<Props> = ({
                             </span>
                           </div>
                           <span className="shrink-0 font-mono text-ink">
-                            {fl.quantity} × {fl.pieceLengthLm.toFixed(2)}m
+                            {fl.quantity} × {fl.pieceLengthLm.toFixed(2)} m
                           </span>
                         </div>
                       ))}

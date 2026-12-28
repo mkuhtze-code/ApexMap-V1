@@ -13,6 +13,7 @@ import {
 } from '../lib/flashingDrawingSignOffs';
 import { supabase } from '../lib/supabase';
 import { FlashingDrawingSvg } from './FlashingDrawingSvg';
+import { Button } from '../ui/primitives';
 
 interface Props {
   activeMemberName: string;
@@ -275,32 +276,33 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
                   }
                   rows={2}
                   placeholder="Add a note for the owner record (optional)"
-                  className="mt-1 w-full resize-y rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-cobalt focus:outline-none"
+                  className="mt-1 min-h-11 w-full resize-y rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-cobalt focus:outline-none"
                   data-testid={`flashing-drawing-comment-${profile.id}`}
                 />
               </label>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="primary"
                   onClick={() => void decide(profile, 'approved', review.comment)}
                   disabled={savingProfileId === profile.id}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-cobalt px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-cobalt-hover disabled:opacity-50 cursor-pointer"
                   data-testid={`flashing-drawing-approve-${profile.id}`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Approve
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => void decide(profile, 'rejected', review.comment)}
                   disabled={savingProfileId === profile.id}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-danger/40 bg-surface px-3.5 py-2 text-xs font-bold text-danger transition-colors hover:bg-danger-tint disabled:opacity-50 cursor-pointer"
+                  className="border-danger/40 text-danger hover:bg-danger-tint"
                   data-testid={`flashing-drawing-reject-${profile.id}`}
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Reject
-                </button>
+                </Button>
                 <span className="ml-auto text-[10px] text-muted">
                   Signed as {activeMemberName || 'Owner'}
                 </span>

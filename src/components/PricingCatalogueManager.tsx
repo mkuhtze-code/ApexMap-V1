@@ -697,13 +697,13 @@ export const PricingCatalogueManager: React.FC<Props> = ({
     let templateContent = '';
     let filename = '';
     if (activeTab === 'price_book') {
-      templateContent = 'ItemCode,Name,Category,Supplier,Unit,CostPriceNZD,DefaultMarkupPercent,SellPriceNZD,Specification\n"TRS-SS38-VIT","Archtech Super Seam 38mm (Kiwicolour Vitor+)","Roll-Formed Profiles","The Roofing Store Ltd","lm",26.50,30,34.50,"0.55mm G300 PVDF standing seam 450mm tray"\n"FL-G151-300-VIT","Folded Flashing Girth 151-300mm","Folded Flashings","Archtech Workshop","lm",21.50,32,28.50,"Barge, apron and eaves starter flashings"\n"TRS-CLIP-316S","TRS Super Seam 316 Stainless Sliding Clips","Clips & Fixings","The Roofing Store Ltd","boxes (500 pcs)",185.00,32,245.00,"Grade 316 marine stainless sliding expansion clips"\n"TRS-UND-BRTH","TRS Synthetic Breather Underlay","Underlay & Membranes","The Roofing Store Ltd","rolls (50m²)",210.00,40,295.00,"NZBC E2/AS1 Table 23 compliant"\n"FRT-TRS-HIAB","The Roofing Store HIAB Crane Delivery","Freight & Cartage","The Roofing Store Logistics","trip",320.00,20,385.00,"Hiab crane truck delivery to site"';
+      templateContent = 'ItemCode,Name,Category,Supplier,Unit,CostPriceNZD,DefaultMarkupPercent,SellPriceNZD,Specification\n"TRS-SS38-VIT","Archtech Super Seam 38mm (Kiwicolour Vitor+)","Roll-Formed Profiles","The Roofing Store Ltd","lm",26.50,30,34.50,"0.55mm G300 PVDF standing seam 450mm tray"\n"FL-G151-300-VIT","Folded Flashing Girth 151-300mm","Folded Flashings","Archtech Workshop","lm",21.50,32,28.50,"Barge, apron and eaves starter flashings"\n"TRS-CLIP-316S","TRS Super Seam 316 Stainless Sliding Clips","Clips & Fixings","The Roofing Store Ltd","boxes (500 pcs)",185.00,32,245.00,"Grade 316 marine stainless sliding expansion clips"\n"TRS-UND-BRTH","TRS Synthetic Breather Underlay","Underlay & Membranes","The Roofing Store Ltd","rolls (50 m²)",210.00,40,295.00,"NZBC E2/AS1 Table 23 compliant"\n"FRT-TRS-HIAB","The Roofing Store HIAB Crane Delivery","Freight & Cartage","The Roofing Store Logistics","trip",320.00,20,385.00,"Hiab crane truck delivery to site"';
       filename = 'Archtech_Master_Price_Book_Template.csv';
     } else if (activeTab === 'flashings') {
       templateContent = 'GirthTier,Material,PricePerLmNZD,ExtraFoldCostPerLm\n"151-300mm","Kiwicolour® Vitor+ PVDF (The Roofing Store)",28.50,3.00\n"301-450mm","The Roofing Store MagnaFlow®",49.50,3.50\n"451-600mm","Architectural Copper (0.6mm)",165.00,8.00\n"601-900mm","Kiwicolour® Vitor+ PVDF (The Roofing Store)",74.00,4.50';
       filename = 'Archtech_Flashing_Girth_Matrix_Template.csv';
     } else if (activeTab === 'hardware') {
-      templateContent = 'Name,Category,Unit,WholesaleCostNZD,SellRateNZD,Specification\n"TRS Super Seam 316 Stainless Sliding Clips","Clips & Fixings","boxes (500 pcs)",185.00,245.00,"The Roofing Store 38mm tray clip"\n"TRS Vapour-Permeable Synthetic Breather Underlay","Underlay & Membranes","rolls (50m²)",210.00,295.00,"NZBC E2/AS1 compliant"\n"Kiwicolour Color-Matched Screws (Class 4)","Fasteners","tubs (1000 pcs)",95.00,135.00,"Class 4 anti-corrosion"';
+      templateContent = 'Name,Category,Unit,WholesaleCostNZD,SellRateNZD,Specification\n"TRS Super Seam 316 Stainless Sliding Clips","Clips & Fixings","boxes (500 pcs)",185.00,245.00,"The Roofing Store 38mm tray clip"\n"TRS Vapour-Permeable Synthetic Breather Underlay","Underlay & Membranes","rolls (50 m²)",210.00,295.00,"NZBC E2/AS1 compliant"\n"Kiwicolour Color-Matched Screws (Class 4)","Fasteners","tubs (1000 pcs)",95.00,135.00,"Class 4 anti-corrosion"';
       filename = 'Archtech_Hardware_Catalogue_Template.csv';
     } else {
       templateContent = 'Profile,Material,PricePerLmNZD,DefaultPanWidthMm\n"Archtech Super Seam 38mm","Kiwicolour® Vitor+ PVDF (The Roofing Store)",34.50,450\n"Archtech Interlocking Panels","The Roofing Store MagnaFlow®",36.50,300\n"Archtech Angle Seam","VMZinc® Anthra-Zinc",94.00,450\n"Archtech Weatherboard Step Panels","Kiwicolour® Zenex+ Extreme Coastal",35.00,220';
@@ -1138,7 +1138,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                     >
                       <option value="all">All Pan Width Bands ({PAN_SIZE_BANDS.length})</option>
                       {PAN_SIZE_BANDS.map(b => (
-                        <option key={b.band} value={b.band}>{b.label} (max {b.maxMm}mm)</option>
+                        <option key={b.band} value={b.band}>{b.label} (max {b.maxMm} mm)</option>
                       ))}
                     </select>
                   </div>
@@ -1186,10 +1186,10 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                                 <span className="text-[10px] text-slate-400 font-mono block">{material.gaugeBand} · {material.code}</span>
                               </td>
                               <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900">
-                                {panMm}mm <span className="text-[10px] text-slate-400">({band.band})</span>
+                                {panMm} mm <span className="text-[10px] text-slate-400">({band.band})</span>
                               </td>
                               <td className="py-2 px-3 text-right font-mono text-slate-600">
-                                {calc.slitWidthMm}mm
+                                {calc.slitWidthMm} mm
                               </td>
                               <td className="py-2 px-3 text-right font-mono text-slate-600">
                                 {calc.linearFactor} lm/m²
@@ -1446,7 +1446,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                       <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 font-mono">
                         <div className="flex justify-between text-slate-600">
                           <span>Slit Width Required:</span>
-                          <span className="font-bold text-slate-900">{result.slitWidthMm}mm</span>
+                          <span className="font-bold text-slate-900">{result.slitWidthMm} mm</span>
                         </div>
                         <div className="flex justify-between text-slate-600">
                           <span>Linear Usage Factor:</span>
@@ -1552,7 +1552,7 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                       <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 font-mono">
                         <div className="flex justify-between text-slate-600">
                           <span>Max Girth Allowance:</span>
-                          <span className="font-bold text-slate-900">{result.maxGirthMm}mm</span>
+                          <span className="font-bold text-slate-900">{result.maxGirthMm} mm</span>
                         </div>
                         <div className="flex justify-between text-slate-600">
                           <span>Coil Strip Cost:</span>
@@ -2056,23 +2056,23 @@ export const PricingCatalogueManager: React.FC<Props> = ({
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                     <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Low (3°–10°)</span>
+                      <span className="text-slate-500 block text-[11px]">Low (3 °–10 °)</span>
                       <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.lowPitch3to10}x</span>
                     </div>
                     <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Standard (11°–25°)</span>
+                      <span className="text-slate-500 block text-[11px]">Standard (11 °–25 °)</span>
                       <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.standardPitch11to25}x</span>
                     </div>
                     <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Steep (26°–35°)</span>
+                      <span className="text-slate-500 block text-[11px]">Steep (26 °–35 °)</span>
                       <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.steepPitch26to35}x</span>
                     </div>
                     <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Extreme (&gt;35°)</span>
+                      <span className="text-slate-500 block text-[11px]">Extreme (&gt;35 °)</span>
                       <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.extremePitchOver35}x</span>
                     </div>
                     <div className="p-2.5 bg-white rounded border border-slate-200">
-                      <span className="text-slate-500 block text-[11px]">Vertical Cladding (90°)</span>
+                      <span className="text-slate-500 block text-[11px]">Vertical Cladding (90 °)</span>
                       <span className="font-mono font-bold text-slate-900">{rule.pitchFactors.verticalCladding}x</span>
                     </div>
                   </div>

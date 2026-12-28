@@ -286,7 +286,7 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
   const conflicts: string[] = [];
   if (compliance.pitchConflict || metrics.pitchConflictsCount > 0) {
     conflicts.push(
-      `Pitch ${metrics.pitchDeg}° < ${compliance.spec.minPitchDeg}° min (${compliance.spec.displayName})`
+      `Pitch ${metrics.pitchDeg} ° < ${compliance.spec.minPitchDeg} ° min (${compliance.spec.displayName})`
     );
   }
   if (metrics.eaveConflictsCount > 0) {
@@ -346,7 +346,7 @@ export function computeJobSummaryStats(project: Project, quotes: Quote[]): JobSu
           : hasSiteContext
           ? 'in_progress'
           : 'pending',
-      badgeText: metrics.hasPlanes ? `${metrics.areaM2}m²` : undefined
+      badgeText: metrics.hasPlanes ? `${metrics.areaM2} m²` : undefined
     },
     flashings: {
       meta: JOB_STAGES[2],

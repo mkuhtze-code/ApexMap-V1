@@ -1598,7 +1598,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       fontSize="14"
                       fontFamily="monospace"
                     >
-                      {t}m
+                      {t} m
                     </text>
                   </g>
                 );
@@ -1625,7 +1625,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                       fontSize="14"
                       fontFamily="monospace"
                     >
-                      {t}m
+                      {t} m
                     </text>
                   </g>
                 );
@@ -2024,7 +2024,7 @@ export const WallElevationWorkbench: React.FC<Props> = ({
                   Cladding Profile
                 </span>
                 <span className="text-[11px] font-mono text-muted">
-                  {wallProfile.coverWidthMm}mm cover · {wallProfile.finish.replace('_', ' ')}
+                  {wallProfile.coverWidthMm} mm cover · {wallProfile.finish.replace('_', ' ')}
                 </span>
               </div>
               <select

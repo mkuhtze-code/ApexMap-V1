@@ -273,7 +273,7 @@ export function solveLevelEaveHeightConstraints(
           levelId,
           levelCode: level.code,
           reason: 'corner_pin_mismatch',
-          message: `Pinned eaves meet at a corner with conflicting heights (${zA.toFixed(2)}m vs ${zB.toFixed(2)}m).`,
+          message: `Pinned eaves meet at a corner with conflicting heights (${zA.toFixed(2)} m vs ${zB.toFixed(2)} m).`,
           edgeIds: [eA.id, eB.id],
           planeIds: structuralPlanes
             .filter((p) => p.eaveEdgeId === eA.id || p.eaveEdgeId === eB.id)
@@ -399,7 +399,7 @@ export function solveLevelEaveHeightConstraints(
             levelId,
             levelCode: level.code,
             reason: 'pin_seam_twist',
-            message: `Pinned slope on ${pU.code} (${pU.pitchDeg}°) twists against ${pV.code} (${pV.pitchDeg}°) by ${link.seamTwistM.toFixed(2)}m along shared hip/valley.`,
+            message: `Pinned slope on ${pU.code} (${pU.pitchDeg} °) twists against ${pV.code} (${pV.pitchDeg} °) by ${link.seamTwistM.toFixed(2)} m along shared hip/valley.`,
             edgeIds: Array.from(new Set([pU.eaveEdgeId, pV.eaveEdgeId])),
             planeIds: [pU.id, pV.id],
             discrepancyM: +link.seamTwistM.toFixed(3),
@@ -420,7 +420,7 @@ export function solveLevelEaveHeightConstraints(
               levelId,
               levelCode: level.code,
               reason: 'pin_pitch_loop_conflict',
-              message: `Pinned eave height (${existingHv.toFixed(2)}m on ${pV.code}) conflicts with connected slope from ${pU.code} (expects ${candidateHv.toFixed(2)}m, Δ ${diff.toFixed(2)}m).`,
+              message: `Pinned eave height (${existingHv.toFixed(2)} m on ${pV.code}) conflicts with connected slope from ${pU.code} (expects ${candidateHv.toFixed(2)} m, Δ ${diff.toFixed(2)} m).`,
               edgeIds: Array.from(new Set([pU.eaveEdgeId, pV.eaveEdgeId])),
               planeIds: [pU.id, pV.id],
               discrepancyM: +diff.toFixed(3),
@@ -438,7 +438,7 @@ export function solveLevelEaveHeightConstraints(
             levelId,
             levelCode: level.code,
             reason: 'subfloor_eave_derived',
-            message: `${pV.code} eave height would drop to ${clampedDerived.toFixed(2)}m under current pin & pitch.`,
+            message: `${pV.code} eave height would drop to ${clampedDerived.toFixed(2)} m under current pin & pitch.`,
             edgeIds: [pV.eaveEdgeId],
             planeIds: [pV.id],
             discrepancyM: +(0.2 - clampedDerived).toFixed(3)

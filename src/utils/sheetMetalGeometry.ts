@@ -441,7 +441,7 @@ export function calculateFlashingEngineering(
           bendDeductionMm: hemDeduction,
           faceOrientation,
           recommendedFoldOrder: 0,
-          notes: `Fold with ${gap}mm spacer cleat.`
+          notes: `Fold with ${gap} mm spacer cleat.`
         });
       } else {
         const bendParams = calculateBendParameters(
@@ -473,7 +473,7 @@ export function calculateFlashingEngineering(
           bendDeductionMm: bendParams.bendDeductionMm,
           faceOrientation,
           recommendedFoldOrder: 0,
-          notes: `Bend ${bendParams.bendAngleDeg}° (Interior ${bendParams.interiorAngleDeg}°)`
+          notes: `Bend ${bendParams.bendAngleDeg} ° (Interior ${bendParams.interiorAngleDeg} °)`
         });
       }
     }
@@ -623,7 +623,7 @@ export function validateFlashingManufacturability(
       id: 'coil-limit',
       severity: 'error',
       code: 'COIL_LIMIT_EXCEEDED',
-      message: `Blank width ${summary.developedBlankWidthMm}mm exceeds standard 1200mm master coil width.`,
+      message: `Blank width ${summary.developedBlankWidthMm} mm exceeds standard 1200mm master coil width.`,
       remedy: 'Split profile into a 2-piece interlocking flashing or trim over-wide skirts.'
     });
   } else if (summary.developedBlankWidthMm > 900) {
@@ -631,7 +631,7 @@ export function validateFlashingManufacturability(
       id: 'wide-folder',
       severity: 'warning',
       code: 'WIDE_FOLDER_REQUIRED',
-      message: `Blank width ${summary.developedBlankWidthMm}mm enters 901–1200mm tier (heavy folder bed needed).`,
+      message: `Blank width ${summary.developedBlankWidthMm} mm enters 901–1200mm tier (heavy folder bed needed).`,
       remedy: 'Confirm folder jaw throat depth and coil stock availability before ordering.'
     });
   }
@@ -653,7 +653,7 @@ export function validateFlashingManufacturability(
         severity: 'error',
         code: 'INVALID_LEG_LENGTH',
         legIndex: idx,
-        message: `Leg ${idx + 1} has invalid length (${minEndLen}mm).`,
+        message: `Leg ${idx + 1} has invalid length (${minEndLen} mm).`,
         remedy: 'Set leg length to at least 10mm at both ends.'
       });
     } else if (isHem) {
@@ -663,7 +663,7 @@ export function validateFlashingManufacturability(
           severity: 'error',
           code: 'HEM_TOO_SHORT',
           legIndex: idx,
-          message: `Hem on Leg ${idx + 1} (${minEndLen}mm) is below 8mm minimum gripping flange.`,
+          message: `Hem on Leg ${idx + 1} (${minEndLen} mm) is below 8mm minimum gripping flange.`,
           remedy: 'Increase safety/crush hem return to 12–18mm so folder fingers can clamp cleanly.'
         });
       }
@@ -673,8 +673,8 @@ export function validateFlashingManufacturability(
         severity: 'warning',
         code: 'FLANGE_TOO_SHORT',
         legIndex: idx,
-        message: `Leg ${idx + 1} (${minEndLen}mm) is below ${material.minFlangeMm}mm recommended V-die flange for ${material.thicknessMm}mm gauge.`,
-        remedy: `Increase leg to ≥${material.minFlangeMm}mm or mark as a safety hem.`
+        message: `Leg ${idx + 1} (${minEndLen} mm) is below ${material.minFlangeMm} mm recommended V-die flange for ${material.thicknessMm} mm gauge.`,
+        remedy: `Increase leg to ≥${material.minFlangeMm} mm or mark as a safety hem.`
       });
     }
 
@@ -692,7 +692,7 @@ export function validateFlashingManufacturability(
           severity: 'warning',
           code: 'ACUTE_COLLISION',
           legIndex: idx,
-          message: `Bend ${idx + 1} interior angle (${leg.interiorAngleDeg}°) is very acute for ${nextLeg?.lengthMm || 0}mm adjacent leg.`,
+          message: `Bend ${idx + 1} interior angle (${leg.interiorAngleDeg} °) is very acute for ${nextLeg?.lengthMm || 0} mm adjacent leg.`,
           remedy: 'Convert fold to Open Teardrop Hem or widen interior angle to ≥35° to avoid jaw collision.'
         });
       }
@@ -729,7 +729,7 @@ export function validateFlashingManufacturability(
             severity: 'warning',
             code: 'JAW_COLLISION_RISK',
             legIndex: idx + 1,
-            message: `Deep narrow channel on Leg ${idx + 2} (${throatMm}mm throat vs ${sideDepthMm}mm wall) risks folder beam collision.`,
+            message: `Deep narrow channel on Leg ${idx + 2} (${throatMm} mm throat vs ${sideDepthMm} mm wall) risks folder beam collision.`,
             remedy: 'Use relief/gooseneck tooling, widen channel base ≥35mm, or fold deeper flange first.'
           });
         }
@@ -742,7 +742,7 @@ export function validateFlashingManufacturability(
       id: 'taper-slit-info',
       severity: 'info',
       code: 'TAPER_SLIT_NOTE',
-      message: `Tapered blank ${summary.startBlankWidthMm}mm -> ${summary.endBlankWidthMm}mm cuts from ${summary.recommendedSlitWidthMm}mm coil.`,
+      message: `Tapered blank ${summary.startBlankWidthMm} mm -> ${summary.endBlankWidthMm} mm cuts from ${summary.recommendedSlitWidthMm} mm coil.`,
       remedy: 'Shear diagonal taper cut before loading onto CNC backgauge stops.'
     });
   }
@@ -752,8 +752,8 @@ export function validateFlashingManufacturability(
       id: 'max-run-length',
       severity: 'warning',
       code: 'RUN_LENGTH_EXCEEDED',
-      message: `Piece length ${pieceLengthLm.toFixed(2)}m exceeds ${material.maxRecommendedLengthM.toFixed(1)}m max stick limit for ${material.name}.`,
-      remedy: `Split run into ≤${material.maxRecommendedLengthM.toFixed(1)}m sticks with 150mm lap joins.`
+      message: `Piece length ${pieceLengthLm.toFixed(2)} m exceeds ${material.maxRecommendedLengthM.toFixed(1)} m max stick limit for ${material.name}.`,
+      remedy: `Split run into ≤${material.maxRecommendedLengthM.toFixed(1)} m sticks with 150mm lap joins.`
     });
   }
 

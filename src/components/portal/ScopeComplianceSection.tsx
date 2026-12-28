@@ -59,7 +59,7 @@ export const ScopeComplianceSection: React.FC<Props> = ({ project, activeQuote }
         <div className="p-2.5 rounded-lg bg-raised border border-line">
           <span className="text-[11px] text-muted block">Pitch</span>
           <span className="font-mono font-semibold text-ink">
-            {metrics.pitchDeg}° <span className="text-muted font-normal">({compliance.spec.minPitchDeg}° min)</span>
+            {metrics.pitchDeg} ° <span className="text-muted font-normal">({compliance.spec.minPitchDeg} ° min)</span>
           </span>
         </div>
         <div className="p-2.5 rounded-lg bg-raised border border-line">

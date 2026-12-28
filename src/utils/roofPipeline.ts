@@ -194,7 +194,7 @@ export function checkRoofAreaSanity(
     modeledAreaM2 > expectedMaxAreaM2 ||
     inflationRatio > maxInflationRatio
   ) {
-    const warning = `Area sanity warning: modeled roof (${reportedModeled.toFixed(1)}m²) exceeds expected pitch-adjusted footprint band (max ${expectedMaxAreaM2.toFixed(1)}m² on ${footprintAreaM2.toFixed(1)}m² net footprint). Check for overlapping or duplicate faces.`;
+    const warning = `Area sanity warning: modeled roof (${reportedModeled.toFixed(1)} m²) exceeds expected pitch-adjusted footprint band (max ${expectedMaxAreaM2.toFixed(1)} m² on ${footprintAreaM2.toFixed(1)} m² net footprint). Check for overlapping or duplicate faces.`;
     return {
       ok: false,
       footprintAreaM2,

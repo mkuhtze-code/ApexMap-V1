@@ -51,7 +51,7 @@ export const LongRunFlashingOrder: React.FC<Props> = ({
   const [newStandardLengthMm, setNewStandardLengthMm] = useState<number>(4000);
   const [newQuantity, setNewQuantity] = useState<number>(2);
   const [newSoftEdge, setNewSoftEdge] = useState<boolean>(false);
-  const [newLeftMitre, setNewLeftMitre] = useState<string>('45° Apex Mitre');
+  const [newLeftMitre, setNewLeftMitre] = useState<string>('45 ° Apex Mitre');
   const [newRightMitre, setNewRightMitre] = useState<string>('Eaves Stop-End Turn Down');
   const [newNotes, setNewNotes] = useState<string>('');
 
@@ -120,7 +120,7 @@ export const LongRunFlashingOrder: React.FC<Props> = ({
       foldsCount: 3,
       standardLengthMm: 4000,
       softEdge: false,
-      leftMitre: '45° Apex Mitre',
+      leftMitre: '45 ° Apex Mitre',
       rightMitre: 'Eaves Stop-End Turn Down',
       notes: 'Classic rolled safety hem against raking barge board'
     },
@@ -191,7 +191,7 @@ export const LongRunFlashingOrder: React.FC<Props> = ({
       notes: 'Prevents underlay water tension ponding on top of fascia board'
     },
     {
-      name: 'Parapet Capping (5° Washfall Slope)',
+      name: 'Parapet Capping (5 ° Washfall Slope)',
       category: 'Parapet Capping',
       girthMm: 450,
       foldsCount: 4,
@@ -264,8 +264,8 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
 
     flashings.forEach((fl) => {
       text += `[${fl.mark}] ${fl.name}\n`;
-      text += `  • Qty: ${fl.quantity} pcs @ ${(fl.standardLengthMm / 1000).toFixed(1)}m (${(fl.totalLengthLm).toFixed(1)} lm)\n`;
-      text += `  • Girth: ${fl.girthMm}mm | Folds: ${fl.foldsCount} | Gauge: ${fl.gauge}\n`;
+      text += `  • Qty: ${fl.quantity} pcs @ ${(fl.standardLengthMm / 1000).toFixed(1)} m (${(fl.totalLengthLm).toFixed(1)} lm)\n`;
+      text += `  • Girth: ${fl.girthMm} mm | Folds: ${fl.foldsCount} | Gauge: ${fl.gauge}\n`;
       if (fl.softEdgeFitted) text += `  • Edge: Soft Lead/Zinc Dressable Strip\n`;
       text += `  • Ends: Left: ${fl.leftMitre || 'Square'} | Right: ${fl.rightMitre || 'Square'}\n`;
       if (fl.notes) text += `  • Notes: ${fl.notes}\n`;
@@ -383,7 +383,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
 
           <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
             <div className="text-[10px] font-bold uppercase text-slate-400">Standard Lengths</div>
-            <div className="text-sm font-bold text-slate-900 mt-1">3.0m · 4.0m · 6.0m</div>
+            <div className="text-sm font-bold text-slate-900 mt-1">3.0 m · 4.0 m · 6.0 m</div>
             <div className="text-[10px] text-emerald-600 font-medium">+150mm laps included</div>
           </div>
         </div>
@@ -439,11 +439,11 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
 
                 <div className="flex flex-wrap items-center gap-3 text-slate-500 text-[11px]">
                   <span>
-                    Girth: <strong className="text-slate-800">{fl.girthMm}mm</strong> ({fl.foldsCount} folds)
+                    Girth: <strong className="text-slate-800">{fl.girthMm} mm</strong> ({fl.foldsCount} folds)
                   </span>
                   <span>·</span>
                   <span>
-                    Piece Length: <strong className="text-slate-800 font-mono">{(fl.standardLengthMm / 1000).toFixed(1)}m</strong>
+                    Piece Length: <strong className="text-slate-800 font-mono">{(fl.standardLengthMm / 1000).toFixed(1)} m</strong>
                   </span>
                   <span>·</span>
                   <span>
@@ -483,7 +483,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
               <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                 <div className="text-right font-mono">
                   <div className="text-sm font-extrabold text-slate-900">
-                    {fl.quantity} pcs @ {(fl.standardLengthMm / 1000).toFixed(1)}m
+                    {fl.quantity} pcs @ {(fl.standardLengthMm / 1000).toFixed(1)} m
                   </div>
                   <div className="text-[10px] text-slate-500">
                     Total: {fl.totalLengthLm.toFixed(1)} lineal metres
@@ -552,7 +552,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                     className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-left text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
                   >
                     <div className="truncate font-bold">{p.name}</div>
-                    <div className="text-[10px] text-slate-500 font-mono">Girth: {p.girthMm}mm · {p.category}</div>
+                    <div className="text-[10px] text-slate-500 font-mono">Girth: {p.girthMm} mm · {p.category}</div>
                   </button>
                 ))}
               </div>
@@ -724,7 +724,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                 Cross-Section Profile View (Brake Press Tooling)
               </div>
               <div className="absolute top-2 right-3 text-[10px] font-mono text-purple-400">
-                Girth: {cadPreviewFlashing.girthMm}mm · {cadPreviewFlashing.foldsCount} Folds
+                Girth: {cadPreviewFlashing.girthMm} mm · {cadPreviewFlashing.foldsCount} Folds
               </div>
 
               <svg viewBox="0 0 320 160" className="w-full max-w-sm h-40 overflow-visible mt-4">
@@ -748,7 +748,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                         <text x="30" y="140" fill="#f59e0b" fontSize="8" fontFamily="monospace">Soft-Edge Lead Strip</text>
                       </g>
                     )}
-                    <text x="140" y="32" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">150° Apex</text>
+                    <text x="140" y="32" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">150 ° Apex</text>
                   </g>
                 ) : cadPreviewFlashing.category === 'Internal Valley' ? (
                   <g>
@@ -762,7 +762,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                     <line x1="255" y1="50" x2="270" y2="60" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
                     {/* Valley Trough point */}
                     <circle cx="160" cy="125" r="4" fill="#a855f7" />
-                    <text x="135" y="145" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">110° Trough</text>
+                    <text x="135" y="145" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">110 ° Trough</text>
                     <text x="40" y="42" fill="#94a3b8" fontSize="8" fontFamily="monospace">25mm Safety Hem</text>
                   </g>
                 ) : cadPreviewFlashing.category === 'Apron / Abutment' ? (
@@ -776,7 +776,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                     {/* Hem kick */}
                     <line x1="250" y1="120" x2="260" y2="115" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
                     <circle cx="95" cy="100" r="4" fill="#a855f7" />
-                    <text x="105" y="95" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">95° Step</text>
+                    <text x="105" y="95" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">95 ° Step</text>
                   </g>
                 ) : (
                   <g>
@@ -791,7 +791,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                     <line x1="240" y1="55" x2="255" y2="45" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
                     <circle cx="75" cy="55" r="4" fill="#a855f7" />
                     <circle cx="240" cy="55" r="4" fill="#a855f7" />
-                    <text x="85" y="50" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">90° Barge Bend</text>
+                    <text x="85" y="50" fill="#e2e8f0" fontSize="9" fontWeight="bold" fontFamily="monospace">90 ° Barge Bend</text>
                     <text x="45" y="145" fill="#94a3b8" fontSize="8" fontFamily="monospace">15mm Kick</text>
                   </g>
                 )}
@@ -824,7 +824,7 @@ Total Lineal: ${totalFlashingLm.toFixed(1)} lm (${totalPieces} pieces)
                 <span>Brake Press Technical Sequence</span>
               </div>
               <p className="text-purple-700 text-[11px] leading-relaxed">
-                Formed on standard 6.0m CNC folder with 0.8mm inside radius tooling conforming to NZBC E2/AS1. Minimum lap allowance of 150mm with silicone sealant beads.
+                Formed on standard 6.0 m CNC folder with 0.8mm inside radius tooling conforming to NZBC E2/AS1. Minimum lap allowance of 150mm with silicone sealant beads.
               </p>
             </div>
 

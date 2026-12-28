@@ -67,9 +67,9 @@ const FIELD_LEG_KINDS: { value: FlashingSegmentKind; label: string }[] = [
 ];
 
 const QUICK_BEND_PRESETS: { label: string; angleDeg: number; kind?: FlashingSegmentKind }[] = [
-  { label: '90°', angleDeg: 90 },
-  { label: '45°', angleDeg: 45 },
-  { label: '135°', angleDeg: 135 },
+  { label: '90 °', angleDeg: 90 },
+  { label: '45 °', angleDeg: 45 },
+  { label: '135 °', angleDeg: 135 },
   { label: 'Crush 0°', angleDeg: 0, kind: 'crush_fold' },
   { label: 'Hem 5°', angleDeg: 5, kind: 'open_hem' }
 ];
@@ -333,7 +333,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   const totalRunLm = Math.round(Math.max(1, pieceCount) * Math.max(0.2, pieceLengthLm) * 100) / 100;
 
   return (
-    <div className="flex flex-col h-full bg-paper text-ink">
+    <div className="flex flex-col h-full bg-paper text-ink max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11">
       <div className="flex-1 overflow-y-auto px-2.5 sm:px-3 py-2 space-y-2">
         {/* 1. COMPACT QUICK TEMPLATES STRIP */}
         <section className="space-y-1">
@@ -455,7 +455,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
               >
                 {Object.values(STANDARD_SHEET_MATERIALS).map((mat) => (
                   <option key={mat.id} value={mat.id}>
-                    {mat.thicknessMm.toFixed(2)}mm · {mat.name.replace(/Kiwicolour®|The Roofing Store|Architectural/g, '').trim()}
+                    {mat.thicknessMm.toFixed(2)} mm · {mat.name.replace(/Kiwicolour®|The Roofing Store|Architectural/g, '').trim()}
                   </option>
                 ))}
               </select>
@@ -541,12 +541,12 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
                 Blank:{' '}
                 <strong className="text-success">
                   {engineeringSummary.isTapered
-                    ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm}mm`
-                    : `${engineeringSummary.developedBlankWidthMm}mm`}
+                    ? `${engineeringSummary.startBlankWidthMm}→${engineeringSummary.endBlankWidthMm} mm`
+                    : `${engineeringSummary.developedBlankWidthMm} mm`}
                 </strong>
               </span>
               <span className="text-muted">
-                Slit {engineeringSummary.recommendedSlitWidthMm}mm · {engineeringSummary.girthTier}
+                Slit {engineeringSummary.recommendedSlitWidthMm} mm · {engineeringSummary.girthTier}
               </span>
             </div>
           )}
@@ -850,7 +850,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             ) : (
               <div className="px-2.5 py-1.5 rounded-xl bg-success-tint border border-success/30 text-success text-[11px] flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                <span>Passes NZ folder limits ({engineeringSummary?.materialSpec.thicknessMm ?? 0.55}mm).</span>
+                <span>Passes NZ folder limits ({engineeringSummary?.materialSpec.thicknessMm ?? 0.55} mm).</span>
               </div>
             )}
           </div>

@@ -99,7 +99,7 @@ export function resolveTrayUnitRate(
       costNZD: round2(bookItem.costPriceNZD * scale),
       sellNZD: round2(bookItem.sellPriceNZD * scale),
       source: 'price-book',
-      basis: `${bookItem.itemCode} ${basePan}mm book rate × ${slitWidthMm}/${baseSlit} blank`,
+      basis: `${bookItem.itemCode} ${basePan} mm book rate × ${slitWidthMm}/${baseSlit} blank`,
       linearFactor,
       slitWidthMm
     };
@@ -110,7 +110,7 @@ export function resolveTrayUnitRate(
     costNZD: matrix.ratePerLm,
     sellNZD: round2(matrix.ratePerLm * 1.3),
     source: 'matrix',
-    basis: `matrix coil + forming at ${slitWidthMm}mm blank`,
+    basis: `matrix coil + forming at ${slitWidthMm} mm blank`,
     linearFactor,
     slitWidthMm
   };

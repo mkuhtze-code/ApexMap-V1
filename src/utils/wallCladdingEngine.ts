@@ -2386,9 +2386,7 @@ export function computeWallTakeoffSummary(
     }
     if (isWallFacetUndetailed(f)) {
       undetailedFacetIds.push(f.id);
-    }
-
-    m.regionBreakdown.forEach((reg) => {
+    } m.regionBreakdown.forEach((reg) => {
       const meta = getWallCladdingMeta(reg.claddingType);
       const regSpan = Math.min(f.lengthM, Math.max(0, reg.uEndM - reg.uStartM));
       let existing = groupMap.get(reg.claddingType);

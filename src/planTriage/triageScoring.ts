@@ -138,7 +138,7 @@ export function evaluateCandidateRubric(input: CandidateScoringInput): TriageCan
       const wDiff = Math.abs(widthM - overallWidthM);
       const hDiff = Math.abs(heightM - overallHeightM);
       if (wDiff > 1.5 && hDiff > 1.5) {
-        penalties.push(`Size ${widthM.toFixed(1)}×${heightM.toFixed(1)}m differs from ${overallWidthM.toFixed(1)}×${overallHeightM.toFixed(1)}m dims`);
+        penalties.push(`Size ${widthM.toFixed(1)}×${heightM.toFixed(1)} m differs from ${overallWidthM.toFixed(1)}×${overallHeightM.toFixed(1)} m dims`);
       }
     }
   }

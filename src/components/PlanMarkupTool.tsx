@@ -359,7 +359,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
       handleSaveAnnotation('cloud', draftPoints, {
         calibratedAreaM2: polyResult.areaM2,
         pitch: pitchInput,
-        label: labelInput.trim() || `Roof Zone (${pitchInput}°)`
+        label: labelInput.trim() || `Roof Zone (${pitchInput} °)`
       });
       return;
     }
@@ -457,7 +457,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
       girthTier: pinModalState.girthTier,
       material: project.material,
       colorName: project.colorName,
-      notes: `Allocated to ${pinModalState.lengthLm}m run on Sheet ${plan.sheetNumber}`,
+      notes: `Allocated to ${pinModalState.lengthLm} m run on Sheet ${plan.sheetNumber}`,
       createdAt: new Date().toISOString().slice(0, 10),
       createdBy: memberName || 'Marcus Kuhtze'
     };
@@ -630,13 +630,13 @@ export const PlanMarkupTool: React.FC<Props> = ({
                   onChange={(e) => setPitchInput(Number(e.target.value))}
                   className="bg-transparent font-bold text-slate-900 text-xs focus:outline-none cursor-pointer"
                 >
-                  <option value={0}>0° (Flat / Wall Cladding)</option>
-                  <option value={3}>3° (Standard Minimum Fall)</option>
-                  <option value={5}>5° (Standard Low Pitch)</option>
-                  <option value={10}>10° (Medium Pitch)</option>
-                  <option value={15}>15° (Steep Gable)</option>
-                  <option value={25}>25° (Alpine Pitch)</option>
-                  <option value={35}>35° (Cathedral Rake)</option>
+                  <option value={0}>0 ° (Flat / Wall Cladding)</option>
+                  <option value={3}>3 ° (Standard Minimum Fall)</option>
+                  <option value={5}>5 ° (Standard Low Pitch)</option>
+                  <option value={10}>10 ° (Medium Pitch)</option>
+                  <option value={15}>15 ° (Steep Gable)</option>
+                  <option value={25}>25 ° (Alpine Pitch)</option>
+                  <option value={35}>35 ° (Cathedral Rake)</option>
                 </select>
               </div>
             )}
@@ -732,7 +732,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
               <span className="font-bold text-sky-400">{plan.sheetNumber}</span>
               <span className="text-slate-500">·</span>
               <span className="text-slate-300">
-                {calibration ? `${calibration.scaleRatio} (${calibration.knownDistanceMm}mm datum)` : 'Scale uncalibrated'}
+                {calibration ? `${calibration.scaleRatio} (${calibration.knownDistanceMm} mm datum)` : 'Scale uncalibrated'}
               </span>
             </div>
 
@@ -824,7 +824,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
                   // Render Dimension
                   if (annotation.type === 'dimension' && showDimensions && points.length >= 2) {
                     const distText = annotation.calibratedLengthMm 
-                      ? `${(annotation.calibratedLengthMm / 1000).toFixed(2)}m (${annotation.calibratedLengthMm}mm)`
+                      ? `${(annotation.calibratedLengthMm / 1000).toFixed(2)} m (${annotation.calibratedLengthMm} mm)`
                       : `${Math.round(Math.hypot(lastPt.x - firstPt.x, lastPt.y - firstPt.y) * 1000)} units*`;
 
                     return (
@@ -1022,7 +1022,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
                         strokeWidth="1.5"
                       />
                       <text x={cx + 24} y={cy - 1} fill="#fbbf24" fontSize="10" fontWeight="bold">
-                        {pin.label} ({pin.lengthLm}m)
+                        {pin.label} ({pin.lengthLm} m)
                       </text>
                       <text x={cx + 24} y={cy + 9} fill="#94a3b8" fontSize="8" fontFamily="monospace">
                         {pin.girthTier || '301-450mm'}
@@ -1093,7 +1093,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
                       <div>
                         <span className="font-bold text-amber-950 block">{pin.label}</span>
                         <span className="text-[10px] text-amber-800">
-                          {pin.lengthLm}m · {pin.girthTier} · {pin.quantity} pcs
+                          {pin.lengthLm} m · {pin.girthTier} · {pin.quantity} pcs
                         </span>
                       </div>
                       <button
@@ -1126,7 +1126,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
                           {String(ann.payload.label || ann.payload.text || `Markup ${idx + 1}`)}
                         </span>
                         <span className="text-[10px] text-slate-500 font-mono">
-                          {ann.calibratedLengthMm ? `${(ann.calibratedLengthMm / 1000).toFixed(2)}m (slope)` : ''}
+                          {ann.calibratedLengthMm ? `${(ann.calibratedLengthMm / 1000).toFixed(2)} m (slope)` : ''}
                           {ann.calibratedAreaM2 ? `${ann.calibratedAreaM2.toFixed(1)} m²` : ''}
                           {ann.type === 'pin' ? 'Tag marker' : ''}
                         </span>
@@ -1215,7 +1215,7 @@ export const PlanMarkupTool: React.FC<Props> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Pieces (3.0m each)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Pieces (3.0 m each)</label>
                   <input
                     type="number"
                     min="1"

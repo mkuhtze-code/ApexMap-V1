@@ -93,9 +93,9 @@ export function buildOrderSourceLinesFromPack(orderPack: OrderPack): OrderSource
     lines.push({
       key: `sheet|${sheet.length_mm}|${sheet.faces.slice().sort().join(',')}`,
       category: 'Long-Run Sheets',
-      description: `${sheet.description} (${sheet.length_mm}mm parent sheets · faces ${sheet.faces.join(', ') || 'Roof'})`,
+      description: `${sheet.description} (${sheet.length_mm} mm parent sheets · faces ${sheet.faces.join(', ') || 'Roof'})`,
       quantity: sheet.qty,
-      unit: `${round(sheet.length_mm / 1000)}m sheets`
+      unit: `${round(sheet.length_mm / 1000)} m sheets`
     });
   });
 
@@ -103,7 +103,7 @@ export function buildOrderSourceLinesFromPack(orderPack: OrderPack): OrderSource
     lines.push({
       key: `flashing|${flashing.profile_id}|${flashing.girth_mm}|${flashing.length_mm}|${flashing.line_labels.slice().sort().join(',')}`,
       category: 'Flashings',
-      description: `${flashing.description} · ${flashing.line_labels.join(', ') || 'Run'} · ${round(flashing.length_mm / 1000)}m sticks`,
+      description: `${flashing.description} · ${flashing.line_labels.join(', ') || 'Run'} · ${round(flashing.length_mm / 1000)} m sticks`,
       quantity: flashing.qty,
       unit: 'sticks'
     });

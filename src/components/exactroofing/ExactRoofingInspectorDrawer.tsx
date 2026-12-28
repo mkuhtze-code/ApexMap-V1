@@ -565,22 +565,22 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
       return 'Pitch Break Line';
     }
     if (selectedPlane) {
-      return `Face ${selectedPlane.code} · ${selectedPlane.pitchDeg}°`;
+      return `Face ${selectedPlane.code} · ${selectedPlane.pitchDeg} °`;
     }
     if (selectedWallFacet) {
-      return `Wall ${selectedWallFacet.code} · ${selectedWallFacet.lengthM.toFixed(1)}m`;
+      return `Wall ${selectedWallFacet.code} · ${selectedWallFacet.lengthM.toFixed(1)} m`;
     }
     if (selectedEdgesList.length === 1) {
       const e = selectedEdgesList[0];
       const meta = getRoofEdgeTypeMeta(e.type);
       const len = dist(e.from, e.to).toFixed(1);
-      return `${meta.label} · ${len}m`;
+      return `${meta.label} · ${len} m`;
     }
     if (selectedSkeletonList.length === 1) {
       const s = selectedSkeletonList[0];
       const meta = getSkeletonLineTypeMeta(s.suggestedType);
       const len = dist(s.from, s.to).toFixed(1);
-      return `${meta.label} · ${len}m`;
+      return `${meta.label} · ${len} m`;
     }
     return 'Roof & Wall Overview';
   }, [
@@ -853,7 +853,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     Batch Apply · {selectedPlanesList.length} Roof Faces
                   </span>
                   <span className="text-[11px] font-mono text-cobalt tabular-nums">
-                    {commonPitch !== null ? `${commonPitch}°` : 'Multiple'}
+                    {commonPitch !== null ? `${commonPitch} °` : 'Multiple'}
                   </span>
                 </div>
 
@@ -862,7 +862,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-muted">Draft Pitch</span>
                       <span className="font-mono font-bold text-xs text-cobalt tabular-nums">
-                        {batchPitchDraft}°
+                        {batchPitchDraft} °
                       </span>
                     </div>
                     <input
@@ -884,7 +884,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       }
                       className="w-full py-1.5 px-3 rounded-xl bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
                     >
-                      Apply {batchPitchDraft}° to {selectedPlanesList.length} faces
+                      Apply {batchPitchDraft} ° to {selectedPlanesList.length} faces
                     </button>
                     <div className="grid grid-cols-5 gap-1.5">
                       {[5, 12, 15, 22.5, 30].map((deg) => (
@@ -904,7 +904,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                               : 'bg-paper hover:bg-raised text-ink-2 border-line'
                           }`}
                         >
-                          {deg}°
+                          {deg} °
                         </button>
                       ))}
                     </div>
@@ -1205,7 +1205,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             }
                             className="px-1.5 py-0.5 rounded bg-raised hover:bg-cobalt-hover text-ink text-[11px] font-mono font-bold cursor-pointer"
                           >
-                            {sb === 0 ? '0m' : `${sb}m`}
+                            {sb === 0 ? '0 m' : `${sb} m`}
                           </button>
                         ))}
                       </div>
@@ -1452,7 +1452,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                   {!hostPlane && <option value="">Unassigned — pick host face</option>}
                   {planes.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.code}: {p.name} ({p.pitchDeg}°)
+                      {p.code}: {p.name} ({p.pitchDeg} °)
                     </option>
                   ))}
                 </select>
@@ -1467,7 +1467,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                   Slope Placement (Plan &amp; 3D Synced)
                 </span>
                 <span className="font-mono text-[11px] text-muted tabular-nums">
-                  Run {metrics.runSlopeM.toFixed(2)}m
+                  Run {metrics.runSlopeM.toFixed(2)} m
                 </span>
               </div>
 
@@ -1554,7 +1554,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             <div className="flex items-center justify-between">
               <label className="font-bold text-ink-2 text-[11px]">Width (across slope)</label>
               <span className="font-mono font-bold text-sm text-ink tabular-nums">
-                {selectedAsset.widthM.toFixed(2)}m
+                {selectedAsset.widthM.toFixed(2)} m
               </span>
             </div>
             {!isLockedView && (
@@ -1582,7 +1582,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             <div className="flex items-center justify-between pt-1">
               <label className="font-bold text-ink-2 text-[11px]">Depth (plan run)</label>
               <span className="font-mono font-bold text-sm text-ink tabular-nums">
-                {selectedAsset.depthM.toFixed(2)}m
+                {selectedAsset.depthM.toFixed(2)} m
               </span>
             </div>
             {!isLockedView && (
@@ -1612,7 +1612,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 <div className="flex items-center justify-between pt-1">
                   <label className="font-bold text-ink-2 text-[11px]">Dormer Roof Pitch</label>
                   <span className="font-mono font-bold text-sm text-cobalt tabular-nums">
-                    {selectedAsset.dormerPitchDeg ?? (selectedAsset.type === 'mono_dormer' ? 12 : 25)}°
+                    {selectedAsset.dormerPitchDeg ?? (selectedAsset.type === 'mono_dormer' ? 12 : 25)} °
                   </span>
                 </div>
                 {!isLockedView && (
@@ -1642,13 +1642,13 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         <div className="bg-paper p-2 rounded-xl border border-line">
                           <div className="text-[11px] text-muted">Valley Angle</div>
                           <div className="font-mono font-bold text-warning text-xs tabular-nums">
-                            {geom.valleyAngleDeg}° ({geom.hostPitchDeg}° host)
+                            {geom.valleyAngleDeg} ° ({geom.hostPitchDeg} ° host)
                           </div>
                         </div>
                         <div className="bg-paper p-2 rounded-xl border border-line">
                           <div className="text-[11px] text-muted">Valley Tie Run</div>
                           <div className="font-mono font-bold text-ink text-xs tabular-nums">
-                            {geom.deltaVValley.toFixed(2)}m
+                            {geom.deltaVValley.toFixed(2)} m
                           </div>
                         </div>
                       </div>
@@ -1690,7 +1690,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             <div className="flex items-center justify-between">
               <label className="font-bold text-ink-2 text-[11px]">Lower Apron Pitch</label>
               <span className="font-mono font-bold text-sm text-warning tabular-nums">
-                {selectedPitchBreak.lowerPitchDeg}°
+                {selectedPitchBreak.lowerPitchDeg} °
               </span>
             </div>
             {!isLockedView && (
@@ -1713,7 +1713,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
             <div className="flex items-center justify-between pt-1">
               <label className="font-bold text-ink-2 text-[11px]">Break Dist from Eave</label>
               <span className="font-mono font-bold text-sm text-ink tabular-nums">
-                {selectedPitchBreak.splitPlanDistM.toFixed(2)}m
+                {selectedPitchBreak.splitPlanDistM.toFixed(2)} m
               </span>
             </div>
             {!isLockedView && (
@@ -1850,7 +1850,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     Ordered Sheet Length (mm)
                   </span>
                   <span className="text-[11px] font-mono text-muted tabular-nums">
-                    Plan: {modeledMm}mm
+                    Plan: {modeledMm} mm
                   </span>
                 </div>
 
@@ -1858,7 +1858,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                   <div className="bg-paper p-2.5 rounded-xl border border-line flex items-center justify-between">
                     <span className="text-[11px] text-muted">Sheet Cut to Order</span>
                     <span className="font-mono font-bold text-cobalt text-sm tabular-nums">
-                      {orderedMm ?? modeledMm}mm
+                      {orderedMm ?? modeledMm} mm
                       {isOverridden ? ' (Site Measured)' : ''}
                     </span>
                   </div>
@@ -1909,7 +1909,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     </div>
                     <p className="text-[11px] text-muted">
                       {isOverridden
-                        ? `Using ${orderedMm}mm in BOM & cut list (plan geometry remains ${modeledMm}mm).`
+                        ? `Using ${orderedMm} mm in BOM & cut list (plan geometry remains ${modeledMm} mm).`
                         : 'Type actual field sheet length (e.g. 5435). Leaves plan geometry unchanged.'}
                     </p>
                   </>
@@ -1924,7 +1924,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               <div className="bg-paper p-2.5 rounded-xl border border-line">
                 <div className="text-[11px] text-muted">Roof Pitch</div>
                 <div className="font-mono font-bold text-cobalt text-sm mt-0.5">
-                  {selectedPlane.pitchDeg}°
+                  {selectedPlane.pitchDeg} °
                 </div>
               </div>
               <div className="bg-paper p-2.5 rounded-xl border border-line">
@@ -1954,7 +1954,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                     Roof Pitch (Slope)
                   </label>
                   <span className="font-mono font-bold text-base text-cobalt">
-                    {selectedPlane.pitchDeg}°
+                    {selectedPlane.pitchDeg} °
                   </span>
                 </div>
 
@@ -1979,7 +1979,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           : 'bg-raised hover:bg-raised text-muted border-line hover:text-ink'
                       }`}
                     >
-                      {deg}°
+                      {deg} °
                     </button>
                   ))}
                 </div>
@@ -2131,9 +2131,9 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       <div className="space-y-1.5">
                         <div className="grid grid-cols-3 gap-1.5">
                           {[
-                            { label: '2.7m (1F)', z: 2.7 },
-                            { label: '4.1m (Split)', z: 4.1 },
-                            { label: '5.4m (2F)', z: 5.4 }
+                            { label: '2.7 m (1F)', z: 2.7 },
+                            { label: '4.1 m (Split)', z: 4.1 },
+                            { label: '5.4 m (2F)', z: 5.4 }
                           ].map((preset) => (
                             <button
                               key={preset.z}
@@ -2163,7 +2163,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             }}
                             className="py-1.5 px-2 rounded-lg bg-warning-tint hover:bg-cobalt-hover-tint border border-warning/30 text-warning text-[11px] font-bold cursor-pointer tabular-nums"
                           >
-                            {isPinned ? 'Update Pin' : `Pin ${currentPlaneEaveZ.toFixed(2)}m`}
+                            {isPinned ? 'Update Pin' : `Pin ${currentPlaneEaveZ.toFixed(2)} m`}
                           </button>
                           <button
                             type="button"
@@ -2259,7 +2259,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                     : 'bg-raised hover:bg-sunken text-ink-2'
                                 }`}
                               >
-                                {sb === 0 ? '0m' : `${sb}m`}
+                                {sb === 0 ? '0 m' : `${sb} m`}
                               </button>
                             ))}
                             <input
@@ -2392,12 +2392,12 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 </button>
               </div>
               <div className="text-[11px] font-mono text-muted tabular-nums">
-                {selectedWallFacet.lengthM.toFixed(2)}m L × {selectedWallFacet.heightM.toFixed(2)}m H ·{' '}
+                {selectedWallFacet.lengthM.toFixed(2)} m L × {selectedWallFacet.heightM.toFixed(2)} m H ·{' '}
                 {selMetrics.netCladdingAreaM2.toFixed(2)} m² net
                 {(selectedWallFacet.bottomZ ?? 0) > 0.08 && (
                   <span className="text-warning">
                     {' '}
-                    · Step {(selectedWallFacet.bottomZ ?? 0).toFixed(2)}m→{selectedWallFacet.topZ.toFixed(2)}m
+                    · Step {(selectedWallFacet.bottomZ ?? 0).toFixed(2)} m→{selectedWallFacet.topZ.toFixed(2)} m
                   </span>
                 )}
               </div>
@@ -2589,7 +2589,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                   className="w-full py-1.5 px-2.5 rounded-xl bg-cobalt-tint hover:bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Link2 className="w-3.5 h-3.5" />
-                  <span>Fit Top to Roof ({selRoofMatch.topZ.toFixed(2)}m Z)</span>
+                  <span>Fit Top to Roof ({selRoofMatch.topZ.toFixed(2)} m Z)</span>
                 </button>
               )}
               {selectedWallFacet.openings.length >= 2 &&
@@ -2730,7 +2730,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           ))}
                         </select>
                         <span className="font-mono font-bold text-success tabular-nums">
-                          {rb.netAreaM2.toFixed(1)}m²
+                          {rb.netAreaM2.toFixed(1)} m²
                         </span>
                       </div>
                     </div>
@@ -2775,7 +2775,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               <div className="bg-surface border border-line p-2.5 rounded-xl">
                 <div className="text-[11px] text-muted font-bold uppercase">Gross</div>
                 <div className="font-mono font-bold text-ink mt-0.5">
-                  {selMetrics.grossAreaM2.toFixed(1)}m²
+                  {selMetrics.grossAreaM2.toFixed(1)} m²
                 </div>
               </div>
               <div className="bg-surface border border-line p-2.5 rounded-xl">
@@ -2787,7 +2787,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               <div className="bg-surface border border-line p-2.5 rounded-xl">
                 <div className="text-[11px] text-muted font-bold uppercase">Net Wall</div>
                 <div className="font-mono font-bold text-success mt-0.5">
-                  {selMetrics.netCladdingAreaM2.toFixed(1)}m²
+                  {selMetrics.netCladdingAreaM2.toFixed(1)} m²
                 </div>
               </div>
             </div>
@@ -2881,7 +2881,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         key={issue.id}
                         type="button"
                         onClick={() => onJumpToCompletenessIssue?.(issue)}
-                        className="w-full text-left px-2.5 py-1.5 rounded-xl bg-paper hover:bg-raised border border-line flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-colors"
+                        className="w-full text-left px-2.5 py-1.5 min-h-11 rounded-xl bg-paper hover:bg-raised border border-line flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-colors"
                       >
                         <span className="text-ink truncate font-medium">{issue.title}</span>
                         <span className="text-cobalt font-bold text-[11px] shrink-0">Fix →</span>
@@ -2904,7 +2904,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
               <div className="bg-surface border border-line p-3 rounded-xl">
                 <div className="text-[11px] text-muted uppercase font-bold">Ordered Sheets</div>
                 <div className="text-base font-bold text-cobalt font-mono mt-0.5">
-                  {layout.parents.length} sht · {layout.totalOrderedMetres.toFixed(1)}m
+                  {layout.parents.length} sht · {layout.totalOrderedMetres.toFixed(1)} m
                 </div>
               </div>
               <div className="bg-surface border border-line p-3 rounded-xl">
@@ -2927,7 +2927,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 <div className="bg-surface border border-line p-3 rounded-xl">
                   <div className="text-[11px] text-muted uppercase font-bold">Repress Saved</div>
                   <div className="text-base font-bold text-success font-mono mt-0.5">
-                    +{layout.savedMetres}m ({layout.totalOffcutsReused} pcs)
+                    +{layout.savedMetres} m ({layout.totalOffcutsReused} pcs)
                   </div>
                 </div>
               )}
@@ -2945,7 +2945,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                 {!isLockedView && onAddLevel && (
                   <button
                     onClick={onAddLevel}
-                    className="px-2.5 py-1 rounded-lg bg-warning-tint hover:bg-cobalt-hover-tint text-warning border border-warning/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 min-h-11 rounded-lg bg-warning-tint hover:bg-cobalt-hover-tint text-warning border border-warning/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Add Tier</span>
@@ -3230,7 +3230,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                               : isRidgeEdge
                               ? 'High Ridge · '
                               : `Side ${idx + 1} · `}
-                            {edgeLen}m
+                            {edgeLen} m
                           </span>
                           <span
                             className={`font-mono text-[11px] tabular-nums shrink-0 ${
@@ -3241,7 +3241,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                                 : 'text-muted'
                             }`}
                           >
-                            {isEdgePinned ? `Pin ${edgeZ}m` : `Z:${edgeZ}m`}
+                            {isEdgePinned ? `Pin ${edgeZ} m` : `Z:${edgeZ} m`}
                           </span>
                         </button>
 
@@ -3381,7 +3381,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                         {hole.name || `Courtyard Void ${hIdx + 1}`}
                       </span>
                       <span className="font-mono text-muted text-[11px] tabular-nums">
-                        {hole.edges.length} walls · {perim.toFixed(1)}m perim
+                        {hole.edges.length} walls · {perim.toFixed(1)} m perim
                       </span>
                     </div>
                   );
@@ -3407,7 +3407,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       {a.label || a.type.replace('_', ' ')}
                     </span>
                     <span className="font-mono text-muted text-[11px] tabular-nums">
-                      {a.widthM.toFixed(1)}×{a.depthM.toFixed(1)}m
+                      {a.widthM.toFixed(1)}×{a.depthM.toFixed(1)} m
                     </span>
                   </button>
                 ))}
@@ -3419,7 +3419,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                   >
                     <span className="font-bold text-warning">Pitch Break</span>
                     <span className="font-mono text-muted text-[11px] tabular-nums">
-                      {pb.lowerPitchDeg}° @ {pb.splitPlanDistM.toFixed(1)}m
+                      {pb.lowerPitchDeg} ° @ {pb.splitPlanDistM.toFixed(1)} m
                     </span>
                   </button>
                 ))}
@@ -3548,7 +3548,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                           type="button"
                           disabled={isLockedView || !onSelectLineForFlashing}
                           onClick={() => !isLockedView && onSelectLineForFlashing?.(line.lineId)}
-                          className={`w-full text-left p-2 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
+                          className={`w-full text-left p-2 min-h-11 rounded-xl border flex items-center justify-between gap-2 text-xs transition-colors ${
                             isLockedView || !onSelectLineForFlashing ? 'cursor-default' : 'cursor-pointer'
                           } ${
                             isStale
@@ -3566,8 +3566,8 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             </div>
                             <div className="text-[11px] text-muted font-mono truncate tabular-nums">
                               {assigned
-                                ? `${assigned.profileName} · ${assigned.quantity}×${assigned.pieceLengthLm}m`
-                                : `${getFlashingKindDisplayLabel(line.flashingKind)} · ${line.trueSlopeLengthM.toFixed(2)}m`}
+                                ? `${assigned.profileName} · ${assigned.quantity}×${assigned.pieceLengthLm} m`
+                                : `${getFlashingKindDisplayLabel(line.flashingKind)} · ${line.trueSlopeLengthM.toFixed(2)} m`}
                             </div>
                           </div>
                           {isStale ? (
@@ -3589,7 +3589,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             </span>
                           ) : (
                             <span className="text-muted font-mono text-[11px] shrink-0">
-                              {line.trueSlopeLengthM.toFixed(1)}m
+                              {line.trueSlopeLengthM.toFixed(1)} m
                             </span>
                           )}
                         </button>
@@ -3648,7 +3648,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                       {wallSummary.externalCornersCount} ext · {wallSummary.internalCornersCount} notch · {wallSummary.returnFacesCount} ret
                     </span>
                     <span>
-                      {openingsSchedule.totalCount} openings ({openingsSchedule.totalAreaM2.toFixed(1)}m²)
+                      {openingsSchedule.totalCount} openings ({openingsSchedule.totalAreaM2.toFixed(1)} m²)
                     </span>
                   </div>
 
@@ -3707,7 +3707,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             </span>
                             <div className="min-w-0">
                               <div className="font-bold text-ink truncate text-[11px] tabular-nums">
-                                {wf.lengthM.toFixed(2)}m × {wf.heightM.toFixed(2)}m ·{' '}
+                                {wf.lengthM.toFixed(2)} m × {wf.heightM.toFixed(2)} m ·{' '}
                                 {wf.regions && wf.regions.length > 1
                                   ? `${wf.regions.length} zones`
                                   : meta.shortLabel}
@@ -3753,7 +3753,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
                             <span className="truncate">{grp.shortLabel}</span>
                           </div>
                           <span className="font-mono text-muted shrink-0">
-                            {grp.linealM.toFixed(1)}m · {grp.netAreaM2.toFixed(1)} m²
+                            {grp.linealM.toFixed(1)} m · {grp.netAreaM2.toFixed(1)} m²
                           </span>
                         </div>
                       ))}

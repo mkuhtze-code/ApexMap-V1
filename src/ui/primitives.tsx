@@ -1660,7 +1660,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          'relative z-10 flex max-h-full w-full flex-col overflow-hidden rounded-t-xl border border-line bg-surface text-ink outline-none md:max-h-[85dvh] md:rounded-xl',
+          'relative z-10 flex max-h-full w-full flex-col overflow-hidden rounded-t-xl border border-line bg-surface text-ink outline-none md:max-h-[85dvh] md:rounded-xl max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11',
           UI_ELEVATION.overlay,
           MODAL_SIZES[size],
           className

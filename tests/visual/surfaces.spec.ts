@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedLocalFixture, settlePage } from './fixture';
@@ -1251,4 +1252,293 @@ test('Phase 7 Order, cut pack, production order, coil and stock at every size', 
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('p7-coil-stock-accessories.png');
   if (phone) await expectPhoneTargets(page, 'Coil and stock accessories', '[data-testid="coil-stock-surface"]');
+});
+
+
+test('Phase 8 Quote, versions, proposal overlay and client portal at every size', async ({ page }, testInfo) => {
+  test.setTimeout(360_000);
+  const phone = isPhone(testInfo.project.name);
+  const proposalCss = readFileSync(path.join(root, 'src/styles/proposal.css'));
+  const proposalCssHash = createHash('sha256').update(proposalCss).digest('hex');
+  const frozenHash = readFileSync(path.join(root, 'scripts/fixtures/frozen-proposal-css.sha256'), 'utf8').trim().split(/\s+/)[0];
+  expect(proposalCssHash).toBe(frozenHash);
+  expect(proposalCssHash).toBe('aa7debed26b9d38b69098a2302d32885603e6ef52f8dc860fe35c74e890e3b17');
+
+  await seedLocalFixture(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Quote');
+  await page.waitForTimeout(900);
+
+  // 1. Quote summary: money hero first with plain state, calm summary side by side.
+  const quoteBuilder = page.locator('[data-testid="quote-builder"]');
+  const hero = page.locator('[data-testid="quote-money-hero"]');
+  await expect(hero).toBeVisible();
+  await expect(hero).toContainText('Total incl. GST');
+  await expect(hero).toContainText('$82,642');
+  await expect(hero).toContainText('Accepted 22 Sept 2026');
+  await expect(hero.getByText('Accepted', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-testid="quote-summary"]')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-summary.png');
+  if (phone) await expectPhoneTargets(page, 'Quote summary', '[data-testid="quote-builder"]');
+
+  // 2. Version history: simple list with what changed, when and by whom; view and restore.
+  const history = page.locator('[data-testid="quote-version-history"]');
+  await expect(history).toBeVisible();
+  await expect(history.getByText('Version history', { exact: true })).toBeVisible();
+  const v2Row = page.locator('[data-testid="quote-version-quote-01-v2"]');
+  const v1Row = page.locator('[data-testid="quote-version-quote-01-v1"]');
+  await expect(v2Row).toContainText('ARCH-Q-2026-092-v2');
+  await expect(v2Row).toContainText('Julian Vance');
+  await expect(v1Row).toContainText('ARCH-Q-2026-092-v1');
+  await expect(v1Row).toContainText('Marcus Kuhtze');
+  await expect(v1Row).toContainText('Superseded by Version 2');
+  await v1Row.getByRole('button', { name: 'View', exact: true }).click();
+  await settlePage(page);
+  await expect(hero).toContainText('Superseded');
+  await expect(hero).toContainText('ARCH-Q-2026-092-v1');
+  await expect(page.locator('[data-testid="quote-version-quote-01-v1"]').getByRole('button', { name: 'Viewing', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-versions.png');
+  if (phone) await expectPhoneTargets(page, 'Quote versions', '[data-testid="quote-builder"]');
+  await page
+    .locator('[data-testid="quote-version-quote-01-v2"]')
+    .getByRole('button', { name: 'View', exact: true })
+    .click();
+  await settlePage(page);
+  await expect(hero).toContainText('Accepted');
+  // Restore old version as a new draft, never as a live change.
+  await page
+    .locator('[data-testid="quote-version-quote-01-v1"]')
+    .getByRole('button', { name: 'Restore as draft', exact: true })
+    .click();
+  await expect(page.getByText(/Restored ARCH-Q-2026-092-v1 as draft/)).toBeVisible();
+  await expect(hero).toContainText('Draft');
+  await page.goto('/');
+  await settlePage(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Quote');
+  await page.waitForTimeout(700);
+
+  // 3. Lines editor: calm rows, clear back, one primary action, locked state explains next step.
+  await page.getByRole('button', { name: /Open editor/i }).first().click();
+  await settlePage(page);
+  const linesEditor = page.locator('[data-testid="quote-lines-editor"]');
+  await expect(linesEditor).toBeVisible();
+  await expect(linesEditor.getByRole('heading', { name: 'Quote lines', exact: true })).toBeVisible();
+  await expect(linesEditor.getByText('This quote is locked. Create a draft version or variation to change lines.')).toBeVisible();
+  await expect(linesEditor).toContainText('Archtech Super Seam 38mm Tray Pans');
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-lines.png');
+  if (phone) await expectPhoneTargets(page, 'Quote lines editor', '[data-testid="quote-lines-editor"]');
+  await linesEditor.getByRole('button', { name: 'Back to quote', exact: true }).click();
+  await settlePage(page);
+
+  // 4. Proposal overlay closed then open: one primary Send and clear close, frozen page.
+  await expect(page.locator('.proposal-document')).toHaveCount(0);
+  await expect(page.locator('[data-testid="proposal-chrome"]')).toHaveCount(0);
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-proposal-closed.png');
+  await page.getByRole('button', { name: /^Preview$/ }).first().click();
+  await page.waitForTimeout(800);
+  const overlay = page.locator('.proposal-print-root');
+  const chrome = page.locator('[data-testid="proposal-chrome"]');
+  await expect(overlay).toBeVisible();
+  await expect(chrome).toBeVisible();
+  await expect(chrome.getByRole('button', { name: 'Send quote', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close preview', exact: true })).toBeVisible();
+  await expect(chrome.getByRole('button', { name: /Proposal actions/ })).toBeVisible();
+  await expect(page.locator('.proposal-document')).toBeVisible();
+  await expect(page.locator('.proposal-page').first()).toContainText('Architectural proposal');
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-proposal-open.png');
+  if (phone) {
+    await expectPhoneTargets(page, 'Proposal overlay controls', '[data-testid="proposal-chrome"]');
+    await expectPhoneTargets(page, 'Proposal overlay bar', '[data-testid="proposal-chrome-bar"]');
+  }
+  await page.getByRole('button', { name: 'Close preview', exact: true }).click();
+  await expect(page.locator('.proposal-document')).toHaveCount(0);
+  await expect(hero).toBeVisible();
+
+  // 5. Draft quote: edit one line in one sheet with one primary Save, then failed send explains next step.
+  await page.addInitScript(() => {
+    const arr = JSON.parse(localStorage.getItem('archtech_quotes') || '[]');
+    for (const q of arr) {
+      if (q.id === 'quote-01-v2') {
+        q.status = 'draft';
+        q.isLocked = false;
+        delete q.acceptedBy;
+        delete q.signedAt;
+        delete q.clientToken;
+        q.issueDate = '2026-12-20';
+        q.validUntil = '2027-01-30';
+        q.expiresAt = '2027-01-30';
+        q.createdAt = '2026-12-20';
+        q.spreadsheetSections = [
+          {
+            id: 'sec-1',
+            title: '1. Architectural Standing Seam Roofing Package',
+            colorTag: 'border-l-sky-500',
+            sectionType: 'roof',
+            totalM2: 285,
+            defaultProfile: 'Archtech Super Seam 38mm',
+            defaultMaterial: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+            defaultPanSizeMm: 450
+          }
+        ];
+        q.spreadsheetRows = [
+          {
+            id: 'row-1',
+            sectionId: 'sec-1',
+            itemCode: 'SS-38-FLAX',
+            description: 'Archtech Super Seam 38mm Tray Pans (450mm pan, Kiwicolour® Vitor+ PVDF)',
+            category: 'Roofing Trays',
+            quantity: 633.3,
+            unit: 'lm',
+            wastagePercent: 5,
+            unitCostNZD: 28.5,
+            markupPercent: 21,
+            unitSellNZD: 34.5,
+            totalNZD: 21848.85,
+            formula: '=633.3 * 34.50',
+            notes: 'Main Gable Roof. Continuous roll-formed pans up to 14.2 m with thermal slide clips.',
+            supplier: 'The Roofing Store (Albany)',
+            isMatrixItem: true,
+            matrixType: 'tray',
+            profile: 'Archtech Super Seam 38mm',
+            material: 'Kiwicolour® Vitor+ PVDF (The Roofing Store)',
+            panSizeMm: 450
+          }
+        ];
+      }
+    }
+    localStorage.setItem('archtech_quotes', JSON.stringify(arr));
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Quote');
+  await page.waitForTimeout(700);
+  await expect(hero).toContainText('Draft');
+  await page.getByRole('button', { name: /Open editor/i }).first().click();
+  await settlePage(page);
+  await linesEditor.getByRole('button', { name: /^Edit / }).first().click();
+  const lineDialog = page.locator('[role="dialog"]:visible').first();
+  await expect(lineDialog).toBeVisible();
+  await expect(lineDialog.getByText('Edit line', { exact: true })).toBeVisible();
+  await expect(lineDialog.getByRole('button', { name: 'Save line', exact: true })).toBeVisible();
+  await expect(lineDialog.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-line-sheet.png');
+  if (phone) await expectPhoneTargets(page, 'Quote line sheet', '[role="dialog"]');
+  const descriptionField = lineDialog.getByLabel(/Description/);
+  await descriptionField.fill('Archtech Super Seam 38mm Tray Pans — edited in sheet');
+  await lineDialog.getByRole('button', { name: 'Save line', exact: true }).click();
+  await expect(lineDialog).toBeHidden();
+  await expect(linesEditor).toContainText('edited in sheet');
+  await linesEditor.getByRole('button', { name: 'Back to quote', exact: true }).click();
+  await settlePage(page);
+  await page.getByRole('button', { name: 'Send quote', exact: true }).first().click();
+  await expect(page.getByText(/The quote was not sent:/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Check your connection and try again/)).toBeVisible();
+
+  // 6. Client portal: quote total, plain included summary, accept sheet and question path.
+  await page.addInitScript(() => {
+    const arr = JSON.parse(localStorage.getItem('archtech_quotes') || '[]');
+    for (const q of arr) {
+      if (q.id === 'quote-01-v2') {
+        q.status = 'sent';
+        q.isLocked = false;
+        delete q.acceptedBy;
+        delete q.signedAt;
+        q.issueDate = '2026-12-20';
+        q.validUntil = '2027-01-30';
+        q.expiresAt = '2027-01-30';
+        q.clientToken = 'sec_q01v2_matakana_accepted';
+        delete q.spreadsheetRows;
+        delete q.spreadsheetSections;
+      }
+    }
+    localStorage.setItem('archtech_quotes', JSON.stringify(arr));
+    const projects = JSON.parse(localStorage.getItem('archtech_projects') || '[]');
+    for (const project of projects) {
+      if (project.id === 'proj-1') {
+        project.clientAccountActivated = false;
+        delete project.currentAcceptedQuoteId;
+        project.status = 'quoted';
+        project.jobStage = 'quote';
+        project.progressPercent = 0;
+      }
+    }
+    localStorage.setItem('archtech_projects', JSON.stringify(projects));
+  });
+  await page.goto('/?quoteId=quote-01-v2&projectId=proj-1');
+  await settlePage(page);
+  await page.waitForTimeout(900);
+  const portal = page.locator('[data-testid="client-portal"]');
+  const portalHero = page.locator('[data-testid="portal-quote-hero"]');
+  await expect(portal).toBeVisible();
+  await expect(portalHero).toBeVisible();
+  await expect(portalHero).toContainText('Total incl. GST');
+  await expect(portalHero).toContainText('$94,500');
+  await expect(portalHero).toContainText('Valid until 30 Jan 2027');
+  await expect(portal.getByText("What's included", { exact: true })).toBeVisible();
+  await expect(portal.getByText('Roof and wall scope', { exact: true })).toBeVisible();
+  await expect(portal.getByRole('button', { name: 'Accept quote', exact: true }).first()).toBeVisible();
+  await expect(portal.getByRole('button', { name: 'Ask a question', exact: true }).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-portal-quote.png');
+  if (phone) await expectPhoneTargets(page, 'Client portal quote', '[data-testid="client-portal"]');
+  await portal.getByRole('button', { name: 'Ask a question', exact: true }).first().click();
+  await page.waitForTimeout(500);
+  await expect(portal.getByLabel('Your question')).toBeVisible();
+  await portal.getByRole('button', { name: 'Accept quote', exact: true }).first().click();
+  const acceptDialog = page.locator('[role="dialog"]:visible').first();
+  await expect(acceptDialog).toBeVisible();
+  await expect(acceptDialog).toContainText('Accept quote ARCH-Q-2026-092-v2');
+  await expect(acceptDialog.getByRole('button', { name: /Confirm and lock contract/i })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-portal-accept-sheet.png');
+  if (phone) await expectPhoneTargets(page, 'Client portal accept sheet', '[role="dialog"]');
+  await page.keyboard.press('Escape');
+  await expect(acceptDialog).toBeHidden();
+
+  // 7. Empty quote: no lines says what happened and what to do next, and send stays disabled.
+  await page.addInitScript(() => {
+    const arr = JSON.parse(localStorage.getItem('archtech_quotes') || '[]');
+    for (const q of arr) {
+      if (q.id === 'quote-01-v2') {
+        q.status = 'draft';
+        q.isLocked = false;
+        delete q.acceptedBy;
+        delete q.signedAt;
+        delete q.clientToken;
+        q.issueDate = '2026-12-20';
+        q.validUntil = '2027-01-30';
+        q.expiresAt = '2027-01-30';
+        q.createdAt = '2026-12-20';
+        q.spreadsheetRows = [];
+        q.spreadsheetSections = [];
+      }
+    }
+    localStorage.setItem('archtech_quotes', JSON.stringify(arr));
+  });
+  await page.goto('/');
+  await settlePage(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Quote');
+  await page.waitForTimeout(700);
+  await expect(hero).toContainText('This quote has no line items yet');
+  await expect(hero).toContainText('Draft');
+  await expect(page.getByRole('button', { name: 'Send quote', exact: true }).first()).toBeDisabled();
+  await expect(page.locator('[data-testid="quote-summary"]')).toContainText('No line items yet');
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-empty.png');
+  if (phone) await expectPhoneTargets(page, 'Empty quote', '[data-testid="quote-builder"]');
+  await page.getByRole('button', { name: /Open editor/i }).first().click();
+  await settlePage(page);
+  await expect(linesEditor.getByText('No line items yet', { exact: true }).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p8-quote-empty-lines.png');
+  if (phone) await expectPhoneTargets(page, 'Empty quote lines', '[data-testid="quote-lines-editor"]');
 });

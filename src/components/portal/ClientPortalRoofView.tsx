@@ -7,6 +7,7 @@ import { ArchitecturalSvgDiagram } from '../ArchitecturalSvgDiagram';
 import { resolveColorsteelSwatch } from '../exactroofing/three/roofMaterials';
 import { extractModelMetrics } from '../../utils/jobStages';
 import { evaluateRoofCompliance } from '../../data/nzRoofingProfiles';
+import { SegmentedControl } from '../../ui/primitives';
 
 interface Props {
   project: Project;
@@ -81,34 +82,17 @@ export const ClientPortalRoofView: React.FC<Props> = ({ project, activeQuote }) 
           </div>
         </div>
 
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-sunken border border-line">
-          {has3DModel && (
-            <button
-              type="button"
-              onClick={() => setViewMode('3d')}
-              className={`h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                viewMode === '3d'
-                  ? 'bg-cobalt text-white'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5" />
-              <span>Proposed 3D</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setViewMode('site')}
-            className={`h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-              viewMode === 'site'
-                ? 'bg-cobalt text-white'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>{has3DModel ? 'Roof Spec View' : 'Site View'}</span>
-          </button>
-        </div>
+        <SegmentedControl
+          label="Roof view"
+          value={viewMode}
+          onChange={(id) => setViewMode(id as '3d' | 'site')}
+          options={[
+            ...(has3DModel
+              ? [{ id: '3d', label: 'Proposed 3D', icon: <Box className="w-3.5 h-3.5" /> }]
+              : []),
+            { id: 'site', label: has3DModel ? 'Roof spec' : 'Site view', icon: <Compass className="w-3.5 h-3.5" /> }
+          ]}
+        />
       </div>
 
       {/* Viewport */}

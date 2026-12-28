@@ -38,6 +38,19 @@ import {
 } from '../utils/quoteVersioning';
 import { acceptClientQuote, submitClientQuoteReply } from '../lib/clientQuoteApi';
 import { ArchtechLogo } from './ArchtechLogo';
+import {
+  Button,
+  Card,
+  Chip,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  ModalFooter,
+  Select,
+  StatusChip,
+  Textarea
+} from '../ui/primitives';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   getBusinessAddressLine,
@@ -137,12 +150,12 @@ export const ClientPortal: React.FC<Props> = ({
 
   // Collapsible sections (defaults tuned to stage)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({
-    scope: portalStage === 'quote' || portalStage === 'ordered',
+    scope: portalStage === 'ordered',
     sequence: portalStage === 'onsite' || portalStage === 'ordered',
-    money: portalStage === 'quote' || portalStage === 'onsite',
-    messages: false,
+    money: portalStage === 'onsite',
+    messages: portalStage === 'quote',
     documents: portalStage === 'complete',
-    quoteDetail: portalStage === 'quote'
+    quoteDetail: portalStage !== 'quote'
   }));
 
   const toggleSection = (key: string) =>
@@ -178,6 +191,7 @@ export const ClientPortal: React.FC<Props> = ({
   const [replySending, setReplySending] = useState(false);
 
   const sequenceRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setFeedbackMessage({ text, type });
@@ -186,8 +200,13 @@ export const ClientPortal: React.FC<Props> = ({
 
   if (!project) {
     return (
-      <div className="p-12 text-center text-muted font-sans">
-        No active project found for client portal.
+      <div data-testid="client-portal" className="min-h-screen bg-paper px-4 py-12 text-ink font-sans max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+        <Card className="mx-auto max-w-md text-center">
+          <h1 className="text-base font-semibold text-ink">This portal link is not ready</h1>
+          <p className="mt-2 text-sm text-muted">
+            We could not find the project for this link. Ask your project lead to send the link again.
+          </p>
+        </Card>
       </div>
     );
   }
@@ -547,8 +566,104 @@ export const ClientPortal: React.FC<Props> = ({
 
   const addressHeadline = getJobAddressHeadline(project);
 
+  const includedSections = (() => {
+    if (!activeQuote) return [] as { id: string; title: string; total: number; rows: { id: string; description: string; meta: string; total: number }[] }[];
+    const sections =
+      (activeQuote.spreadsheetSections && activeQuote.spreadsheetSections.length > 0
+        ? activeQuote.spreadsheetSections
+        : activeQuote.quoteSections) || [];
+    const allRows =
+      (activeQuote.spreadsheetRows && activeQuote.spreadsheetRows.length > 0
+        ? activeQuote.spreadsheetRows
+        : activeQuote.quoteRows) || [];
+    if (sections.length > 0) {
+      return sections.map((sec) => {
+        const secRows = allRows.filter((r) => r.sectionId === sec.id);
+        return {
+          id: sec.id,
+          title: sec.title,
+          total: secRows.reduce((sum, r) => sum + Number(r.totalNZD || 0), 0),
+          rows: secRows.map((row) => ({
+            id: row.id,
+            description: row.description,
+            meta: [row.quantity ? `${row.quantity} ${row.unit || ''}`.trim() : '', row.autoFilled ? 'Auto-priced' : ''].filter(Boolean).join(' · '),
+            total: Number(row.totalNZD || 0)
+          }))
+        };
+      });
+    }
+    const groups: { id: string; title: string; total: number; rows: { id: string; description: string; meta: string; total: number }[] }[] = [];
+    const pushGroup = (id: string, title: string, rows: { id: string; description: string; meta: string; total: number }[]) => {
+      if (rows.length === 0) return;
+      groups.push({ id, title, total: rows.reduce((sum, row) => sum + row.total, 0), rows });
+    };
+    const fallbackRows = (activeQuote.items || []).map((row) => ({
+      id: row.id,
+      description: row.description,
+      meta: [row.quantity ? `${row.quantity} ${row.unit || ''}`.trim() : '', 'Included'].filter(Boolean).join(' · '),
+      total: Number(row.totalNZD || 0)
+    }));
+    pushGroup('quote-items', 'Quoted work', fallbackRows);
+    pushGroup(
+      'quote-scope-zones',
+      'Roof and wall scope',
+      (activeQuote.scopeZones || []).map((zone) => ({
+        id: zone.id,
+        description: zone.title || `${zone.application || 'Roof'} scope`,
+        meta: [zone.areaM2 ? `${zone.areaM2} m²` : '', zone.profile || '', zone.colorName || ''].filter(Boolean).join(' · '),
+        total: Number(zone.totalNZD || 0)
+      }))
+    );
+    pushGroup(
+      'quote-flashings',
+      'Flashings',
+      (activeQuote.flashings || []).map((flashing) => ({
+        id: flashing.id,
+        description: flashing.name,
+        meta: [flashing.lengthLm ? `${flashing.lengthLm} lm` : '', flashing.girthTier || flashing.type || ''].filter(Boolean).join(' · '),
+        total: Number(flashing.totalNZD || 0)
+      }))
+    );
+    pushGroup(
+      'quote-hardware',
+      'Fixings and hardware',
+      (activeQuote.hardwareItems || []).map((item) => ({
+        id: item.id,
+        description: item.name,
+        meta: [item.quantity ? `${item.quantity} ${item.unit || ''}`.trim() : '', item.category || ''].filter(Boolean).join(' · '),
+        total: Number(item.totalNZD || 0)
+      }))
+    );
+    pushGroup(
+      'quote-labour',
+      'Installation and labour',
+      (activeQuote.labourItems || []).map((item) => ({
+        id: item.id,
+        description: item.title,
+        meta: [item.quantity ? `${item.quantity} ${item.basis || 'units'}`.trim() : '', item.application || ''].filter(Boolean).join(' · '),
+        total: Number(item.totalNZD || 0)
+      }))
+    );
+    pushGroup(
+      'quote-freight',
+      'Delivery and freight',
+      (activeQuote.freightItems || []).map((item) => ({
+        id: item.id,
+        description: item.description,
+        meta: [item.quantity ? `${item.quantity} ${item.unit || ''}`.trim() : '', item.carrier || ''].filter(Boolean).join(' · '),
+        total: Number(item.totalNZD || 0)
+      }))
+    );
+    return groups;
+  })();
+
+  const focusQuestions = () => {
+    setOpenSections((prev) => ({ ...prev, messages: true }));
+    setTimeout(() => messagesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+  };
+
   return (
-    <div className="min-h-screen bg-paper text-ink pb-20 sm:pb-10 font-sans">
+    <div data-testid="client-portal" className={`min-h-screen bg-paper text-ink font-sans ${portalStage === 'quote' ? 'pb-10' : 'pb-24 sm:pb-10'} max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11`}>
       {/* Compact Header & Trust Strip */}
       <header className="sticky top-0 z-30 bg-surface/95 border-b border-line">
         <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
@@ -570,30 +685,28 @@ export const ClientPortal: React.FC<Props> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {activeQuote && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={handleCopySecureLink}
-                className="h-8 px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-xs font-medium text-ink-2 flex items-center gap-1.5 cursor-pointer"
-                title="Copy Secure Link"
+                title="Copy secure link"
+                aria-label="Copy secure link"
+                className="min-w-11"
               >
                 {copiedLink ? (
-                  <Check className="w-3.5 h-3.5 text-success" />
+                  <Check className="w-4 h-4 text-success" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-4 h-4" />
                 )}
-                <span className="hidden md:inline">Copy Link</span>
-              </button>
+                <span className="hidden md:inline">Copy link</span>
+              </Button>
             )}
 
             {!hideStaffLink && (
-              <button
-                type="button"
-                onClick={onReturnToStaff}
-                className="h-8 px-2.5 rounded-lg bg-raised hover:bg-sunken border border-line text-xs font-medium text-ink-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
+              <Button variant="secondary" size="sm" onClick={onReturnToStaff}>
+                <ArrowLeft className="w-4 h-4" />
                 <span>Staff</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -602,7 +715,8 @@ export const ClientPortal: React.FC<Props> = ({
       <main className="max-w-5xl mx-auto px-3 sm:px-5 pt-4 space-y-3">
         {feedbackMessage && (
           <div
-            className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+            role="status"
+            className={`rounded-lg border px-3 py-2 text-sm font-medium flex items-center justify-between gap-2 ${
               feedbackMessage.type === 'error'
                 ? 'bg-danger-tint border-danger/30 text-danger'
                 : feedbackMessage.type === 'info'
@@ -611,18 +725,158 @@ export const ClientPortal: React.FC<Props> = ({
             }`}
           >
             <span>{feedbackMessage.text}</span>
-            <button
-              type="button"
-              onClick={() => setFeedbackMessage(null)}
-              className="cursor-pointer opacity-75 hover:opacity-100"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <IconButton label="Dismiss message" size="sm" onClick={() => setFeedbackMessage(null)}>
+              <X className="w-4 h-4" />
+            </IconButton>
           </div>
         )}
 
+        {portalStage === 'quote' && activeQuote && (
+          <>
+            <Card data-testid="portal-quote-hero" className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    {brand.tradingName} · Quote {activeQuote.quoteNumber} · Version {activeQuote.version || 1}.0
+                  </div>
+                  <h2 className="mt-1 text-base font-semibold text-ink">
+                    {activeQuote.clientName}
+                  </h2>
+                  <p className="text-sm text-muted">{activeQuote.siteAddress}</p>
+                </div>
+                <StatusChip tone={isAccepted ? 'done' : isExpired ? 'due' : isDeclined ? 'blocked' : 'info'}>
+                  {stageLabelMap[portalStage]}
+                </StatusChip>
+              </div>
+
+              <div className="flex flex-col gap-4 border-t border-line pt-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <div className="text-xs font-semibold text-muted">Total incl. GST</div>
+                  <div className="mt-1 font-mono text-[36px] leading-[40px] font-semibold tracking-tight text-ink tabular-nums">
+                    {formatNZD(activeQuote.totalNZD)}
+                  </div>
+                  <div className="mt-1 text-xs text-muted tabular-nums">
+                    Includes GST · Version {activeQuote.version || 1}.0
+                    {activeQuote.validUntil
+                      ? ` · Valid until ${formatDate(activeQuote.validUntil)}`
+                      : ''}
+                    {!isExpired && canAcceptOrDecline
+                      ? ` · ${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left`
+                      : ''}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row lg:justify-end">
+                  {canAcceptOrDecline && (
+                    <Button
+                      data-testid="portal-accept-quote"
+                      size="lg"
+                      fullWidth
+                      className="sm:w-auto"
+                      onClick={() => setIsAcceptModalOpen(true)}
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Accept quote</span>
+                    </Button>
+                  )}
+                  {isExpired && (
+                    <Button size="lg" fullWidth className="sm:w-auto" onClick={() => setIsRequestPricingModalOpen(true)}>
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Request current pricing</span>
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="lg" fullWidth className="sm:w-auto" onClick={focusQuestions}>
+                    <MessageSquare className="w-4 h-4" />
+                    <span>Ask a question</span>
+                  </Button>
+                </div>
+              </div>
+
+              {isAccepted && (
+                <div className="rounded-lg border border-success/30 bg-success-tint p-3 text-sm text-success flex items-start gap-2">
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Accepted by <strong>{activeQuote.acceptedBy?.name || project.clientName}</strong>
+                    {activeQuote.acceptedBy?.timestamp || activeQuote.signedAt
+                      ? ` on ${formatDate(activeQuote.acceptedBy?.timestamp || activeQuote.signedAt || '')}`
+                      : ''}. The contract price is locked.
+                  </span>
+                </div>
+              )}
+              {isDeclined && (
+                <div className="rounded-lg border border-line bg-raised p-3 text-sm text-ink-2">
+                  This quote was declined. Use <strong>Ask a question</strong> if you would like us to revise it.
+                </div>
+              )}
+              {canAcceptOrDecline && (
+                <p className="text-sm text-muted">
+                  Accepting locks this price for {brand.tradingName} to schedule materials and install. If you have a question first, ask below.
+                </p>
+              )}
+            </Card>
+
+            <Card data-testid="portal-quote-included" className="space-y-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">What&apos;s included</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  {includedSections.reduce((sum, section) => sum + section.rows.length, 0)} line item
+                  {includedSections.reduce((sum, section) => sum + section.rows.length, 0) === 1 ? '' : 's'} in {includedSections.length} package
+                  {includedSections.length === 1 ? '' : 's'} · {activeQuote.profile || project.profile || 'Metal roofing'} · {activeQuote.material || project.material || 'Metal roofing'}
+                </p>
+              </div>
+              {includedSections.length === 0 ? (
+                <div className="rounded-lg border border-line bg-raised p-4 text-sm text-ink-2">
+                  <p className="font-semibold text-ink">No line items have been added to this quote yet.</p>
+                  <p className="mt-1 text-muted">Ask a question below and we will confirm what is included and send you an updated quote.</p>
+                  <Button variant="secondary" className="mt-3" onClick={focusQuestions}>Ask a question</Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {includedSections.map((section) => (
+                    <div key={section.id} className="rounded-lg border border-line overflow-hidden">
+                      <div className="flex items-start justify-between gap-3 bg-raised px-3 py-2.5">
+                        <span className="text-sm font-semibold text-ink">{section.title}</span>
+                        <span className="shrink-0 font-mono text-sm font-semibold text-ink tabular-nums">
+                          {formatNZD(section.total)}
+                        </span>
+                      </div>
+                      {section.rows.length === 0 ? (
+                        <p className="px-3 py-3 text-sm text-muted">No line items in this package yet.</p>
+                      ) : (
+                        <div className="divide-y divide-line">
+                          {section.rows.map((row) => (
+                            <div key={row.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
+                              <div className="min-w-0">
+                                <div className="text-ink">{row.description}</div>
+                                {row.meta ? <div className="mt-0.5 text-xs text-muted">{row.meta}</div> : null}
+                              </div>
+                              <span className="shrink-0 font-mono text-ink tabular-nums">{formatNZD(row.total)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="text-sm text-muted">
+                Question about a line? <button type="button" onClick={focusQuestions} className="inline-flex min-h-11 items-center font-semibold text-cobalt underline underline-offset-2 md:min-h-0">Ask your project lead</button>.
+              </p>
+            </Card>
+          </>
+        )}
+
+        {!activeQuote && portalStage === 'quote' && (
+          <Card className="space-y-2">
+            <h2 className="text-base font-semibold text-ink">Your quote is not ready yet</h2>
+            <p className="text-sm text-muted">
+              There is no quote to review on this link yet. Ask your project lead to send the quote, or use the contact details in your email.
+            </p>
+          </Card>
+        )}
+
         {/* Quote Expiry / Lock Notices */}
-        {portalStage === 'quote' && isExpired && activeQuote && (
+        {portalStage !== 'quote' && isExpired && activeQuote && (
           <div className="p-3.5 rounded-xl bg-warning-tint border border-warning/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
@@ -635,21 +889,41 @@ export const ClientPortal: React.FC<Props> = ({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsRequestPricingModalOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-warning hover:bg-warning/90 text-white font-bold shrink-0 cursor-pointer flex items-center gap-1.5"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Request Current Pricing</span>
-            </button>
+            <Button onClick={() => setIsRequestPricingModalOpen(true)} className="shrink-0">
+              <RotateCcw className="w-4 h-4" />
+              <span>Request current pricing</span>
+            </Button>
           </div>
         )}
 
-        {/* HERO: Live 3D Roof View / Fallback Spec */}
-        <ClientPortalRoofView project={project} activeQuote={activeQuote} />
+        {/* Live 3D roof view for accepted and active jobs. The quote stage keeps money and scope first. */}
+        {portalStage !== 'quote' && (
+          <ClientPortalRoofView project={project} activeQuote={activeQuote} />
+        )}
+
+        {isAccepted && portalStage !== 'quote' && (
+          <Card className="flex flex-col gap-2 border-success/30 bg-success-tint sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 text-sm text-success">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Quote {activeQuote?.quoteNumber} accepted by <strong>{activeQuote?.acceptedBy?.name || project.clientName}</strong>
+                {activeQuote?.acceptedBy?.timestamp || activeQuote?.signedAt
+                  ? ` on ${formatDate(activeQuote.acceptedBy?.timestamp || activeQuote.signedAt || '')}`
+                  : ''} · {formatNZD(agreedContractTotal)} incl. GST
+              </span>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setOpenSections((prev) => ({ ...prev, quoteDetail: true }))}
+            >
+              View accepted quote
+            </Button>
+          </Card>
+        )}
 
         {/* Focal Status & Single Primary Action Bar (Above Fold) */}
+        {portalStage !== 'quote' && (
         <div className="px-3.5 py-2.5 rounded-xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span
@@ -673,7 +947,7 @@ export const ClientPortal: React.FC<Props> = ({
             <span className="font-mono font-bold text-ink tabular-nums">
               {formatNZD(agreedContractTotal)} incl. GST
             </span>
-            {portalStage === 'quote' && !isExpired && (
+            {!isExpired && (
               <>
                 <span className="text-muted" aria-hidden="true">·</span>
                 <span className="text-muted tabular-nums">
@@ -683,24 +957,18 @@ export const ClientPortal: React.FC<Props> = ({
             )}
           </div>
 
-          <button
-            type="button"
+          <Button
             onClick={primaryAction.onClick}
-            className={`hidden sm:inline-flex h-9 px-4 rounded-lg text-xs font-bold items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
-              primaryAction.tone === 'emerald'
-                ? 'bg-success hover:bg-success/90 text-white'
-                : primaryAction.tone === 'amber'
-                ? 'bg-warning hover:bg-warning/90 text-white'
-                : primaryAction.tone === 'slate'
-                ? 'bg-success-tint text-success border border-success/30'
-                : 'bg-cobalt hover:bg-cobalt-hover text-white'
-            }`}
+            variant={primaryAction.tone === 'slate' ? 'secondary' : 'primary'}
+            className="hidden shrink-0 sm:inline-flex"
           >
             <span>{primaryAction.label}</span>
-          </button>
+          </Button>
         </div>
+        )}
 
         {/* Tight 3-Number Financial & Scope Strip */}
+        {portalStage !== 'quote' && (
         <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
           <div className="p-2.5 rounded-xl bg-surface border border-line">
             <span className="text-[11px] text-muted block">Total</span>
@@ -723,6 +991,7 @@ export const ClientPortal: React.FC<Props> = ({
             </span>
           </div>
         </div>
+        )}
 
         {/* SECTION 1: Scope & Compliance */}
         <div className="rounded-xl bg-surface border border-line overflow-hidden">
@@ -798,7 +1067,7 @@ export const ClientPortal: React.FC<Props> = ({
         </div>
 
         {/* SECTION 3: Quote Schedule & Digital Acceptance */}
-        {activeQuote && (
+        {activeQuote && portalStage !== 'quote' && (
           <div className="rounded-xl bg-surface border border-line overflow-hidden">
             <button
               type="button"
@@ -834,18 +1103,14 @@ export const ClientPortal: React.FC<Props> = ({
                       <span>Versions:</span>
                     </span>
                     {projectQuotes.map((q) => (
-                      <button
+                      <Chip
                         key={q.id}
-                        type="button"
+                        selected={q.id === activeQuote.id}
+                        tone={q.id === activeQuote.id ? 'info' : 'neutral'}
                         onClick={() => setSelectedQuoteId(q.id)}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono cursor-pointer ${
-                          q.id === activeQuote.id
-                            ? 'bg-cobalt-tint border-cobalt text-cobalt font-bold'
-                            : 'bg-raised border-line text-muted hover:text-ink'
-                        }`}
                       >
                         {q.quoteNumber} (v{q.version || 1}) · {formatNZD(q.totalNZD)}
-                      </button>
+                      </Chip>
                     ))}
                   </div>
                 )}
@@ -937,28 +1202,16 @@ export const ClientPortal: React.FC<Props> = ({
                 {/* Actions Footer */}
                 {canAcceptOrDecline && (
                   <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-line">
-                    <button
-                      type="button"
-                      onClick={() => setIsRequestAmendmentModalOpen(true)}
-                      className="h-9 px-3 rounded-lg bg-raised hover:bg-sunken border border-line-strong text-ink font-semibold cursor-pointer"
-                    >
-                      Request Change
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsDeclineModalOpen(true)}
-                      className="h-9 px-3 rounded-lg bg-raised hover:bg-danger-tint border border-line-strong text-danger font-semibold cursor-pointer"
-                    >
+                    <Button variant="secondary" onClick={() => setIsRequestAmendmentModalOpen(true)}>
+                      Request change
+                    </Button>
+                    <Button variant="danger" onClick={() => setIsDeclineModalOpen(true)}>
                       Decline
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsAcceptModalOpen(true)}
-                      className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer flex items-center gap-1.5"
-                    >
+                    </Button>
+                    <Button onClick={() => setIsAcceptModalOpen(true)}>
                       <Check className="w-4 h-4" />
-                      <span>Accept &amp; Authorize Contract</span>
-                    </button>
+                      <span>Accept quote</span>
+                    </Button>
                   </div>
                 )}
 
@@ -1069,7 +1322,7 @@ export const ClientPortal: React.FC<Props> = ({
         </div>
 
         {/* SECTION 5: Questions, Variations & Site Photo Upload */}
-        <div className="rounded-xl bg-surface border border-line overflow-hidden">
+        <div ref={messagesRef} className="rounded-xl bg-surface border border-line overflow-hidden">
           <button
             type="button"
             onClick={() => toggleSection('messages')}
@@ -1095,20 +1348,21 @@ export const ClientPortal: React.FC<Props> = ({
             <div className="p-4 border-t border-line space-y-3 text-xs">
               <form onSubmit={handleSendClientMessage} className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
+                  <Select
+                    aria-label="Question type"
                     value={msgCategory}
                     onChange={(e) =>
                       setMsgCategory(e.target.value as 'question' | 'variation')
                     }
-                    className="h-9 px-2.5 rounded-lg bg-raised border border-line text-ink"
+                    className="w-full sm:w-56"
                   >
                     <option value="question">General question</option>
                     <option value="variation">Request change / variation</option>
-                  </select>
+                  </Select>
 
-                  <label className="h-9 px-3 rounded-lg bg-raised hover:bg-sunken border border-line text-ink flex items-center gap-1.5 cursor-pointer">
-                    <Camera className="w-3.5 h-3.5 text-cobalt" />
-                    <span>{msgPhotoName ? msgPhotoName.slice(0, 18) : 'Attach Photo'}</span>
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-raised md:min-h-9">
+                    <Camera className="w-4 h-4 text-cobalt" />
+                    <span>{msgPhotoName ? msgPhotoName.slice(0, 18) : 'Attach photo'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -1118,21 +1372,19 @@ export const ClientPortal: React.FC<Props> = ({
                   </label>
                 </div>
 
-                <div className="flex gap-2">
-                  <input
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
                     type="text"
+                    aria-label="Your question"
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
-                    placeholder="Type a question about flashings, skylight, guttering, or timing..."
-                    className="flex-1 h-10 px-3 rounded-lg bg-raised border border-line text-ink placeholder-muted focus:outline-none focus:border-cobalt"
+                    placeholder="Ask about flashings, skylight, guttering, or timing..."
+                    className="flex-1"
                   />
-                  <button
-                    type="submit"
-                    className="h-10 px-4 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send</span>
-                  </button>
+                  <Button type="submit" loading={replySending}>
+                    <Send className="w-4 h-4" />
+                    <span>Send question</span>
+                  </Button>
                 </div>
               </form>
 
@@ -1199,14 +1451,10 @@ export const ClientPortal: React.FC<Props> = ({
                       {brand.warrantyYears}-Yr Workmanship · Colorsteel® Care{brand.lbpNumber ? ` · LBP ${brand.lbpNumber}` : ''}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleDownloadHandoverPack}
-                    className="h-9 px-3.5 rounded-lg bg-success hover:bg-success/90 text-white font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download Handover Pack</span>
-                  </button>
+                  <Button onClick={handleDownloadHandoverPack} className="shrink-0">
+                    <Download className="w-4 h-4" />
+                    <span>Download handover pack</span>
+                  </Button>
                 </div>
 
                 {clientVisibleDocs.length > 0 && (
@@ -1231,229 +1479,198 @@ export const ClientPortal: React.FC<Props> = ({
       </main>
 
       {/* Mobile Sticky Primary Action Bar (strictly <= 15% height) */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 h-14 px-3 bg-surface/95 border-t border-line flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)]">
+      {portalStage !== 'quote' && (
+      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 px-3 bg-surface/95 border-t border-line flex items-center justify-between gap-2 pb-[env(safe-area-inset-bottom)]">
         <div className="min-w-0 text-xs tabular-nums">
           <div className="font-bold text-ink truncate">{addressHeadline}</div>
           <div className="text-[11px] font-mono text-muted">
             {formatNZD(agreedContractTotal)} · v{activeQuote?.version || 1}.0
           </div>
         </div>
-        <button
-          type="button"
+        <Button
           onClick={primaryAction.onClick}
-          className={`h-11 px-4 rounded-lg text-xs font-bold shrink-0 cursor-pointer ${
-            primaryAction.tone === 'emerald'
-              ? 'bg-success text-white'
-              : primaryAction.tone === 'amber'
-              ? 'bg-warning text-white'
-              : 'bg-cobalt text-white'
-          }`}
+          variant={primaryAction.tone === 'slate' ? 'secondary' : 'primary'}
+          className="shrink-0"
         >
           {primaryAction.label}
-        </button>
+        </Button>
       </div>
+      )}
 
       {/* MODAL: CONFIRM COLOUR & DETAILS */}
-      {isColourModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
-          <div className="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 text-xs text-ink">
-            <h3 className="text-base font-bold text-ink">Confirm Colour &amp; Roof Details</h3>
-            <p className="text-muted">
-              Lock in <strong>{project.profile}</strong> in <strong>{project.colorName}</strong> before coil slitting begins.
-            </p>
-            <form onSubmit={handleConfirmColourAndDetails} className="space-y-3">
-              <textarea
-                rows={3}
-                value={colourNote}
-                onChange={(e) => setColourNote(e.target.value)}
-                className="w-full p-2.5 rounded-lg bg-raised border border-line text-ink focus:outline-none focus:border-cobalt"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsColourModalOpen(false)}
-                  className="h-9 px-3 rounded-lg bg-raised border border-line-strong text-ink-2 font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer"
-                >
-                  Confirm Details
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isColourModalOpen}
+        onClose={() => setIsColourModalOpen(false)}
+        title="Confirm colour and roof details"
+        description={`Lock in ${project.profile} in ${project.colorName} before coil slitting begins.`}
+      >
+        <form onSubmit={handleConfirmColourAndDetails} className="space-y-3">
+          <Field label="Confirmation note" htmlFor="portal-colour-note">
+            <Textarea
+              id="portal-colour-note"
+              rows={3}
+              value={colourNote}
+              onChange={(e) => setColourNote(e.target.value)}
+            />
+          </Field>
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setIsColourModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Confirm details</Button>
+          </ModalFooter>
+        </form>
+      </Modal>
 
       {/* MODAL: DIGITAL QUOTE ACCEPTANCE (Preserved lock & verification) */}
-      {isAcceptModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
-          <div className="bg-surface text-ink rounded-2xl shadow-2xl border border-line w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-bold">
-              Accept Quote {activeQuote.quoteNumber} ({formatNZD(activeQuote.totalNZD)})
-            </h3>
-            <p className="text-xs text-muted">
-              Locks contract pricing and schedules coil allocation with The Roofing Store.
-            </p>
-            <form onSubmit={handleConfirmAcceptQuote} className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-ink-2 block mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={signerName}
-                  onChange={(e) => setSignerName(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-line focus:outline-none focus:ring-2 focus:ring-cobalt"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-ink-2 block mb-1">Email Address</label>
-                <input
-                  type="email"
-                  required
-                  value={signerEmail}
-                  onChange={(e) => setSignerEmail(e.target.value)}
-                  className="w-full p-2.5 rounded-lg border border-line focus:outline-none focus:ring-2 focus:ring-cobalt"
-                />
-              </div>
-              <label className="flex items-start gap-2 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  required
-                  checked={termsAgreed}
-                  onChange={(e) => setTermsAgreed(e.target.checked)}
-                  className="mt-0.5 rounded border-line-strong"
-                />
-                <span className="text-muted">
-                  I authorize Quote {activeQuote.quoteNumber} under {brand.tradingName} Terms of Trade &amp; NZMRM standards.
-                </span>
-              </label>
-              <div className="flex justify-end gap-2 pt-3 border-t border-line">
-                <button
-                  type="button"
-                  onClick={() => setIsAcceptModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-success hover:bg-success/90 text-white font-bold cursor-pointer flex items-center gap-1.5"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Confirm &amp; Lock Contract</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isAcceptModalOpen && Boolean(activeQuote)}
+        onClose={() => setIsAcceptModalOpen(false)}
+        title={activeQuote ? `Accept quote ${activeQuote.quoteNumber}` : 'Accept quote'}
+        description={
+          activeQuote
+            ? `${formatNZD(activeQuote.totalNZD)} incl. GST. Locks contract pricing and schedules coil allocation with The Roofing Store.`
+            : undefined
+        }
+      >
+        {activeQuote && (
+          <form onSubmit={handleConfirmAcceptQuote} className="space-y-3">
+            <Field label="Full name" htmlFor="portal-signer-name" required>
+              <Input
+                id="portal-signer-name"
+                type="text"
+                required
+                value={signerName}
+                onChange={(e) => setSignerName(e.target.value)}
+              />
+            </Field>
+            <Field label="Email address" htmlFor="portal-signer-email" required>
+              <Input
+                id="portal-signer-email"
+                type="email"
+                required
+                value={signerEmail}
+                onChange={(e) => setSignerEmail(e.target.value)}
+              />
+            </Field>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={termsAgreed}
+              onClick={() => setTermsAgreed((value) => !value)}
+              className="flex min-h-11 w-full cursor-pointer items-start gap-2.5 rounded-md border border-line bg-raised px-3 py-2 text-left text-sm text-ink-2 hover:bg-sunken"
+            >
+              <span
+                aria-hidden="true"
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                  termsAgreed ? 'border-cobalt bg-cobalt text-white' : 'border-line-strong bg-surface'
+                }`}
+              >
+                {termsAgreed ? <Check className="h-3.5 w-3.5" /> : null}
+              </span>
+              <span>
+                I authorize Quote {activeQuote.quoteNumber} under {brand.tradingName} Terms of Trade and NZMRM standards.
+              </span>
+            </button>
+            <ModalFooter>
+              <Button variant="secondary" onClick={() => setIsAcceptModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                <Check className="w-4 h-4" />
+                <span>Confirm and lock contract</span>
+              </Button>
+            </ModalFooter>
+          </form>
+        )}
+      </Modal>
 
       {/* MODAL: DECLINE */}
-      {isDeclineModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
-          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-bold">Decline Quote</h3>
-            <form onSubmit={handleConfirmDeclineQuote} className="space-y-3 text-xs">
-              <textarea
-                rows={3}
-                value={declineReason}
-                onChange={(e) => setDeclineReason(e.target.value)}
-                placeholder="Reason or feedback (optional)..."
-                className="w-full p-2.5 rounded-lg border border-line"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsDeclineModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-danger text-white font-bold cursor-pointer"
-                >
-                  Confirm Decline
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isDeclineModalOpen && Boolean(activeQuote)}
+        onClose={() => setIsDeclineModalOpen(false)}
+        title="Decline quote"
+        description="Tell us why, or leave this blank. We will follow up to see if a change would help."
+      >
+        <form onSubmit={handleConfirmDeclineQuote} className="space-y-3">
+          <Field label="Reason or feedback" htmlFor="portal-decline-reason" optional>
+            <Textarea
+              id="portal-decline-reason"
+              rows={3}
+              value={declineReason}
+              onChange={(e) => setDeclineReason(e.target.value)}
+              placeholder="Reason or feedback"
+            />
+          </Field>
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setIsDeclineModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger">Confirm decline</Button>
+          </ModalFooter>
+        </form>
+      </Modal>
 
       {/* MODAL: REQUEST CURRENT PRICING */}
-      {isRequestPricingModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
-          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-bold">Request Current Pricing</h3>
-            <p className="text-xs text-muted">
-              Quote {activeQuote.quoteNumber} passed its 30-day window. Our estimator will refresh coil rates and send a new dated version.
-            </p>
-            <form onSubmit={handleRequestPricing} className="space-y-3 text-xs">
-              <textarea
+      <Modal
+        open={isRequestPricingModalOpen && Boolean(activeQuote)}
+        onClose={() => setIsRequestPricingModalOpen(false)}
+        title="Request current pricing"
+        description={
+          activeQuote
+            ? `Quote ${activeQuote.quoteNumber} passed its 30-day window. Our estimator will refresh coil rates and send a new dated version.`
+            : undefined
+        }
+      >
+        {activeQuote && (
+          <form onSubmit={handleRequestPricing} className="space-y-3">
+            <Field label="Note for the estimator" htmlFor="portal-pricing-note" optional>
+              <Textarea
+                id="portal-pricing-note"
                 rows={3}
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
-                placeholder="Optional note..."
-                className="w-full p-2.5 rounded-lg border border-line"
+                placeholder="Optional note"
               />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsRequestPricingModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-cobalt text-white font-bold cursor-pointer"
-                >
-                  Submit Request
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </Field>
+            <ModalFooter>
+              <Button variant="secondary" onClick={() => setIsRequestPricingModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Submit request</Button>
+            </ModalFooter>
+          </form>
+        )}
+      </Modal>
 
       {/* MODAL: REQUEST CHANGE */}
-      {isRequestAmendmentModalOpen && activeQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40">
-          <div className="bg-surface text-ink rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-bold">Request Quote Change</h3>
-            <form onSubmit={handleRequestAmendment} className="space-y-3 text-xs">
-              <textarea
+      <Modal
+        open={isRequestAmendmentModalOpen && Boolean(activeQuote)}
+        onClose={() => setIsRequestAmendmentModalOpen(false)}
+        title="Request a quote change"
+        description="Tell us what you would like to change. We will reply with an updated quote version."
+      >
+        {activeQuote && (
+          <form onSubmit={handleRequestAmendment} className="space-y-3">
+            <Field label="What would you like to change?" htmlFor="portal-change-note" required>
+              <Textarea
+                id="portal-change-note"
                 rows={4}
                 required
                 value={requestNote}
                 onChange={(e) => setRequestNote(e.target.value)}
-                placeholder="e.g. Change colour to Ebony, or add skylight flashing..."
-                className="w-full p-2.5 rounded-lg border border-line"
+                placeholder="For example: change colour to Ebony, or add a skylight flashing"
               />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsRequestAmendmentModalOpen(false)}
-                  className="h-9 px-3 rounded-lg border border-line text-muted font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-9 px-4 rounded-lg bg-cobalt text-white font-bold cursor-pointer"
-                >
-                  Send Request
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </Field>
+            <ModalFooter>
+              <Button variant="secondary" onClick={() => setIsRequestAmendmentModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Send request</Button>
+            </ModalFooter>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };

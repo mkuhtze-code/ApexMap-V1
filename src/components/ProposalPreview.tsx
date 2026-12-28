@@ -16,8 +16,10 @@ import {
   AlertCircle,
   Building,
   FileText,
-  Eye
+  Eye,
+  Send
 } from 'lucide-react';
+import { ActionMenu, Button, SegmentedControl, type ActionMenuItem } from '../ui/primitives';
 import { useCompanySettings } from '../hooks/useCompanySettings';
 import {
   getBusinessContactLine,
@@ -39,6 +41,11 @@ export interface ProposalPreviewProps {
   onSwitchToMatrix?: () => void;
   onOpenClientPortalQuote?: (quoteId: string, projectId: string) => void;
   onOpenAIPolisher?: () => void;
+  onSendQuote?: () => void;
+  sendDisabled?: boolean;
+  sendHint?: string;
+  sendLabel?: string;
+  sending?: boolean;
   className?: string;
   renderImageUrl?: string;
   profileImageUrl?: string;
@@ -108,6 +115,11 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
   onSwitchToMatrix,
   onOpenClientPortalQuote,
   onOpenAIPolisher,
+  onSendQuote,
+  sendDisabled = false,
+  sendHint,
+  sendLabel = 'Send quote',
+  sending = false,
   className = '',
   renderImageUrl = DEFAULT_RENDER_IMAGE,
   profileImageUrl = DEFAULT_PROFILE_IMAGE
@@ -417,116 +429,122 @@ export const ProposalPreview: React.FC<ProposalPreviewProps> = ({
       {/* ------------------------------------------------------------------ */}
       {/* PRESENTATION CONTROLS (screen only)                                 */}
       {/* ------------------------------------------------------------------ */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs print:hidden space-y-3">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
-                <Palette className="w-3.5 h-3.5 text-sky-600" />
+      <div
+        data-testid="proposal-chrome"
+        className="space-y-3 rounded-lg border border-line bg-surface p-3 print:hidden md:p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
+      >
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4">
+            <div className="min-w-0">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
                 Template
               </span>
-              <div className="bg-slate-100 p-1 rounded-xl border border-slate-200 flex items-center gap-1 flex-wrap">
-                {([
-                  ['architectural', 'Architectural'],
-                  ['residential_reroof', 'Re-roof'],
-                  ['modern_minimal', 'Minimal'],
-                  ['commercial_tender', 'Tender']
-                ] as [ProposalTemplate, string][]).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setTemplate(id);
-                      saveProposalPrefs({ proposalTemplate: id });
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      template === id
-                        ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Proposal template"
+                size="sm"
+                value={template}
+                onChange={(id) => {
+                  const next = id as ProposalTemplate;
+                  setTemplate(next);
+                  saveProposalPrefs({ proposalTemplate: next });
+                }}
+                options={[
+                  { id: 'architectural', label: 'Architectural' },
+                  { id: 'residential_reroof', label: 'Re-roof' },
+                  { id: 'modern_minimal', label: 'Minimal' },
+                  { id: 'commercial_tender', label: 'Tender' }
+                ]}
+                className="mt-1 max-w-full overflow-x-auto"
+              />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
-                <Sliders className="w-3.5 h-3.5 text-sky-600" />
+            <div className="min-w-0">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
                 Detail
               </span>
-              <div className="bg-slate-100 p-1 rounded-xl border border-slate-200 flex items-center gap-1 flex-wrap">
-                {([
-                  ['holistic', 'Systems'],
-                  ['itemized_no_rates', 'Itemised'],
-                  ['itemized_rates', 'Itemised + rates'],
-                  ['section_summary', 'Summary']
-                ] as [ProposalDetailLevel, string][]).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setDetailLevel(id);
-                      saveProposalPrefs({ proposalDetailLevel: id });
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      detailLevel === id
-                        ? 'bg-slate-900 text-white shadow-2xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Proposal detail"
+                size="sm"
+                value={detailLevel}
+                onChange={(id) => {
+                  const next = id as ProposalDetailLevel;
+                  setDetailLevel(next);
+                  saveProposalPrefs({ proposalDetailLevel: next });
+                }}
+                options={[
+                  { id: 'holistic', label: 'Systems' },
+                  { id: 'itemized_no_rates', label: 'Itemised' },
+                  { id: 'itemized_rates', label: 'Itemised + rates' },
+                  { id: 'section_summary', label: 'Summary' }
+                ]}
+                className="mt-1 max-w-full overflow-x-auto"
+              />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onOpenAIPolisher && (
-              <button
-                type="button"
-                onClick={onOpenAIPolisher}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl transition-colors cursor-pointer"
+          <div className="flex shrink-0 flex-wrap items-center gap-2 xl:justify-end">
+            <ActionMenu
+              label="Proposal actions"
+              variant="secondary"
+              items={[
+                ...(onOpenAIPolisher
+                  ? [
+                      {
+                        id: 'ai-cover-letter',
+                        label: 'AI cover letter',
+                        icon: <Sparkles className="h-3.5 w-3.5" />,
+                        onSelect: onOpenAIPolisher
+                      }
+                    ]
+                  : []),
+                ...(onOpenClientPortalQuote
+                  ? [
+                      {
+                        id: 'client-view',
+                        label: 'Client view',
+                        icon: <Eye className="h-3.5 w-3.5" />,
+                        onSelect: () => onOpenClientPortalQuote(quote.id, quote.projectId || '')
+                      }
+                    ]
+                  : []),
+                ...(onSwitchToMatrix
+                  ? [
+                      {
+                        id: 'back-to-matrix',
+                        label: 'Back to matrix',
+                        icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+                        onSelect: onSwitchToMatrix
+                      }
+                    ]
+                  : []),
+                {
+                  id: 'print-pdf',
+                  label: 'Print / PDF',
+                  icon: <Printer className="h-3.5 w-3.5" />,
+                  divider: true,
+                  onSelect: () => window.print()
+                }
+              ] satisfies ActionMenuItem[]}
+            />
+            {onSendQuote ? (
+              <Button
+                variant="primary"
+                onClick={onSendQuote}
+                disabled={sendDisabled || sending}
+                loading={sending}
+                loadingLabel="Sending…"
               >
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>AI cover letter</span>
-              </button>
-            )}
-
-            {onOpenClientPortalQuote && (
-              <button
-                type="button"
-                onClick={() => onOpenClientPortalQuote(quote.id, quote.projectId || '')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5 text-slate-600" />
-                <span>Client view</span>
-              </button>
-            )}
-
-            {onSwitchToMatrix && (
-              <button
-                type="button"
-                onClick={onSwitchToMatrix}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors cursor-pointer"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-slate-600" />
-                <span>Back to matrix</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer shadow-xs"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print / PDF</span>
-            </button>
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{sendLabel}</span>
+              </Button>
+            ) : null}
           </div>
         </div>
+        {sendDisabled && sendHint ? (
+          <p className="text-[12px] leading-4 text-muted">{sendHint}</p>
+        ) : null}
       </div>
 
       {/* ------------------------------------------------------------------ */}

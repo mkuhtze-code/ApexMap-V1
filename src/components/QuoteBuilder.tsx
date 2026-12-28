@@ -166,6 +166,9 @@ import { VariationsPanel } from './VariationsPanel';
 import { SalesOrdersPanel } from './SalesOrdersPanel';
 import { approvedVariationSummary, resolveVariationGstPercent, variationLabel } from '../utils/variations';
 import { milestoneSplitError } from '../lib/proposalPreferences';
+import { ActionMenu, Button, Card, Field, Modal, ModalFooter, Select, StatusChip, Textarea } from '../ui/primitives';
+import { QuoteLinesEditor } from './quote/QuoteLinesEditor';
+import { QuoteHistoryList } from './quote/QuoteHistoryList';
 
 function buildDefaultProposalCoverLetter(
   quote: Quote,
@@ -442,6 +445,15 @@ export const QuoteBuilder: React.FC<Props> = ({
   useEffect(() => {
     document.body.classList.toggle('proposal-preview-open', viewMode === 'client_portal');
     return () => document.body.classList.remove('proposal-preview-open');
+  }, [viewMode]);
+
+  // Return to the top when switching between the quote and its line editor so
+  // the first row and primary action are never left scrolled behind the job bar.
+  useEffect(() => {
+    if (viewMode === 'client_portal') return;
+    const rootEl = document.querySelector('[data-testid="quote-builder"]');
+    const scroller = rootEl?.closest('.overflow-y-auto') as HTMLElement | null;
+    if (scroller) scroller.scrollTop = 0;
   }, [viewMode]);
 
   // OneDrive modal state
@@ -752,6 +764,75 @@ export const QuoteBuilder: React.FC<Props> = ({
       );
     } catch (err: any) {
       showMatrixToast(err.message || 'Failed to create new version.', 'error');
+    }
+  };
+
+  const quoteHistory = useMemo(() => {
+    const base = activeQuote.baseQuoteNumber || activeQuote.quoteNumber.replace(/-v\d+.*$/, '');
+    const family = quotes.filter(
+      (quote) => (quote.baseQuoteNumber || quote.quoteNumber.replace(/-v\d+.*$/, '')) === base
+    );
+    const list = family.length > 0 ? family : [activeQuote];
+    return [...list].sort(
+      (a, b) => (b.version || 1) - (a.version || 1) || String(b.id).localeCompare(String(a.id))
+    );
+  }, [quotes, activeQuote]);
+
+  const handleRestoreVersion = async (source: Quote) => {
+    if (source.id === activeQuote.id) return;
+    try {
+      const latest = [...quoteHistory].sort((a, b) => (b.version || 1) - (a.version || 1))[0] || activeQuote;
+      const base = ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(latest.status)
+        ? latest
+        : activeQuote.status === 'draft'
+          ? activeQuote
+          : latest;
+      const restoredContent: Partial<Quote> = {
+        scopeZones: source.scopeZones,
+        flashings: source.flashings,
+        hardwareItems: source.hardwareItems,
+        labourItems: source.labourItems,
+        freightItems: source.freightItems,
+        upgrades: source.upgrades,
+        materialTotalNZD: source.materialTotalNZD,
+        flashingsTotalNZD: source.flashingsTotalNZD,
+        hardwareTotalNZD: source.hardwareTotalNZD,
+        freightTotalNZD: source.freightTotalNZD,
+        labourTotalNZD: source.labourTotalNZD,
+        costTotalNZD: source.costTotalNZD,
+        markupAmountNZD: source.markupAmountNZD,
+        markupPercent: source.markupPercent,
+        marginPercent: source.marginPercent,
+        subtotalNZD: source.subtotalNZD,
+        gstNZD: source.gstNZD,
+        totalNZD: source.totalNZD,
+        profile: source.profile,
+        material: source.material,
+        colorName: source.colorName,
+        roofAreaM2: source.roofAreaM2,
+        spreadsheetSections: source.spreadsheetSections,
+        spreadsheetRows: source.spreadsheetRows,
+        proposalCoverLetter: source.proposalCoverLetter,
+        proposalTemplate: source.proposalTemplate,
+        proposalDetailLevel: source.proposalDetailLevel
+      };
+      const draft = createDraftRevisionFromIssuedQuote(
+        base,
+        `Restored content from ${source.quoteNumber}. Review the lines, then send the draft when ready.`,
+        'Marcus Kuhtze (Staff)',
+        restoredContent
+      );
+      const saved = await onAddQuote(draft);
+      setSelectedQuoteId(saved.id);
+      showMatrixToast(
+        `Restored ${source.quoteNumber} as draft ${formatQuoteVersion(saved.version)}. It is not live until you send it.`,
+        'success'
+      );
+    } catch (err) {
+      showMatrixToast(
+        err instanceof Error ? err.message : 'This version could not be restored. Try again.',
+        'error'
+      );
     }
   };
 
@@ -1399,7 +1480,7 @@ export const QuoteBuilder: React.FC<Props> = ({
       showMatrixToast(
         `The quote was not sent: ${
           err instanceof Error ? err.message : 'server error'
-        }`,
+        }. Check your connection and try again.`,
         'error'
       );
       return;
@@ -2880,6 +2961,23 @@ export const QuoteBuilder: React.FC<Props> = ({
       ? 'text-muted bg-raised border-line'
       : 'text-warning bg-warning-tint border-[#f2d59b]';
 
+  const quoteStatusTone =
+    effectiveQuoteStatus === 'accepted'
+      ? 'done'
+      : ['expired', 'declined', 'cancelled'].includes(String(effectiveQuoteStatus))
+        ? 'blocked'
+        : ['sent', 'viewed', 'viewed_by_client'].includes(String(effectiveQuoteStatus))
+          ? 'info'
+          : 'neutral';
+  const quoteStateLine =
+    effectiveQuoteStatus === 'accepted'
+      ? `Accepted ${formatDate(activeQuote.signedAt || activeQuote.issueDate || '')}${activeQuote.acceptedBy?.name ? ` by ${activeQuote.acceptedBy.name}` : ''}`
+      : effectiveQuoteStatus === 'draft'
+        ? 'Draft — not sent to the customer yet'
+        : effectiveQuoteStatus === 'superseded'
+          ? `Superseded ${formatDate(activeQuote.supersededAt || activeQuote.issueDate || '')}`
+          : `${quoteStatusLabel}${activeQuote.issueDate ? ` ${formatDate(activeQuote.issueDate)}` : ''}`;
+
   // A package counts as auto-priced when at least one line is linked to the
   // price matrix or was filled by a takeoff or system kit.
   const autoSectionIds = new Set(
@@ -2911,17 +3009,23 @@ export const QuoteBuilder: React.FC<Props> = ({
   if (viewMode === 'client_portal') {
     return createPortal(
       <div className="proposal-print-root fixed inset-0 z-40 bg-paper overflow-y-auto print:static print:overflow-visible print:bg-white">
-        <div className="sticky top-0 z-10 bg-surface border-b border-line print:hidden">
+        <div data-testid="proposal-chrome-bar" className="sticky top-0 z-10 bg-surface border-b border-line print:hidden max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11">
           <div className="mx-auto max-w-[1160px] px-4 sm:px-6 min-h-14 sm:h-12 flex items-center justify-between gap-3">
-            <span className={`${micro}`}>{activeQuote.quoteNumber} · Proposal preview</span>
-            <button
-              type="button"
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="font-mono text-[11px] tabular-nums text-ink-2 truncate">
+                {activeQuote.quoteNumber} · v{activeQuote.version || 1}.0
+              </span>
+              <StatusChip tone={quoteStatusTone}>{quoteStatusLabel}</StatusChip>
+              <span className="hidden sm:inline text-[11px] text-muted">Proposal preview</span>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setViewMode('summary')}
-              className={btn}
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Close preview</span>
-            </button>
+            </Button>
           </div>
         </div>
         {matrixToast && (
@@ -2943,6 +3047,24 @@ export const QuoteBuilder: React.FC<Props> = ({
             onSwitchToMatrix={() => setViewMode('spreadsheet')}
             onOpenClientPortalQuote={onOpenClientPortalQuote}
             onOpenAIPolisher={() => setIsAIPolisherOpen(true)}
+            onSendQuote={handleIssueAndSend}
+            sendLabel="Send quote"
+            sendDisabled={
+              activeQuote.status === 'accepted' ||
+              activeQuote.status === 'superseded' ||
+              rows.length === 0
+            }
+            sendHint={
+              activeQuote.status === 'accepted'
+                ? 'This quote is accepted and locked. Raise a variation to change it.'
+                : activeQuote.status === 'superseded'
+                  ? 'This version was replaced. Open the latest version to send.'
+                  : rows.length === 0
+                    ? 'Add a line item before sending this quote.'
+                    : activeQuote.status !== 'draft'
+                      ? 'This version is already issued. Sending copies the live customer link.'
+                      : undefined
+            }
           />
         </div>
       </div>,
@@ -2951,42 +3073,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Sticky pricing summary: existing sell and cost totals only */}
-      {canSeeCosts && (
-      <div
-        data-testid="quote-profit-sticky"
-        className="sticky top-0 z-30 -mx-2.5 -mt-2.5 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-2.5 shadow-sm backdrop-blur sm:-mx-5 sm:-mt-5 sm:px-4"
-      >
-        <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-            Gross profit (excl. GST)
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span
-              className={`font-mono text-[22px] leading-7 font-semibold tabular-nums ${
-                grossProfitNZD < 0 ? 'text-danger' : 'text-ink'
-              }`}
-            >
-              {formatNZD(grossProfitNZD)}
-            </span>
-            <span className="font-mono text-[13px] font-semibold tabular-nums text-ink-2">
-              {grossMarginPercent}% GP
-            </span>
-          </div>
-          {grossMarginPercent < minimumGpPercent && (
-            <div className="text-[10px] font-semibold text-amber-600">
-              Below minimum GP {minimumGpPercent}%
-            </div>
-          )}
-        </div>
-        <div className="shrink-0 text-right font-mono text-[11px] leading-snug tabular-nums text-muted">
-          <div>Sell {formatNZD(subtotalNZD)}</div>
-          <div>Cost {formatNZD(costTotalNZD)}</div>
-        </div>
-      </div>
-      )}
-
+    <div data-testid="quote-builder" className="space-y-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
       {/* Job row: where this quote sits */}
       {(matchingProject || onBackToJob) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3005,11 +3092,11 @@ export const QuoteBuilder: React.FC<Props> = ({
           </div>
           <div className="flex items-center gap-2">
             {(!scopedProject || projectQuotes.length > 1) && (
-              <select
+              <Select
                 aria-label="Select quote"
                 value={activeQuote.id}
                 onChange={(e) => setSelectedQuoteId(e.target.value)}
-                className="bg-surface border border-line text-ink rounded-md px-2.5 min-h-[44px] sm:min-h-0 sm:h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
+                className="max-w-[260px] text-xs"
               >
                 {(scopedProject ? projectQuotes : quotes).map((q) => {
                   const effStatus = getEffectiveQuoteStatus(q);
@@ -3019,7 +3106,7 @@ export const QuoteBuilder: React.FC<Props> = ({
                     </option>
                   );
                 })}
-              </select>
+              </Select>
             )}
             {matchingProject && onBackToJob && (
               <button
@@ -3034,6 +3121,60 @@ export const QuoteBuilder: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {viewMode === 'summary' && (
+        <>
+      {/* Money hero: total and state first */}
+      <Card data-testid="quote-money-hero" padded={false} className="p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={micro}>Total incl. GST</span>
+              <StatusChip tone={quoteStatusTone}>{quoteStatusLabel}</StatusChip>
+              <span className="font-mono text-[11px] text-muted tabular-nums">
+                {activeQuote.quoteNumber} · v{activeQuote.version || 1}.0
+              </span>
+            </div>
+            <div className="mt-1 font-mono text-[38px] leading-[44px] sm:text-[44px] sm:leading-[50px] font-semibold tracking-tight text-ink tabular-nums">
+              {formatNZD(totalNZD)}
+            </div>
+            <div className="mt-1 font-mono text-[12px] text-muted tabular-nums">
+              Excl. {formatNZD(subtotalNZD)} · GST {formatNZD(gstNZD)}
+            </div>
+            <p className="mt-2 text-[13px] font-medium text-ink-2">
+              {quoteStateLine}
+              {activeQuote.validUntil || activeQuote.expiresAt
+                ? ` · Valid until ${formatDate(activeQuote.validUntil || activeQuote.expiresAt || '')}`
+                : ''}
+            </p>
+            {(activeQuote.status === 'draft' || activeQuote.status === 'sent' || activeQuote.status === 'viewed' || activeQuote.status === 'viewed_by_client') && rows.length === 0 && (
+              <p className="mt-1 text-[12px] font-medium text-warning">
+                This quote has no line items yet. Add a line before you send it.
+              </p>
+            )}
+          </div>
+          {canSeeCosts && (
+            <div
+              data-testid="quote-profit-sticky"
+              className="shrink-0 rounded-lg border border-line bg-raised px-3 py-2.5 lg:min-w-[190px]"
+            >
+              <span className={micro}>Gross profit (excl. GST)</span>
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <span className={`font-mono text-[22px] leading-7 font-semibold tabular-nums ${grossProfitNZD < 0 ? 'text-danger' : 'text-ink'}`}>
+                  {formatNZD(grossProfitNZD)}
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-ink-2">{grossMarginPercent}% GP</span>
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                Sell {formatNZD(subtotalNZD)} · Cost {formatNZD(costTotalNZD)}
+              </div>
+              {grossMarginPercent < minimumGpPercent && (
+                <div className="mt-0.5 text-[11px] font-semibold text-warning">Below minimum GP {minimumGpPercent}%</div>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
 
       {/* Quote header: one block, one primary action */}
       <div className="bg-surface border border-line rounded-md">
@@ -3287,176 +3428,179 @@ export const QuoteBuilder: React.FC<Props> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button type="button" onClick={() => setViewMode('client_portal')} className={btn}>
-                <Eye className="w-3.5 h-3.5" />
+              <Button
+                variant={activeQuote.status === 'draft' ? 'secondary' : 'primary'}
+                onClick={() => setViewMode('client_portal')}
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Preview</span>
-              </button>
+              </Button>
 
               {activeQuote.status !== 'accepted' && (
-                <button type="button" onClick={() => setIsSystemKitOpen(true)} className={btn}>
-                  <Layers className="w-3.5 h-3.5" />
+                <Button variant="secondary" onClick={() => setIsSystemKitOpen(true)}>
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>System kit</span>
-                </button>
+                </Button>
               )}
 
               {activeQuote.status === 'draft' ? (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   onClick={handleIssueAndSend}
-                  className={rows.length === 0 ? btn : btnPrimary}
-                  title="Issue this version, replace the older link, and copy the secure client portal link"
+                  disabled={rows.length === 0}
+                  title={
+                    rows.length === 0
+                      ? 'Add a line item before sending this quote.'
+                      : 'Issue this version, replace the older link, and copy the secure client portal link'
+                  }
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Send quote</span>
-                </button>
+                </Button>
               ) : ['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
                   activeQuote.status
                 ) ? (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => setIsNewVersionModalOpen(true)}
-                  className={btn}
                   title="Create a draft next version. The live link stays on the current version until you send the draft."
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>New version</span>
-                </button>
+                </Button>
               ) : null}
 
-              {/* Consolidated actions menu */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsQuoteActionsOpen(!isQuoteActionsOpen)}
-                  className={btn}
-                  aria-expanded={isQuoteActionsOpen}
-                >
-                  <span>Actions</span>
-                  <ChevronDown className="w-3 h-3 text-muted" />
-                </button>
-
-                {isQuoteActionsOpen && (
-                  <div
-                    className="absolute right-0 top-full mt-1.5 w-64 bg-surface rounded-md border border-line-strong shadow-lg py-1 z-50 text-[12px] divide-y divide-line"
-                    onClick={() => setIsQuoteActionsOpen(false)}
-                  >
-                    <div className="py-1">
-                      <button type="button" onClick={handleSaveDraft} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Check className="w-3.5 h-3.5 text-muted" />
-                        <span>Save draft</span>
-                      </button>
-                      <button type="button" onClick={() => setIsApexStudioModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Compass className="w-3.5 h-3.5 text-cobalt" />
-                        <span>Open ExactRoofing Studio</span>
-                      </button>
-                      <button type="button" onClick={() => setIsSmartTakeoffModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Sparkles className="w-3.5 h-3.5 text-muted" />
-                        <span>Smart Scope Takeoff</span>
-                      </button>
-                      {onOpenClientPortalQuote && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenClientPortalQuote(activeQuote.id, activeQuote.projectId)}
-                          className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 text-muted" />
-                          <span>Open Client Portal</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="py-1">
-                      {['sent', 'viewed', 'viewed_by_client', 'expired'].includes(
-                        activeQuote.status
-                      ) && (
-                        <button type="button" onClick={() => setIsNewVersionModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                          <Plus className="w-3.5 h-3.5 text-cobalt" />
-                          <span>New version (v{(activeQuote.version || 1) + 1})</span>
-                        </button>
-                      )}
-                      <button type="button" onClick={() => setIsCompareModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <GitCompare className="w-3.5 h-3.5 text-muted" />
-                        <span>Compare versions</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRecalculateCurrentMatrix}
-                        disabled={!canApplyPriceMatrix(activeQuote)}
-                        className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer disabled:opacity-40"
-                      >
-                        <Calculator className="w-3.5 h-3.5 text-cobalt" />
-                        <span>Update against price matrix</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSwitchProfile(activeQuote.profile || 'Archtech Super Seam 38mm');
-                          setSwitchMaterial(activeQuote.material || 'The Roofing Store MagnaFlow®');
-                          setIsSwitchSpecModalOpen(true);
-                        }}
-                        className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer"
-                      >
-                        <Sliders className="w-3.5 h-3.5 text-muted" />
-                        <span>Switch profile / material</span>
-                      </button>
-                      <button type="button" onClick={handleCopyClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Copy className="w-3.5 h-3.5 text-muted" />
-                        <span>Copy client proposal link</span>
-                      </button>
-                      {activeQuote.clientToken && activeQuote.status !== 'accepted' && (
-                        <>
-                          <button type="button" onClick={handleReissueClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                            <RotateCcw className="w-3.5 h-3.5 text-cobalt" />
-                            <span>Reissue client link</span>
-                          </button>
-                          <button type="button" onClick={handleRevokeClientLink} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-danger cursor-pointer">
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>Revoke client link</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-
-                    {activeQuote.status !== 'accepted' && (
-                      <div className="py-1">
-                        <button
-                          type="button"
-                          onClick={() => {
+              <ActionMenu
+                label="Actions"
+                variant="secondary"
+                items={[
+                  {
+                    id: 'save-draft',
+                    label: 'Save draft',
+                    icon: <Check className="h-3.5 w-3.5" />,
+                    onSelect: handleSaveDraft
+                  },
+                  {
+                    id: 'studio',
+                    label: 'Open ExactRoofing Studio',
+                    icon: <Compass className="h-3.5 w-3.5" />,
+                    onSelect: () => setIsApexStudioModalOpen(true)
+                  },
+                  {
+                    id: 'smart-scope',
+                    label: 'Smart Scope Takeoff',
+                    icon: <Sparkles className="h-3.5 w-3.5" />,
+                    onSelect: () => setIsSmartTakeoffModalOpen(true)
+                  },
+                  ...(onOpenClientPortalQuote
+                    ? [
+                        {
+                          id: 'client-portal',
+                          label: 'Open Client Portal',
+                          icon: <ExternalLink className="h-3.5 w-3.5" />,
+                          onSelect: () =>
+                            onOpenClientPortalQuote(activeQuote.id, activeQuote.projectId)
+                        }
+                      ]
+                    : []),
+                  ...(['sent', 'viewed', 'viewed_by_client', 'expired'].includes(activeQuote.status)
+                    ? [
+                        {
+                          id: 'new-version',
+                          label: `New version (v${(activeQuote.version || 1) + 1})`,
+                          icon: <Plus className="h-3.5 w-3.5" />,
+                          divider: true,
+                          onSelect: () => setIsNewVersionModalOpen(true)
+                        }
+                      ]
+                    : [{ id: 'compare-divider', label: 'Compare versions', icon: <GitCompare className="h-3.5 w-3.5" />, divider: true, onSelect: () => setIsCompareModalOpen(true) }]),
+                  ...(['sent', 'viewed', 'viewed_by_client', 'expired'].includes(activeQuote.status)
+                    ? [
+                        {
+                          id: 'compare',
+                          label: 'Compare versions',
+                          icon: <GitCompare className="h-3.5 w-3.5" />,
+                          onSelect: () => setIsCompareModalOpen(true)
+                        }
+                      ]
+                    : []),
+                  {
+                    id: 'price-matrix',
+                    label: 'Update against price matrix',
+                    icon: <Calculator className="h-3.5 w-3.5" />,
+                    disabled: !canApplyPriceMatrix(activeQuote),
+                    onSelect: handleRecalculateCurrentMatrix
+                  },
+                  {
+                    id: 'switch-spec',
+                    label: 'Switch profile / material',
+                    icon: <Sliders className="h-3.5 w-3.5" />,
+                    onSelect: () => {
+                      setSwitchProfile(activeQuote.profile || 'Archtech Super Seam 38mm');
+                      setSwitchMaterial(activeQuote.material || 'The Roofing Store MagnaFlow®');
+                      setIsSwitchSpecModalOpen(true);
+                    }
+                  },
+                  {
+                    id: 'copy-link',
+                    label: 'Copy client proposal link',
+                    icon: <Copy className="h-3.5 w-3.5" />,
+                    onSelect: handleCopyClientLink
+                  },
+                  ...(activeQuote.clientToken && activeQuote.status !== 'accepted'
+                    ? [
+                        {
+                          id: 'reissue-link',
+                          label: 'Reissue client link',
+                          icon: <RotateCcw className="h-3.5 w-3.5" />,
+                          onSelect: handleReissueClientLink
+                        },
+                        {
+                          id: 'revoke-link',
+                          label: 'Revoke client link',
+                          icon: <Lock className="h-3.5 w-3.5" />,
+                          onSelect: handleRevokeClientLink
+                        }
+                      ]
+                    : []),
+                  ...(activeQuote.status !== 'accepted'
+                    ? [
+                        {
+                          id: 'mark-accepted',
+                          label: 'Mark as accepted (lock)',
+                          icon: <CheckCircle className="h-3.5 w-3.5" />,
+                          divider: true,
+                          onSelect: () => {
                             setSignerNameInput(activeQuote.clientName || 'Client Authoriser');
                             setIsAcceptModalOpen(true);
-                          }}
-                          className="w-full text-left px-3 py-2 hover:bg-success-tint flex items-center gap-2 text-success cursor-pointer font-medium"
-                        >
-                          <CheckCircle className="w-3.5 h-3.5" />
-                          <span>Mark as accepted (lock)</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
+                          }
+                        },
+                        {
+                          id: 'mark-declined',
+                          label: 'Mark as declined',
+                          icon: <AlertCircle className="h-3.5 w-3.5" />,
+                          onSelect: () => {
                             setDeclineReasonInput('Client requested scope revision');
                             setIsDeclineModalOpen(true);
-                          }}
-                          className="w-full text-left px-3 py-2 hover:bg-danger-tint flex items-center gap-2 text-danger cursor-pointer"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5" />
-                          <span>Mark as declined</span>
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="py-1">
-                      <button type="button" onClick={() => setIsOneDriveModalOpen(true)} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Cloud className="w-3.5 h-3.5 text-cobalt" />
-                        <span>OneDrive cloud folders</span>
-                      </button>
-                      <button type="button" onClick={handleExportExcel} className="w-full text-left px-3 min-h-[44px] py-2 hover:bg-raised flex items-center gap-2 text-ink-2 cursor-pointer">
-                        <Download className="w-3.5 h-3.5 text-success" />
-                        <span>Export to Excel (.CSV)</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                          }
+                        }
+                      ]
+                    : []),
+                  {
+                    id: 'onedrive',
+                    label: 'OneDrive cloud folders',
+                    icon: <Cloud className="h-3.5 w-3.5" />,
+                    divider: true,
+                    onSelect: () => setIsOneDriveModalOpen(true)
+                  },
+                  {
+                    id: 'export-csv',
+                    label: 'Export to Excel (.CSV)',
+                    icon: <Download className="h-3.5 w-3.5" />,
+                    onSelect: handleExportExcel
+                  }
+                ]}
+              />
             </div>
           </div>
         </div>
@@ -3464,11 +3608,11 @@ export const QuoteBuilder: React.FC<Props> = ({
         {/* Supplier branch drives freight and lead time for this quote */}
         <div className="flex flex-wrap items-center gap-2 px-4 sm:px-5 py-2.5 border-t border-line text-[12px]">
           <span className="font-semibold text-ink-2">Supplier branch</span>
-          <select
+          <Select
             aria-label="Quote supplier branch"
             value={activeQuote.supplierBranch || ''}
             onChange={(e) => applyBranchFreight(e.target.value)}
-            className="bg-raised border border-line text-ink rounded-md px-2.5 min-h-11 md:h-8 text-[12px] font-medium focus:outline-none focus:border-cobalt cursor-pointer max-w-[260px]"
+            className="max-w-[260px] text-xs"
           >
             <option value="">Manual freight rows</option>
             {getSupplierBranchNames(companySettings).map((branchName) => (
@@ -3476,16 +3620,16 @@ export const QuoteBuilder: React.FC<Props> = ({
                 {branchName}
               </option>
             ))}
-          </select>
+          </Select>
           {activeQuote.supplierBranch && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => applyBranchFreight(activeQuote.supplierBranch || '')}
-              className="px-2 h-8 rounded-md text-[11px] font-semibold text-ink-2 bg-raised border border-line hover:bg-sunken cursor-pointer"
               title="Recalculate freight against the current goods value"
             >
               Refresh freight
-            </button>
+            </Button>
           )}
           {activeSupplierBranch && (
             <span className="text-muted font-mono tabular-nums">
@@ -3497,51 +3641,11 @@ export const QuoteBuilder: React.FC<Props> = ({
           )}
         </div>
       </div>
+        </>
+      )}
 
       {viewMode === 'summary' && (
-        <div className="space-y-4">
-          {/* Facts first */}
-          <div className={`grid grid-cols-1 ${canSeeCosts ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} bg-surface border border-line rounded-md`}>
-            <div className="p-4 border-b sm:border-b-0 sm:border-r border-line">
-              <span className={micro}>Total incl. GST</span>
-              <div className="font-mono tabular-nums text-[32px] leading-[36px] font-medium tracking-tight text-ink mt-1">
-                {formatNZD(totalNZD)}
-              </div>
-              <div className="text-[12px] text-muted font-mono tabular-nums mt-1">
-                Excl. {formatNZD(subtotalNZD)} · GST {formatNZD(gstNZD)}
-              </div>
-            </div>
-            {canSeeCosts && (
-            <div className="p-4 border-b sm:border-b-0 sm:border-r border-line">
-              <span className={micro}>Gross profit</span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-mono tabular-nums text-[24px] leading-[30px] font-semibold text-ink">
-                  {formatNZD(grossProfitNZD)}
-                </span>
-                <span className="font-mono tabular-nums text-[13px] font-semibold text-ink-2">
-                  {grossMarginPercent}%
-                </span>
-              </div>
-              <div className="text-[12px] text-muted font-mono tabular-nums mt-1">
-                Cost {formatNZD(costTotalNZD)} · Markup {overallMarkupPercent}%
-              </div>
-            </div>
-            )}
-            <div className="p-4">
-              <span className={micro}>Status</span>
-              <div className="text-[14px] font-semibold text-ink mt-1.5">
-                {effectiveQuoteStatus === 'accepted'
-                  ? `Accepted ${formatDate(activeQuote.signedAt || activeQuote.issueDate || '')}`
-                  : `${quoteStatusLabel} ${formatDate(activeQuote.issueDate || '')}`}
-              </div>
-              <div className="text-[12px] text-muted mt-1">
-                {activeQuote.validUntil || activeQuote.expiresAt
-                  ? `Valid until ${formatDate(activeQuote.validUntil || activeQuote.expiresAt || '')}`
-                  : 'No validity date set'}
-              </div>
-            </div>
-          </div>
-
+        <div data-testid="quote-summary" className="space-y-4">
           {modelChanged && (
             <div className="p-3 bg-warning-tint border border-warning/30 rounded-md text-[12px] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-warning">
@@ -3550,13 +3654,9 @@ export const QuoteBuilder: React.FC<Props> = ({
                   <strong>Roof model changed</strong> after this quote was built. Review the takeoff lines before you send it.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsApexStudioModalOpen(true)}
-                className="h-8 px-2.5 rounded-md border border-warning/40 bg-surface text-[11px] font-semibold text-warning hover:bg-warning-tint cursor-pointer"
-              >
+              <Button variant="secondary" size="sm" onClick={() => setIsApexStudioModalOpen(true)}>
                 Review takeoff
-              </button>
+              </Button>
             </div>
           )}
 
@@ -3572,20 +3672,12 @@ export const QuoteBuilder: React.FC<Props> = ({
                 </div>
                 {acceptedQuoteProject && onUpdateProject && (
                   <div className="flex flex-wrap gap-1.5 shrink-0 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => setShowQuoteVariations((open) => !open)}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer md:min-h-0"
-                    >
+                    <Button variant="secondary" size="sm" onClick={() => setShowQuoteVariations((open) => !open)}>
                       {showQuoteVariations ? 'Hide variations' : 'Raise variation'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuoteSalesOrders((open) => !open)}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-success/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-success cursor-pointer md:min-h-0"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setShowQuoteSalesOrders((open) => !open)}>
                       {showQuoteSalesOrders ? 'Hide sales orders' : 'Raise sales order'}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -3678,7 +3770,7 @@ export const QuoteBuilder: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
             <div className="space-y-4 min-w-0">
               {/* Scope packages */}
               <section className="bg-surface border border-line rounded-md">
@@ -3689,14 +3781,10 @@ export const QuoteBuilder: React.FC<Props> = ({
                       {sections.length} package{sections.length === 1 ? '' : 's'} · {rows.length} line item{rows.length === 1 ? '' : 's'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('spreadsheet')}
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] sm:min-h-0 sm:h-8 text-[12px] font-semibold text-ink bg-raised border border-line rounded-md hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-muted" />
+                  <Button variant="secondary" size="sm" onClick={() => setViewMode('spreadsheet')}>
+                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Open editor</span>
-                  </button>
+                  </Button>
                 </div>
 
                 {rows.length === 0 ? (
@@ -3766,12 +3854,12 @@ export const QuoteBuilder: React.FC<Props> = ({
                 </div>
               </section>
 
-              {/* Line items, collapsed until needed */}
-              <details className="group bg-surface border border-line rounded-md">
+              {/* Line items: calm rows, open by default */}
+              <details open className="group bg-surface border border-line rounded-md">
                 <summary className="list-none cursor-pointer flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] [&::-webkit-details-marker]:hidden">
                   <div className="flex items-baseline gap-2 min-w-0">
                     <h2 className="text-[16px] leading-[22px] font-semibold text-ink">Line items</h2>
-                    <span className="text-[12px] text-muted tabular-nums">{rows.length} lines · edit in place</span>
+                    <span className="text-[12px] text-muted tabular-nums">{rows.length} line{rows.length === 1 ? '' : 's'} · select Open editor to change a line</span>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-mono text-[12px] text-ink-2 tabular-nums">{formatNZD(subtotalNZD)}</span>
@@ -3829,7 +3917,14 @@ export const QuoteBuilder: React.FC<Props> = ({
               </details>
             </div>
 
-            {/* Client and delivery */}
+            {/* Right summary column: versions, then client and delivery */}
+            <div className="space-y-4 min-w-0">
+            <QuoteHistoryList
+              quotes={quoteHistory}
+              activeQuoteId={activeQuote.id}
+              onView={(quoteId) => setSelectedQuoteId(quoteId)}
+              onRestore={(quote) => void handleRestoreVersion(quote)}
+            />
             <aside className="bg-surface border border-line rounded-md">
               <div className="px-4 py-3 border-b border-line">
                 <h2 className="text-[14px] leading-[20px] font-semibold text-ink">Client &amp; delivery</h2>
@@ -3862,35 +3957,28 @@ export const QuoteBuilder: React.FC<Props> = ({
                 <div>
                   <span className={micro}>Files</span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    <button
-                      type="button"
-                      onClick={handleExportExcel}
-                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2.5 min-h-[44px] sm:min-h-0 sm:h-7 hover:bg-sunken cursor-pointer"
-                    >
+                    <Button variant="secondary" size="sm" onClick={handleExportExcel}>
                       Export CSV
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsOneDriveModalOpen(true)}
-                      className="text-[11px] font-semibold text-ink-2 bg-raised border border-line rounded px-2.5 min-h-[44px] sm:min-h-0 sm:h-7 hover:bg-sunken cursor-pointer"
-                    >
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setIsOneDriveModalOpen(true)}>
                       OneDrive
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-2 pt-3.5 border-t border-line">
-                  <button type="button" onClick={() => setViewMode('client_portal')} className={`${btn} w-full`}>
-                    <Eye className="w-3.5 h-3.5 text-muted" />
+                  <Button variant="secondary" fullWidth onClick={() => setViewMode('client_portal')}>
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Preview proposal</span>
-                  </button>
-                  <button type="button" onClick={() => setIsApexStudioModalOpen(true)} className={`${btn} w-full`}>
-                    <Compass className="w-3.5 h-3.5 text-cobalt" />
+                  </Button>
+                  <Button variant="secondary" fullWidth onClick={() => setIsApexStudioModalOpen(true)}>
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Update model in Measure</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             </aside>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
@@ -3906,779 +3994,24 @@ export const QuoteBuilder: React.FC<Props> = ({
       {/* MODE 1: EXCEL-GRADE SPREADSHEET MATRIX VIEW */}
       {/* ========================================================================= */}
       {viewMode === 'spreadsheet' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-surface border border-line rounded-md px-3 py-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('summary')}
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-md text-[12px] font-semibold text-ink bg-raised border border-line hover:bg-sunken transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to quote</span>
-              </button>
-              <span className="text-[12px] font-mono text-muted tabular-nums truncate">
-                {activeQuote.quoteNumber} · Full editor
-              </span>
-            </div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted tabular-nums">
-              {sections.length} packages · {rows.length} lines
-            </span>
-          </div>
-
-          <div className={`grid grid-cols-2 ${canSeeCosts ? 'sm:grid-cols-4' : 'sm:grid-cols-2'} bg-surface border border-line rounded-md text-[12px] divide-y sm:divide-y-0 sm:divide-x divide-line`}>
-            {canSeeCosts && (
-            <div className="p-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Wholesale cost</span>
-              <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(costTotalNZD)}</span>
-            </div>
-            )}
-            <div className="p-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Subtotal excl. GST</span>
-              <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(subtotalNZD)}</span>
-            </div>
-            {canSeeCosts && (
-            <div className="p-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Gross margin</span>
-              <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{grossMarginPercent}%</span>
-              <span className="text-[11px] text-muted font-mono block">Markup {overallMarkupPercent}%</span>
-            </div>
-            )}
-            <div className="p-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted block">Total incl. GST</span>
-              <span className="font-mono font-semibold text-ink tabular-nums mt-0.5 block">{formatNZD(totalNZD)}</span>
-              <span className="text-[11px] text-muted font-mono block">GST {formatNZD(gstNZD)}</span>
-            </div>
-          </div>
-
-          {/* Spreadsheet Controls & Formula Bar */}
-          <div className="bg-white rounded-lg border border-slate-200 p-3 shadow-2xs space-y-2.5">
-            {/* Top Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleAddSection}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-cobalt hover:bg-cobalt-hover border border-cobalt rounded-md transition-colors cursor-pointer"
-                  title="Add a new scope section (e.g. Roofing, Wall Cladding, Rainwater, Flashings)"
-                >
-                  <Plus className="w-3.5 h-3.5 text-white" />
-                  <span>+ Add Scope Section</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsTakeoffModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 rounded transition-colors cursor-pointer shadow-2xs"
-                  title="Import ApexMap Roof BOM, field survey measures, or architectural drawing pins into quote matrix"
-                >
-                  <ArrowDownToLine className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Import Takeoff (BOM / Survey)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsPasteModalOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-ink-2 bg-raised border border-line hover:bg-sunken rounded-md transition-colors cursor-pointer"
-                  title="Paste tab-separated rows from Excel directly into this quote"
-                >
-                  <FileUp className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Paste from Excel</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyClipboard}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-ink-2 bg-raised border border-line hover:bg-sunken rounded-md transition-colors cursor-pointer"
-                  title="Copy formatted table to paste into Excel"
-                >
-                  <Copy className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Copy for Excel</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-cobalt hover:bg-cobalt-hover border border-cobalt rounded transition-colors cursor-pointer"
-                  title="Download .CSV spreadsheet matrix for Microsoft Excel"
-                >
-                  <Download className="w-3.5 h-3.5 text-white" />
-                  <span>Export to Excel (.CSV)</span>
-                </button>
-              </div>
-
-              {/* Column Visibility Toggles & Batch Markup */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className="flex flex-wrap items-center gap-2 sm:border-r sm:border-line sm:pr-3">
-                  <span className="text-[11px] text-muted font-medium">Columns:</span>
-                  {canSeeCosts && (
-                  <label className="flex items-center gap-1 text-[11px] cursor-pointer text-ink-2 whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={showCostColumns}
-                      onChange={(e) => setShowCostColumns(e.target.checked)}
-                      className="rounded border-line-strong text-cobalt"
-                    />
-                    <span>Cost & Markup</span>
-                  </label>
-                  )}
-                  <label className="flex items-center gap-1 text-[11px] cursor-pointer text-ink-2 whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={showWastageColumn}
-                      onChange={(e) => setShowWastageColumn(e.target.checked)}
-                      className="rounded border-line-strong text-cobalt"
-                    />
-                    <span>Wastage %</span>
-                  </label>
-                  <label className="flex items-center gap-1 text-[11px] cursor-pointer text-ink-2 whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={showFormulaColumn}
-                      onChange={(e) => setShowFormulaColumn(e.target.checked)}
-                      className="rounded border-line-strong text-cobalt"
-                    />
-                    <span>Formulas</span>
-                  </label>
-                </div>
-
-                {/* Quick Markup Preset */}
-                <div className="flex items-center gap-1 text-[11px]">
-                  <span className="text-muted font-mono">Batch Markup:</span>
-                  {[15, 20, 25].map(pct => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => handleApplyGlobalMarkup(pct)}
-                      className="px-2 py-0.5 rounded-md bg-raised border border-line hover:bg-sunken text-ink-2 font-mono cursor-pointer"
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Formula Bar (Excel fx bar) */}
-            <div className="flex items-center gap-2 bg-sunken p-2 rounded-md border border-line text-xs">
-              <div className="w-16 px-2 py-1 bg-surface border border-line-strong rounded font-mono font-bold text-ink-2 text-center shrink-0">
-                {selectedCellInfo.cellLabel}
-              </div>
-              <div className="px-2 font-mono font-bold text-muted italic shrink-0">fx</div>
-              <input
-                type="text"
-                placeholder="Enter mathematical formula (e.g. =285 * 34.50) or type cell value directly..."
-                value={selectedCellInfo.value}
-                onChange={(e) => {
-                  setSelectedCellInfo(prev => ({ ...prev, value: e.target.value }));
-                  if (selectedCellInfo.rowId && selectedCellInfo.colKey) {
-                    handleCellChange(selectedCellInfo.rowId, selectedCellInfo.colKey as any, e.target.value);
-                  }
-                }}
-                className="flex-1 px-3 py-1 bg-surface border border-line-strong rounded font-mono text-ink focus:outline-none focus:ring-1 focus:ring-cobalt"
-              />
-            </div>
-          </div>
-
-          {/* Excel Spreadsheet Table Sections */}
-          <div className="space-y-4">
-            {sections.map((section, sIdx) => {
-              const sectionRows = rows.filter(r => r.sectionId === section.id);
-              const sectionCost = sectionRows.reduce((sum, r) => sum + ((r.unitCostNZD || 0) * (r.quantity || 0) * (1 + (r.wastagePercent || 0) / 100)), 0);
-              const sectionSell = sectionRows.reduce((sum, r) => sum + (r.totalNZD || 0), 0);
-              const sectionMargin = sectionSell > 0 ? Math.round(((sectionSell - sectionCost) / sectionSell) * 1000) / 10 : 0;
-
-              return (
-                <div key={section.id} className={`bg-surface rounded-md border border-line shadow-2xs overflow-hidden border-l-4 ${section.colorTag}`}>
-                  {/* Section Header */}
-                  <div className="p-3 bg-raised border-b border-line space-y-2.5">
-                    {/* Top Row: Title, Scope Area (m²), Cost, Subtotal */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-muted text-xs">#{sIdx + 1}</span>
-                        <input
-                          type="text"
-                          value={section.title}
-                          onChange={(e) => {
-                            const updated = sections.map(s => s.id === section.id ? { ...s, title: e.target.value } : s);
-                            syncQuoteSpreadsheet(updated, rows);
-                          }}
-                          className="font-bold text-ink text-xs bg-transparent hover:bg-surface px-2 py-0.5 rounded-md border border-transparent hover:border-line-strong focus:bg-surface focus:border-ink-2 focus:outline-none w-full min-w-0 sm:w-80"
-                        />
-                        <span className="text-[11px] font-mono text-muted">({sectionRows.length} lines)</span>
-
-                        {/* Scope Area (Total m²) Input */}
-                        <div className="flex items-center gap-1.5 bg-surface px-2 py-1 rounded-md border border-line shadow-2xs ml-1">
-                          <span className="text-[11px] font-bold text-muted uppercase tracking-wide">Scope Area:</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={section.totalM2 ?? ''}
-                            onChange={(e) => handleSectionFieldChange(section.id, 'totalM2', e.target.value === '' ? undefined : Number(e.target.value))}
-                            placeholder="m²"
-                            className="w-16 font-mono font-bold text-xs text-ink bg-sunken hover:bg-surface px-1.5 py-0.5 rounded border border-line focus:border-cobalt focus:bg-surface focus:outline-none text-right"
-                            title="Total square metres for this scope package (defines client scope & calculates rates)"
-                          />
-                          <span className="text-ink-2 font-mono text-xs font-semibold">m²</span>
-                          {section.totalM2 && section.totalM2 > 0 && (
-                            <span className="text-[11px] font-mono text-cobalt bg-cobalt-tint border border-[#c6ddee] px-1.5 py-0.5 rounded font-semibold ml-0.5" title="Effective package rate per m²">
-                              {formatNZD(sectionSell / section.totalM2)}/m²
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 text-xs">
-                        <div className="flex items-center gap-2 font-mono">
-                          {showCostColumns && (
-                            <span className="text-muted text-[11px]">Cost: {formatNZD(sectionCost)}</span>
-                          )}
-                          <span className="font-bold text-ink">Subtotal: {formatNZD(sectionSell)}</span>
-                          {showCostColumns && (
-                            <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded text-[11px]">
-                              {sectionMargin}% Margin
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Bottom Row: Universal Material Cascade & Scoped Actions */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line text-xs">
-                      {/* Left: Universal Material & Profile Specs */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* Universal Section Material */}
-                        <div className="flex items-center gap-1.5 bg-surface px-2 py-1 rounded border border-line shadow-2xs">
-                          <span className="text-[11px] font-bold text-muted uppercase tracking-wide">Universal Material:</span>
-                          <select
-                            value={section.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®'}
-                            onChange={(e) => handleSectionMaterialChange(section.id, e.target.value as CoilMaterial)}
-                            className="text-xs font-semibold bg-transparent text-ink focus:outline-none cursor-pointer"
-                            title="Selecting a material updates all lines in this section with automatic price recalculation"
-                          >
-                            {MODULAR_COIL_MATERIALS.map(m => (
-                              <option key={m.material} value={m.material}>
-                                {m.material.replace(' (The Roofing Store)', '')}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* If Roof or Wall Cladding, show Profile & Pan width selectors + Auto-calc Trays button */}
-                        {(section.sectionType === 'roof' || section.sectionType === 'wall_cladding' || sIdx <= 1) && (
-                          <>
-                            <div className="flex items-center gap-1 bg-surface px-2 py-1 rounded border border-line shadow-2xs shrink-0">
-                              <span className="text-[11px] font-bold text-muted uppercase">Profile:</span>
-                              <select
-                                value={section.defaultProfile || (section.sectionType === 'wall_cladding' ? 'Archtech Interlocking Panels' : 'Archtech Super Seam 38mm')}
-                                onChange={(e) => handleSectionProfileChange(section.id, e.target.value as RoofingProfile)}
-                                className="text-xs font-semibold bg-transparent text-ink-2 focus:outline-none cursor-pointer"
-                              >
-                                {MODULAR_TRAY_PROFILES.map(p => (
-                                  <option key={p.profile} value={p.profile}>{p.profile}</option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div className="flex items-center gap-1 bg-surface px-2 py-1 rounded border border-line shadow-2xs shrink-0">
-                              <span className="text-[11px] font-bold text-muted uppercase">Pan:</span>
-                              <select
-                                value={section.defaultPanSizeMm || (section.sectionType === 'wall_cladding' ? 300 : 450)}
-                                onChange={(e) => handleSectionPanSizeChange(section.id, Number(e.target.value))}
-                                className="text-xs font-mono font-medium bg-transparent text-ink-2 focus:outline-none cursor-pointer"
-                              >
-                                <option value={300}>300mm Pan</option>
-                                <option value={350}>350mm Pan</option>
-                                <option value={400}>400mm Pan</option>
-                                <option value={450}>450mm Pan</option>
-                                <option value={500}>500mm Pan</option>
-                                <option value={530}>530mm Pan</option>
-                              </select>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleCalculateTrayLmFromM2(section.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded transition-colors cursor-pointer shadow-2xs"
-                              title="Calculate required lineal metres from section Scope Area (m²) and pan width"
-                            >
-                              <span>📐 Calc Trays (lm)</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-
-                      {/* Right: Scoped Deliberate Add Buttons */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {(section.sectionType === 'roof' || (!section.sectionType && sIdx === 0)) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleAddTrayLine(section.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded transition-colors cursor-pointer"
-                              title="Add roll-formed standing seam tray line to this roof package"
-                            >
-                              <Plus className="w-3 h-3 text-sky-600" />
-                              <span>+ Roof Tray</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddFlashingLine(section.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer"
-                              title="Add custom folded flashing to this roof package"
-                            >
-                              <Plus className="w-3 h-3 text-amber-600" />
-                              <span>+ Flashing</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddAccessoryLine(section.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded transition-colors cursor-pointer"
-                              title="Add fixing clip or accessory"
-                            >
-                              <Plus className="w-3 h-3 text-purple-600" />
-                              <span>+ Hardware</span>
-                            </button>
-                          </>
-                        )}
-
-                        {(section.sectionType === 'wall_cladding' || (!section.sectionType && sIdx === 1)) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleAddTrayLine(section.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded transition-colors cursor-pointer"
-                              title="Add interlocking cladding panel to this wall package"
-                            >
-                              <Plus className="w-3 h-3 text-sky-600" />
-                              <span>+ Cladding Panel</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddFlashingLine(section.id)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer"
-                              title="Add head or jamb flashing to this wall package"
-                            >
-                              <Plus className="w-3 h-3 text-amber-600" />
-                              <span>+ Head/Jamb Flashing</span>
-                            </button>
-                          </>
-                        )}
-
-                        {(section.sectionType === 'rainwater' || (!section.sectionType && sIdx === 3)) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleAddRainwaterLine(section.id, 'RW-SP-150HR')}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded transition-colors cursor-pointer"
-                              title="Add 150mm half-round continuous spouting line"
-                            >
-                              <Plus className="w-3 h-3 text-teal-600" />
-                              <span>+ 150 Spouting</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddRainwaterLine(section.id, 'RW-DP-100R')}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded transition-colors cursor-pointer"
-                              title="Add 100mm round downpipes"
-                            >
-                              <Plus className="w-3 h-3 text-teal-600" />
-                              <span>+ Downpipe</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddRainwaterLine(section.id, 'RW-RH-BOX')}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded transition-colors cursor-pointer"
-                              title="Add box rainhead"
-                            >
-                              <Plus className="w-3 h-3 text-teal-600" />
-                              <span>+ Rainhead</span>
-                            </button>
-                          </>
-                        )}
-
-                        {(section.sectionType === 'flashings' || (!section.sectionType && sIdx === 2)) && (
-                          <button
-                            type="button"
-                            onClick={() => handleAddFlashingLine(section.id)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer"
-                            title="Add custom folded flashing"
-                          >
-                            <Plus className="w-3 h-3 text-amber-600" />
-                            <span>+ Custom Flashing</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleAddRowToSection(section.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-ink-2 bg-raised hover:bg-sunken border border-line rounded-md transition-colors cursor-pointer"
-                          title="Add a custom item row to this section"
-                        >
-                          <Plus className="w-3 h-3 text-muted" />
-                          <span>+ Add Line</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Matrix Spreadsheet Table */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1120px] divide-y divide-slate-200 text-left text-xs font-mono">
-                      <thead className="bg-sunken text-muted font-bold uppercase text-[11px]">
-                        <tr>
-                          <th className="py-2 px-2.5 w-10 text-center">#</th>
-                          <th className="py-2 px-2 w-24">Item Code</th>
-                          <th className="py-2 px-3 min-w-[260px] font-sans">Scope Description / Spec</th>
-                          <th className="py-2 px-2.5 w-28">Category</th>
-                          <th className="py-2 px-2 w-20 text-right">Qty</th>
-                          <th className="py-2 px-2 w-16">Unit</th>
-                          {showWastageColumn && <th className="py-2 px-2 w-16 text-right">Waste %</th>}
-                          {showCostColumns && <th className="py-2 px-2 w-24 text-right">Unit Cost</th>}
-                          {showCostColumns && <th className="py-2 px-2 w-20 text-right">Markup %</th>}
-                          <th className="py-2 px-2 w-24 text-right">Sell Rate</th>
-                          <th className="py-2 px-3 w-28 text-right bg-sunken font-bold">Line Total</th>
-                          {showFormulaColumn && <th className="py-2 px-3 min-w-[200px]">Formula / Calc</th>}
-                          <th className="py-2 px-2 w-10 text-center"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
-                        {sectionRows.map((row, rIdx) => {
-                          const isTrayRow = row.matrixType === 'tray' || (row.sectionId === 'sec-1' && !row.matrixType) || row.category === 'Roofing Trays';
-                          const isFlashingRow = row.matrixType === 'flashing' || (row.sectionId === 'sec-2' && !row.matrixType) || row.category === 'Flashings';
-                          const isRainwaterRow = row.matrixType === 'rainwater' || row.category === 'Rainwater Goods';
-
-                          return (
-                          <tr key={row.id} className="hover:bg-sky-50/50 transition-colors group">
-                            {/* Row Index */}
-                            <td className="py-1 px-2.5 text-center text-muted text-[11px]">
-                              {rIdx + 1}
-                            </td>
-
-                            {/* Item Code */}
-                            <td className="py-1 px-2">
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  value={row.itemCode || ''}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'itemCode', cellLabel: `B${rIdx+1}`, value: row.itemCode || '' })}
-                                  onChange={(e) => handleCellChange(row.id, 'itemCode', e.target.value)}
-                                  className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-slate-700 font-semibold text-[11px]"
-                                />
-                                {row.isMatrixItem && (
-                                  <span className="text-[11px] font-mono text-cobalt bg-cobalt-tint border border-[#c6ddee] px-1 rounded uppercase shrink-0 font-bold" title="Dynamic Pricing Matrix item">
-                                    DYN
-                                  </span>
-                                )}
-                                {row.noPrice && (
-                                  <span className="text-[10px] font-semibold text-warning bg-warning-tint border border-warning/40 px-1 rounded shrink-0" title={row.priceNote || 'No price in the shared price book'}>
-                                    no price
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* Description / Dynamic Matrix Selectors */}
-                            <td className="py-1.5 px-3 font-sans">
-                              {isTrayRow ? (
-                                <div className="space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {/* Profile */}
-                                    <select
-                                      value={row.profile || section.defaultProfile || activeQuote.profile || 'Archtech Super Seam 38mm'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'profile', e.target.value)}
-                                      className="text-[11px] font-semibold bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-900 focus:ring-1 focus:ring-sky-500 cursor-pointer"
-                                      title="Profile"
-                                    >
-                                      {MODULAR_TRAY_PROFILES.map(p => (
-                                        <option key={p.profile} value={p.profile}>{p.profile}</option>
-                                      ))}
-                                    </select>
-
-                                    {/* Material */}
-                                    <select
-                                      value={row.material || section.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'material', e.target.value)}
-                                      className="text-[11px] bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-800 focus:ring-1 focus:ring-sky-500 cursor-pointer"
-                                      title="Material"
-                                    >
-                                      {MODULAR_COIL_MATERIALS.map(m => (
-                                        <option key={m.material} value={m.material}>{m.material.replace(' (The Roofing Store)', '')}</option>
-                                      ))}
-                                    </select>
-
-                                    {/* Pan Size */}
-                                    <select
-                                      value={row.panSizeMm || section.defaultPanSizeMm || 450}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'panSizeMm', Number(e.target.value))}
-                                      className="text-[11px] font-mono font-medium bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-800 focus:ring-1 focus:ring-sky-500 cursor-pointer"
-                                      title="Pan Width"
-                                    >
-                                      <option value={300}>300mm Pan</option>
-                                      <option value={350}>350mm Pan</option>
-                                      <option value={400}>400mm Pan</option>
-                                      <option value={450}>450mm Pan (Std)</option>
-                                      <option value={500}>500mm Pan</option>
-                                      <option value={530}>530mm Pan</option>
-                                    </select>
-                                  </div>
-
-                                  <input
-                                    type="text"
-                                    value={row.description}
-                                    onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'description', cellLabel: `C${rIdx+1}`, value: row.description })}
-                                    onChange={(e) => handleCellChange(row.id, 'description', e.target.value)}
-                                    className="w-full bg-transparent px-1 py-0.5 rounded text-[11px] text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus:bg-white focus:text-slate-900 focus:outline-none"
-                                    placeholder="Specification note or description..."
-                                  />
-                                </div>
-                              ) : isFlashingRow ? (
-                                <div className="space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {/* Flashing Type */}
-                                    <select
-                                      value={row.flashingType || 'Ridge Cap Vent'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'flashingType', e.target.value)}
-                                      className="text-[11px] font-semibold bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-900 focus:ring-1 focus:ring-amber-500 cursor-pointer"
-                                      title="Flashing Type"
-                                    >
-                                      {MODULAR_FLASHING_TYPES.map(ft => (
-                                        <option key={ft.type} value={ft.type}>{ft.type}</option>
-                                      ))}
-                                    </select>
-
-                                    {/* Material */}
-                                    <select
-                                      value={row.material || section.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'material', e.target.value)}
-                                      className="text-[11px] bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-800 focus:ring-1 focus:ring-amber-500 cursor-pointer"
-                                      title="Material"
-                                    >
-                                      {MODULAR_COIL_MATERIALS.map(m => (
-                                        <option key={m.material} value={m.material}>{m.material.replace(' (The Roofing Store)', '')}</option>
-                                      ))}
-                                    </select>
-
-                                    {/* Girth Tier */}
-                                    <select
-                                      value={row.girthTier || '301-450mm'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'girthTier', e.target.value)}
-                                      className="text-[11px] font-mono font-medium bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-800 focus:ring-1 focus:ring-amber-500 cursor-pointer"
-                                      title="Girth Band"
-                                    >
-                                      <option value="0-150mm">0-150mm</option>
-                                      <option value="151-300mm">151-300mm</option>
-                                      <option value="301-450mm">301-450mm</option>
-                                      <option value="451-600mm">451-600mm</option>
-                                      <option value="601-900mm">601-900mm</option>
-                                      <option value="901-1200mm">901-1200mm</option>
-                                    </select>
-                                  </div>
-
-                                  <input
-                                    type="text"
-                                    value={row.description}
-                                    onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'description', cellLabel: `C${rIdx+1}`, value: row.description })}
-                                    onChange={(e) => handleCellChange(row.id, 'description', e.target.value)}
-                                    className="w-full bg-transparent px-1 py-0.5 rounded text-[11px] text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus:bg-white focus:text-slate-900 focus:outline-none"
-                                    placeholder="Specification note or description..."
-                                  />
-                                </div>
-                              ) : isRainwaterRow ? (
-                                <div className="space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {/* Rainwater Product Selector */}
-                                    <select
-                                      value={row.rainwaterProfile || row.description || '150mm Half-Round Continuous Spouting'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'rainwaterProfile', e.target.value)}
-                                      className="text-[11px] font-semibold bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-900 focus:ring-1 focus:ring-teal-500 cursor-pointer"
-                                      title="Rainwater Profile / Product"
-                                    >
-                                      {MODULAR_RAINWATER_PRODUCTS.map(rw => (
-                                        <option key={rw.code} value={rw.name}>{rw.name} ({rw.unit})</option>
-                                      ))}
-                                    </select>
-
-                                    {/* Material */}
-                                    <select
-                                      value={row.material || section.defaultMaterial || activeQuote.material || 'The Roofing Store MagnaFlow®'}
-                                      onChange={(e) => handleMatrixVariableChange(row.id, 'material', e.target.value)}
-                                      className="text-[11px] bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-800 focus:ring-1 focus:ring-teal-500 cursor-pointer"
-                                      title="Material"
-                                    >
-                                      {MODULAR_COIL_MATERIALS.map(m => (
-                                        <option key={m.material} value={m.material}>{m.material.replace(' (The Roofing Store)', '')}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-
-                                  <input
-                                    type="text"
-                                    value={row.description}
-                                    onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'description', cellLabel: `C${rIdx+1}`, value: row.description })}
-                                    onChange={(e) => handleCellChange(row.id, 'description', e.target.value)}
-                                    className="w-full bg-transparent px-1 py-0.5 rounded text-[11px] text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus:bg-white focus:text-slate-900 focus:outline-none"
-                                    placeholder="Specification note or description..."
-                                  />
-                                </div>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={row.description}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'description', cellLabel: `C${rIdx+1}`, value: row.description })}
-                                  onChange={(e) => handleCellChange(row.id, 'description', e.target.value)}
-                                  className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-slate-900 font-medium text-xs"
-                                />
-                              )}
-                            </td>
-
-                            {/* Category */}
-                            <td className="py-1 px-2">
-                              <input
-                                type="text"
-                                value={row.category || ''}
-                                onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'category', cellLabel: `D${rIdx+1}`, value: row.category || '' })}
-                                onChange={(e) => handleCellChange(row.id, 'category', e.target.value)}
-                                className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-slate-500 text-[11px]"
-                              />
-                            </td>
-
-                            {/* Quantity */}
-                            <td className="py-1 px-2">
-                              <input
-                                type="number"
-                                step="any"
-                                value={row.quantity}
-                                onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'quantity', cellLabel: `E${rIdx+1}`, value: String(row.quantity) })}
-                                onChange={(e) => handleCellChange(row.id, 'quantity', e.target.value)}
-                                className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-right font-bold text-slate-900 text-xs"
-                              />
-                            </td>
-
-                            {/* Unit */}
-                            <td className="py-1 px-2">
-                              <select
-                                value={row.unit}
-                                onChange={(e) => handleCellChange(row.id, 'unit', e.target.value)}
-                                className="w-full bg-transparent px-1 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-slate-700 text-xs"
-                              >
-                                <option value="lm">lm</option>
-                                <option value="m2">m²</option>
-                                <option value="ea">ea</option>
-                                <option value="hrs">hrs</option>
-                                <option value="rolls">rolls</option>
-                                <option value="trip">trip</option>
-                                <option value="sum">sum</option>
-                                <option value="pack">pack</option>
-                                <option value="kg">kg</option>
-                              </select>
-                            </td>
-
-                            {/* Wastage % */}
-                            {showWastageColumn && (
-                              <td className="py-1 px-2 text-right">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="50"
-                                  value={row.wastagePercent || 0}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'wastagePercent', cellLabel: `G${rIdx+1}`, value: String(row.wastagePercent || 0) })}
-                                  onChange={(e) => handleCellChange(row.id, 'wastagePercent', e.target.value)}
-                                  className="w-full bg-transparent px-1 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-right text-slate-500 text-xs"
-                                />
-                              </td>
-                            )}
-
-                            {/* Unit Cost */}
-                            {showCostColumns && (
-                              <td className="py-1 px-2 text-right">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={row.unitCostNZD || 0}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'unitCostNZD', cellLabel: `H${rIdx+1}`, value: String(row.unitCostNZD || 0) })}
-                                  onChange={(e) => handleCellChange(row.id, 'unitCostNZD', e.target.value)}
-                                  className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-right text-slate-600 text-xs"
-                                />
-                              </td>
-                            )}
-
-                            {/* Markup % */}
-                            {showCostColumns && (
-                              <td className="py-1 px-2 text-right">
-                                <input
-                                  type="number"
-                                  step="0.5"
-                                  value={row.markupPercent || 0}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'markupPercent', cellLabel: `I${rIdx+1}`, value: String(row.markupPercent || 0) })}
-                                  onChange={(e) => handleCellChange(row.id, 'markupPercent', e.target.value)}
-                                  className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-right text-slate-700 font-semibold text-xs"
-                                />
-                              </td>
-                            )}
-
-                            {/* Sell Rate */}
-                            <td className="py-1 px-2 text-right">
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={row.unitSellNZD || 0}
-                                onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'unitSellNZD', cellLabel: `J${rIdx+1}`, value: String(row.unitSellNZD || 0) })}
-                                onChange={(e) => handleCellChange(row.id, 'unitSellNZD', e.target.value)}
-                                className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-right font-bold text-slate-900 text-xs"
-                              />
-                            </td>
-
-                            {/* Line Total */}
-                            <td className="py-1 px-3 text-right bg-sunken font-bold text-ink text-xs">
-                              {formatNZD(row.totalNZD)}
-                            </td>
-
-                            {/* Formula / Calc Notes */}
-                            {showFormulaColumn && (
-                              <td className="py-1 px-3">
-                                <input
-                                  type="text"
-                                  placeholder="=Qty * Rate"
-                                  value={row.formula || ''}
-                                  onFocus={() => setSelectedCellInfo({ rowId: row.id, colKey: 'formula', cellLabel: `L${rIdx+1}`, value: row.formula || '' })}
-                                  onChange={(e) => handleCellChange(row.id, 'formula', e.target.value)}
-                                  className="w-full bg-transparent px-1.5 py-1 rounded hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-sky-600 focus:outline-none text-slate-500 font-mono text-[11px]"
-                                />
-                              </td>
-                            )}
-
-                            {/* Delete Action */}
-                            <td className="py-1 px-2 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteRow(row.id)}
-                                className="p-1 text-line-strong hover:text-danger rounded cursor-pointer transition-colors"
-                                title="Delete line row"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                          );
-                        })}
-
-                        {sectionRows.length === 0 && (
-                          <tr>
-                            <td colSpan={13} className="py-4 text-center text-muted text-xs font-sans">
-                              No line items in this section. Click "+ Add Row" above to insert.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <QuoteLinesEditor
+          quoteLabel={`${activeQuote.quoteNumber} · v${activeQuote.version || 1}.0`}
+          statusLabel={quoteStatusLabel}
+          totalNZD={totalNZD}
+          subtotalNZD={subtotalNZD}
+          gstNZD={gstNZD}
+          sections={sections}
+          rows={rows}
+          canSeeCosts={canSeeCosts}
+          locked={activeQuote.status === 'accepted' || activeQuote.status === 'superseded'}
+          onBack={() => setViewMode('summary')}
+          onSaveRows={(updatedRows) => syncQuoteSpreadsheet(sections, updatedRows)}
+          onAddSection={handleAddSection}
+          onOpenImport={() => setIsTakeoffModalOpen(true)}
+          onOpenPaste={() => setIsPasteModalOpen(true)}
+          onExportCsv={handleExportExcel}
+          onCopyExcel={handleCopyClipboard}
+        />
       )}
 
       {/* PASTE FROM EXCEL MODAL */}
@@ -4980,66 +4313,39 @@ export const QuoteBuilder: React.FC<Props> = ({
       )}
 
       {/* MODAL: CREATE NEW VERSION */}
-      {isNewVersionModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-[11px] font-mono font-bold text-cobalt bg-cobalt-tint px-2 py-0.5 rounded border border-[#c6ddee] uppercase">
-                  Immutability & Version Control
-                </span>
-                <h3 className="text-base font-bold text-slate-900 mt-1">
-                  Create draft Version {(activeQuote.version || 1) + 1}.0
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsNewVersionModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              The live version (<strong>{activeQuote.quoteNumber}</strong>) stays unchanged and keeps its live client link. A new draft version is created with its own 30-day validity window and audit trail. When you send the draft, it goes live and replaces the old link.
-            </p>
-
-            <form onSubmit={handleCreateNewVersion} className="space-y-4 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Revision Reason / Scope Adjustment Notes *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={versionReason}
-                  onChange={(e) => setVersionReason(e.target.value)}
-                  placeholder="e.g. Switched to 0.55mm MagnaFlow Extreme and added ventilated ridge flashings per client request."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-1 focus:ring-sky-600"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsNewVersionModalOpen(false)}
-                  className="px-3.5 py-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-md shadow-xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Create draft Version {(activeQuote.version || 1) + 1}.0</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isNewVersionModalOpen}
+        onClose={() => setIsNewVersionModalOpen(false)}
+        title={`Create draft Version ${(activeQuote.version || 1) + 1}.0`}
+        description={`${activeQuote.quoteNumber} stays live with its current link until the new draft is sent.`}
+        icon={<Plus className="h-4 w-4 text-cobalt" aria-hidden="true" />}
+      >
+        <p className="text-[13px] leading-5 text-ink-2">
+          A new draft version gets its own 30-day validity window and audit trail.
+          When you send the draft, it goes live and replaces the old link.
+        </p>
+        <form onSubmit={handleCreateNewVersion} className="mt-4 space-y-3">
+          <Field label="Revision reason or scope notes" htmlFor="quote-version-reason" required>
+            <Textarea
+              id="quote-version-reason"
+              rows={3}
+              required
+              value={versionReason}
+              onChange={(e) => setVersionReason(e.target.value)}
+              placeholder="e.g. Switched to 0.55mm MagnaFlow Extreme and added ventilated ridge flashings per client request."
+            />
+          </Field>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setIsNewVersionModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Create draft Version {(activeQuote.version || 1) + 1}.0</span>
+            </Button>
+          </ModalFooter>
+        </form>
+      </Modal>
 
       {/* MODAL: SWITCH PROFILE & MATERIAL (AUTO-RECALCULATE) */}
       {isSwitchSpecModalOpen && (

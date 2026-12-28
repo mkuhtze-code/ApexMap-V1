@@ -29,11 +29,28 @@ jobs:
       - name: Typecheck
         run: bun run lint
 
+      - name: Design contract
+        run: bun run test:design-contract
+
       - name: Tests
         run: bun run test
 
       - name: Production build
         run: bun run build
+
+      - name: Install browser for visual audit
+        run: bunx playwright install --with-deps chromium
+
+      - name: Visual and control audit
+        run: bun run test:visual
+
+      - name: Upload visual audit failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-audit-failure
+          path: test-results/
+          retention-days: 3
 
       - name: Vercel API bundle check
         run: bun run check:vercel-api

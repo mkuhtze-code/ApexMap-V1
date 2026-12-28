@@ -7,6 +7,10 @@ coverage/
 .vercel-check/
 dev-dist/
 shots/
+.reference/
+test-results/
+playwright-report/
+blob-report/
 .DS_Store
 *.log
 .env*

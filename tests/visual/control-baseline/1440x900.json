@@ -1,0 +1,17 @@
+{
+  "field": {},
+  "jobs": {},
+  "job": {
+    "desktopTargetUnder32": 4
+  },
+  "measure": {
+    "desktopTargetUnder32": 16
+  },
+  "quote": {
+    "desktopTargetUnder32": 2
+  },
+  "new-enquiry": {
+    "desktopTargetUnder32": 2,
+    "formControlWithoutLabel": 8
+  }
+}

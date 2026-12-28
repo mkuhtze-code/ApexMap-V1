@@ -12,6 +12,8 @@
     "lint": "tsc --noEmit",
     "fixture:visual": "tsx scripts/buildVisualFixture.ts",
     "test:design-contract": "tsx scripts/auditDesignContract.ts",
+    "test:css-cascade": "tsx scripts/auditCssCascade.ts",
+    "test:raw-colours": "tsx scripts/auditRawColours.ts",
     "test:visual": "playwright test",
     "check:vercel-api": "tsx scripts/checkVercelApiBundle.ts",
     "backfill:quote-versions": "tsx scripts/backfillJobQuoteVersions.ts",

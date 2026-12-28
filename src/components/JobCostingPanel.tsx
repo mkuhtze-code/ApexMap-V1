@@ -26,10 +26,10 @@ function categoryLabel(category: JobCostLineCategory): string {
 }
 
 function categoryTone(category: JobCostLineCategory): string {
-  if (category === 'materials') return 'bg-sky-50 text-sky-700 border-sky-200';
-  if (category === 'labour') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-  if (category === 'subcontract') return 'bg-amber-50 text-amber-800 border-amber-200';
-  return 'bg-slate-100 text-slate-600 border-slate-200';
+  if (category === 'materials') return 'bg-cobalt-tint text-cobalt border-cobalt/30';
+  if (category === 'labour') return 'bg-cobalt-tint text-cobalt border-cobalt/30';
+  if (category === 'subcontract') return 'bg-warning-tint text-warning border-warning/30';
+  return 'bg-sunken text-ink-2 border-line';
 }
 
 function todayIso(): string {
@@ -137,11 +137,11 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
   const manualEntries = project.jobCostEntries || [];
 
   return (
-    <div className="space-y-4" data-testid="job-costing-panel">
+    <div className="space-y-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_summary]:min-h-11" data-testid="job-costing-panel">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-bold text-slate-900 text-sm">Job cost and gross profit</h3>
-          <p className="text-xs text-slate-500">
+          <h3 className="font-bold text-ink text-sm">Job cost and gross profit</h3>
+          <p className="text-xs text-muted">
             Live from purchase order receipts, time records and your added costs. Sell is the
             accepted quote plus approved variations.
           </p>
@@ -151,7 +151,7 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
           onClick={() => void downloadPdf()}
           disabled={pdfBusy}
           data-testid="jc-pdf"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs font-semibold text-ink-2 hover:bg-raised disabled:opacity-60"
         >
           {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
           PDF
@@ -162,8 +162,8 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
         <div
           className={`rounded-xl border px-3 py-2.5 text-xs ${
             message.type === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-800'
+              ? 'border-success/30 bg-success-tint text-success'
+              : 'border-danger/30 bg-danger-tint text-danger'
           }`}
           role="status"
         >
@@ -172,7 +172,7 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
       )}
 
       {!costing.hasAcceptedQuote && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div className="rounded-xl border border-warning/30 bg-warning-tint p-3 text-xs text-warning">
           No accepted quote for this job yet. Sell value shows approved variations only. Accept a
           quote to set the sell value and cost budget.
         </div>
@@ -180,52 +180,52 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
 
       {/* Sell and profit summary */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Sell value (ex GST)
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums mt-0.5" data-testid="jc-sell-ex">
+          <div className="font-mono text-lg font-bold text-ink tabular-nums mt-0.5" data-testid="jc-sell-ex">
             {formatNZD(costing.sellExGst)}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-xs text-muted mt-0.5">
             {formatNZD(costing.sellIncGst)} inc GST
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">
+          <div className="text-xs text-muted mt-0.5">
             Quote {formatNZD(costing.quoteSellExGst)} + variations {formatNZD(costing.approvedVariationsExGst)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Cost so far (ex GST)
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums mt-0.5" data-testid="jc-cost-sofar">
+          <div className="font-mono text-lg font-bold text-ink tabular-nums mt-0.5" data-testid="jc-cost-sofar">
             {formatNZD(costing.costSoFarExGst)}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-xs text-muted mt-0.5">
             Materials, labour, subcontract and other
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-line bg-raised p-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Forecast cost to finish (ex GST)
           </div>
-          <div className="font-mono text-lg font-bold text-slate-900 tabular-nums mt-0.5" data-testid="jc-cost-finish">
+          <div className="font-mono text-lg font-bold text-ink tabular-nums mt-0.5" data-testid="jc-cost-finish">
             {formatNZD(costing.forecastCostToFinishExGst)}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-xs text-muted mt-0.5">
             Total forecast cost {formatNZD(costing.forecastTotalCostExGst)} ex GST
           </div>
         </div>
         <div
           className={`rounded-xl border p-3 ${
             costing.belowMinimumGp
-              ? 'border-amber-300 bg-amber-50'
-              : 'border-emerald-200 bg-emerald-50'
+              ? 'border-warning/30 bg-warning-tint'
+              : 'border-success/30 bg-success-tint'
           }`}
         >
           <div
-            className={`text-[10px] font-semibold uppercase tracking-wide ${
-              costing.belowMinimumGp ? 'text-amber-800' : 'text-emerald-700'
+            className={`text-xs font-semibold uppercase tracking-wide ${
+              costing.belowMinimumGp ? 'text-warning' : 'text-success'
             }`}
           >
             Gross profit (ex GST)
@@ -233,23 +233,23 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
           <div
             className={`font-mono text-lg font-bold tabular-nums mt-0.5 ${
               costing.forecastGpExGst < 0
-                ? 'text-rose-700'
+                ? 'text-danger'
                 : costing.belowMinimumGp
-                  ? 'text-amber-900'
-                  : 'text-emerald-800'
+                  ? 'text-warning'
+                  : 'text-success'
             }`}
             data-testid="jc-gp-forecast"
           >
             {formatNZD(costing.forecastGpExGst)}
           </div>
-          <div className="font-mono text-xs font-semibold text-slate-700 tabular-nums" data-testid="jc-gp-percent">
+          <div className="font-mono text-xs font-semibold text-ink-2 tabular-nums" data-testid="jc-gp-percent">
             {costing.sellExGst > 0 ? `${costing.forecastGpPercent}% GP` : 'No sell value'}
           </div>
-          <div className="text-[10px] text-slate-600 mt-0.5">
+          <div className="text-xs text-ink-2 mt-0.5">
             So far {formatNZD(costing.gpSoFarExGst)} · {costing.sellExGst > 0 ? `${costing.gpSoFarPercent}%` : 'No sell value'}
           </div>
           {costing.belowMinimumGp && (
-            <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700" data-testid="jc-gp-warning">
+            <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning" data-testid="jc-gp-warning">
               <AlertTriangle className="w-3 h-3" />
               Below minimum GP {costing.minimumGpPercent}%
             </div>
@@ -257,55 +257,55 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
         </div>
       </div>
 
-      <p className="text-[11px] text-slate-500">
+      <p className="text-xs text-muted">
         GST is taken out: costs and gross profit are ex GST. Sell shows both ex GST and inc GST.
         GST on sales is collected for IRD. GST on purchases is claimed.
       </p>
 
       {/* Cost by category */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-3 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-900">Cost so far by category (ex GST)</span>
-          <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+      <div className="rounded-xl border border-line bg-white overflow-hidden">
+        <div className="px-3 py-2.5 border-b border-line flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-ink">Cost so far by category (ex GST)</span>
+          <span className="font-mono text-xs font-bold text-ink tabular-nums">
             {formatNZD(costing.costSoFarExGst)}
           </span>
         </div>
-        <div className="divide-y divide-slate-100 text-xs">
+        <div className="divide-y divide-line text-xs">
           <div className="p-3 flex items-start justify-between gap-3">
             <div>
-              <div className="font-semibold text-slate-800">Materials</div>
-              <div className="text-[11px] text-slate-500">Received purchase order receipts at invoice cost</div>
+              <div className="font-semibold text-ink">Materials</div>
+              <div className="text-xs text-muted">Received purchase order receipts at invoice cost</div>
             </div>
-            <span className="font-mono font-semibold text-slate-900 tabular-nums" data-testid="jc-materials">
+            <span className="font-mono font-semibold text-ink tabular-nums" data-testid="jc-materials">
               {formatNZD(costing.materialsCostExGst)}
             </span>
           </div>
           <div className="p-3 flex items-start justify-between gap-3">
             <div>
-              <div className="font-semibold text-slate-800">Labour</div>
-              <div className="text-[11px] text-slate-500">
+              <div className="font-semibold text-ink">Labour</div>
+              <div className="text-xs text-muted">
                 {costing.labourHours} h across {costing.timeEntryCount} time record{costing.timeEntryCount === 1 ? '' : 's'} at ${costing.labourRatePerHour}/h
               </div>
             </div>
-            <span className="font-mono font-semibold text-slate-900 tabular-nums" data-testid="jc-labour">
+            <span className="font-mono font-semibold text-ink tabular-nums" data-testid="jc-labour">
               {formatNZD(costing.labourCostExGst)}
             </span>
           </div>
           <div className="p-3 flex items-start justify-between gap-3">
             <div>
-              <div className="font-semibold text-slate-800">Subcontract</div>
-              <div className="text-[11px] text-slate-500">Hand-added subcontractor costs</div>
+              <div className="font-semibold text-ink">Subcontract</div>
+              <div className="text-xs text-muted">Hand-added subcontractor costs</div>
             </div>
-            <span className="font-mono font-semibold text-slate-900 tabular-nums" data-testid="jc-subcontract">
+            <span className="font-mono font-semibold text-ink tabular-nums" data-testid="jc-subcontract">
               {formatNZD(costing.subcontractCostExGst)}
             </span>
           </div>
           <div className="p-3 flex items-start justify-between gap-3">
             <div>
-              <div className="font-semibold text-slate-800">Other</div>
-              <div className="text-[11px] text-slate-500">Hand-added plant, cartage and other costs</div>
+              <div className="font-semibold text-ink">Other</div>
+              <div className="text-xs text-muted">Hand-added plant, cartage and other costs</div>
             </div>
-            <span className="font-mono font-semibold text-slate-900 tabular-nums" data-testid="jc-other">
+            <span className="font-mono font-semibold text-ink tabular-nums" data-testid="jc-other">
               {formatNZD(costing.otherCostExGst)}
             </span>
           </div>
@@ -313,11 +313,11 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
       </div>
 
       {/* Forecast note */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
+      <div className="rounded-xl border border-line bg-raised p-3 text-xs text-ink-2">
         {costing.hasAcceptedQuote ? (
           <>
             Forecast cost to finish uses the accepted quote cost budget{' '}
-            <span className="font-mono font-semibold text-slate-800">
+            <span className="font-mono font-semibold text-ink">
               {formatNZD(costing.quoteCostBudgetExGst)}
             </span>{' '}
             less materials and labour spent so far. Hand-added costs are added at cost. Quote cost
@@ -330,67 +330,67 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
       </div>
 
       {/* Hand-added costs */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="px-3 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-line bg-white overflow-hidden">
+        <div className="px-3 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-xs font-bold text-slate-900">Subcontractor and other costs</div>
-            <div className="text-[11px] text-slate-500">Add costs by hand. Enter amounts ex GST.</div>
+            <div className="text-xs font-bold text-ink">Subcontractor and other costs</div>
+            <div className="text-xs text-muted">Add costs by hand. Enter amounts ex GST.</div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => openAdd('subcontract')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised"
             >
               <Plus className="w-3 h-3" /> Add subcontract
             </button>
             <button
               type="button"
               onClick={() => openAdd('other')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised"
             >
               <Plus className="w-3 h-3" /> Add other
             </button>
           </div>
         </div>
         {manualEntries.length === 0 ? (
-          <div className="p-3 text-xs text-slate-500">
+          <div className="p-3 text-xs text-muted">
             No hand-added costs yet. Add a subcontractor invoice, crane hire or other job cost here.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             {manualEntries.map((entry) => (
               <div key={entry.id} className="p-3 flex items-start justify-between gap-3" data-testid={`jc-manual-${entry.id}`}>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      className={`rounded-full border px-1.5 py-0.5 text-xs font-semibold ${
                         entry.category === 'subcontract'
-                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                          : 'border-slate-200 bg-slate-100 text-slate-600'
+                          ? 'border-warning/30 bg-warning-tint text-warning'
+                          : 'border-line bg-sunken text-ink-2'
                       }`}
                     >
                       {entry.category === 'subcontract' ? 'Subcontract' : 'Other'}
                     </span>
-                    <span className="text-xs font-semibold text-slate-900 break-words">
+                    <span className="text-xs font-semibold text-ink break-words">
                       {entry.description}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-xs text-muted mt-0.5">
                     {entry.date}
                     {entry.supplier ? ` · ${entry.supplier}` : ''}
                     {entry.notes ? ` · ${entry.notes}` : ''}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-ink tabular-nums">
                     {formatNZD(entry.amountExGstNZD)}
                   </span>
                   <button
                     type="button"
                     aria-label={`Remove ${entry.description}`}
                     onClick={() => handleRemove(entry.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50"
+                    className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger-tint"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -403,26 +403,26 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
 
       {/* Cost lines behind a tap */}
       {costing.costLines.length > 0 && (
-        <details className="rounded-xl border border-slate-200 bg-white p-3">
-          <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+        <details className="rounded-xl border border-line bg-white p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-ink-2">
             See all cost lines ({costing.costLines.length})
           </summary>
-          <div className="mt-2 divide-y divide-slate-100">
+          <div className="mt-2 divide-y divide-line">
             {costing.costLines.map((line) => (
               <div key={line.id} className="py-2 flex items-start justify-between gap-3 text-xs">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${categoryTone(line.category)}`}>
+                    <span className={`rounded-full border px-1.5 py-0.5 text-xs font-semibold ${categoryTone(line.category)}`}>
                       {categoryLabel(line.category)}
                     </span>
-                    <span className="font-medium text-slate-900 break-words">{line.description}</span>
+                    <span className="font-medium text-ink break-words">{line.description}</span>
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
+                  <div className="text-xs text-muted mt-0.5">
                     {line.date}
                     {line.detail ? ` · ${line.detail}` : ''}
                   </div>
                 </div>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
+                <span className="font-mono font-semibold text-ink tabular-nums shrink-0">
                   {formatNZD(line.amountExGst)}
                 </span>
               </div>
@@ -433,14 +433,14 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
 
       {/* Add cost modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-2xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-md max-h-[94dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-xl">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div className="fixed inset-0 z-[70] bg-ink/50 backdrop-blur-2xs flex items-end sm:items-center justify-center p-0 sm:p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+          <div className="w-full sm:max-w-md max-h-[94dvh] overflow-y-auto rounded-t-lg sm:rounded-lg bg-white ">
+            <div className="px-4 py-3 border-b border-line flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-ink">
                   Add {category === 'subcontract' ? 'subcontractor' : 'other'} cost
                 </h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-muted">
                   {project.projectNumber} · Enter the amount ex GST.
                 </p>
               </div>
@@ -448,28 +448,28 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                 type="button"
                 aria-label="Close add cost"
                 onClick={() => setShowAdd(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+                className="p-1.5 rounded-lg text-muted hover:text-ink-2"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleAdd} className="p-4 space-y-3" data-testid="jc-add-form">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-category">
+                <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-category">
                   Category
                 </label>
                 <select
                   id="jc-category"
                   value={category}
                   onChange={(event) => setCategory(event.target.value as 'subcontract' | 'other')}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm"
                 >
                   <option value="subcontract">Subcontractor</option>
                   <option value="other">Other</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-description">
+                <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-description">
                   Description *
                 </label>
                 <input
@@ -479,12 +479,12 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                   placeholder="e.g. Crane hire or flashing subcontractor"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-amount">
+                  <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-amount">
                     Amount ex GST *
                   </label>
                   <input
@@ -495,11 +495,11 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                     required
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono"
+                    className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-date">
+                  <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-date">
                     Date *
                   </label>
                   <input
@@ -508,12 +508,12 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                     required
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                    className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-supplier">
+                <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-supplier">
                   Supplier or person (optional)
                 </label>
                 <input
@@ -521,11 +521,11 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                   type="text"
                   value={supplier}
                   onChange={(event) => setSupplier(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="jc-notes">
+                <label className="block text-xs font-semibold text-ink-2 mb-1" htmlFor="jc-notes">
                   Note (optional)
                 </label>
                 <input
@@ -533,10 +533,10 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                   type="text"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-line-strong px-3 py-2.5 text-sm"
                 />
               </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+              <div className="rounded-xl bg-raised border border-line px-3 py-2 text-xs text-ink-2">
                 This cost adds to job cost so far now and lowers gross profit at the current labour
                 and cost rates. It does not change the accepted quote.
               </div>
@@ -544,13 +544,13 @@ export const JobCostingPanel: React.FC<Props> = ({ project, quotes = [], onUpdat
                 <button
                   type="button"
                   onClick={() => setShowAdd(false)}
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-semibold text-slate-600"
+                  className="flex-1 rounded-xl border border-line-strong px-3 py-2.5 text-xs font-semibold text-ink-2"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-[2] rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white"
+                  className="flex-[2] rounded-xl bg-ink px-3 py-2.5 text-xs font-semibold text-white"
                 >
                   Add cost
                 </button>

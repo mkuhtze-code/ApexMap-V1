@@ -83,25 +83,25 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       role="dialog"
       aria-modal="true"
       aria-labelledby="first-line-scale-title"
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full sm:max-w-md bg-[#0b101d] border border-slate-700 text-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="w-full sm:max-w-md bg-[#0b101d] border border-line text-white rounded-t-lg sm:rounded-lg p-5  space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-success-tint border border-success/30 flex items-center justify-center text-success shrink-0">
               <Ruler className="w-5 h-5" />
             </div>
             <div>
               <h3 id="first-line-scale-title" className="text-base font-extrabold text-white">
                 Set First Line Length
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-muted">
                 Calibrates the drawing scale so remaining walls draw to exact size.
               </p>
             </div>
@@ -109,7 +109,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
           <button
             type="button"
             onClick={onUndoSecondPoint}
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-ink hover:bg-ink flex items-center justify-center text-muted hover:text-white cursor-pointer"
             aria-label="Undo second point"
           >
             <X className="w-4 h-4" />
@@ -117,28 +117,28 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
         </div>
 
         {/* Visual First Line Indicator */}
-        <div className="px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 font-mono font-bold text-emerald-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block" />
+        <div className="px-3.5 py-2.5 rounded-lg bg-ink border border-line flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-mono font-bold text-success">
+            <span className="w-2.5 h-2.5 rounded-full bg-success-tint inline-block" />
             <span>P1</span>
-            <span className="text-slate-600">————</span>
+            <span className="text-ink-2">————</span>
             <span className="text-white tabular-nums">
               {parsedMetres ? `${parsedMetres.toFixed(2)} m` : '? m'}
             </span>
-            <span className="text-slate-600">————</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
+            <span className="text-ink-2">————</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-cobalt-tint inline-block" />
             <span>P2</span>
           </div>
-          <span className="text-[11px] font-medium text-slate-400 shrink-0">{dirLabel}</span>
+          <span className="text-xs font-medium text-muted shrink-0">{dirLabel}</span>
         </div>
 
         {/* Unit Switcher + Numeric Input */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label htmlFor="first-line-length-input" className="text-xs font-bold text-slate-300">
+            <label htmlFor="first-line-length-input" className="text-xs font-bold text-muted">
               Measured Length
             </label>
-            <div className="flex items-center p-0.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div className="flex items-center p-0.5 rounded-xl bg-ink border border-line">
               {(['m', 'mm'] as const).map((u) => (
                 <button
                   key={u}
@@ -156,7 +156,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
                     }
                   }}
                   className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
-                    unit === u ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                    unit === u ? 'bg-cobalt text-white' : 'text-muted hover:text-white'
                   }`}
                 >
                   {u}
@@ -178,15 +178,15 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
                 setErrorMsg(null);
               }}
               placeholder={unit === 'm' ? 'e.g. 14.20' : 'e.g. 14200'}
-              className="w-full min-h-[48px] bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-2xl pl-4 pr-14 text-lg font-mono font-black text-white tabular-nums focus:outline-hidden"
+              className="w-full min-h-[48px] bg-ink border border-line focus:border-success/30 rounded-lg pl-4 pr-14 text-lg font-mono font-black text-white tabular-nums focus:outline-hidden"
             />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-400 pointer-events-none">
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted pointer-events-none">
               {unit}
             </span>
           </div>
 
           {parsedMetres && unit === 'mm' && (
-            <div className="text-[11px] font-mono text-sky-300 tabular-nums px-1">
+            <div className="text-xs font-mono text-cobalt tabular-nums px-1">
               = {parsedMetres.toFixed(2)} m
             </div>
           )}
@@ -194,7 +194,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
             <button
               type="button"
               onClick={() => setUnit('mm')}
-              className="text-[11px] text-amber-300 hover:text-amber-200 font-semibold px-1 cursor-pointer"
+              className="text-xs text-warning hover:text-warning font-semibold px-1 cursor-pointer"
             >
               Did you mean {rawValue} mm ({(parseFloat(rawValue) / 1000).toFixed(2)} m)? Tap to switch to mm
             </button>
@@ -211,7 +211,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
                 setRawValue(preset);
                 setErrorMsg(null);
               }}
-              className="min-h-[36px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono font-bold text-slate-200 cursor-pointer tabular-nums"
+              className="min-h-[36px] px-3 rounded-xl bg-ink hover:bg-ink border border-line text-xs font-mono font-bold text-muted cursor-pointer tabular-nums"
             >
               {preset}
               {unit}
@@ -220,7 +220,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="text-xs font-bold text-rose-300 bg-rose-950/50 border border-rose-800/70 rounded-xl px-3 py-2">
+          <div className="text-xs font-bold text-danger bg-danger-tint border border-danger/30 rounded-xl px-3 py-2">
             {errorMsg}
           </div>
         )}
@@ -229,7 +229,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
           <button
             type="button"
             onClick={onUndoSecondPoint}
-            className="min-h-[46px] px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-[46px] px-4 rounded-lg bg-ink hover:bg-ink text-muted text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Undo Point 2</span>
@@ -237,7 +237,7 @@ export const FirstLineScaleModal: React.FC<FirstLineScaleModalProps> = ({
           <button
             type="submit"
             disabled={!parsedMetres}
-            className="flex-1 min-h-[46px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+            className="flex-1 min-h-[46px] px-4 rounded-lg bg-success-tint hover:bg-success-tint disabled:opacity-40 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer "
           >
             <Check className="w-4 h-4" />
             <span>Lock Scale &amp; Continue</span>
@@ -304,25 +304,25 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       role="dialog"
       aria-modal="true"
       aria-labelledby="two-point-scale-title"
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full sm:max-w-md bg-[#0b101d] border border-amber-500/40 text-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="w-full sm:max-w-md bg-[#0b101d] border border-warning/30 text-white rounded-t-lg sm:rounded-lg p-5  space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-warning-tint border border-warning/30 flex items-center justify-center text-warning shrink-0">
               <Ruler className="w-5 h-5" />
             </div>
             <div>
               <h3 id="two-point-scale-title" className="text-base font-extrabold text-white">
                 {mode === 'plan' ? '2-Point Plan Scale Calibration' : '2-Point Roof Rescale'}
               </h3>
-              <p className="text-xs text-slate-400 truncate max-w-[260px]">
+              <p className="text-xs text-muted truncate max-w-[260px]">
                 {planName
                   ? `${planName} · Enter exact distance between Points A & B`
                   : 'Enter exact distance between Point 1 and Point 2'}
@@ -332,19 +332,19 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-ink hover:bg-ink flex items-center justify-center text-muted hover:text-white cursor-pointer"
             aria-label="Cancel calibration"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
-          <span className="font-mono text-amber-300 font-bold">
+        <div className="px-3.5 py-2.5 rounded-lg bg-ink border border-line flex items-center justify-between text-xs">
+          <span className="font-mono text-warning font-bold">
             Point A ———— {parsedMetres ? `${parsedMetres.toFixed(2)} m` : '?'} ———— Point B
           </span>
           {currentMeasuredSpanM && currentMeasuredSpanM > 0 && (
-            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+            <span className="text-xs font-mono text-muted tabular-nums">
               Current: {currentMeasuredSpanM.toFixed(2)} m
             </span>
           )}
@@ -352,10 +352,10 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label htmlFor="two-point-dist-input" className="text-xs font-bold text-slate-300">
+            <label htmlFor="two-point-dist-input" className="text-xs font-bold text-muted">
               Known Plan Dimension
             </label>
-            <div className="flex items-center p-0.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div className="flex items-center p-0.5 rounded-xl bg-ink border border-line">
               {(['m', 'mm'] as const).map((u) => (
                 <button
                   key={u}
@@ -373,7 +373,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
                     }
                   }}
                   className={`px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
-                    unit === u ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                    unit === u ? 'bg-warning-tint text-muted' : 'text-muted hover:text-white'
                   }`}
                 >
                   {u}
@@ -395,15 +395,15 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
                 setErrorMsg(null);
               }}
               placeholder={unit === 'm' ? 'e.g. 14.40' : 'e.g. 14400'}
-              className="w-full min-h-[48px] bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-2xl pl-4 pr-14 text-lg font-mono font-black text-white tabular-nums focus:outline-hidden"
+              className="w-full min-h-[48px] bg-ink border border-line focus:border-warning/30 rounded-lg pl-4 pr-14 text-lg font-mono font-black text-white tabular-nums focus:outline-hidden"
             />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-400 pointer-events-none">
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-muted pointer-events-none">
               {unit}
             </span>
           </div>
 
           {parsedMetres && unit === 'mm' && (
-            <div className="text-[11px] font-mono text-sky-300 tabular-nums px-1">
+            <div className="text-xs font-mono text-cobalt tabular-nums px-1">
               = {parsedMetres.toFixed(2)} m
             </div>
           )}
@@ -411,7 +411,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
             <button
               type="button"
               onClick={() => setUnit('mm')}
-              className="text-[11px] text-amber-300 hover:text-amber-200 font-semibold px-1 cursor-pointer"
+              className="text-xs text-warning hover:text-warning font-semibold px-1 cursor-pointer"
             >
               Did you mean {rawValue} mm ({(parseFloat(rawValue) / 1000).toFixed(2)} m)? Tap to switch to mm
             </button>
@@ -428,7 +428,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
                   setRawValue(preset);
                   setErrorMsg(null);
                 }}
-                className="min-h-[36px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono font-bold text-slate-200 cursor-pointer tabular-nums"
+                className="min-h-[36px] px-3 rounded-xl bg-ink hover:bg-ink border border-line text-xs font-mono font-bold text-muted cursor-pointer tabular-nums"
               >
                 {preset}
                 {unit}
@@ -438,7 +438,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="text-xs font-bold text-rose-300 bg-rose-950/50 border border-rose-800/70 rounded-xl px-3 py-2">
+          <div className="text-xs font-bold text-danger bg-danger-tint border border-danger/30 rounded-xl px-3 py-2">
             {errorMsg}
           </div>
         )}
@@ -447,7 +447,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
           <button
             type="button"
             onClick={onRepickPoints}
-            className="min-h-[46px] px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-[46px] px-4 rounded-lg bg-ink hover:bg-ink text-muted text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Repick Points</span>
@@ -455,7 +455,7 @@ export const TwoPointScaleModal: React.FC<TwoPointScaleModalProps> = ({
           <button
             type="submit"
             disabled={!parsedMetres}
-            className="flex-1 min-h-[46px] px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+            className="flex-1 min-h-[46px] px-4 rounded-lg bg-warning-tint hover:bg-warning-tint disabled:opacity-40 text-muted text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer "
           >
             <Check className="w-4 h-4" />
             <span>Set Scale &amp; Draw</span>
@@ -585,22 +585,22 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11"
       role="dialog"
       aria-modal="true"
       aria-labelledby="load-arch-plan-title"
     >
-      <div className="w-full sm:max-w-lg bg-[#0b101d] border border-slate-700 text-white rounded-t-3xl sm:rounded-3xl flex flex-col shadow-2xl overflow-hidden max-h-[90dvh] pb-[env(safe-area-inset-bottom)]">
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+      <div className="w-full sm:max-w-lg bg-[#0b101d] border border-line text-white rounded-t-lg sm:rounded-lg flex flex-col  overflow-hidden max-h-[90dvh] pb-[env(safe-area-inset-bottom)]">
+        <div className="p-4 sm:p-5 border-b border-line flex items-center justify-between bg-ink/70">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-warning-tint text-warning border border-warning/30 flex items-center justify-center">
               <FileImage className="w-4 h-4" />
             </div>
             <div>
               <h3 id="load-arch-plan-title" className="text-sm sm:text-base font-extrabold text-white">
                 Architectural Plan &amp; 2-Point Scale
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-muted">
                 Load a plan image, calibrate 2 known points, then trace roof freely
               </p>
             </div>
@@ -608,7 +608,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] rounded-xl bg-ink hover:bg-ink flex items-center justify-center text-muted cursor-pointer"
             aria-label="Close Plan Sheet Loader"
           >
             <X className="w-4 h-4" />
@@ -618,18 +618,18 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
           {/* Active Plan Controls */}
           {currentUnderlay && (
-            <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700 space-y-3">
+            <div className="p-3.5 rounded-lg bg-ink/90 border border-line space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-white truncate">{currentUnderlay.name}</div>
-                  <div className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
+                  <div className="text-xs font-mono text-muted tabular-nums mt-0.5">
                     {currentUnderlay.isCalibrated ? (
-                      <span className="text-emerald-400 font-bold">
+                      <span className="text-success font-bold">
                         Calibrated (Ref {currentUnderlay.calibratedDistanceM?.toFixed(2)} m · Sheet{' '}
                         {currentUnderlay.worldWidthM.toFixed(1)}×{currentUnderlay.worldHeightM.toFixed(1)} m)
                       </span>
                     ) : (
-                      <span className="text-amber-300 font-bold">Uncalibrated · Pick 2 points to set scale</span>
+                      <span className="text-warning font-bold">Uncalibrated · Pick 2 points to set scale</span>
                     )}
                   </div>
                 </div>
@@ -638,7 +638,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                   onClick={() =>
                     onUpdateUnderlaySettings({ visible: currentUnderlay.visible === false })
                   }
-                  className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="min-h-[36px] px-2.5 rounded-xl bg-ink hover:bg-ink text-muted text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {currentUnderlay.visible === false ? (
                     <>
@@ -655,7 +655,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="text-[11px] font-bold text-slate-400 shrink-0">Opacity</span>
+                <span className="text-xs font-bold text-muted shrink-0">Opacity</span>
                 <input
                   type="range"
                   min={0.2}
@@ -665,9 +665,9 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                   onChange={(e) =>
                     onUpdateUnderlaySettings({ opacity: parseFloat(e.target.value) })
                   }
-                  className="flex-1 accent-amber-400 cursor-pointer"
+                  className="flex-1 accent-warning/30 cursor-pointer"
                 />
-                <span className="text-[11px] font-mono text-slate-300 w-9 text-right tabular-nums">
+                <span className="text-xs font-mono text-muted w-9 text-right tabular-nums">
                   {Math.round((currentUnderlay.opacity ?? 0.72) * 100)}%
                 </span>
               </div>
@@ -679,7 +679,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                     onClose();
                     onStartTwoPointScale();
                   }}
-                  className="flex-1 min-h-[42px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 min-h-[42px] px-3 rounded-xl bg-warning-tint hover:bg-warning-tint text-muted text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Ruler className="w-3.5 h-3.5" />
                   <span>{currentUnderlay.isCalibrated ? 'Re-Calibrate (2-Point)' : 'Set Scale (2-Point)'}</span>
@@ -690,7 +690,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                     onRemovePlan();
                     onClose();
                   }}
-                  className="min-h-[42px] px-3 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="min-h-[42px] px-3 rounded-xl bg-danger-tint hover:bg-danger-tint border border-danger/30 text-danger text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Remove</span>
@@ -700,14 +700,14 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
           )}
 
           {/* Upload Custom Architectural Plan Image */}
-          <label className="block p-4 rounded-2xl border-2 border-dashed border-sky-500/40 hover:border-sky-400 bg-sky-950/20 hover:bg-sky-950/35 transition-colors cursor-pointer text-center space-y-1.5">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center mx-auto">
+          <label className="block p-4 rounded-lg border-2 border-dashed border-cobalt/30 hover:border-cobalt/30 bg-cobalt-tint hover:bg-cobalt-tint transition-colors cursor-pointer text-center space-y-1.5">
+            <div className="w-10 h-10 rounded-xl bg-cobalt-tint text-cobalt flex items-center justify-center mx-auto">
               <Upload className="w-5 h-5" />
             </div>
             <div className="text-xs font-extrabold text-white">
               {isLoadingFile ? 'Preparing plan image...' : 'Upload Architectural Plan Sheet'}
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-xs text-muted">
               PNG, JPG, WebP, or CAD SVG · Automatically launches 2-Point Scale calibration
             </div>
             <input
@@ -721,7 +721,7 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
           {/* Project / Sample Architectural Sheets */}
           {availableProjectSheets.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[11px] font-bold text-slate-400 flex items-center gap-1.5">
+              <div className="text-xs font-bold text-muted flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5" />
                 <span>{projectPlans.length > 0 ? 'Project Plan Sheets' : 'Sample Architectural Plan Sheet'}</span>
               </div>
@@ -731,10 +731,10 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                     key={p.id}
                     type="button"
                     onClick={() => handleSelectProjectPlan(p)}
-                    className="w-full min-h-[48px] p-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="w-full min-h-[48px] p-2.5 rounded-lg bg-ink hover:bg-ink border border-line flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white overflow-hidden border border-slate-700 shrink-0 flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-xl bg-white overflow-hidden border border-line shrink-0 flex items-center justify-center">
                         <img
                           src={p.fileUrl}
                           alt={p.title}
@@ -746,12 +746,12 @@ export const LoadArchitecturalPlanModal: React.FC<LoadArchitecturalPlanModalProp
                         <div className="text-xs font-extrabold text-white truncate">
                           {p.sheetNumber} · {p.title}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
+                        <div className="text-xs text-muted truncate">
                           {p.category} {p.scale ? `· ${p.scale}` : ''}
                         </div>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-extrabold shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-warning-tint border border-warning/30 text-warning text-xs font-extrabold shrink-0">
                       Load &amp; Scale
                     </span>
                   </button>

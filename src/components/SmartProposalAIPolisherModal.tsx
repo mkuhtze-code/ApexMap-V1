@@ -71,8 +71,8 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-center p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11">
-      <div className="bg-surface rounded-2xl border border-line shadow-none max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-center p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-surface rounded-lg border border-line shadow-none max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden text-xs">
         {/* Header */}
         <div className="p-4 bg-surface">
           <div className="flex items-center gap-2.5">
@@ -81,7 +81,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
             </div>
             <div>
               <h3 className="font-bold text-sm text-ink">AI Proposal Narrative &amp; Cover Letter Polisher</h3>
-              <p className="text-[11px] text-ink-2">
+              <p className="text-xs text-ink-2">
                 What it does: rewrites the client cover letter for the chosen reader. Next: generate, check the preview, then confirm Apply.
               </p>
             </div>
@@ -101,7 +101,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="font-bold text-ink block">Target Client Persona &amp; Project Type</label>
-              <span className="text-[10px] text-muted font-medium">All Profiled Metal Roofing (Re-Roofs to Bespoke)</span>
+              <span className="text-xs text-muted font-medium">All Profiled Metal Roofing (Re-Roofs to Bespoke)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div
@@ -116,7 +116,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                   <Home className="w-4 h-4 text-cobalt" />
                   <span>Residential Re-Roof</span>
                 </div>
-                <p className="text-[10px] text-muted">
+                <p className="text-xs text-muted">
                   Turnkey peace of mind: weather-tight daily staging, skip bins, WorkSafe edge protection, magnetic nail sweep, and 10-yr guarantee.
                 </p>
               </div>
@@ -133,7 +133,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                   <Building className="w-4 h-4 text-cobalt" />
                   <span>Architectural Bespoke</span>
                 </div>
-                <p className="text-[10px] text-muted">
+                <p className="text-xs text-muted">
                   Focus on crisp shadow lines, concealed 316 cleats, NZBC E2/AS1 conformance, custom flashings, and Marcus Kuhtze LBP sign-off.
                 </p>
               </div>
@@ -150,7 +150,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                   <HardHat className="w-4 h-4 text-ink" />
                   <span>Commercial / Main GC</span>
                 </div>
-                <p className="text-[10px] text-muted">
+                <p className="text-xs text-muted">
                   Focus on NZ Construction Contracts Act (CCA 2002) claims, SSSP safety registers, PS3 producer statements, and crane logistics.
                 </p>
               </div>
@@ -165,7 +165,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setTone('premium')}
-                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                     tone === 'premium' ? 'bg-surface text-ink shadow-none' : 'text-muted'
                   }`}
                 >
@@ -174,7 +174,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setTone('rigorous')}
-                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                     tone === 'rigorous' ? 'bg-surface text-ink shadow-none' : 'text-muted'
                   }`}
                 >
@@ -183,7 +183,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setTone('collaborative')}
-                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                  className={`min-h-11 md:min-h-0 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
                     tone === 'collaborative' ? 'bg-surface text-ink shadow-none' : 'text-muted'
                   }`}
                 >
@@ -230,7 +230,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="min-h-11 md:min-h-0 text-[11px] font-semibold text-muted hover:text-ink flex items-center gap-1 cursor-pointer"
+                className="min-h-11 md:min-h-0 text-xs font-semibold text-muted hover:text-ink flex items-center gap-1 cursor-pointer"
               >
                 <Copy className="w-3 h-3" />
                 <span>{copiedToast ? 'Copied!' : 'Copy'}</span>
@@ -265,13 +265,13 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                 Keep old text
               </button>
             </div>
-            <p className="text-[11px] text-muted">To undo after applying, edit the cover letter in Quote.</p>
+            <p className="text-xs text-muted">To undo after applying, edit the cover letter in Quote.</p>
           </div>
         )}
 
         {/* Footer */}
         <div className="p-4 border-t border-line bg-paper flex items-center justify-between shrink-0">
-          <span className="text-[11px] text-muted">
+          <span className="text-xs text-muted">
             Updates the client portal executive cover letter block.
           </span>
           <div className="flex flex-wrap items-center gap-2">

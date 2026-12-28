@@ -945,17 +945,17 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[72] bg-ink/40  flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
+      className="fixed inset-0 z-[72] bg-ink/40  flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-4xl bg-surface border border-line text-ink rounded-t-3xl sm:rounded-xl shadow-none flex flex-col max-h-[92dvh] overflow-hidden"
+        className="w-full sm:max-w-4xl bg-surface border border-line text-ink rounded-t-lg sm:rounded-xl shadow-none flex flex-col max-h-[92dvh] overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-line bg-paper flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-success">
+            <div className="text-xs font-bold uppercase tracking-wider text-success">
               {isInstalling
                 ? 'Contractor Material Spec Sheet (Read-Only)'
                 : lifecycleStage === 'measuring'
@@ -1041,7 +1041,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
             </button>
           )}
           {measureLocked && (
-            <span className="ml-auto text-[11px] font-bold text-warning flex items-center gap-1">
+            <span className="ml-auto text-xs font-bold text-warning flex items-center gap-1">
               <Lock className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Measure Locked · Quantities Frozen</span>
             </span>
@@ -1070,7 +1070,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   <div className="font-bold text-warning">
                     Counts changed since this order screen opened. Order is stale.
                   </div>
-                  <div className="text-[11px] text-warning mt-0.5">
+                  <div className="text-xs text-warning mt-0.5">
                     Update to current counts before saving an order. No order will be written from old counts.
                   </div>
                 </div>
@@ -1079,8 +1079,8 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 <div className="rounded-xl bg-paper border border-warning/30 divide-y divide-line">
                   {orderStaleDiff.slice(0, 8).map((d) => (
                     <div key={d.key} className="px-2.5 py-1.5 flex items-start justify-between gap-2 tabular-nums">
-                      <span className="text-[11px] text-warning break-words">{d.description}</span>
-                      <span className={`font-mono font-bold text-[11px] shrink-0 ${
+                      <span className="text-xs text-warning break-words">{d.description}</span>
+                      <span className={`font-mono font-bold text-xs shrink-0 ${
                         d.delta > 0 ? 'text-warning' : 'text-cobalt'
                       }`}>
                         {d.change === 'added' ? 'new ' : d.change === 'removed' ? 'removed ' : ''}
@@ -1116,7 +1116,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </div>
                   )}
                   {orderGuardIssues.length > 0 && (
-                    <ul className="list-disc pl-4 mt-1 space-y-0.5 text-[11px] text-danger">
+                    <ul className="list-disc pl-4 mt-1 space-y-0.5 text-xs text-danger">
                       {orderGuardIssues.map((msg, idx) => (
                         <li key={idx}>{msg}</li>
                       ))}
@@ -1149,7 +1149,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     onClose();
                     onOpenFlashingOrders();
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-cobalt text-white text-[11px] font-bold cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-cobalt text-white text-xs font-bold cursor-pointer shrink-0"
                 >
                   View Queue
                 </button>
@@ -1160,25 +1160,25 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
           {/* Plain Roofer Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="bg-surface border border-line rounded-xl p-3">
-              <div className="text-[11px] font-bold uppercase text-muted">Roof Area</div>
+              <div className="text-xs font-bold uppercase text-muted">Roof Area</div>
               <div className="text-lg font-bold font-mono text-ink tabular-nums mt-0.5">
                 {bom.totalRoofAreaM2.toFixed(1)} m²
               </div>
             </div>
             <div className="bg-surface border border-line rounded-xl p-3">
-              <div className="text-[11px] font-bold uppercase text-muted">Roof Sheets</div>
+              <div className="text-xs font-bold uppercase text-muted">Roof Sheets</div>
               <div className="text-lg font-bold font-mono text-cobalt tabular-nums mt-0.5">
                 {bom.totalSheetsCount} ({bom.totalOrderedLm.toFixed(1)} m)
               </div>
             </div>
             <div className="bg-surface border border-line rounded-xl p-3">
-              <div className="text-[11px] font-bold uppercase text-muted">Flashings</div>
+              <div className="text-xs font-bold uppercase text-muted">Flashings</div>
               <div className="text-lg font-bold font-mono text-success tabular-nums mt-0.5">
                 {bom.totalFlashingSticks} pcs ({bom.totalFlashingLm.toFixed(1)} m)
               </div>
             </div>
             <div className="bg-surface border border-line rounded-xl p-3">
-              <div className="text-[11px] font-bold uppercase text-muted">
+              <div className="text-xs font-bold uppercase text-muted">
                 {unassignedKeyLines.length > 0 ? 'Needs Flashing' : 'Order Check'}
               </div>
               <div
@@ -1203,7 +1203,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     <div className="font-bold text-danger">
                       Quote push blocked until takeoff validation passes
                     </div>
-                    <div className="text-[11px] text-danger mt-0.5">
+                    <div className="text-xs text-danger mt-0.5">
                       {isBomAreaBlocked
                         ? bomAreaBlockMessage
                         : hasCompletenessBlockers
@@ -1218,14 +1218,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   <h4 className="text-xs font-bold uppercase tracking-wider text-cobalt">
                     Quote Profile, Material &amp; Margin
                   </h4>
-                  <span className="text-[11px] font-mono text-muted">
+                  <span className="text-xs font-mono text-muted">
                     {liveQuotePreview.rows.length} line items
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                    <label className="text-xs font-bold uppercase text-muted block mb-1">
                       Destination Quote
                     </label>
                     <select
@@ -1243,7 +1243,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                    <label className="text-xs font-bold uppercase text-muted block mb-1">
                       Roof Profile
                     </label>
                     <select
@@ -1260,7 +1260,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                    <label className="text-xs font-bold uppercase text-muted block mb-1">
                       Coil Material
                     </label>
                     <select
@@ -1278,7 +1278,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                      <label className="text-xs font-bold uppercase text-muted block mb-1">
                         Colour
                       </label>
                       <input
@@ -1289,7 +1289,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                      <label className="text-xs font-bold uppercase text-muted block mb-1">
                         Markup (%)
                       </label>
                       <input
@@ -1369,25 +1369,25 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Roof Sheets</div>
+                    <div className="text-xs font-sans text-muted">Roof Sheets</div>
                     <div className="font-bold text-ink mt-0.5">
                       {formatNZDWithDecimals(liveQuotePreview.materialTotalNZD)}
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Flashings</div>
+                    <div className="text-xs font-sans text-muted">Flashings</div>
                     <div className="font-bold text-success mt-0.5">
                       {formatNZDWithDecimals(liveQuotePreview.flashingsTotalNZD)}
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Screws &amp; UL</div>
+                    <div className="text-xs font-sans text-muted">Screws &amp; UL</div>
                     <div className="font-bold text-warning mt-0.5">
                       {formatNZDWithDecimals(liveQuotePreview.hardwareTotalNZD)}
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Install Labour</div>
+                    <div className="text-xs font-sans text-muted">Install Labour</div>
                     <div className="font-bold text-cobalt mt-0.5">
                       {formatNZDWithDecimals(liveQuotePreview.labourTotalNZD)}
                     </div>
@@ -1423,7 +1423,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase border ${
+                        className={`px-2 py-0.5 rounded-md text-xs font-bold uppercase border ${
                           resolvedOrderPack.locked
                             ? 'bg-warning-tint text-warning border-warning/30'
                             : 'bg-raised text-ink-2 border-line'
@@ -1431,12 +1431,12 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       >
                         {resolvedOrderPack.locked ? 'Locked Order Pack' : 'Draft Preview (Unlockable)'}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold">
+                      <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-xs font-bold">
                         {(resolvedOrderPack.assumptions.sheetOrderMode || activeOrderMode) === 'practical'
                           ? 'Practical (Site Cut List)'
                           : 'Optimized (Tight Nest)'}
                       </span>
-                      <span className="text-[11px] font-mono text-success font-bold">
+                      <span className="text-xs font-mono text-success font-bold">
                         Quantities &amp; Product Codes Only · Zero $
                       </span>
                     </div>
@@ -1500,7 +1500,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted pt-1.5 border-t border-line">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted pt-1.5 border-t border-line">
                   <span>
                     {resolvedOrderPack.assumptions.sheetOrderAssumption ||
                       getSheetOrderAssumptionText(
@@ -1541,7 +1541,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onChangeSheetOrderMode('practical')}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                           activeOrderMode === 'practical'
                             ? 'bg-cobalt text-white shadow-none'
                             : 'text-muted hover:text-ink'
@@ -1552,7 +1552,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => onChangeSheetOrderMode('optimized')}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                           activeOrderMode === 'optimized'
                             ? 'bg-cobalt text-white shadow-none'
                             : 'text-muted hover:text-ink'
@@ -1565,7 +1565,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 </div>
                 <div className="overflow-x-auto border border-line rounded-xl bg-paper">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
+                    <thead className="bg-surface text-muted uppercase text-xs font-bold border-b border-line">
                       <tr>
                         <th className="py-2 px-3">Code</th>
                         <th className="py-2 px-3 text-right">Qty</th>
@@ -1591,7 +1591,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span>{sh.notes}</span>
                                   {sh.is_override && (
-                                    <span className="px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-bold">
+                                    <span className="px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-xs font-bold">
                                       Site Override (was {sh.modeled_length_mm} mm)
                                     </span>
                                   )}
@@ -1601,7 +1601,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                       onClick={() =>
                                         setExpandedOrderPackGroupMm(isExpanded ? null : sh.length_mm)
                                       }
-                                      className="px-2 py-0.5 rounded bg-surface hover:bg-raised border border-line text-[11px] font-bold text-cobalt cursor-pointer inline-flex items-center gap-1"
+                                      className="px-2 py-0.5 rounded bg-surface hover:bg-raised border border-line text-xs font-bold text-cobalt cursor-pointer inline-flex items-center gap-1"
                                     >
                                       <span>
                                         {isExpanded
@@ -1623,7 +1623,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             </tr>
                             {isExpanded && cutDetails.length > 0 && (
                               <tr className="bg-surface">
-                                <td colSpan={5} className="px-3 py-2 text-[11px] text-ink-2">
+                                <td colSpan={5} className="px-3 py-2 text-xs text-ink-2">
                                   <div className="space-y-1">
                                     {cutDetails.map((d) => (
                                       <div
@@ -1636,7 +1636,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                             ({d.faceCode} · {d.faceName})
                                           </span>
                                         </span>
-                                        <span className="font-sans text-[11px] text-cobalt">
+                                        <span className="font-sans text-xs text-cobalt">
                                           {d.requiredCutMm < sh.length_mm - 2
                                             ? `cut from ${sh.length_mm} mm`
                                             : `full ${sh.length_mm} mm run`}
@@ -1679,7 +1679,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 ) : (
                   <div className="overflow-x-auto border border-line rounded-xl bg-paper">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
+                      <thead className="bg-surface text-muted uppercase text-xs font-bold border-b border-line">
                         <tr>
                           <th className="py-2 px-3">Code</th>
                           <th className="py-2 px-3">Profile &amp; Bends</th>
@@ -1695,14 +1695,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             <td className="py-2 px-3 font-bold text-cobalt whitespace-nowrap">
                               {fl.code}
                               {fl.source === 'rule' && (
-                                <span className="ml-1.5 text-[11px] px-1.5 py-0.5 rounded bg-success-tint text-success font-sans uppercase">
+                                <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-success-tint text-success font-sans uppercase">
                                   Rule
                                 </span>
                               )}
                             </td>
                             <td className="py-2 px-3 font-sans">
                               <div className="font-bold text-ink">{fl.description}</div>
-                              <div className="text-[11px] font-mono text-muted">
+                              <div className="text-xs font-mono text-muted">
                                 {fl.girth_tier} · {fl.color}
                                 {fl.key_angles_deg.length > 0
                                   ? ` · [${fl.key_angles_deg.join('°/')} °]`
@@ -1721,7 +1721,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             <td className="py-2 px-3 font-sans text-ink-2">
                               <div>{fl.notes}</div>
                               {fl.shop_notes && (
-                                <div className="text-[11px] text-warning mt-0.5">{fl.shop_notes}</div>
+                                <div className="text-xs text-warning mt-0.5">{fl.shop_notes}</div>
                               )}
                             </td>
                           </tr>
@@ -1749,7 +1749,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         >
                           <div className="min-w-0">
                             <div className="font-mono font-bold text-cobalt">{pen.code}</div>
-                            <div className="text-[11px] text-muted truncate">{pen.notes}</div>
+                            <div className="text-xs text-muted truncate">{pen.notes}</div>
                           </div>
                           <span className="font-mono font-bold text-ink shrink-0">1 ea</span>
                         </div>
@@ -1770,7 +1770,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                       >
                         <div className="min-w-0">
                           <div className="font-mono font-bold text-cobalt">{hw.code}</div>
-                          <div className="text-[11px] text-ink-2 truncate">{hw.description}</div>
+                          <div className="text-xs text-ink-2 truncate">{hw.description}</div>
                         </div>
                         <span className="font-mono font-bold text-ink shrink-0">
                           {hw.qty} {hw.unit}
@@ -1799,7 +1799,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         <div>
                           <div className="font-mono font-bold text-success">{wl.code}</div>
                           <div className="text-ink-2 font-semibold">{wl.description}</div>
-                          <div className="text-[11px] text-muted">{wl.notes}</div>
+                          <div className="text-xs text-muted">{wl.notes}</div>
                         </div>
                         <span className="font-mono font-bold text-ink">
                           {wl.net_area_m2.toFixed(1)} m²
@@ -1808,7 +1808,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     ))}
                   </div>
                   {resolvedOrderPack.walls.openingsSchedule.length > 0 && (
-                    <div className="text-[11px] font-mono text-ink-2 bg-paper border border-line rounded-xl p-2.5">
+                    <div className="text-xs font-mono text-ink-2 bg-paper border border-line rounded-xl p-2.5">
                       Openings ({resolvedOrderPack.walls.openingsSchedule.length}):{' '}
                       {resolvedOrderPack.walls.openingsSchedule
                         .map((op) => `${op.wall_code} ${op.label} ${op.width_mm}×${op.height_mm} mm`)
@@ -1819,7 +1819,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
               )}
 
               {/* Assumptions & Completeness */}
-              <div className="bg-paper border border-line rounded-xl p-3.5 text-[11px] text-muted flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-paper border border-line rounded-xl p-3.5 text-xs text-muted flex flex-wrap items-center justify-between gap-2">
                 <span>
                   Cover {resolvedOrderPack.assumptions.coverWidthMm} mm · End-lap{' '}
                   {resolvedOrderPack.assumptions.endLapMm} mm · Overhang{' '}
@@ -1844,11 +1844,11 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         <h4 className="text-xs font-bold uppercase tracking-wider text-ink">
                           1. Roof Sheets to Order ({bom.totalSheetsCount} Sheets · {bom.totalOrderedLm.toFixed(1)} lm ordered)
                         </h4>
-                        <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-[11px] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-line-strong text-cobalt text-xs font-bold">
                           {activeOrderMode === 'practical' ? 'Practical (Site Cut List)' : 'Optimized (Tight Nest)'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-muted mt-0.5 font-mono tabular-nums">
+                      <p className="text-xs text-muted mt-0.5 font-mono tabular-nums">
                         {project?.profile || 'TRS Corrugate 0.55mm'} · {project?.colorName || 'FlaxPod'} · Net roof {bom.totalNetRoofLm.toFixed(1)} lm · {bom.totalOffcutsReused ?? 0} offcuts repressed (+{bom.savedOffcutLm.toFixed(1)} m saved)
                       </p>
                     </div>
@@ -1857,7 +1857,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onChangeSheetOrderMode('practical')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                             activeOrderMode === 'practical'
                               ? 'bg-cobalt text-white shadow-none'
                               : 'text-muted hover:text-ink'
@@ -1868,7 +1868,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => onChangeSheetOrderMode('optimized')}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                             activeOrderMode === 'optimized'
                               ? 'bg-cobalt text-white shadow-none'
                               : 'text-muted hover:text-ink'
@@ -1880,7 +1880,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted bg-paper border border-line rounded-xl px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted bg-paper border border-line rounded-xl px-3 py-2">
                     <span>{bom.sheetOrderAssumption || getSheetOrderAssumptionText(activeOrderMode)}</span>
                     {resolvedComparison && (
                       <span className="font-mono text-ink-2 tabular-nums">
@@ -1891,7 +1891,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
                   <div className="overflow-x-auto border border-line rounded-xl bg-paper">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
+                      <thead className="bg-surface text-muted uppercase text-xs font-bold border-b border-line">
                         <tr>
                           <th className="py-2 px-3">Qty</th>
                           <th className="py-2 px-3">Sheet Cut Length</th>
@@ -1911,7 +1911,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                 <td className="py-2 px-3 font-bold text-cobalt">
                                   {grp.lengthMm} mm ({grp.lengthMm % 10 !== 0 ? grp.lengthM.toFixed(3) : grp.lengthM.toFixed(2)} m)
                                   {grp.hasSiteOverride && (
-                                    <span className="ml-2 px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-[11px] font-sans font-bold">
+                                    <span className="ml-2 px-1.5 py-0.5 rounded bg-success-tint text-success border border-success/30 text-xs font-sans font-bold">
                                       Site Override (was {grp.modeledLengthMm} mm)
                                     </span>
                                   )}
@@ -1928,7 +1928,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                         onClick={() =>
                                           setExpandedBomGroupMm(isExpanded ? null : grp.lengthMm)
                                         }
-                                        className="px-2 py-0.5 rounded bg-surface hover:bg-raised border border-line text-[11px] font-bold text-cobalt cursor-pointer inline-flex items-center gap-1"
+                                        className="px-2 py-0.5 rounded bg-surface hover:bg-raised border border-line text-xs font-bold text-cobalt cursor-pointer inline-flex items-center gap-1"
                                       >
                                         <span>
                                           {isExpanded
@@ -1950,7 +1950,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               </tr>
                               {isExpanded && cutDetails.length > 0 && (
                                 <tr className="bg-surface">
-                                  <td colSpan={4} className="px-3 py-2 text-[11px] text-ink-2">
+                                  <td colSpan={4} className="px-3 py-2 text-xs text-ink-2">
                                     <div className="space-y-1">
                                       {cutDetails.map((d) => (
                                         <div
@@ -1963,7 +1963,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                               ({d.faceCode} · {d.faceName})
                                             </span>
                                           </span>
-                                          <span className="font-sans text-[11px] text-cobalt">
+                                          <span className="font-sans text-xs text-cobalt">
                                             {d.requiredCutMm < grp.lengthMm - 2
                                               ? `cut from ${grp.lengthMm} mm`
                                               : `full ${grp.lengthMm} mm run`}
@@ -2000,7 +2000,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     <h4 className="text-xs font-bold uppercase tracking-wider text-ink">
                       2. Flashings ({assignments.length} Assigned · {bom.totalFlashingLm.toFixed(1)} m total)
                     </h4>
-                    <p className="text-[11px] text-muted mt-0.5">
+                    <p className="text-xs text-muted mt-0.5">
                       Includes ridge, hip, valley, barge, and apron lengths measured from roof slopes
                     </p>
                   </div>
@@ -2061,7 +2061,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     <div className="text-xs font-bold text-ink-2">
                       No flashing profiles assigned yet
                     </div>
-                    <p className="text-[11px] text-muted">
+                    <p className="text-xs text-muted">
                       Tap Assign on any roof line below or on the Plan before ordering.
                     </p>
                   </div>
@@ -2092,7 +2092,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               <div className="text-xs font-semibold text-cobalt truncate">
                                 [{resolveFlashingProductCode({ profileId: assign.profileId, flashingKind: assign.flashingKind, explicitCode: assign.productCode, blankWidthMm: assign.developedBlankWidthMm })}] {assign.profileName}
                               </div>
-                              <div className="text-[11px] font-mono text-ink-2 tabular-nums">
+                              <div className="text-xs font-mono text-ink-2 tabular-nums">
                                 Order: <strong className="text-ink">{assign.quantity} × {assign.pieceLengthLm.toFixed(2)} m</strong> ({assign.totalLinearMetres.toFixed(1)} m total) · Girth {assign.developedBlankWidthMm || 350} mm{assign.bendCount !== undefined ? ` · ${assign.bendCount} bends` : ''}{assign.hasHemCrush ? ' · Hem/Crush' : ''} · {assign.colorName || 'FlaxPod'}
                               </div>
                             </div>
@@ -2101,7 +2101,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                           {!isInstalling && (
                             <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                               {(assign.orderedToWorkshop || assign.orderedToCrm) && (
-                                <span className="text-[11px] font-bold text-success flex items-center gap-1 pr-1">
+                                <span className="text-xs font-bold text-success flex items-center gap-1 pr-1">
                                   <Check className="w-3.5 h-3.5" />
                                   <span>Queued</span>
                                 </span>
@@ -2140,11 +2140,11 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 {flashingRollup.length > 0 && (
                   <div className="pt-2 space-y-2 border-t border-line">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-cobalt">
+                      <span className="text-xs font-bold uppercase tracking-wider text-cobalt">
                         Grouped Flashing Coil Roll-Up ({flashingRollup.length} coil spec
                         {flashingRollup.length === 1 ? '' : 's'})
                       </span>
-                      <span className="text-[11px] font-mono text-muted tabular-nums">
+                      <span className="text-xs font-mono text-muted tabular-nums">
                         {flashingRollup.reduce((s, r) => s + r.totalPieces, 0)} sticks ·{' '}
                         {flashingRollup.reduce((s, r) => s + r.totalLinearMetres, 0).toFixed(2)} lm ·{' '}
                         {flashingRollup.reduce((s, r) => s + r.estimatedWeightKg, 0).toFixed(1)} kg est.
@@ -2152,7 +2152,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </div>
                     <div className="overflow-x-auto border border-line rounded-xl bg-paper">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-surface text-muted uppercase text-[11px] font-bold border-b border-line">
+                        <thead className="bg-surface text-muted uppercase text-xs font-bold border-b border-line">
                           <tr>
                             <th className="py-2 px-3">Profile</th>
                             <th className="py-2 px-3">Colour · Material</th>
@@ -2170,7 +2170,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             >
                               <td className="py-2 px-3 font-sans">
                                 <div className="font-bold text-ink">{row.profileName}</div>
-                                <div className="text-[11px] font-mono text-cobalt">
+                                <div className="text-xs font-mono text-cobalt">
                                   {resolveFlashingProductCode({
                                     profileId: row.profileId,
                                     flashingKind: 'apron',
@@ -2208,7 +2208,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 {/* Unassigned Key Lines */}
                 {!measureLocked && !isInstalling && unassignedKeyLines.length > 0 && (
                   <div className="pt-2 space-y-2 border-t border-line">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-warning">
+                    <div className="text-xs font-bold uppercase tracking-wider text-warning">
                       Still Needs Flashing Profile ({unassignedKeyLines.length})
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2236,12 +2236,12 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                   {line.label}
                                 </span>
                                 {!hasRule && (
-                                  <span className="px-1.5 py-0.5 rounded bg-danger-tint border border-danger/30 text-danger text-[11px] font-bold shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-danger-tint border border-danger/30 text-danger text-xs font-bold shrink-0">
                                     No rule
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] font-mono text-muted tabular-nums">
+                              <div className="text-xs font-mono text-muted tabular-nums">
                                 {getFlashingKindDisplayLabel(line.flashingKind)} · {line.trueSlopeLengthM.toFixed(2)} m slope run
                               </div>
                             </div>
@@ -2251,7 +2251,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                 onClose();
                                 onSelectLineToAssign(line);
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                              className="px-2.5 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                             >
                               <PenTool className="w-3 h-3" />
                               <span>Assign</span>
@@ -2278,7 +2278,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             <div className="text-xs font-semibold text-ink-2 truncate">
                               {line.label}
                             </div>
-                            <div className="text-[11px] font-mono text-muted tabular-nums">
+                            <div className="text-xs font-mono text-muted tabular-nums">
                               {line.trueSlopeLengthM.toFixed(2)} m
                             </div>
                           </div>
@@ -2288,7 +2288,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                               onClose();
                               onSelectLineToAssign(line);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink-2 hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
+                            className="px-2.5 py-1 rounded-lg bg-raised hover:bg-cobalt-hover text-ink-2 hover:text-white text-xs font-bold cursor-pointer shrink-0"
                           >
                             Assign
                           </button>
@@ -2306,25 +2306,25 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums">
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Roof Screws (500/box)</div>
+                    <div className="text-xs font-sans text-muted">Roof Screws (500/box)</div>
                     <div className="text-ink font-bold mt-0.5">
                       {bom.estimatedScrewBoxes} boxes ({bom.estimatedScrewCount})
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Underlay (75 m² rolls)</div>
+                    <div className="text-xs font-sans text-muted">Underlay (75 m² rolls)</div>
                     <div className="text-cobalt font-bold mt-0.5">
                       {bom.estimatedUnderlayRolls} rolls
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Foam Closures</div>
+                    <div className="text-xs font-sans text-muted">Foam Closures</div>
                     <div className="text-warning font-bold mt-0.5">
                       {bom.estimatedFoamClosureM} m
                     </div>
                   </div>
                   <div className="bg-paper border border-line rounded-xl p-2.5">
-                    <div className="text-[11px] font-sans text-muted">Skylight / Pipe Kits</div>
+                    <div className="text-xs font-sans text-muted">Skylight / Pipe Kits</div>
                     <div className="text-success font-bold mt-0.5">
                       {bom.penetrationKitCount} kits
                     </div>
@@ -2333,7 +2333,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
                 {penetrationSuggestions.length > 0 && (
                   <div className="pt-2 space-y-2 border-t border-line">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-cobalt">
+                    <div className="text-xs font-bold uppercase tracking-wider text-cobalt">
                       Penetration Back-Tray &amp; Collar Suggestions ({penetrationSuggestions.length})
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2346,14 +2346,14 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                             <div className="text-xs font-bold text-ink truncate">
                               {sugg.assetLabel} · {sugg.assetType === 'skylight' ? 'Skylight' : 'Chimney'}
                             </div>
-                            <div className="text-[11px] font-mono text-cobalt tabular-nums">
+                            <div className="text-xs font-mono text-cobalt tabular-nums">
                               {sugg.recommendedProfileName} · {sugg.perimeterM.toFixed(2)} m perim ·{' '}
                               {sugg.backTrayWidthMm} mm back-tray
                             </div>
-                            <div className="text-[11px] text-muted leading-snug">{sugg.notes}</div>
+                            <div className="text-xs text-muted leading-snug">{sugg.notes}</div>
                           </div>
                           {sugg.isAssigned ? (
-                            <span className="text-[11px] font-bold text-success shrink-0 flex items-center gap-1 pt-0.5">
+                            <span className="text-xs font-bold text-success shrink-0 flex items-center gap-1 pt-0.5">
                               <Check className="w-3.5 h-3.5" />
                               <span>Assigned</span>
                             </span>
@@ -2368,7 +2368,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                                   onClose();
                                   onSelectLineToAssign(sugg.matchingLine);
                                 }}
-                                className="px-2.5 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                                className="px-2.5 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
                               >
                                 <PenTool className="w-3 h-3" />
                                 <span>Assign Flashing</span>
@@ -2391,7 +2391,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                      <label className="text-xs font-bold uppercase text-muted block mb-1">
                         Supplier Branch
                       </label>
                       <select
@@ -2408,7 +2408,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                         ))}
                       </select>
                       {selectedSupplierBranch && (
-                        <div className="mt-1 text-[11px] text-muted">
+                        <div className="mt-1 text-xs text-muted">
                           {selectedSupplierBranch.leadTimeDays}d lead · Freight{' '}
                           {formatNZD(selectedSupplierBranch.freightNZD)}
                           {selectedSupplierBranch.freeFreightOverNZD > 0
@@ -2419,7 +2419,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-bold uppercase text-muted block mb-1">
+                      <label className="text-xs font-bold uppercase text-muted block mb-1">
                         Delivery Method &amp; Timing
                       </label>
                       <select
@@ -2439,7 +2439,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
                   {bom.sheetGroups.some(
                     (g) => g.lengthM > companySettings.rollForming.maxRunLengthM
                   ) && (
-                    <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-[11px] text-warning tabular-nums">
+                    <div className="px-3 py-2 rounded-lg bg-warning-tint border border-warning/30 text-xs text-warning tabular-nums">
                       Run length warning: one or more sheets exceed {companySettings.rollForming.maxRunLengthM} m practical limit ({companySettings.rollForming.workshopLocation} · {companySettings.rollForming.defaultLeadDays}d lead).
                     </div>
                   )}
@@ -2501,7 +2501,7 @@ export const ExactRoofingOrderModal: React.FC<Props> = ({
 
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3.5 border-t border-line bg-paper flex flex-wrap items-center justify-between gap-2 pb-[calc(0.9rem+env(safe-area-inset-bottom))]">
-          <span className="text-[11px] text-muted">
+          <span className="text-xs text-muted">
             {isInstalling
               ? 'Read-only contractor reference'
               : modalTab === 'quote'

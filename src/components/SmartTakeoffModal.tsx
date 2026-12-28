@@ -182,8 +182,8 @@ Also replace old rusty spouting with new continuous quarter-round gutters and tw
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11">
-      <div className="bg-surface rounded-2xl border border-line shadow-none max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 bg-paper backdrop-blur-2xs flex items-center justify-center p-3 sm:p-5 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-surface rounded-lg border border-line shadow-none max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs">
         {/* Modal Header */}
         <div className="px-5 py-4 bg-surface">
           <div className="flex items-center gap-2.5">
@@ -193,11 +193,11 @@ Also replace old rusty spouting with new continuous quarter-round gutters and tw
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-ink">Smart Scope &amp; Takeoff Engine</h3>
-                <span className="text-[10px] bg-cobalt text-white px-2 py-0.5 rounded font-mono font-semibold border border-line-strong">
+                <span className="text-xs bg-cobalt text-white px-2 py-0.5 rounded font-mono font-semibold border border-line-strong">
                   NZBC E2/AS1 Automated
                 </span>
               </div>
-              <p className="text-[11px] text-ink-2 mt-0.5">
+              <p className="text-xs text-ink-2 mt-0.5">
                 What it does: builds scope sections, quantities and rates for this quote. Next: check the preview, then confirm Apply.
               </p>
             </div>
@@ -270,13 +270,13 @@ Also replace old rusty spouting with new continuous quarter-round gutters and tw
             <div className="space-y-4">
               <div className="p-3.5 bg-raised rounded-xl border border-line space-y-1">
                 <span className="font-bold text-cobalt block">Natural Language Project Brief &amp; Re-Roof Extractor</span>
-                <p className="text-[11px] text-cobalt">
+                <p className="text-xs text-cobalt">
                   Paste email correspondence, re-roof site notes, architect tender briefs, or council plans. The AI engine automatically detects project type (Re-roof vs Bespoke build), dimensions, existing substrate, and profiles.
                 </p>
               </div>
 
               {/* Sample Quick-Presets */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-muted font-medium">Quick Sample Briefs:</span>
                 <button
                   type="button"
@@ -326,7 +326,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-muted">
+                <span className="text-xs text-muted">
                   Powered by Google Gemini 3.8 Flash + NZ Building Code Engine
                 </span>
                 <button
@@ -350,7 +350,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                 <div className="p-3 bg-paper/80 rounded-xl border border-line space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-ink text-xs">Project Classification &amp; Scope</span>
-                    <span className="text-[10px] text-muted">All Profiled Metal Roofing Specialists</span>
+                    <span className="text-xs text-muted">All Profiled Metal Roofing Specialists</span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
@@ -370,7 +370,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                         }`}
                       >
                         <span>{cat.icon}</span>
-                        <span className="text-[11px] truncate">{cat.label}</span>
+                        <span className="text-xs truncate">{cat.label}</span>
                       </button>
                     ))}
                   </div>
@@ -384,7 +384,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                         <Hammer className="w-3.5 h-3.5 text-warning" />
                         <span>Re-Roof Strip &amp; WorkSafe Height Safety Configuration</span>
                       </span>
-                      <span className="text-[10px] bg-warning-tint text-warning font-bold px-1.5 py-0.5 rounded">
+                      <span className="text-xs bg-warning-tint text-warning font-bold px-1.5 py-0.5 rounded">
                         Turnkey Package
                       </span>
                     </div>
@@ -415,7 +415,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                             onChange={(e) => setIncludeScaffoldingEdgeProtection(e.target.checked)}
                             className="rounded border-warning/30 text-warning focus:ring-cobalt"
                           />
-                          <span className="text-[11px] font-medium">WorkSafe NZ Perimeter Edge Protection</span>
+                          <span className="text-xs font-medium">WorkSafe NZ Perimeter Edge Protection</span>
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer text-ink">
                           <input
@@ -424,7 +424,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                             onChange={(e) => setIncludePurlinScrewDown(e.target.checked)}
                             className="rounded border-warning/30 text-warning focus:ring-cobalt"
                           />
-                          <span className="text-[11px] font-medium">Purlin Structural Inspection &amp; Bugle Screws</span>
+                          <span className="text-xs font-medium">Purlin Structural Inspection &amp; Bugle Screws</span>
                         </label>
                       </div>
                     </div>
@@ -531,12 +531,12 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                     <span className="font-bold text-xs uppercase tracking-wide text-cobalt">
                       Calculated Bill of Quantities
                     </span>
-                    <span className="font-mono text-[11px] bg-raised px-2 py-0.5 rounded text-ink-2">
+                    <span className="font-mono text-xs bg-raised px-2 py-0.5 rounded text-ink-2">
                       {preview.sections.length} Packages · {preview.rows.length} Items
                     </span>
                   </div>
 
-                  <div className="space-y-2 text-[11px] font-mono divide-y divide-line">
+                  <div className="space-y-2 text-xs font-mono divide-y divide-line">
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-muted">Project Category:</span>
                       <span className="font-bold text-cobalt">{category}</span>
@@ -617,11 +617,11 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
                       )}
                       <span>NZBC E2/AS1 Compliance Score: {preview.complianceAudit.overallScore}%</span>
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase">
+                    <span className="text-xs font-mono font-bold uppercase">
                       {preview.complianceAudit.status}
                     </span>
                   </div>
-                  <p className="text-[11px] opacity-90 leading-relaxed">
+                  <p className="text-xs opacity-90 leading-relaxed">
                     {preview.complianceAudit.summary}
                   </p>
                 </div>
@@ -648,7 +648,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
         )}
         {/* Modal Footer */}
         <div className="px-5 py-3.5 bg-paper border-t border-line flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="text-[11px] text-muted">
+          <div className="text-xs text-muted">
             Clicking apply populates all sections, m², items, dynamic matrix rates, and formulas into your active quote.
           </div>
           <div className="flex items-center gap-2">

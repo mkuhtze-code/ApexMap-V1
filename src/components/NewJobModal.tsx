@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Loader2, FolderPlus, AlertTriangle } from 'lucide-react';
 import {
   Project,
@@ -58,6 +58,15 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   const [createDriveFolder, setCreateDriveFolder] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -182,17 +191,17 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
   };
 
   return (
-    <div className="ui-overlay-root flex items-center justify-center bg-slate-900/40 p-4">
+    <div className="ui-overlay-root flex items-center justify-center bg-ink/40 p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="New Enquiry"
-        className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-xs shadow-xl"
+        className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line bg-white text-xs "
       >
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900">New Enquiry</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-base font-bold text-ink">New Enquiry</h2>
+            <p className="text-xs text-muted mt-0.5">
               Start with who, where, and what. Measure and quote details come next.
             </p>
           </div>
@@ -200,7 +209,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             type="button"
             onClick={handleClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+            className="p-1.5 rounded-lg text-muted hover:text-ink-2 hover:bg-sunken cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -208,8 +217,8 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
 
         <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
           {!canCreate && (
-            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="p-3 rounded-lg bg-warning-tint border border-warning/30 text-warning flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
               <span>
                 Your current role ({ROLE_LABELS[activeRole]}) does not have permission to create
                 new jobs or enquiries.
@@ -218,7 +227,7 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
           )}
 
           <div>
-            <label className="block font-medium text-slate-700 mb-1">
+            <label className="block font-medium text-ink-2 mb-1">
               Customer / Client Name *
             </label>
             <input
@@ -227,68 +236,68 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
               placeholder="e.g. Julian & Sarah Vance"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+              className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
             />
           </div>
 
           <div className="space-y-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">
-                Project Name <span className="text-slate-400 font-normal">(or enter site address below)</span>
+              <label className="block font-medium text-ink-2 mb-1">
+                Project Name <span className="text-muted font-normal">(or enter site address below)</span>
               </label>
               <input
                 type="text"
                 placeholder="e.g. Takapuna Coastal Pavilion"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
               />
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">
-                Site Address <span className="text-slate-400 font-normal">(required if no project name)</span>
+              <label className="block font-medium text-ink-2 mb-1">
+                Site Address <span className="text-muted font-normal">(required if no project name)</span>
               </label>
               <input
                 type="text"
                 placeholder="e.g. 88 Matakana Valley Road, Matakana"
                 value={siteAddress}
                 onChange={(e) => setSiteAddress(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Phone</label>
+              <label className="block font-medium text-ink-2 mb-1">Phone</label>
               <input
                 type="tel"
                 placeholder="021 000 0000"
                 value={clientPhone}
                 onChange={(e) => setClientPhone(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Email</label>
+              <label className="block font-medium text-ink-2 mb-1">Email</label>
               <input
                 type="email"
                 placeholder="client@domain.co.nz"
                 value={clientEmail}
                 onChange={(e) => setClientEmail(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800"
+                className="w-full px-3 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Job Type</label>
+              <label className="block font-medium text-ink-2 mb-1">Job Type</label>
               <select
                 value={jobType}
                 onChange={(e) => setJobType(e.target.value)}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
+                className="w-full px-2.5 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line cursor-pointer"
               >
                 <option value="">Select job type (optional)</option>
                 {activeJobTypes.map((opt) => (
@@ -300,11 +309,11 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Profile Interest</label>
+              <label className="block font-medium text-ink-2 mb-1">Profile Interest</label>
               <select
                 value={profileInterest}
                 onChange={(e) => setProfileInterest(e.target.value as RoofingProfile | '')}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
+                className="w-full px-2.5 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line cursor-pointer"
               >
                 <option value="">
                   Default ({companySettings.catalogueDefaults.defaultProfile.replace(/^Archtech\s+/i, '')})
@@ -318,11 +327,11 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             </div>
 
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Material Interest</label>
+              <label className="block font-medium text-ink-2 mb-1">Material Interest</label>
               <select
                 value={materialInterest}
                 onChange={(e) => setMaterialInterest(e.target.value as CoilMaterial | '')}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:bg-white focus:outline-none focus:border-slate-800 cursor-pointer"
+                className="w-full px-2.5 py-2 bg-raised border border-line rounded-lg text-ink focus:bg-white focus:outline-none focus:border-line cursor-pointer"
               >
                 <option value="">
                   Default ({companySettings.catalogueDefaults.defaultMaterial.replace(/\s*\(.*?\)/g, '')})
@@ -336,22 +345,22 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
             </div>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+          <div className="p-3 rounded-lg bg-raised border border-line flex items-center justify-between gap-3">
+            <label className="flex items-center gap-2 cursor-pointer text-ink-2">
               <input
                 type="checkbox"
                 checked={createDriveFolder}
                 onChange={(e) => setCreateDriveFolder(e.target.checked)}
-                className="rounded border-slate-300"
+                className="rounded border-line-strong"
               />
-              <FolderPlus className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <FolderPlus className="w-3.5 h-3.5 text-cobalt shrink-0" />
               <span>Create Google Drive folder</span>
             </label>
             {!driveConnected && createDriveFolder && (
               <button
                 type="button"
                 onClick={() => connectGoogleDrive()}
-                className="px-2.5 py-1 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer shrink-0 whitespace-nowrap"
+                className="px-2.5 py-1 text-xs font-semibold text-cobalt bg-cobalt-tint hover:bg-cobalt-tint border border-cobalt/30 rounded cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Connect Google
               </button>
@@ -359,24 +368,24 @@ export const NewJobModal: React.FC<Props> = ({ isOpen, onClose, onAddProject }) 
           </div>
 
           {submitError && (
-            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+            <div className="p-2.5 rounded-lg bg-danger-tint border border-danger/30 text-danger">
               {submitError}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-line">
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 text-xs font-medium text-ink-2 hover:text-ink rounded-lg hover:bg-sunken cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !canCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-ink hover:bg-ink rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isSubmitting ? 'Creating enquiry...' : 'Create enquiry'}</span>

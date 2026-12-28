@@ -239,25 +239,25 @@ export const DefinePlaneModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-      <div className="bg-slate-900 border border-slate-800 text-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      <div className="bg-ink border border-line text-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg flex flex-col  overflow-hidden">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+        <div className="p-4 sm:p-5 border-b border-line flex items-center justify-between bg-ink/70">
           <div className="min-w-0">
             <h3 className="text-base font-extrabold text-white truncate">
               Roof Edge &amp; Plane Setup
             </h3>
-            <p className="text-xs text-slate-400 tabular-nums truncate">
+            <p className="text-xs text-muted tabular-nums truncate">
               Clicked Side {clickedEdgeIndex + 1} · Eave{' '}
               <span className="font-mono text-white font-bold">{effectiveLenM} m</span> · Z:{' '}
-              <span className="font-mono text-amber-400 font-bold">{eaveHeight.toFixed(1)} m</span> · Slope:{' '}
-              <span className="font-mono text-sky-400 font-bold">~{estimatedSlopeM} m</span>
+              <span className="font-mono text-warning font-bold">{eaveHeight.toFixed(1)} m</span> · Slope:{' '}
+              <span className="font-mono text-cobalt font-bold">~{estimatedSlopeM} m</span>
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-ink hover:bg-ink flex items-center justify-center text-muted font-bold transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -266,13 +266,13 @@ export const DefinePlaneModal: React.FC<Props> = ({
         {/* Content */}
         <div className="p-4 sm:p-5 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
           {/* STEP 1: CLASSIFY CLICKED BOUNDARY EDGE */}
-          <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div className="p-3 rounded-lg bg-ink/70 border border-line space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-white">
-                <Tag className="w-3.5 h-3.5 text-sky-400" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Tag className="w-3.5 h-3.5 text-cobalt" />
                 <span>1. Line / Boundary Type (Side {clickedEdgeIndex + 1})</span>
               </div>
-              <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              <span className="text-xs font-mono text-muted tabular-nums">
                 {dist(edge.from, edge.to).toFixed(2)} m
               </span>
             </div>
@@ -285,35 +285,35 @@ export const DefinePlaneModal: React.FC<Props> = ({
                     type="button"
                     onClick={() => setEdgeType(cls.edgeType)}
                     title={cls.label}
-                    className={`py-2 px-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    className={`py-2 px-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                       isActive
-                        ? 'bg-sky-600/25 text-white border-sky-400 shadow-xs'
-                        : 'bg-slate-800/80 border-slate-700/60 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-cobalt text-white border-cobalt/30 '
+                        : 'bg-ink border-line text-muted hover:bg-ink'
                     }`}
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: cls.colorHex }}
                     />
-                    <span className="font-mono font-black text-[11px]">{cls.code}</span>
+                    <span className="font-mono font-black text-xs">{cls.code}</span>
                     <span className="truncate">{cls.shortLabel}</span>
                   </button>
                 );
               })}
             </div>
             {(onBatchClassifyEdges || onBatchUpdateEdges) && availableEdges.length > 1 && (
-              <div className="pt-1 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <div className="pt-1 border-t border-line flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-xs font-bold text-muted uppercase tracking-wider">
                   Apply Scope
                 </span>
-                <div className="flex items-center gap-1 p-0.5 bg-slate-900 rounded-xl border border-slate-800">
+                <div className="flex items-center gap-1 p-0.5 bg-ink rounded-xl border border-line">
                   <button
                     type="button"
                     onClick={() => setApplyScope('single')}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                       applyScope === 'single'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-cobalt text-white'
+                        : 'text-muted hover:text-white'
                     }`}
                   >
                     This Edge
@@ -322,10 +322,10 @@ export const DefinePlaneModal: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setApplyScope('selected')}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                         applyScope === 'selected'
-                          ? 'bg-sky-600 text-white'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-cobalt text-white'
+                          : 'text-muted hover:text-white'
                       }`}
                     >
                       {selectedEdgeIds.length} Selected
@@ -334,10 +334,10 @@ export const DefinePlaneModal: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => setApplyScope('level')}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                       applyScope === 'level'
-                        ? 'bg-amber-600 text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-warning-tint text-white'
+                        : 'text-muted hover:text-white'
                     }`}
                   >
                     All {availableEdges.length} on Level
@@ -345,22 +345,22 @@ export const DefinePlaneModal: React.FC<Props> = ({
                 </div>
               </div>
             )}
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-muted">
               Classifying a boundary edge labels its CAD type without changing downhill fall until you select the eave below.
             </p>
           </div>
 
           {/* STEP 2 & 3: EXACTROOF EAVE CHOICE (FALL) & SHEET RUN DIRECTION */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3 rounded-2xl bg-slate-950/70 border border-emerald-500/30 space-y-1.5">
-              <label className="text-[11px] text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-1.5">
+            <div className="p-3 rounded-lg bg-ink/70 border border-success/30 space-y-1.5">
+              <label className="text-xs text-success font-bold uppercase tracking-wider flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5" />
                 <span>2. Which Edge is the Eave?</span>
               </label>
               <select
                 value={eaveEdgeId}
                 onChange={(e) => handleSelectEave(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-semibold text-xs focus:outline-hidden focus:border-emerald-400 cursor-pointer tabular-nums"
+                className="w-full bg-ink border border-line rounded-xl px-2.5 py-2 text-white font-semibold text-xs focus:outline-hidden focus:border-success/30 cursor-pointer tabular-nums"
               >
                 {availableEdges.map((ed, idx) => (
                   <option key={ed.id} value={ed.id}>
@@ -368,20 +368,20 @@ export const DefinePlaneModal: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-muted">
                 Sets downhill fall &amp; gutter line for this roof plane.
               </p>
             </div>
 
-            <div className="p-3 rounded-2xl bg-slate-950/70 border border-sky-500/30 space-y-1.5">
-              <label className="text-[11px] text-sky-300 font-bold uppercase tracking-wider flex items-center gap-1.5">
+            <div className="p-3 rounded-lg bg-ink/70 border border-cobalt/30 space-y-1.5">
+              <label className="text-xs text-cobalt font-bold uppercase tracking-wider flex items-center gap-1.5">
                 <AlignJustify className="w-3.5 h-3.5" />
                 <span>3. Sheets Perpendicular To?</span>
               </label>
               <select
                 value={sheetRunEdgeId}
                 onChange={(e) => handleSelectSheetRunEdge(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-white font-semibold text-xs focus:outline-hidden focus:border-sky-400 cursor-pointer tabular-nums"
+                className="w-full bg-ink border border-line rounded-xl px-2.5 py-2 text-white font-semibold text-xs focus:outline-hidden focus:border-cobalt/30 cursor-pointer tabular-nums"
               >
                 {availableEdges.map((ed, idx) => (
                   <option key={ed.id} value={ed.id}>
@@ -390,7 +390,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-muted">
                 {sheetRunEdgeId === eaveEdgeId
                   ? 'Standard: sheets lay 90° to eave.'
                   : 'Custom rib angle perpendicular to chosen edge.'}
@@ -401,7 +401,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
           {/* 4. EAVE WALL LENGTH & Z-HEIGHT */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-400 font-bold block uppercase tracking-wider">
+              <label className="text-xs text-muted font-bold block uppercase tracking-wider">
                 Eave Edge Length (m)
               </label>
               <input
@@ -411,12 +411,12 @@ export const DefinePlaneModal: React.FC<Props> = ({
                 max="40"
                 value={eaveLength}
                 onChange={(e) => setEaveLength(Number(e.target.value))}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-hidden focus:border-blue-500 text-xs tabular-nums"
+                className="w-full bg-ink border border-line rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-hidden focus:border-cobalt/30 text-xs tabular-nums"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] text-amber-400 font-bold block uppercase tracking-wider">
+              <label className="text-xs text-warning font-bold block uppercase tracking-wider">
                 Eave Height Z (m)
               </label>
               <input
@@ -426,7 +426,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                 max="15.0"
                 value={eaveHeight}
                 onChange={(e) => setEaveHeight(Number(e.target.value))}
-                className="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-hidden focus:border-amber-400 text-xs tabular-nums"
+                className="w-full bg-ink border border-warning/30 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-hidden focus:border-warning/30 text-xs tabular-nums"
               />
             </div>
           </div>
@@ -438,10 +438,10 @@ export const DefinePlaneModal: React.FC<Props> = ({
                 key={h.value}
                 type="button"
                 onClick={() => setEaveHeight(h.value)}
-                className={`py-1.5 rounded-lg font-bold text-[11px] tabular-nums transition-all cursor-pointer ${
+                className={`py-1.5 rounded-lg font-bold text-xs tabular-nums transition-all cursor-pointer ${
                   Math.abs(eaveHeight - h.value) < 0.05
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60'
+                    ? 'bg-warning-tint text-muted'
+                    : 'bg-ink text-muted hover:bg-ink border border-line'
                 }`}
               >
                 {h.label}
@@ -450,21 +450,21 @@ export const DefinePlaneModal: React.FC<Props> = ({
           </div>
 
           {/* WALL BELOW ROOF & EAVE WIDTH SETBACK */}
-          <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div className="p-3 rounded-lg bg-ink/70 border border-line space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] font-bold text-white">Wall Below Roof</div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-xs font-bold text-white">Wall Below Roof</div>
+                <div className="text-xs text-muted">
                   Sits underneath slope · Gutter runs on eaves only and stops at gable barges
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setHasWall(!hasWall)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition-all ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
                   hasWall
-                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700'
+                    ? 'bg-warning-tint text-muted '
+                    : 'bg-ink text-muted hover:text-white border border-line'
                 }`}
               >
                 {hasWall ? 'Wall ON' : 'Wall OFF'}
@@ -474,7 +474,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
             {hasWall && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">
+                  <label className="text-xs text-muted font-bold uppercase tracking-wider">
                     Eave Width / Setback (m)
                   </label>
                   <input
@@ -484,7 +484,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                     max="3"
                     value={eaveSetbackM}
                     onChange={(e) => setEaveSetbackM(Math.max(0, Math.min(3, Number(e.target.value) || 0)))}
-                    className="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-amber-400"
+                    className="w-20 bg-ink border border-line rounded-lg px-2 py-1 text-right text-white font-mono font-bold text-xs tabular-nums focus:outline-hidden focus:border-warning/30"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -493,10 +493,10 @@ export const DefinePlaneModal: React.FC<Props> = ({
                       key={sb.value}
                       type="button"
                       onClick={() => setEaveSetbackM(sb.value)}
-                      className={`py-1 rounded-lg font-bold text-[11px] tabular-nums cursor-pointer transition-all ${
+                      className={`py-1 rounded-lg font-bold text-xs tabular-nums cursor-pointer transition-all ${
                         Math.abs(eaveSetbackM - sb.value) < 0.02
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60'
+                          ? 'bg-cobalt text-white'
+                          : 'bg-ink text-muted hover:bg-ink border border-line'
                       }`}
                     >
                       {sb.label}
@@ -510,10 +510,10 @@ export const DefinePlaneModal: React.FC<Props> = ({
           {/* PITCH SELECTOR */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <label className="text-xs font-bold uppercase tracking-wider text-muted">
                 Roof Pitch: <span className="text-white font-mono text-sm tabular-nums">{pitch} °</span>
               </label>
-              <span className="text-[11px] text-slate-400 tabular-nums">
+              <span className="text-xs text-muted tabular-nums">
                 Rise / Run 1:{Math.round(1 / Math.tan((pitch * Math.PI) / 180))} (×{slopeMultiplier})
               </span>
             </div>
@@ -526,8 +526,8 @@ export const DefinePlaneModal: React.FC<Props> = ({
                   onClick={() => setPitch(deg)}
                   className={`py-2 rounded-xl font-bold font-mono text-xs tabular-nums transition-all cursor-pointer ${
                     pitch === deg
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60'
+                      ? 'bg-cobalt text-white '
+                      : 'bg-ink text-muted hover:bg-ink border border-line'
                   }`}
                 >
                   {deg} °
@@ -542,33 +542,33 @@ export const DefinePlaneModal: React.FC<Props> = ({
               step="0.5"
               value={pitch}
               onChange={(e) => setPitch(Number(e.target.value))}
-              className="w-full accent-blue-500 cursor-pointer"
+              className="w-full accent-cobalt/30 cursor-pointer"
             />
           </div>
 
           {/* LAY DIRECTION (LEFT / RIGHT) */}
           <div className="space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted block">
               Lay Direction
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setUnderlap('left')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                   underlap === 'left'
-                    ? 'bg-blue-600/20 border-blue-500 text-white shadow-xs'
-                    : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:bg-slate-800'
+                    ? 'bg-cobalt border-cobalt/30 text-white '
+                    : 'bg-ink border-line text-muted hover:bg-ink'
                 }`}
               >
                 <div className="flex items-center justify-between font-bold text-xs mb-1">
                   <span className="flex items-center gap-1.5">
-                    <ArrowRight className="w-4 h-4 text-blue-400" />
+                    <ArrowRight className="w-4 h-4 text-cobalt" />
                     <span>Left to Right</span>
                   </span>
-                  {underlap === 'left' && <Check className="w-4 h-4 text-blue-400" />}
+                  {underlap === 'left' && <Check className="w-4 h-4 text-cobalt" />}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-xs text-muted">
                   Standard laying order
                 </div>
               </button>
@@ -576,20 +576,20 @@ export const DefinePlaneModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setUnderlap('right')}
-                className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                   underlap === 'right'
-                    ? 'bg-blue-600/20 border-blue-500 text-white shadow-xs'
-                    : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:bg-slate-800'
+                    ? 'bg-cobalt border-cobalt/30 text-white '
+                    : 'bg-ink border-line text-muted hover:bg-ink'
                 }`}
               >
                 <div className="flex items-center justify-between font-bold text-xs mb-1">
                   <span className="flex items-center gap-1.5">
-                    <ArrowLeft className="w-4 h-4 text-purple-400" />
+                    <ArrowLeft className="w-4 h-4 text-cobalt" />
                     <span>Right to Left</span>
                   </span>
-                  {underlap === 'right' && <Check className="w-4 h-4 text-purple-400" />}
+                  {underlap === 'right' && <Check className="w-4 h-4 text-cobalt" />}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-xs text-muted">
                   Reverses lap for prevailing wind
                 </div>
               </button>
@@ -598,7 +598,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
 
           {/* ROOF AREA NAME */}
           <div className="space-y-1">
-            <label className="text-[11px] text-slate-400 font-bold block uppercase tracking-wider">
+            <label className="text-xs text-muted font-bold block uppercase tracking-wider">
               Roof Area Name
             </label>
             <input
@@ -606,13 +606,13 @@ export const DefinePlaneModal: React.FC<Props> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Upper North, Lower Terrace"
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-blue-500 text-xs"
+              className="w-full bg-ink border border-line rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-cobalt/30 text-xs"
             />
           </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-950/80 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="p-4 bg-ink/80 border-t border-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {onAssignFlashing && (
               <button
@@ -621,7 +621,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
                   onClose();
                   onAssignFlashing(edge);
                 }}
-                className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-success-tint hover:bg-success-tint border border-success/30 text-success font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <PenTool className="w-3.5 h-3.5" />
                 <span>Flashing</span>
@@ -631,7 +631,7 @@ export const DefinePlaneModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleClassifyOnly}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-bold text-xs transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-ink hover:bg-ink border border-line text-cobalt font-bold text-xs transition-colors cursor-pointer"
               >
                 {applyScope === 'single' ? 'Save Edge Type Only' : `Classify (${resolveScopeTargetIds().length})`}
               </button>
@@ -642,14 +642,14 @@ export const DefinePlaneModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-ink hover:bg-ink text-muted font-bold text-xs transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 font-extrabold text-white text-xs shadow-md transition-all cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-cobalt hover:bg-cobalt-hover font-extrabold text-white text-xs  transition-all cursor-pointer"
             >
               {applyScope === 'single' ? 'Apply Plane' : `Apply to ${resolveScopeTargetIds().length}`}
             </button>

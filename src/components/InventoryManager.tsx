@@ -174,7 +174,7 @@ export const InventoryManager: React.FC<Props> = ({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h2 className="text-lg font-bold leading-6 text-ink">Coil &amp; Stock</h2>
-            <p className="mt-0.5 text-xs leading-4 text-muted lg:text-[11px]">
+            <p className="mt-0.5 text-xs leading-4 text-muted lg:text-xs">
               See what coil and stock you hold, what is allocated, and what is free to quote.
             </p>
           </div>
@@ -192,39 +192,39 @@ export const InventoryManager: React.FC<Props> = ({
 
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <div className="rounded-md border border-line bg-raised px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+            <div className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted">
               Total raw coil stock
             </div>
             <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-ink">
               {formatMetres(totalCoilLinearMetres)}
             </div>
-            <div className="text-[11px] leading-4 text-muted">
+            <div className="text-xs leading-4 text-muted">
               COLORSTEEL, VMZinc, Copper
             </div>
           </div>
 
           <div className="rounded-md border border-line bg-raised px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+            <div className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted">
               Allocated to active jobs
             </div>
             <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-cobalt">
               {formatMetres(totalAllocatedMetres)}
             </div>
-            <div className="text-[11px] leading-4 text-muted">Committed to roll-forming</div>
+            <div className="text-xs leading-4 text-muted">Committed to roll-forming</div>
           </div>
 
           <div className="rounded-md border border-line bg-raised px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+            <div className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted">
               Net available for quoting
             </div>
             <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums leading-6 text-success">
               {formatMetres(totalAvailableMetres)}
             </div>
-            <div className="text-[11px] leading-4 text-muted">Unreserved linear stock</div>
+            <div className="text-xs leading-4 text-muted">Unreserved linear stock</div>
           </div>
 
           <div className="rounded-md border border-line bg-raised px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted">
+            <div className="text-xs font-semibold uppercase leading-4 tracking-wide text-muted">
               Low stock warnings
             </div>
             <div
@@ -237,7 +237,7 @@ export const InventoryManager: React.FC<Props> = ({
                 <AlertTriangle className="h-4 w-4 text-warning" aria-hidden="true" />
               )}
             </div>
-            <div className="text-[11px] leading-4 text-muted">
+            <div className="text-xs leading-4 text-muted">
               Below minimum buffer threshold
             </div>
           </div>
@@ -363,19 +363,19 @@ export const InventoryManager: React.FC<Props> = ({
                       </div>
                       <div className="grid grid-cols-3 gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-xs">
                         <div>
-                          <div className="text-[11px] text-muted">Total</div>
+                          <div className="text-xs text-muted">Total</div>
                           <div className="font-mono font-semibold tabular-nums text-ink">
                             {formatMetres(coil.totalLinearMetres)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[11px] text-muted">Allocated</div>
+                          <div className="text-xs text-muted">Allocated</div>
                           <div className="font-mono font-semibold tabular-nums text-cobalt">
                             {formatMetres(coil.allocatedLinearMetres)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[11px] text-muted">Available</div>
+                          <div className="text-xs text-muted">Available</div>
                           <div
                             className={`font-mono font-semibold tabular-nums ${
                               isLow ? 'text-warning' : 'text-success'
@@ -452,7 +452,7 @@ export const InventoryManager: React.FC<Props> = ({
                                 <div className="font-mono font-semibold text-ink">
                                   {coil.coilNumber}
                                 </div>
-                                <div className="text-[11px] text-muted">{coil.material}</div>
+                                <div className="text-xs text-muted">{coil.material}</div>
                               </Td>
                               <Td>
                                 <div className="flex items-center gap-2">
@@ -466,7 +466,7 @@ export const InventoryManager: React.FC<Props> = ({
                               </Td>
                               <Td className="font-mono text-ink-2">
                                 <div>{coil.thicknessMm} mm gauge</div>
-                                <div className="text-[11px] text-muted">
+                                <div className="text-xs text-muted">
                                   {coil.slitWidthMm} mm slit width
                                 </div>
                               </Td>
@@ -485,12 +485,12 @@ export const InventoryManager: React.FC<Props> = ({
                                   {formatMetres(available)}
                                 </span>
                                 {isLow ? (
-                                  <span className="block text-[11px] font-semibold text-warning">
+                                  <span className="block text-xs font-semibold text-warning">
                                     Low stock
                                   </span>
                                 ) : null}
                               </Td>
-                              <Td className="text-[11px] text-ink-2">{coil.locationBay}</Td>
+                              <Td className="text-xs text-ink-2">{coil.locationBay}</Td>
                               <Td align="right">
                                 <div
                                   className="flex items-center justify-end gap-1.5"
@@ -528,7 +528,7 @@ export const InventoryManager: React.FC<Props> = ({
                 <aside className="p-3" aria-label="Selected coil">
                   <div className="space-y-3">
                       <div>
-                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                           Selected coil
                         </div>
                         <div className="mt-0.5 font-mono text-sm font-semibold text-ink">
@@ -638,7 +638,7 @@ export const InventoryManager: React.FC<Props> = ({
                     <p className="text-xs leading-4 text-ink-2">{acc.specification}</p>
                     <div className="grid grid-cols-3 gap-2 rounded-md border border-line bg-raised px-2.5 py-2 text-xs">
                       <div>
-                        <div className="text-[11px] text-muted">On hand</div>
+                        <div className="text-xs text-muted">On hand</div>
                         <div
                           className={`font-mono font-semibold tabular-nums ${
                             isLow ? 'text-warning' : 'text-ink'
@@ -648,13 +648,13 @@ export const InventoryManager: React.FC<Props> = ({
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-muted">Min</div>
+                        <div className="text-xs text-muted">Min</div>
                         <div className="font-mono tabular-nums text-ink-2">
                           {acc.minStockLevel} {acc.unit}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-muted">Unit cost</div>
+                        <div className="text-xs text-muted">Unit cost</div>
                         <div className="font-mono tabular-nums text-ink">
                           {formatNZD(acc.unitCostNZD)}
                         </div>
@@ -693,7 +693,7 @@ export const InventoryManager: React.FC<Props> = ({
                         <tr key={acc.id} className="hover:bg-raised/70">
                           <Td>
                             <div className="font-semibold text-ink">{acc.name}</div>
-                            <div className="text-[11px] text-muted">{acc.category}</div>
+                            <div className="text-xs text-muted">{acc.category}</div>
                           </Td>
                           <Td className="max-w-xs text-ink-2">{acc.specification}</Td>
                           <Td align="right">
@@ -705,7 +705,7 @@ export const InventoryManager: React.FC<Props> = ({
                               {acc.quantityOnHand} {acc.unit}
                             </span>
                             {isLow ? (
-                              <span className="block text-[11px] font-semibold text-warning">
+                              <span className="block text-xs font-semibold text-warning">
                                 Low stock
                               </span>
                             ) : null}

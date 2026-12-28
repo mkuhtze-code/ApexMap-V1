@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Tabs } from '../ui/primitives';
 import {
   Activity,
   ArrowDown,
@@ -159,7 +160,7 @@ const GoldSiteSvgPreview: React.FC<{
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-900 select-none"
+      className="relative w-full overflow-hidden rounded-lg border border-line bg-ink select-none"
       style={{ height }}
       data-center-tile={`${centerTile.x},${centerTile.y}`}
     >
@@ -317,12 +318,12 @@ const GoldSiteSvgPreview: React.FC<{
 
       {/* Top-Right Zoom & Alignment QA Controls */}
       <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
-        <div className="flex rounded overflow-hidden border border-slate-700 bg-slate-950/90 text-[10px] font-mono">
+        <div className="flex rounded overflow-hidden border border-line bg-ink/90 text-xs font-mono">
           <button
             type="button"
             onClick={() => setZoom(19)}
             className={`px-2 py-0.5 cursor-pointer ${
-              zoom === 19 ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:text-white'
+              zoom === 19 ? 'bg-cobalt text-white font-semibold' : 'text-muted hover:text-white'
             }`}
           >
             Z19
@@ -331,7 +332,7 @@ const GoldSiteSvgPreview: React.FC<{
             type="button"
             onClick={() => setZoom(20)}
             className={`px-2 py-0.5 cursor-pointer ${
-              zoom === 20 ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:text-white'
+              zoom === 20 ? 'bg-cobalt text-white font-semibold' : 'text-muted hover:text-white'
             }`}
           >
             Z20
@@ -340,10 +341,10 @@ const GoldSiteSvgPreview: React.FC<{
         <button
           type="button"
           onClick={() => setShowDebug((v) => !v)}
-          className={`px-2 py-0.5 rounded border text-[10px] font-mono cursor-pointer ${
+          className={`px-2 py-0.5 rounded border text-xs font-mono cursor-pointer ${
             showDebug
-              ? 'bg-violet-600/90 border-violet-400 text-white font-semibold'
-              : 'bg-slate-950/90 border-slate-700 text-slate-300 hover:text-white'
+              ? 'bg-cobalt border-cobalt/30 text-white font-semibold'
+              : 'bg-ink/90 border-line text-muted hover:text-white'
           }`}
         >
           Debug
@@ -352,7 +353,7 @@ const GoldSiteSvgPreview: React.FC<{
 
       {/* Alignment QA Debug Telemetry Readout */}
       {showDebug && (
-        <div className="absolute top-2 left-2 rounded bg-slate-950/92 border border-slate-700 px-2.5 py-1.5 text-[10px] font-mono tabular-nums text-slate-200 space-y-0.5 pointer-events-none z-10">
+        <div className="absolute top-2 left-2 rounded bg-ink/92 border border-line px-2.5 py-1.5 text-xs font-mono tabular-nums text-muted space-y-0.5 pointer-events-none z-10">
           <div>
             Pin: {pinPoint.lat.toFixed(6)}, {pinPoint.lng.toFixed(6)}
           </div>
@@ -373,13 +374,13 @@ const GoldSiteSvgPreview: React.FC<{
               ? ` · LINZ: ${selectedPrimary.linzProvidedAreaM2.toFixed(1)} m²`
               : ''}
           </div>
-          <div className="text-slate-400">
+          <div className="text-muted">
             Z{zoom} · {viewport.width}×{viewport.height}px · {viewport.mPerPx.toFixed(3)} m/px
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-2 left-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-mono text-slate-300 pointer-events-none">
+      <div className="absolute bottom-2 left-2 rounded bg-ink/80 px-2 py-0.5 text-xs font-mono text-muted pointer-events-none">
         Click a footprint polygon to set ground-truth Primary · Amber dot = pin
       </div>
     </div>
@@ -528,12 +529,12 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
   if (!isAllowed) {
     return (
-      <div className="max-w-xl mx-auto mt-12 bg-white border border-slate-200 rounded-xl p-6 text-center space-y-3">
-        <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto">
-          <ShieldAlert className="w-5 h-5 text-rose-600" />
+      <div className="max-w-xl mx-auto mt-12 bg-white border border-line rounded-xl p-6 text-center space-y-3">
+        <div className="w-10 h-10 rounded-full bg-danger-tint border border-danger/30 flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-5 h-5 text-danger" />
         </div>
-        <h1 className="text-lg font-bold text-slate-900">Admin Access Required</h1>
-        <p className="text-xs text-slate-600 leading-relaxed">
+        <h1 className="text-lg font-bold text-ink">Admin Access Required</h1>
+        <p className="text-xs text-ink-2 leading-relaxed">
           Your active role ({ROLE_LABELS[activeRole]}) does not have permission to access Aerial
           Learning region priors, ingest jobs, or gold labeling tools.
         </p>
@@ -541,7 +542,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           <button
             type="button"
             onClick={onReturnToJobs}
-            className="mt-2 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+            className="mt-2 px-4 py-2 rounded-lg bg-ink hover:bg-ink text-white text-xs font-semibold cursor-pointer"
           >
             Return to Jobs
           </button>
@@ -1249,17 +1250,20 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
   ];
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-5">
+    <div
+      className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_summary]:min-h-11"
+      data-testid="admin-learning-page"
+    >
       {/* Page Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-line rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-xs text-muted">
             <span>Admin Back-Office</span>
             <span>·</span>
             <span>LINZ Layer 101290 Intelligence</span>
           </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Aerial Learning</h1>
-          <p className="text-xs text-slate-600 max-w-2xl">
+          <h1 className="text-xl font-bold text-ink tracking-tight">Aerial Learning</h1>
+          <p className="text-xs text-ink-2 max-w-2xl">
             Manage geographic training regions, run LINZ bootcamp ingests, review statistical area
             priors, maintain reusable roof typology templates, and audit live intake metrics.
           </p>
@@ -1269,7 +1273,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             <button
               type="button"
               onClick={onOpenAdminUsers}
-              className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 rounded-lg border border-line bg-white hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer whitespace-nowrap"
             >
               Team
             </button>
@@ -1277,7 +1281,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           <button
             type="button"
             onClick={() => void refreshEvents()}
-            className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3 py-2 rounded-lg border border-line bg-white hover:bg-raised text-xs font-medium text-ink-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingEvents ? 'animate-spin' : ''}`} />
             <span>Refresh metrics</span>
@@ -1286,155 +1290,77 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="border-b border-slate-200 bg-white rounded-t-xl px-3 flex items-center gap-1 overflow-x-auto">
-        {subTabs.map((tab) => {
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                isActive
-                  ? 'border-sky-600 text-sky-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
-              }`}
-            >
+      <Tabs
+        label="Aerial learning sections"
+        value={activeSubTab}
+        onChange={(id) => setActiveSubTab(id as LearningTab)}
+        items={subTabs.map((tab) => ({
+          id: tab.id,
+          label: (
+            <span className="inline-flex items-center gap-1.5">
               <span>{tab.label}</span>
               {tab.count !== undefined && (
-                <span className="font-mono tabular-nums text-[11px] text-slate-400">
-                  {tab.count}
-                </span>
+                <span className="font-mono text-xs tabular-nums text-muted">{tab.count}</span>
               )}
-            </button>
-          );
-        })}
-      </div>
+            </span>
+          )
+        }))}
+      />
 
-      {notice && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-xs flex items-center justify-between gap-3 ${
-            notice.kind === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
-          }`}
-        >
-          <span>{notice.text}</span>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Active Background Ingest Banner */}
-      {activeIngestJob && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="font-semibold text-slate-900 flex items-center gap-2">
-              <Database className="w-4 h-4 text-sky-600" />
-              <span>
-                LINZ Bootcamp Ingest ·{' '}
-                {workspace.regions.find((r) => r.id === activeIngestJob.regionId)?.name ||
-                  activeIngestJob.regionId}
-              </span>
-              <span className="font-mono tabular-nums text-slate-500">
-                ({activeIngestJob.status})
-              </span>
-            </div>
-            <div className="flex items-center gap-3 font-mono tabular-nums text-slate-600">
-              <span>
-                Cells {activeIngestJob.cellsCompleted}/{activeIngestJob.totalCells}
-              </span>
-              <span>{activeIngestJob.outlinesFetched} outlines</span>
-              {(activeIngestJob.status === 'queued' || activeIngestJob.status === 'running') && (
-                <button
-                  type="button"
-                  onClick={() => void handleCancelIngest()}
-                  className="px-2 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-sans font-medium cursor-pointer flex items-center gap-1"
-                >
-                  <Square className="w-3 h-3" />
-                  <span>Cancel</span>
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className={`h-full transition-all duration-300 ${
-                activeIngestJob.status === 'failed'
-                  ? 'bg-rose-500'
-                  : activeIngestJob.status === 'completed'
-                  ? 'bg-emerald-600'
-                  : 'bg-sky-600'
-              }`}
-              style={{ width: `${Math.max(4, activeIngestJob.progressPct)}%` }}
-            />
-          </div>
-          {activeIngestJob.error && (
-            <p className="text-xs text-rose-700">{activeIngestJob.error}</p>
-          )}
-        </div>
-      )}
-
-      {/* 1. OVERVIEW TAB */}
       {activeSubTab === 'overview' && (
         <div className="space-y-5">
           {/* Global KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Aerial Sessions (30d)
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-ink mt-1">
                 {globalMetrics.sessionVolume30d}
               </div>
-              <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+              <div className="text-xs text-muted font-mono tabular-nums mt-1">
                 {globalMetrics.totalSessions} total logged
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Primary Hit Rate (Rank #1)
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-sky-700 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-cobalt mt-1">
                 {globalMetrics.primaryHitRatePct !== null
                   ? `${globalMetrics.primaryHitRatePct}%`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+              <div className="text-xs text-muted font-mono tabular-nums mt-1">
                 {globalMetrics.primaryEvaluatedCount} ranked sessions
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Zero-Override Rate
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-success mt-1">
                 {globalMetrics.zeroOverrideRatePct !== null
                   ? `${globalMetrics.zeroOverrideRatePct}%`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-xs text-muted mt-1">
                 No trace, split, or switch
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Import Completion
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-ink mt-1">
                 {globalMetrics.importCompletionRatePct !== null
                   ? `${globalMetrics.importCompletionRatePct}%`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+              <div className="text-xs text-muted font-mono tabular-nums mt-1">
                 {globalMetrics.importedSessionsCount} of {globalMetrics.locatedSessionsCount}{' '}
                 located
               </div>
@@ -1443,57 +1369,57 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
           {/* Confidence Auto-Seed KPI Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Auto-Seed Rate (High Conf.)
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-success mt-1">
                 {globalMetrics.autoSeedRatePct !== null
                   ? `${globalMetrics.autoSeedRatePct}%`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-1">
+              <div className="text-xs text-muted font-mono tabular-nums mt-1">
                 {globalMetrics.autoSeededCount} auto-seeded sessions
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Auto-Seed Override Rate
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-amber-700 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-warning mt-1">
                 {globalMetrics.autoSeedOverriddenRatePct !== null
                   ? `${globalMetrics.autoSeedOverriddenRatePct}%`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-xs text-muted mt-1">
                 Auto-seeded then still overridden
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-4">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Median Locate → Import
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-sky-700 mt-1">
+              <div className="text-2xl font-bold font-mono tabular-nums text-cobalt mt-1">
                 {globalMetrics.medianLocateToImportSec !== null
                   ? `${globalMetrics.medianLocateToImportSec}s`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-xs text-muted mt-1">
                 Time from pin locate to ExactRoofing import
               </div>
             </div>
           </div>
 
           {/* Hypothesis Quality Audit */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-line rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-ink">
                   Hypothesis Quality Audit
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted">
                   Calibrated class mix, auto-typology selection, confidence distribution, and
                   High-confidence typology override rate
                 </p>
@@ -1502,7 +1428,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 <button
                   type="button"
                   onClick={handleReclassifyAllCaches}
-                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-sunken hover:bg-sunken border border-line text-ink text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Re-classify Caches & Profiles</span>
@@ -1513,53 +1439,53 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             <div className="p-5 space-y-4">
               {/* Top calibration KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-raised px-4 py-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     High + Typology Changed
                   </div>
                   <div
                     className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${
                       hypothesisAudit.highTypologyChangedRatePct !== null &&
                       hypothesisAudit.highTypologyChangedRatePct > 15
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
+                        ? 'text-warning'
+                        : 'text-success'
                     }`}
                   >
                     {hypothesisAudit.highTypologyChangedRatePct !== null
                       ? `${hypothesisAudit.highTypologyChangedRatePct}%`
                       : '—'}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     {hypothesisAudit.highTypologyChangedCount} of{' '}
                     {hypothesisAudit.highConfidenceSessionsCount} High sessions
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-raised px-4 py-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Primary Override Rate
                   </div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-xl font-bold font-mono tabular-nums text-ink mt-0.5">
                     {hypothesisAudit.primaryOverrideRatePct !== null
                       ? `${hypothesisAudit.primaryOverrideRatePct}%`
                       : '—'}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     {hypothesisAudit.primaryOverriddenCount} of{' '}
                     {hypothesisAudit.primaryEvaluatedCount} primary picks changed
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-raised px-4 py-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Cached Main-Roof Share
                   </div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-sky-700 mt-0.5">
+                  <div className="text-xl font-bold font-mono tabular-nums text-cobalt mt-0.5">
                     {hypothesisAudit.cachePrimarySizedPct !== null
                       ? `${hypothesisAudit.cachePrimarySizedPct}%`
                       : '—'}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     {hypothesisAudit.cacheMainOutlines} main (55–560 m²) of{' '}
                     {hypothesisAudit.cacheTotalOutlines} cached
                   </div>
@@ -1568,55 +1494,55 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
               {/* Visual Verification KPIs (Scale + Roof Type) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-white px-4 py-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Visual High Veto Rate
                   </div>
                   <div
                     className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
                       hypothesisAudit.visualVetoedHighRatePct !== null &&
                       hypothesisAudit.visualVetoedHighRatePct > 20
-                        ? 'text-amber-700'
-                        : 'text-slate-900'
+                        ? 'text-warning'
+                        : 'text-ink'
                     }`}
                   >
                     {hypothesisAudit.visualVetoedHighRatePct !== null
                       ? `${hypothesisAudit.visualVetoedHighRatePct}%`
                       : '—'}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     {hypothesisAudit.visualVetoedHighCount} vetoed of{' '}
                     {hypothesisAudit.visualEvaluatedCount} photo-checked
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-white px-4 py-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Visual Typology Switch Rate
                   </div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-indigo-700 mt-0.5">
+                  <div className="text-lg font-bold font-mono tabular-nums text-cobalt mt-0.5">
                     {hypothesisAudit.visualTypologySwitchedRatePct !== null
                       ? `${hypothesisAudit.visualTypologySwitchedRatePct}%`
                       : '—'}
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     {hypothesisAudit.visualTypologySwitchedCount} auto-switched of{' '}
                     {hypothesisAudit.visualEvaluatedCount} checked
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-lg border border-line bg-white px-4 py-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Visual Checks · Skipped
                   </div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-lg font-bold font-mono tabular-nums text-ink mt-0.5">
                     {hypothesisAudit.visualEvaluatedCount}
-                    <span className="text-xs font-normal text-slate-400">
+                    <span className="text-xs font-normal text-muted">
                       {' '}
                       · {hypothesisAudit.visualSkippedCount} skipped
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                  <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                     Scale + type gate before auto-seed
                   </div>
                 </div>
@@ -1625,12 +1551,12 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               {/* Distribution Breakdowns */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* 1. Footprint Class Mix */}
-                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div className="rounded-lg border border-line p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                       Footprint Class Mix
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-xs font-mono text-muted">
                       {hypothesisAudit.liveSessionCount > 0 ? 'Live · Cache' : 'Cache'}
                     </span>
                   </div>
@@ -1641,9 +1567,9 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       );
                       return (
                         <div key={bucket.key} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-slate-700">{bucket.label}</span>
-                            <span className="font-mono tabular-nums text-slate-600">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-ink-2">{bucket.label}</span>
+                            <span className="font-mono tabular-nums text-ink-2">
                               {hypothesisAudit.liveSessionCount > 0 && liveBucket
                                 ? `${liveBucket.pct}%`
                                 : `${bucket.pct}%`}
@@ -1653,9 +1579,9 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                                 : ''}
                             </span>
                           </div>
-                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="h-1.5 rounded-full bg-sunken overflow-hidden">
                             <div
-                              className="h-full bg-sky-500"
+                              className="h-full bg-cobalt-tint"
                               style={{
                                 width: `${Math.min(
                                   100,
@@ -1673,12 +1599,12 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 </div>
 
                 {/* 2. Auto Typology Mix */}
-                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div className="rounded-lg border border-line p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                       Auto Typology Mix
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-xs font-mono text-muted">
                       {hypothesisAudit.liveSessionCount} sess
                     </span>
                   </div>
@@ -1688,15 +1614,15 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       .slice(0, 6)
                       .map((bucket) => (
                         <div key={bucket.key} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-slate-700">{bucket.label}</span>
-                            <span className="font-mono tabular-nums text-slate-600">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-ink-2">{bucket.label}</span>
+                            <span className="font-mono tabular-nums text-ink-2">
                               {bucket.pct}% ({bucket.count})
                             </span>
                           </div>
-                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="h-1.5 rounded-full bg-sunken overflow-hidden">
                             <div
-                              className="h-full bg-emerald-500"
+                              className="h-full bg-success-tint"
                               style={{ width: `${Math.min(100, bucket.pct)}%` }}
                             />
                           </div>
@@ -1706,30 +1632,30 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 </div>
 
                 {/* 3. Confidence Tier Mix */}
-                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div className="rounded-lg border border-line p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                       Confidence Tier Mix
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">Calibrated</span>
+                    <span className="text-xs font-mono text-muted">Calibrated</span>
                   </div>
                   <div className="space-y-1.5">
                     {hypothesisAudit.confidenceTierMix.map((bucket) => (
                       <div key={bucket.key} className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-slate-700">{bucket.label}</span>
-                          <span className="font-mono tabular-nums text-slate-600">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-ink-2">{bucket.label}</span>
+                          <span className="font-mono tabular-nums text-ink-2">
                             {bucket.pct}% ({bucket.count})
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-sunken overflow-hidden">
                           <div
                             className={`h-full ${
                               bucket.key === 'high'
-                                ? 'bg-emerald-500'
+                                ? 'bg-success-tint'
                                 : bucket.key === 'medium'
-                                ? 'bg-amber-500'
-                                : 'bg-rose-500'
+                                ? 'bg-warning-tint'
+                                : 'bg-danger-tint'
                             }`}
                             style={{ width: `${Math.min(100, bucket.pct)}%` }}
                           />
@@ -1740,26 +1666,26 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 </div>
 
                 {/* 4. Primary Role Mix */}
-                <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div className="rounded-lg border border-line p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                       Primary Role Mix
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">#1 Ranked</span>
+                    <span className="text-xs font-mono text-muted">#1 Ranked</span>
                   </div>
                   <div className="space-y-1.5">
                     {hypothesisAudit.primaryRoleMix.map((bucket) => (
                       <div key={bucket.key} className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-slate-700">{bucket.label}</span>
-                          <span className="font-mono tabular-nums text-slate-600">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-ink-2">{bucket.label}</span>
+                          <span className="font-mono tabular-nums text-ink-2">
                             {bucket.pct}% ({bucket.count})
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-sunken overflow-hidden">
                           <div
                             className={`h-full ${
-                              bucket.key === 'main' ? 'bg-indigo-500' : 'bg-amber-500'
+                              bucket.key === 'main' ? 'bg-cobalt-tint' : 'bg-warning-tint'
                             }`}
                             style={{ width: `${Math.min(100, bucket.pct)}%` }}
                           />
@@ -1773,18 +1699,18 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           </div>
 
           {/* Training Regions Summary Table */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="bg-white border border-line rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Training Regions</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-sm font-semibold text-ink">Training Regions</h2>
+                <p className="text-xs text-muted">
                   Active geographic priors and per-region ranker hit performance
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveSubTab('regions')}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-ink hover:bg-ink text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Manage Regions</span>
@@ -1792,8 +1718,8 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             </div>
 
             {workspace.regions.length === 0 ? (
-              <div className="p-8 text-center space-y-2 text-xs text-slate-500">
-                <p className="font-semibold text-slate-800">No training regions defined yet</p>
+              <div className="p-8 text-center space-y-2 text-xs text-muted">
+                <p className="font-semibold text-ink">No training regions defined yet</p>
                 <p>
                   Define any NZ suburb, postal code, or custom bounding box on the Regions tab to
                   ingest LINZ Layer 101290 outlines and compute local priors.
@@ -1802,7 +1728,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                  <thead className="bg-raised border-b border-line text-muted uppercase tracking-wider text-xs">
                     <tr>
                       <th className="px-4 py-2.5 font-semibold">Region</th>
                       <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -1813,11 +1739,11 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       <th className="px-4 py-2.5 font-semibold text-right">Runtime Priors</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-line">
                     {workspace.regions.map((region) => {
                       const rm = regionMetricsMap.get(region.id);
                       return (
-                        <tr key={region.id} className="hover:bg-slate-50/70">
+                        <tr key={region.id} className="hover:bg-raised">
                           <td className="px-4 py-3">
                             <button
                               type="button"
@@ -1825,31 +1751,31 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                                 setSelectedProfileRegionId(region.id);
                                 setActiveSubTab('profiles');
                               }}
-                              className="font-semibold text-slate-900 hover:text-sky-700 cursor-pointer text-left"
+                              className="font-semibold text-ink hover:text-cobalt-hover cursor-pointer text-left"
                             >
                               {region.name}
                             </button>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-xs text-muted">
                               {region.type.replace('_', ' ')}
                               {region.postalCodes.length > 0 &&
                                 ` · ${region.postalCodes.join(', ')}`}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-700 capitalize">
+                          <td className="px-4 py-3 text-ink-2 capitalize">
                             {region.status} · v{region.profileVersion}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800">
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-ink">
                             {region.outlineCount}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800">
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-ink">
                             {rm?.sessionVolume30d ?? 0}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800">
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-ink">
                             {rm?.primaryHitRatePct !== null && rm?.primaryHitRatePct !== undefined
                               ? `${rm.primaryHitRatePct}%`
                               : '—'}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-800">
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-ink">
                             {rm?.zeroOverrideRatePct !== null &&
                             rm?.zeroOverrideRatePct !== undefined
                               ? `${rm.zeroOverrideRatePct}%`
@@ -1861,8 +1787,8 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                               onClick={() => handleToggleRegionPriors(region)}
                               className={`text-xs font-semibold cursor-pointer ${
                                 region.priorsActive
-                                  ? 'text-emerald-700 hover:text-emerald-900'
-                                  : 'text-slate-500 hover:text-slate-900'
+                                  ? 'text-success hover:text-success'
+                                  : 'text-muted hover:text-ink'
                               }`}
                             >
                               {region.priorsActive ? 'Active · Pause' : 'Paused · Activate'}
@@ -1878,24 +1804,24 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           </div>
 
           {/* Recent Aerial Sessions */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Recent Aerial Activity</h2>
+          <div className="bg-white border border-line rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-ink">Recent Aerial Activity</h2>
               <button
                 type="button"
                 onClick={() => setActiveSubTab('sessions')}
-                className="text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer"
+                className="text-xs font-semibold text-cobalt hover:text-cobalt-hover cursor-pointer"
               >
                 View all sessions
               </button>
             </div>
             {events.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500 text-center">
+              <div className="p-6 text-xs text-muted text-center">
                 No aerial intake events recorded yet. Open Aerial Measure on a job to log live
                 sessions.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line">
                 {events.slice(0, 8).map((ev) => {
                   const proj = projectNameMap.get(ev.project_id);
                   return (
@@ -1904,15 +1830,15 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <span className="font-semibold text-slate-900">{ev.title}</span>
-                        <span className="text-slate-500 ml-2">
+                        <span className="font-semibold text-ink">{ev.title}</span>
+                        <span className="text-muted ml-2">
                           {proj ? `${proj.projectNumber} · ${proj.siteAddress}` : ev.project_id}
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-[11px] text-slate-500 font-mono tabular-nums shrink-0">
+                      <div className="flex items-center gap-3 text-xs text-muted font-mono tabular-nums shrink-0">
                         <span>{ev.type}</span>
                         {Boolean(ev.details?.region_name) && (
-                          <span className="font-sans text-sky-700">
+                          <span className="font-sans text-cobalt">
                             {String(ev.details.region_name)}
                           </span>
                         )}
@@ -1933,17 +1859,17 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           {/* Form */}
           <form
             onSubmit={handleSaveRegion}
-            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3.5 h-fit"
+            className="lg:col-span-5 bg-white border border-line rounded-xl p-5 space-y-3.5 h-fit"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-ink">
                 {editingRegionId ? 'Edit Training Region' : 'New Training Region'}
               </h2>
               {editingRegionId && (
                 <button
                   type="button"
                   onClick={resetRegionForm}
-                  className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                  className="text-xs text-muted hover:text-ink cursor-pointer"
                 >
                   Cancel edit
                 </button>
@@ -1952,21 +1878,21 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Region Name</label>
+                <label className="block text-xs font-medium text-ink-2">Region Name</label>
                 <input
                   type="text"
                   value={regionName}
                   onChange={(e) => setRegionName(e.target.value)}
                   placeholder="e.g. Glenfield, North Shore"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900"
+                  className="w-full px-3 py-1.5 rounded-lg border border-line text-xs text-ink"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Type</label>
+                <label className="block text-xs font-medium text-ink-2">Type</label>
                 <select
                   value={regionType}
                   onChange={(e) => setRegionType(e.target.value as TrainingRegionType)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white"
+                  className="w-full px-3 py-1.5 rounded-lg border border-line text-xs text-ink bg-white"
                 >
                   <option value="suburb">Suburb</option>
                   <option value="postal_code">Postal Code</option>
@@ -1977,7 +1903,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-ink-2">
                   Postal Codes (CSV)
                 </label>
                 <input
@@ -1985,11 +1911,11 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   value={regionPostalCodes}
                   onChange={(e) => setRegionPostalCodes(e.target.value)}
                   placeholder="e.g. 0629, 0627"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono text-slate-900"
+                  className="w-full px-3 py-1.5 rounded-lg border border-line text-xs font-mono text-ink"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-ink-2">
                   Address Aliases (CSV)
                 </label>
                 <input
@@ -1997,7 +1923,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   value={regionAliases}
                   onChange={(e) => setRegionAliases(e.target.value)}
                   placeholder="e.g. Wairau, Bayview"
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900"
+                  className="w-full px-3 py-1.5 rounded-lg border border-line text-xs text-ink"
                 />
               </div>
             </div>
@@ -2005,14 +1931,14 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             {/* Bounding Box + Free NZ Lookup */}
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-slate-700">
+                <label className="text-xs font-medium text-ink-2">
                   NZ Bounding Box (WGS84)
                 </label>
                 <button
                   type="button"
                   disabled={boundsLookupBusy}
                   onClick={() => void handleAutoFillBounds()}
-                  className="text-xs font-semibold text-sky-700 hover:text-sky-900 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="text-xs font-semibold text-cobalt hover:text-cobalt-hover flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   <span>{boundsLookupBusy ? 'Looking up...' : 'Auto-fill NZ Bounds'}</span>
@@ -2024,58 +1950,58 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   value={bboxMinLat}
                   onChange={(e) => setBboxMinLat(e.target.value)}
                   placeholder="Min Lat (South)"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                  className="px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                 />
                 <input
                   type="text"
                   value={bboxMaxLat}
                   onChange={(e) => setBboxMaxLat(e.target.value)}
                   placeholder="Max Lat (North)"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                  className="px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                 />
                 <input
                   type="text"
                   value={bboxMinLng}
                   onChange={(e) => setBboxMinLng(e.target.value)}
                   placeholder="Min Lng (West)"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                  className="px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                 />
                 <input
                   type="text"
                   value={bboxMaxLng}
                   onChange={(e) => setBboxMaxLng(e.target.value)}
                   placeholder="Max Lng (East)"
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                  className="px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Status</label>
+                <label className="block text-xs font-medium text-ink-2">Status</label>
                 <select
                   value={regionStatus}
                   onChange={(e) => setRegionStatus(e.target.value as TrainingRegionStatus)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white"
+                  className="w-full px-3 py-1.5 rounded-lg border border-line text-xs text-ink bg-white"
                 >
                   <option value="draft">Draft</option>
                   <option value="ready">Ready</option>
                   <option value="archived">Archived</option>
                 </select>
               </div>
-              <label className="flex items-center gap-2 pt-5 text-xs text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2 pt-5 text-xs text-ink-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={regionPriorsActive}
                   onChange={(e) => setRegionPriorsActive(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-600"
+                  className="rounded border-line-strong text-cobalt"
                 />
                 <span>Use priors in live intake</span>
               </label>
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-ink-2">
                 Curator Note (internal)
               </label>
               <textarea
@@ -2083,33 +2009,33 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 value={regionCuratorNote}
                 onChange={(e) => setRegionCuratorNote(e.target.value)}
                 placeholder="Notes on subdivision stock, steep infill sites, or shared driveways..."
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900"
+                className="w-full px-3 py-1.5 rounded-lg border border-line text-xs text-ink"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              className="w-full py-2 px-4 rounded-lg bg-ink hover:bg-ink text-white text-xs font-semibold cursor-pointer"
             >
               {editingRegionId ? 'Save Region Changes' : 'Create Training Region'}
             </button>
           </form>
 
           {/* Regions List + Actions */}
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200">
-              <h2 className="text-sm font-semibold text-slate-900">Configured Regions</h2>
-              <p className="text-xs text-slate-500">
+          <div className="lg:col-span-7 bg-white border border-line rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line">
+              <h2 className="text-sm font-semibold text-ink">Configured Regions</h2>
+              <p className="text-xs text-muted">
                 Run rate-limited LINZ Layer 101290 bootcamp ingest to populate area statistics
               </p>
             </div>
             {workspace.regions.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-8 text-center text-xs text-muted">
                 Create a training region on the left and click Run Bootcamp Ingest to cache LINZ
                 Layer 101290 outlines.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-line">
                 {workspace.regions.map((region) => {
                   const cacheCount = (workspace.outlineCacheByRegion[region.id] || []).length;
                   const isRunningHere =
@@ -2119,18 +2045,18 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                     <div key={region.id} className="p-4 space-y-2.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
                             <span>{region.name}</span>
-                            <span className="text-xs font-normal text-slate-500">
+                            <span className="text-xs font-normal text-muted">
                               · {region.type.replace('_', ' ')} · {region.status}
                             </span>
                             {region.priorsActive && (
-                              <span className="text-xs font-semibold text-emerald-700">
+                              <span className="text-xs font-semibold text-success">
                                 · Priors active
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                          <div className="text-xs text-muted font-mono tabular-nums mt-0.5">
                             Outlines: {cacheCount || region.outlineCount} · Profile v
                             {region.profileVersion}
                             {region.postalCodes.length > 0 &&
@@ -2139,7 +2065,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                               ` · Ingested ${new Date(region.lastIngestAt).toLocaleDateString('en-NZ')}`}
                           </div>
                           {region.bbox && (
-                            <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                            <div className="text-xs text-muted font-mono tabular-nums">
                               BBox [{region.bbox.minLat.toFixed(4)}, {region.bbox.minLng.toFixed(4)}]
                               {' → '}
                               [{region.bbox.maxLat.toFixed(4)}, {region.bbox.maxLng.toFixed(4)}]
@@ -2153,7 +2079,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                           type="button"
                           disabled={isRunningHere}
                           onClick={() => void handleRunBootcampIngest(region)}
-                          className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3 h-3" />
                           <span>{isRunningHere ? 'Ingesting...' : 'Run Bootcamp Ingest'}</span>
@@ -2161,7 +2087,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRecomputeProfile(region.id)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                         >
                           Recompute Profile
                         </button>
@@ -2171,21 +2097,21 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             setSelectedProfileRegionId(region.id);
                             setActiveSubTab('profiles');
                           }}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                         >
                           Inspect Profile
                         </button>
                         <button
                           type="button"
                           onClick={() => handleToggleRegionPriors(region)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                         >
                           {region.priorsActive ? 'Pause Priors' : 'Activate Priors'}
                         </button>
                         <button
                           type="button"
                           onClick={() => loadRegionIntoForm(region)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                         >
                           Edit
                         </button>
@@ -2202,13 +2128,13 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
       {/* 3. PROFILES TAB */}
       {activeSubTab === 'profiles' && (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-line rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <label className="text-xs font-semibold text-slate-700">Region Profile</label>
+              <label className="text-xs font-semibold text-ink-2">Region Profile</label>
               <select
                 value={selectedProfileRegionId}
                 onChange={(e) => setSelectedProfileRegionId(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 bg-white"
+                className="px-3 py-1.5 rounded-lg border border-line text-xs text-ink bg-white"
               >
                 {workspace.regions.length === 0 && <option value="">No regions available</option>}
                 {workspace.regions.map((r) => (
@@ -2222,7 +2148,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               <button
                 type="button"
                 onClick={() => handleRecomputeProfile(selectedProfileRegionId)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
               >
                 Recompute from Cache
               </button>
@@ -2230,7 +2156,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           </div>
 
           {!activeProfile ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+            <div className="bg-white border border-line rounded-xl p-8 text-center text-xs text-muted">
               No profile computed for this region yet. Run Bootcamp Ingest on the Regions tab to
               derive statistical priors from LINZ Layer 101290.
             </div>
@@ -2238,71 +2164,71 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Statistical Breakdown */}
               <div className="lg:col-span-7 space-y-4">
-                <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                <div className="bg-white border border-line rounded-xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <h2 className="text-sm font-semibold text-ink">
                       Derived LINZ Area Statistics (v{activeProfile.profileVersion})
                     </h2>
-                    <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+                    <span className="text-xs text-muted font-mono tabular-nums">
                       Computed {new Date(activeProfile.computedAt).toLocaleString('en-NZ')}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                    <div className="rounded-lg border border-line p-3">
+                      <div className="text-xs uppercase tracking-wider text-muted">
                         Main Area p25/p50/p75
                       </div>
-                      <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-1">
+                      <div className="text-sm font-bold font-mono tabular-nums text-ink mt-1">
                         {Math.round(activeProfile.mainRoofArea.p25)} /{' '}
                         {Math.round(activeProfile.mainRoofArea.p50)} /{' '}
                         {Math.round(activeProfile.mainRoofArea.p75)} m²
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <div className="text-xs text-muted font-mono tabular-nums">
                         n={activeProfile.mainRoofArea.count}
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                    <div className="rounded-lg border border-line p-3">
+                      <div className="text-xs uppercase tracking-wider text-muted">
                         Garage / Main Ratio
                       </div>
-                      <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-1">
+                      <div className="text-sm font-bold font-mono tabular-nums text-ink mt-1">
                         {(activeProfile.secondaryGarageRatio.avgRatio * 100).toFixed(0)}%
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <div className="text-xs text-muted font-mono tabular-nums">
                         p50 {(activeProfile.secondaryGarageRatio.p50 * 100).toFixed(0)}%
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                    <div className="rounded-lg border border-line p-3">
+                      <div className="text-xs uppercase tracking-wider text-muted">
                         Separation p50
                       </div>
-                      <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-1">
+                      <div className="text-sm font-bold font-mono tabular-nums text-ink mt-1">
                         {activeProfile.typicalSeparationM.p50.toFixed(1)} m
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <div className="text-xs text-muted font-mono tabular-nums">
                         p25 {activeProfile.typicalSeparationM.p25.toFixed(1)} m
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500">
+                    <div className="rounded-lg border border-line p-3">
+                      <div className="text-xs uppercase tracking-wider text-muted">
                         Density (50 m radius)
                       </div>
-                      <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-1">
+                      <div className="text-sm font-bold font-mono tabular-nums text-ink mt-1">
                         {activeProfile.candidateDensity.mean50m.toFixed(1)} avg
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <div className="text-xs text-muted font-mono tabular-nums">
                         max {activeProfile.candidateDensity.max50m}
                       </div>
                     </div>
                   </div>
 
                   {/* Footprint Shape Mix */}
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <div className="text-xs font-semibold text-slate-700">
+                  <div className="space-y-2 pt-2 border-t border-line">
+                    <div className="text-xs font-semibold text-ink-2">
                       Footprint Class Distribution ({activeProfile.footprintClassMix.total} main
                       buildings)
                     </div>
@@ -2313,14 +2239,14 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         const pct = Math.round((count / total) * 100);
                         return (
                           <div key={cls} className="flex items-center gap-3 text-xs">
-                            <span className="w-16 font-mono text-slate-700">{cls}</span>
-                            <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <span className="w-16 font-mono text-ink-2">{cls}</span>
+                            <div className="flex-1 h-2 rounded-full bg-sunken overflow-hidden">
                               <div
-                                className="h-full bg-sky-600"
+                                className="h-full bg-cobalt-tint"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
-                            <span className="w-20 text-right font-mono tabular-nums text-slate-600">
+                            <span className="w-20 text-right font-mono tabular-nums text-ink-2">
                               {count} ({pct}%)
                             </span>
                           </div>
@@ -2331,16 +2257,16 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 </div>
 
                 {/* Human Notes & Overrides */}
-                <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                <div className="bg-white border border-line rounded-xl p-5 space-y-4">
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-slate-500" />
-                    <h3 className="text-sm font-semibold text-slate-900">
+                    <Sliders className="w-4 h-4 text-muted" />
+                    <h3 className="text-sm font-semibold text-ink">
                       Estimator Priors &amp; Band Controls
                     </h3>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 text-xs text-slate-800 cursor-pointer">
+                    <label className="flex items-center gap-2.5 p-3 rounded-lg border border-line text-xs text-ink cursor-pointer">
                       <input
                         type="checkbox"
                         checked={activeProfile.overrideUseInRanking}
@@ -2350,11 +2276,11 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             overrideUseInRanking: e.target.checked
                           }))
                         }
-                        className="rounded border-slate-300 text-sky-600"
+                        className="rounded border-line-strong text-cobalt"
                       />
                       <span>Use area profile bias in outline ranking</span>
                     </label>
-                    <label className="flex items-center gap-2.5 p-3 rounded-lg border border-slate-200 text-xs text-slate-800 cursor-pointer">
+                    <label className="flex items-center gap-2.5 p-3 rounded-lg border border-line text-xs text-ink cursor-pointer">
                       <input
                         type="checkbox"
                         checked={activeProfile.overrideUseInTypologySuggest}
@@ -2364,20 +2290,20 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             overrideUseInTypologySuggest: e.target.checked
                           }))
                         }
-                        className="rounded border-slate-300 text-sky-600"
+                        className="rounded border-line-strong text-cobalt"
                       />
                       <span>Use regional typology defaults in suggestions</span>
                     </label>
                   </div>
 
                   {/* Lock Main Area Band */}
-                  <div className="rounded-lg border border-slate-200 p-3.5 space-y-2.5">
+                  <div className="rounded-lg border border-line p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-ink">
                         Main Roof Area Band Override (m²)
                       </span>
                       {activeProfile.lockedMainAreaBand && (
-                        <span className="font-mono tabular-nums text-sky-700 font-semibold">
+                        <span className="font-mono tabular-nums text-cobalt font-semibold">
                           Locked {activeProfile.lockedMainAreaBand.minM2}–
                           {activeProfile.lockedMainAreaBand.maxM2} m²
                         </span>
@@ -2389,20 +2315,20 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         value={bandMinInput}
                         onChange={(e) => setBandMinInput(e.target.value)}
                         placeholder="Min m²"
-                        className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                        className="w-28 px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                       />
-                      <span className="text-xs text-slate-400">to</span>
+                      <span className="text-xs text-muted">to</span>
                       <input
                         type="number"
                         value={bandMaxInput}
                         onChange={(e) => setBandMaxInput(e.target.value)}
                         placeholder="Max m²"
-                        className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                        className="w-28 px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                       />
                       <button
                         type="button"
                         onClick={handleLockAreaBand}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-ink hover:bg-ink text-white text-xs font-semibold cursor-pointer"
                       >
                         Lock Main Area Band
                       </button>
@@ -2410,7 +2336,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         <button
                           type="button"
                           onClick={handleUnlockAreaBand}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs text-slate-700 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg border border-line hover:bg-raised text-xs text-ink-2 cursor-pointer"
                         >
                           Unlock
                         </button>
@@ -2420,7 +2346,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
                   {/* Soft Curator Character Note */}
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
+                    <label className="block text-xs font-semibold text-ink-2">
                       Area Character Notes (surfaced softly in Aerial Intake)
                     </label>
                     <textarea
@@ -2433,19 +2359,19 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         }))
                       }
                       placeholder="e.g. Predominantly 1970s brick & tile hip/L-hip houses + detached front garages along narrow driveways."
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900"
+                      className="w-full px-3 py-2 rounded-lg border border-line text-xs text-ink"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Preferred Typologies for this Region */}
-              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit">
+              <div className="lg:col-span-5 bg-white border border-line rounded-xl p-5 space-y-4 h-fit">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
+                  <h3 className="text-sm font-semibold text-ink">
                     Preferred Typologies for Region
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     Ordered defaults suggested first when an estimator opens this region
                   </p>
                 </div>
@@ -2454,7 +2380,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   <select
                     value={attachTypologyId}
                     onChange={(e) => setAttachTypologyId(e.target.value)}
-                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-line text-xs bg-white"
                   >
                     <option value="">Select typology template to attach...</option>
                     {workspace.typologies
@@ -2476,18 +2402,18 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       handleAttachTypologyToRegion(selectedProfileRegionId, attachTypologyId);
                       setAttachTypologyId('');
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
                   >
                     Attach
                   </button>
                 </div>
 
                 {regionLinksForSelected.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-200 rounded-lg">
+                  <p className="text-xs text-muted py-4 text-center border border-dashed border-line rounded-lg">
                     No preferred templates attached. Global footprint shape matching will be used.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  <div className="divide-y divide-line border border-line rounded-lg">
                     {regionLinksForSelected.map((link, idx) => {
                       const tpl = workspace.typologies.find((t) => t.id === link.typologyId);
                       if (!tpl) return null;
@@ -2497,10 +2423,10 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                           className="p-3 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">
+                            <div className="font-semibold text-ink truncate">
                               #{idx + 1} · {tpl.name}
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            <div className="text-xs text-muted font-mono tabular-nums">
                               {tpl.footprintClass} · {tpl.defaultPitchDeg} ° · {tpl.seedTypology}
                             </div>
                           </div>
@@ -2511,7 +2437,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                               onClick={() =>
                                 handleMoveRegionLink(selectedProfileRegionId, link.id, -1)
                               }
-                              className="p-1 rounded border border-slate-200 text-slate-600 disabled:opacity-35 cursor-pointer"
+                              className="p-1 rounded border border-line text-ink-2 disabled:opacity-35 cursor-pointer"
                               title="Move up"
                             >
                               <ArrowUp className="w-3 h-3" />
@@ -2522,7 +2448,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                               onClick={() =>
                                 handleMoveRegionLink(selectedProfileRegionId, link.id, 1)
                               }
-                              className="p-1 rounded border border-slate-200 text-slate-600 disabled:opacity-35 cursor-pointer"
+                              className="p-1 rounded border border-line text-ink-2 disabled:opacity-35 cursor-pointer"
                               title="Move down"
                             >
                               <ArrowDown className="w-3 h-3" />
@@ -2530,7 +2456,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRemoveRegionLink(link.id)}
-                              className="p-1 rounded border border-slate-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              className="p-1 rounded border border-line text-danger hover:bg-danger-tint cursor-pointer"
                               title="Remove"
                             >
                               <Trash2 className="w-3 h-3" />
@@ -2552,17 +2478,17 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form
             onSubmit={handleSaveTypology}
-            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3 h-fit"
+            className="lg:col-span-4 bg-white border border-line rounded-xl p-5 space-y-3 h-fit"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-ink">
                 {editingTypologyId ? 'Edit Typology Template' : 'Add Roof Pattern'}
               </h2>
               {editingTypologyId && (
                 <button
                   type="button"
                   onClick={resetTypologyForm}
-                  className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                  className="text-xs text-muted hover:text-ink cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2570,23 +2496,23 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">Template Name</label>
+              <label className="block text-xs font-medium text-ink-2">Template Name</label>
               <input
                 type="text"
                 value={typName}
                 onChange={(e) => setTypName(e.target.value)}
                 placeholder="e.g. 1970s Brick & Tile Hip"
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                className="w-full px-3 py-1.5 rounded-lg border border-line text-xs"
               />
             </div>
 
             <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Shape</label>
+                <label className="block text-xs font-medium text-ink-2">Shape</label>
                 <select
                   value={typFootprintClass}
                   onChange={(e) => setTypFootprintClass(e.target.value as FootprintClass)}
-                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  className="w-full px-2 py-1.5 rounded-lg border border-line text-xs bg-white"
                 >
                   {FOOTPRINT_CLASSES.map((c) => (
                     <option key={c} value={c}>
@@ -2596,7 +2522,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Pitch (°)</label>
+                <label className="block text-xs font-medium text-ink-2">Pitch (°)</label>
                 <input
                   type="number"
                   step={0.5}
@@ -2604,15 +2530,15 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   max={60}
                   value={typDefaultPitch}
                   onChange={(e) => setTypDefaultPitch(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono tabular-nums"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-line text-xs font-mono tabular-nums"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Seed</label>
+                <label className="block text-xs font-medium text-ink-2">Seed</label>
                 <select
                   value={typSeedStyle}
                   onChange={(e) => setTypSeedStyle(e.target.value as AerialTypologyTemplate)}
-                  className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  className="w-full px-2 py-1.5 rounded-lg border border-line text-xs bg-white"
                 >
                   {TYPOLOGY_STYLE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -2625,91 +2551,91 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Era</label>
+                <label className="block text-xs font-medium text-ink-2">Era</label>
                 <input
                   type="text"
                   value={typEra}
                   onChange={(e) => setTypEra(e.target.value)}
                   placeholder="e.g. 1970s–1990s"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-line text-xs"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-slate-700">Tags (CSV)</label>
+                <label className="block text-xs font-medium text-ink-2">Tags (CSV)</label>
                 <input
                   type="text"
                   value={typTags}
                   onChange={(e) => setTypTags(e.target.value)}
                   placeholder="re-roof, tile"
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-line text-xs"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">Notes</label>
+              <label className="block text-xs font-medium text-ink-2">Notes</label>
               <textarea
                 rows={2}
                 value={typNotes}
                 onChange={(e) => setTypNotes(e.target.value)}
                 placeholder="Practical estimating notes for site team..."
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                className="w-full px-3 py-1.5 rounded-lg border border-line text-xs"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              className="w-full py-2 px-4 rounded-lg bg-ink hover:bg-ink text-white text-xs font-semibold cursor-pointer"
             >
               {editingTypologyId ? 'Save Template' : 'Create Template'}
             </button>
           </form>
 
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="lg:col-span-8 bg-white border border-line rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={typologySearch}
                   onChange={(e) => setTypologySearch(e.target.value)}
                   placeholder="Search templates, footprint shapes, eras..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-line text-xs"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showInactiveTypologies}
                   onChange={(e) => setShowInactiveTypologies(e.target.checked)}
-                  className="rounded border-slate-300 text-sky-600"
+                  className="rounded border-line-strong text-cobalt"
                 />
                 <span>Show archived/inactive</span>
               </label>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {filteredTypologies.map((tpl) => (
                 <div key={tpl.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
                         className={`text-sm font-semibold ${
-                          tpl.isActive ? 'text-slate-900' : 'text-slate-400 line-through'
+                          tpl.isActive ? 'text-ink' : 'text-muted line-through'
                         }`}
                       >
                         {tpl.name}
                       </span>
-                      <span className="text-[11px] font-mono tabular-nums text-sky-700">
+                      <span className="text-xs font-mono tabular-nums text-cobalt">
                         · {tpl.footprintClass} · {tpl.defaultPitchDeg} ° · {tpl.seedTypology}
                       </span>
                       {tpl.era && (
-                        <span className="text-[11px] text-slate-500">· {tpl.era}</span>
+                        <span className="text-xs text-muted">· {tpl.era}</span>
                       )}
                     </div>
-                    {tpl.notes && <p className="text-xs text-slate-600">{tpl.notes}</p>}
+                    {tpl.notes && <p className="text-xs text-ink-2">{tpl.notes}</p>}
                     {tpl.regionTags.length > 0 && (
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-xs text-muted">
                         {tpl.regionTags.join(' · ')}
                       </div>
                     )}
@@ -2728,14 +2654,14 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         setTypTags(tpl.regionTags.join(', '));
                         setTypNotes(tpl.notes);
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDuplicateTypology(tpl)}
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+                      className="p-1.5 rounded-lg border border-line hover:bg-raised text-ink-2 cursor-pointer"
                       title="Duplicate template"
                     >
                       <Copy className="w-3.5 h-3.5" />
@@ -2743,7 +2669,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleToggleTypologyActive(tpl.id)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg border border-line hover:bg-raised text-xs font-medium text-ink-2 cursor-pointer"
                     >
                       {tpl.isActive ? 'Disable' : 'Enable'}
                     </button>
@@ -2758,16 +2684,16 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
       {/* 5. GOLD LABELS TAB */}
       {activeSubTab === 'gold_labels' && (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-line rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="text-xs font-semibold text-slate-700">Region</label>
+              <label className="text-xs font-semibold text-ink-2">Region</label>
               <select
                 value={selectedGoldRegionId}
                 onChange={(e) => {
                   setSelectedGoldRegionId(e.target.value);
                   setValidationReport(null);
                 }}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                className="px-3 py-1.5 rounded-lg border border-line text-xs bg-white"
               >
                 {workspace.regions.length === 0 && <option value="">No regions defined</option>}
                 {workspace.regions.map((r) => (
@@ -2781,7 +2707,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 type="button"
                 disabled={!selectedGoldRegionId}
                 onClick={() => handleSampleGoldSites(5)}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-ink hover:bg-ink disabled:opacity-45 text-white text-xs font-semibold cursor-pointer"
               >
                 Sample 5 Sites
               </button>
@@ -2789,7 +2715,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                 type="button"
                 disabled={!selectedGoldRegionId}
                 onClick={() => handleSampleGoldSites(10)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-45 text-slate-700 text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-line hover:bg-raised disabled:opacity-45 text-ink-2 text-xs font-semibold cursor-pointer"
               >
                 Sample 10 Sites
               </button>
@@ -2799,7 +2725,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               type="button"
               disabled={goldLabelsForSelectedRegion.length === 0}
               onClick={handleValidateRanker}
-              className="px-3.5 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-45 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Target className="w-3.5 h-3.5" />
               <span>Validate Ranker ({goldLabelsForSelectedRegion.length} Gold)</span>
@@ -2808,13 +2734,13 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
           {/* Interactive Gold Label Review Queue */}
           {activeDraft && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="bg-white border border-line rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-7 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-ink">
                     Review Site {activeSampleIdx + 1} of {sampleQueue.length}
                   </span>
-                  <span className="font-mono tabular-nums text-slate-500">
+                  <span className="font-mono tabular-nums text-muted">
                     {activeDraft.pinPoint.lat.toFixed(5)}, {activeDraft.pinPoint.lng.toFixed(5)} ·{' '}
                     {activeDraft.candidateOutlines.length} candidates
                   </span>
@@ -2837,7 +2763,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               <div className="lg:col-span-5 space-y-3 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block text-xs font-medium text-ink-2">
                       Confirmed Primary Outline ID
                     </label>
                     <select
@@ -2851,7 +2777,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                           )
                         )
                       }
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-mono bg-white"
+                      className="w-full px-3 py-1.5 rounded-lg border border-line text-xs font-mono bg-white"
                     >
                       {activeDraft.candidateOutlines.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -2863,7 +2789,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-700">
+                      <label className="block text-xs font-medium text-ink-2">
                         Footprint Class
                       </label>
                       <select
@@ -2877,7 +2803,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             )
                           )
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-line text-xs bg-white"
                       >
                         {FOOTPRINT_CLASSES.map((c) => (
                           <option key={c} value={c}>
@@ -2887,7 +2813,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-700">
+                      <label className="block text-xs font-medium text-ink-2">
                         Roof Typology
                       </label>
                       <select
@@ -2904,7 +2830,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                             )
                           )
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-line text-xs bg-white"
                       >
                         {TYPOLOGY_STYLE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -2916,7 +2842,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block text-xs font-medium text-ink-2">
                       Review Note (optional)
                     </label>
                     <input
@@ -2930,7 +2856,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                         )
                       }
                       placeholder="e.g. Rear infill behind main dwelling"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
+                      className="w-full px-3 py-1.5 rounded-lg border border-line text-xs"
                     />
                   </div>
                 </div>
@@ -2939,7 +2865,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveActiveGoldLabel}
-                    className="flex-1 py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-2 px-3 rounded-lg bg-success-tint hover:bg-success-tint text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Confirm &amp; Save Gold Label</span>
@@ -2951,7 +2877,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                       setSampleQueue(remaining);
                       setActiveSampleIdx((i) => Math.max(0, Math.min(i, remaining.length - 1)));
                     }}
-                    className="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs text-slate-600 cursor-pointer"
+                    className="px-3 py-2 rounded-lg border border-line hover:bg-raised text-xs text-ink-2 cursor-pointer"
                   >
                     Skip
                   </button>
@@ -2962,14 +2888,14 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
           {/* Offline Ranker Validation Benchmark Report */}
           {validationReport && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="bg-white border border-line rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-ink">
                   Offline Ranker Validation Benchmark ({validationReport.totalGoldSites} sites)
                 </h3>
                 <span
                   className={`text-xs font-mono tabular-nums font-semibold ${
-                    validationReport.deltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    validationReport.deltaPct >= 0 ? 'text-success' : 'text-danger'
                   }`}
                 >
                   Profile Bias Delta: {validationReport.deltaPct >= 0 ? '+' : ''}
@@ -2978,20 +2904,20 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="rounded-lg border border-slate-200 p-3">
-                  <div className="text-[11px] text-slate-500 uppercase tracking-wider">
+                <div className="rounded-lg border border-line p-3">
+                  <div className="text-xs text-muted uppercase tracking-wider">
                     Baseline Global Ranker
                   </div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  <div className="text-xl font-bold font-mono tabular-nums text-ink mt-0.5">
                     {validationReport.baselineHitRatePct}% ({validationReport.baselineHits}/
                     {validationReport.totalGoldSites})
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 p-3">
-                  <div className="text-[11px] text-slate-500 uppercase tracking-wider">
+                <div className="rounded-lg border border-line p-3">
+                  <div className="text-xs text-muted uppercase tracking-wider">
                     With Region Profile Priors
                   </div>
-                  <div className="text-xl font-bold font-mono tabular-nums text-sky-700 mt-0.5">
+                  <div className="text-xl font-bold font-mono tabular-nums text-cobalt mt-0.5">
                     {validationReport.biasedHitRatePct}% ({validationReport.biasedHits}/
                     {validationReport.totalGoldSites})
                   </div>
@@ -3001,19 +2927,19 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           )}
 
           {/* Saved Gold Labels Table */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
+          <div className="bg-white border border-line rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-ink">
                 Confirmed Gold Labels ({goldLabelsForSelectedRegion.length})
               </h3>
             </div>
             {goldLabelsForSelectedRegion.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
+              <div className="p-6 text-center text-xs text-muted">
                 No gold labels recorded for this region yet. Click Sample 5 Sites to start labeling.
               </div>
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                <thead className="bg-raised border-b border-line text-muted uppercase tracking-wider text-xs">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Primary Outline</th>
                     <th className="px-4 py-2.5 font-semibold">Class</th>
@@ -3022,16 +2948,16 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                     <th className="px-4 py-2.5 font-semibold text-right">Labeled</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line">
                   {goldLabelsForSelectedRegion.map((g) => (
                     <tr key={g.id}>
-                      <td className="px-4 py-2.5 font-mono text-slate-900">
+                      <td className="px-4 py-2.5 font-mono text-ink">
                         #{g.confirmedPrimaryOutlineId} ({g.candidateOutlines.length} cands)
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-slate-700">{g.footprintClass}</td>
-                      <td className="px-4 py-2.5 text-slate-700">{g.confirmedTypology}</td>
-                      <td className="px-4 py-2.5 text-slate-500">{g.notes || '—'}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500">
+                      <td className="px-4 py-2.5 font-mono text-ink-2">{g.footprintClass}</td>
+                      <td className="px-4 py-2.5 text-ink-2">{g.confirmedTypology}</td>
+                      <td className="px-4 py-2.5 text-muted">{g.notes || '—'}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-muted">
                         {g.labeledBy} · {new Date(g.labeledAt).toLocaleDateString('en-NZ')}
                       </td>
                     </tr>
@@ -3045,17 +2971,17 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
 
       {/* 6. SESSIONS TAB */}
       {activeSubTab === 'sessions' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <Activity className="w-4 h-4 text-slate-500" />
+        <div className="bg-white border border-line rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Activity className="w-4 h-4 text-muted" />
               <span>Aerial Event Audit Log ({filteredSessionEvents.length})</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={sessionRegionFilter}
                 onChange={(e) => setSessionRegionFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                className="px-2.5 py-1.5 rounded-lg border border-line text-xs bg-white"
               >
                 <option value="all">All Regions</option>
                 <option value="unscoped">Outside Training Regions</option>
@@ -3068,7 +2994,7 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
               <select
                 value={sessionTypeFilter}
                 onChange={(e) => setSessionTypeFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                className="px-2.5 py-1.5 rounded-lg border border-line text-xs bg-white"
               >
                 <option value="all">All Event Types</option>
                 <option value="aerial_located">aerial_located</option>
@@ -3084,13 +3010,13 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
           </div>
 
           {filteredSessionEvents.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-500">
+            <div className="p-8 text-center text-xs text-muted">
               No matching aerial events logged yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                <thead className="bg-raised border-b border-line text-muted uppercase tracking-wider text-xs">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Timestamp</th>
                     <th className="px-4 py-2.5 font-semibold">Project</th>
@@ -3100,28 +3026,28 @@ export const AdminLearningPage: React.FC<AdminLearningPageProps> = ({
                     <th className="px-4 py-2.5 font-semibold">Actor</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-line">
                   {filteredSessionEvents.map((ev) => {
                     const proj = projectNameMap.get(ev.project_id);
                     const regionLabel = ev.details?.region_name
                       ? String(ev.details.region_name)
                       : 'Global NZ';
                     return (
-                      <tr key={ev.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                      <tr key={ev.id} className="hover:bg-raised">
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-muted whitespace-nowrap">
                           {new Date(ev.created_at).toLocaleString('en-NZ')}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-900">
+                        <td className="px-4 py-2.5 text-ink">
                           {proj ? `${proj.projectNumber} · ${proj.clientName}` : ev.project_id}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-sky-700 whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-mono text-cobalt whitespace-nowrap">
                           {ev.type}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-700 whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-ink-2 whitespace-nowrap">
                           {regionLabel}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-700">{ev.title}</td>
-                        <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-ink-2">{ev.title}</td>
+                        <td className="px-4 py-2.5 text-muted whitespace-nowrap">
                           {ev.actor?.full_name || ev.actor_id}
                         </td>
                       </tr>

@@ -57,6 +57,15 @@ export const CrewManagerSheet: React.FC<Props> = ({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const startNew = () => {
@@ -116,11 +125,14 @@ export const CrewManagerSheet: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-slate-950/65 flex items-end sm:items-center justify-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Crews"
+      className="fixed inset-0 z-[80] bg-ink/65 flex items-end sm:items-center justify-center sm:p-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface border border-line shadow-2xl"
+        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-lg sm:rounded-lg bg-surface border border-line "
         onClick={(event) => event.stopPropagation()}
       >
         <div className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-3 flex items-start justify-between gap-3">
@@ -129,10 +141,10 @@ export const CrewManagerSheet: React.FC<Props> = ({
               <Users className="w-4 h-4 text-cobalt shrink-0" />
               <h2 className="text-sm font-bold text-ink">Crews</h2>
             </div>
-            <p className="text-[11px] text-muted mt-0.5">
+            <p className="text-xs text-muted mt-0.5">
               Rename a crew, change its people, or remove it.
             </p>
-            <p className="text-[10px] text-muted mt-0.5">Who can edit: Owner / Admin and PM</p>
+            <p className="text-xs text-muted mt-0.5">Who can edit: Owner / Admin and PM</p>
           </div>
           <button
             type="button"
@@ -146,7 +158,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
 
         <div className="p-3 space-y-3 text-xs">
           {!canManage ? (
-            <div className="rounded-lg border border-line bg-paper px-3 py-2.5 text-[11px] text-muted">
+            <div className="rounded-lg border border-line bg-paper px-3 py-2.5 text-xs text-muted">
               Only Owner / Admin and PM can change crews.
             </div>
           ) : editingId === null ? (
@@ -178,7 +190,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
                             <div className="text-[13px] font-semibold text-ink truncate">
                               {crew.name}
                             </div>
-                            <div className="text-[11px] text-muted truncate">
+                            <div className="text-xs text-muted truncate">
                               {names.length > 0 ? names.join(', ') : 'No people yet'}
                             </div>
                           </div>
@@ -203,7 +215,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
                         </div>
                         {confirming && (
                           <div className="rounded-lg border border-danger/30 bg-danger/10 p-2.5 space-y-2">
-                            <div className="text-[11px] text-danger">
+                            <div className="text-xs text-danger">
                               Remove {crew.name}? Jobs assigned to this crew become unassigned.
                             </div>
                             <div className="flex gap-2 justify-end">
@@ -234,7 +246,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
           ) : (
             <form onSubmit={handleSave} className="space-y-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-2 mb-1">
+                <label className="block text-xs font-semibold text-ink-2 mb-1">
                   Crew name
                 </label>
                 <input
@@ -246,11 +258,11 @@ export const CrewManagerSheet: React.FC<Props> = ({
                 />
               </div>
               <div>
-                <div className="text-[11px] font-semibold text-ink-2 mb-1">
+                <div className="text-xs font-semibold text-ink-2 mb-1">
                   People in this crew
                 </div>
                 {staff.length === 0 ? (
-                  <div className="rounded-lg border border-line bg-paper px-3 py-2 text-[11px] text-muted">
+                  <div className="rounded-lg border border-line bg-paper px-3 py-2 text-xs text-muted">
                     No active staff yet.
                   </div>
                 ) : (
@@ -283,7 +295,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
                 )}
               </div>
               {error && (
-                <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11px] text-danger">
+                <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger">
                   {error}
                 </div>
               )}
@@ -307,7 +319,7 @@ export const CrewManagerSheet: React.FC<Props> = ({
           )}
 
           {editingId === null && error && (
-            <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11px] text-danger">
+            <div className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-2 text-xs text-danger">
               {error}
             </div>
           )}

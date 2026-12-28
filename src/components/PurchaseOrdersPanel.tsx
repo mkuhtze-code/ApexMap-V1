@@ -134,7 +134,7 @@ function CostPendingChip() {
 function DeliveryLabel({ order }: { order: OnsiteMaterialOrder }) {
   const yard = order.deliveryDestination === 'yard';
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+    <span className="inline-flex items-center gap-1 text-xs text-muted">
       {yard ? <Building2 className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
       {yard ? 'Deliver to yard' : 'Deliver to site'}
     </span>
@@ -339,12 +339,12 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-ink">Purchase orders</h3>
-            <p className="text-[11px] text-muted">
+            <p className="text-xs text-muted">
               Supplier POs from take-off counts. Numbers come from the server.
             </p>
             {project.purchaseOrdersRevisionStatus === 'revision unknown' && (
               <p
-                className="mt-1 text-[11px] font-semibold text-warning"
+                className="mt-1 text-xs font-semibold text-warning"
                 data-testid="purchase-orders-revision-unknown"
               >
                 Revision unknown — these purchase orders are still read from the old job record. The
@@ -367,7 +367,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success bg-success-tint px-3 py-2">
-          <span className="text-[11px] font-semibold text-success">
+          <span className="text-xs font-semibold text-success">
             Real material cost on this job (received, ex GST)
           </span>
           <span className="font-mono text-sm font-bold tabular-nums text-success">
@@ -436,14 +436,14 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                     <span>Ordered {order.orderDate ? formatDate(order.orderDate) : '—'}</span>
                     <span>Required {order.requiredByDate ? formatDate(order.requiredByDate) : '—'}</span>
                     <DeliveryLabel order={order} />
                   </div>
 
                   {stale && (
-                    <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-2.5 py-1.5 text-[11px] text-warning">
+                    <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-2.5 py-1.5 text-xs text-warning">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>Take-off counts changed since this PO. The PO lines stay as saved.</span>
                     </div>
@@ -453,7 +453,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setDetailOrderId(order.id)}
-                      className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised"
+                      className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-raised"
                     >
                       Open
                     </button>
@@ -461,7 +461,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       type="button"
                       onClick={() => handlePdf(order)}
                       disabled={busyPdfId === order.id}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-raised disabled:opacity-50"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       <span>{busyPdfId === order.id ? 'Making PDF...' : 'PDF'}</span>
@@ -473,7 +473,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                           setEditingOrder(order);
                           setCreateOpen(true);
                         }}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-raised"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         <span>Edit</span>
@@ -483,7 +483,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setSendOrderId(order.id)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-cobalt px-3 text-[11px] font-bold text-white hover:bg-cobalt-hover"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-cobalt px-3 text-xs font-bold text-white hover:bg-cobalt-hover"
                       >
                         <Send className="h-3.5 w-3.5" />
                         <span>Record send</span>
@@ -493,7 +493,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setReceiveOrderId(order.id)}
-                        className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-[11px] font-bold ${
+                        className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-bold ${
                           (order.status === 'Received' || order.status === 'Received On Site') && cost <= 0
                             ? 'border border-warning bg-warning-tint text-warning'
                             : 'bg-cobalt text-white hover:bg-cobalt-hover'
@@ -515,7 +515,7 @@ export const PurchaseOrdersPanel: React.FC<Props> = ({
                     )}
                   </div>
                   {cost > 0 && (
-                    <div className="text-[11px] text-muted">
+                    <div className="text-xs text-muted">
                       Recorded material cost: <span className="font-mono font-bold">{formatNZDWithDecimals(cost)}</span> ex GST
                     </div>
                   )}
@@ -843,7 +843,7 @@ const PurchaseOrderFormModal: React.FC<{
                 type="button"
                 onClick={handleUseTakeoff}
                 disabled={!hasTakeoffCounts}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[11px] font-bold text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-bold text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>
@@ -853,7 +853,7 @@ const PurchaseOrderFormModal: React.FC<{
                 </span>
               </button>
             </div>
-            <p className="text-[11px] text-muted">
+            <p className="text-xs text-muted">
               Take-off counts are only read. Saving this PO never changes the take-off maths.
             </p>
 
@@ -873,7 +873,7 @@ const PurchaseOrderFormModal: React.FC<{
                       className="space-y-2 rounded-lg border border-line bg-raised p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-muted">
+                        <span className="text-xs font-bold text-muted">
                           Line {index + 1}
                         </span>
                         <button
@@ -1071,7 +1071,7 @@ const PurchaseOrderDetailModal: React.FC<{
     >
         <div className="space-y-4">
           {stale && (
-            <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-3 py-2 text-[11px] text-warning">
+            <div className="flex items-start gap-1.5 rounded-lg border border-warning bg-warning-tint px-3 py-2 text-xs text-warning">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Take-off counts changed since this PO was saved. The PO keeps its saved lines.
@@ -1144,7 +1144,7 @@ const PurchaseOrderDetailModal: React.FC<{
                 return (
                   <div key={item.id} className="p-3 text-xs space-y-1">
                     <div className="font-semibold text-ink">{item.itemDescription}</div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                       <span>
                         Ordered {item.quantity} {item.unit}
                       </span>
@@ -1205,11 +1205,11 @@ const PurchaseOrderDetailModal: React.FC<{
                       {formatNZDWithDecimals(receipt.subtotalExGst)} ex GST
                     </span>
                   </div>
-                  <div className="text-[11px] text-muted">
+                  <div className="text-xs text-muted">
                     Received by {receipt.receivedBy} on{' '}
                     {formatDate(receipt.receivedAt.slice(0, 10))}
                   </div>
-                  <div className="space-y-0.5 text-[11px] text-muted">
+                  <div className="space-y-0.5 text-xs text-muted">
                     {receipt.lines.map((line) => (
                       <div key={`${receipt.id}-${line.itemId}`} className="flex justify-between gap-2">
                         <span className="truncate">
@@ -1299,7 +1299,7 @@ const SendPurchaseOrderModal: React.FC<{
       title="Record send"
       description={`${order.orderNumber} · ${order.supplier}`}
     >
-        <p className="rounded-lg border border-cobalt bg-cobalt-tint px-3 py-2 text-[11px] text-cobalt">
+        <p className="rounded-lg border border-cobalt bg-cobalt-tint px-3 py-2 text-xs text-cobalt">
           Apex does not email the supplier. Send the PO PDF in your own email or portal first, then
           record how and who you sent it to.
         </p>
@@ -1426,7 +1426,7 @@ const ReceivePurchaseOrderModal: React.FC<{
               {error}
             </div>
           )}
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             Enter what actually arrived and the supplier invoice cost ex GST. Only received
             quantities add to the job material cost.
           </p>
@@ -1460,7 +1460,7 @@ const ReceivePurchaseOrderModal: React.FC<{
                 <div key={item.id} className="rounded-lg border border-line bg-raised p-3 space-y-2">
                   <div>
                     <div className="font-semibold text-ink">{item.itemDescription}</div>
-                    <div className="text-[11px] text-muted">
+                    <div className="text-xs text-muted">
                       Ordered {item.quantity} {item.unit} · already received {already} · remaining{' '}
                       {remaining}
                     </div>
@@ -1525,7 +1525,7 @@ const ReceivePurchaseOrderModal: React.FC<{
               </span>
             </div>
             {costPending && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-warning bg-warning-tint px-2 py-1.5 text-[11px] text-warning">
+              <div className="flex items-center gap-1.5 rounded-lg border border-warning bg-warning-tint px-2 py-1.5 text-xs text-warning">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>Some received lines have no cost yet. This receipt will be marked cost pending.</span>
               </div>

@@ -6,6 +6,7 @@ import {
   salesOrderDisplayStatus
 } from '../utils/salesOrders';
 import { formatNZD } from '../utils/formatters';
+import { PageHeader } from '../ui/primitives';
 
 interface Props {
   projects: Project[];
@@ -13,12 +14,12 @@ interface Props {
 }
 
 function statusClass(status: SalesOrderStatus): string {
-  if (status === 'complete') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (status === 'in_progress') return 'border-sky-200 bg-sky-50 text-sky-700';
-  if (status === 'accepted') return 'border-indigo-200 bg-indigo-50 text-indigo-700';
-  if (status === 'sent') return 'border-blue-200 bg-blue-50 text-blue-700';
-  if (status === 'cancelled') return 'border-rose-200 bg-rose-50 text-rose-700';
-  return 'border-slate-200 bg-slate-100 text-slate-600';
+  if (status === 'complete') return 'border-success/30 bg-success-tint text-success';
+  if (status === 'in_progress') return 'border-cobalt/30 bg-cobalt-tint text-cobalt';
+  if (status === 'accepted') return 'border-cobalt/30 bg-cobalt-tint text-cobalt';
+  if (status === 'sent') return 'border-cobalt/30 bg-cobalt-tint text-cobalt';
+  if (status === 'cancelled') return 'border-danger/30 bg-danger-tint text-danger';
+  return 'border-line bg-sunken text-ink-2';
 }
 
 function formatDay(value?: string): string {
@@ -38,14 +39,14 @@ export const SalesOrdersList: React.FC<Props> = ({ projects, onOpenJob }) => {
   const totalValue = rows.reduce((sum, row) => sum + (row.order.totalNZD || 0), 0);
 
   return (
-    <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6 space-y-4" data-testid="sales-orders-list">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-lg font-bold text-slate-900">Sales orders</h1>
-        <p className="text-xs text-slate-500">
-          Every sales order with its client, job, status and total. Open the job to send, change
-          status or print the PDF.
-        </p>
-      </div>
+    <div
+      className="mx-auto max-w-4xl space-y-4 px-3 py-4 sm:px-6 sm:py-6 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_summary]:min-h-11"
+      data-testid="sales-orders-list"
+    >
+      <PageHeader
+        title="Sales orders"
+        description="Every sales order with its client, job, status and total. Open the job to send, change status or print the PDF."
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
@@ -55,10 +56,10 @@ export const SalesOrdersList: React.FC<Props> = ({ projects, onOpenJob }) => {
                 key={status}
                 type="button"
                 onClick={() => setStatusFilter(status)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
                   statusFilter === status
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-600'
+                    ? 'border-line bg-ink text-white'
+                    : 'border-line bg-white text-ink-2'
                 }`}
               >
                 {status === 'all' ? 'All' : salesOrderDisplayStatus(status)}
@@ -66,13 +67,13 @@ export const SalesOrdersList: React.FC<Props> = ({ projects, onOpenJob }) => {
             )
           )}
         </div>
-        <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+        <span className="text-xs text-muted font-mono tabular-nums">
           {rows.length} order{rows.length === 1 ? '' : 's'} · {formatNZD(totalValue)} inc GST
         </span>
       </div>
 
       {rows.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
+        <div className="rounded-xl border border-dashed border-line bg-white p-5 text-center text-xs text-muted">
           No sales orders{statusFilter === 'all' ? ' yet' : ` with status ${salesOrderDisplayStatus(statusFilter as SalesOrderStatus)}`}.
           Accept a quote on a job, then raise a sales order from it.
         </div>
@@ -82,36 +83,36 @@ export const SalesOrdersList: React.FC<Props> = ({ projects, onOpenJob }) => {
         {rows.map(({ project, order }) => (
           <div
             key={`${project.id}-${order.id}`}
-            className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2.5"
+            className="rounded-xl border border-line bg-white p-3.5 sm:p-4 space-y-2.5"
             data-testid={`sales-order-list-row-${order.orderNumber}`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono text-xs font-bold text-slate-900">{order.orderNumber}</span>
+                  <span className="font-mono text-xs font-bold text-ink">{order.orderNumber}</span>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusClass(order.status)}`}
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${statusClass(order.status)}`}
                   >
                     {salesOrderDisplayStatus(order.status)}
                   </span>
                 </div>
-                <div className="text-sm font-semibold text-slate-900 mt-1 break-words">
+                <div className="text-sm font-semibold text-ink mt-1 break-words">
                   {order.clientName}
                 </div>
-                <div className="text-[11px] text-slate-500 break-words">{order.siteAddress}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
+                <div className="text-xs text-muted break-words">{order.siteAddress}</div>
+                <div className="text-xs text-muted mt-0.5">
                   Job {project.projectNumber} · {project.title}
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                <div className="font-mono text-sm font-bold text-ink tabular-nums">
                   {formatNZD(order.totalNZD)}
                 </div>
-                <div className="text-[10px] text-slate-400">inc GST</div>
+                <div className="text-xs text-muted">inc GST</div>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
                 <span>Ordered {formatDay(order.orderDate)}</span>
                 <span>Required {formatDay(order.requiredDate)}</span>
                 {order.quoteNumber && (
@@ -123,7 +124,7 @@ export const SalesOrdersList: React.FC<Props> = ({ projects, onOpenJob }) => {
               <button
                 type="button"
                 onClick={() => onOpenJob(project.id)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-raised"
               >
                 Open job <ArrowRight className="w-3 h-3" />
               </button>

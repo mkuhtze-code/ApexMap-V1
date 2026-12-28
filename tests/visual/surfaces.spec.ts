@@ -1849,3 +1849,125 @@ test('Phase 10 Library, Settings, Account, Team and Auth at every size', async (
   await auth.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(auth.getByRole('alert')).toContainText('Enter your email address.');
 });
+
+test('Phase 11 Back office, admin, remaining Library screens and overlays at every size', async ({ page }, testInfo) => {
+  test.setTimeout(480_000);
+  const phone = isPhone(testInfo.project.name);
+  const proposalCss = readFileSync(path.join(root, 'src/styles/proposal.css'));
+  const proposalCssHash = createHash('sha256').update(proposalCss).digest('hex');
+  const frozenHash = readFileSync(path.join(root, 'scripts/fixtures/frozen-proposal-css.sha256'), 'utf8').trim().split(/\s+/)[0];
+  expect(proposalCssHash).toBe(frozenHash);
+  expect(proposalCssHash).toBe('aa7debed26b9d38b69098a2302d32885603e6ef52f8dc860fe35c74e890e3b17');
+
+  await seedLocalFixture(page);
+
+  // Back costing / reporting dashboard.
+  await page.goto('/?tab=job_cost');
+  await settlePage(page);
+  const cost = page.locator('[data-testid="job-cost-report-view"]');
+  await expect(cost).toBeVisible();
+  await expect(cost.getByRole('heading', { name: 'Job cost report', exact: true, level: 1 })).toBeVisible();
+  await expect(cost.getByTestId('jcr-sell')).toContainText('$');
+  await expect(cost.getByRole('button', { name: 'Print / PDF', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-job-cost.png');
+  if (phone) await expectPhoneTargets(page, 'Job cost report', '[data-testid="job-cost-report-view"]');
+
+  // Sales orders list and its filters.
+  await page.goto('/?tab=sales_orders');
+  await settlePage(page);
+  const sales = page.locator('[data-testid="sales-orders-list"]');
+  await expect(sales).toBeVisible();
+  await expect(sales.getByRole('heading', { name: 'Sales orders', exact: true, level: 1 })).toBeVisible();
+  await expect(sales.getByRole('button', { name: 'All', exact: true })).toBeVisible();
+  await expect(sales.getByText(/No sales orders/).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-sales-orders.png');
+  if (phone) await expectPhoneTargets(page, 'Sales orders list', '[data-testid="sales-orders-list"]');
+
+  // Admin MCP keys.
+  await page.goto('/?tab=admin_mcp_keys');
+  await settlePage(page);
+  const mcp = page.locator('[data-testid="admin-mcp-keys-page"]');
+  await expect(mcp).toBeVisible();
+  await expect(mcp.getByRole('heading', { name: 'MCP Agent API Keys', exact: true, level: 1 })).toBeVisible();
+  await expect(mcp.getByRole('button', { name: 'Create MCP Key', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-admin-mcp-keys.png');
+  if (phone) await expectPhoneTargets(page, 'Admin MCP keys', '[data-testid="admin-mcp-keys-page"]');
+
+  // Admin Learning: shared tabs scroll, one heading, no overlap.
+  await page.goto('/?tab=admin_learning');
+  await settlePage(page);
+  const learning = page.locator('[data-testid="admin-learning-page"]');
+  await expect(learning).toBeVisible();
+  await expect(learning.getByRole('heading', { name: 'Aerial Learning', exact: true, level: 1 })).toBeVisible();
+  await expect(learning.getByRole('tab', { name: /Overview/ })).toBeVisible();
+  await expect(learning.getByRole('tab', { name: /Typology library/ })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-admin-learning.png');
+  if (phone) await expectPhoneTargets(page, 'Admin Learning', '[data-testid="admin-learning-page"]');
+
+  // Inventory and automations inside LibraryHub.
+  await page.goto('/?tab=inventory');
+  await settlePage(page);
+  const inventory = page.locator('[data-testid="coil-stock-surface"]');
+  await expect(inventory).toBeVisible();
+  await expect(inventory.getByRole('heading', { name: /Coil & Stock/ }).first()).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-inventory.png');
+  if (phone) await expectPhoneTargets(page, 'Inventory and coils', '[data-testid="library-hub"]');
+
+  await page.goto('/?tab=automations');
+  await settlePage(page);
+  const automations = page.locator('[data-testid="email-automations"]');
+  await expect(automations).toBeVisible();
+  await expect(automations.getByText('Automated Follow-Up Sequences', { exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-automations.png');
+  if (phone) await expectPhoneTargets(page, 'Automations', '[data-testid="library-hub"]');
+
+  // Tool settings page: parameters kept.
+  await page.goto('/?tab=settings');
+  await settlePage(page);
+  const settingsHome = page.locator('[data-testid="settings-home"]');
+  await expect(settingsHome).toBeVisible();
+  await settingsHome.getByRole('button', { name: /Quoting & pricing/ }).first().click();
+  await settlePage(page);
+  const detail = page.locator('[data-testid="settings-detail"]');
+  await expect(detail).toBeVisible();
+  await expect(detail.getByRole('heading', { name: 'Quoting & pricing', exact: true })).toBeVisible();
+  await expect(detail.getByText('Default margin (%)')).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-settings-tool.png');
+  if (phone) await expectPhoneTargets(page, 'Tool settings', '[data-testid="settings-page"]');
+
+  // Overlay: New Enquiry opens with the shared sheet and closes on Escape.
+  await page.goto('/');
+  await settlePage(page);
+  await page.getByRole('button', { name: phone ? /^New( job)?$/ : /New job/i }).first().click();
+  await settlePage(page);
+  const enquiry = page.locator('[role="dialog"]:visible').first();
+  await expect(enquiry.getByRole('heading', { name: 'New Enquiry', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-new-enquiry-overlay.png');
+  if (phone) await expectPhoneTargets(page, 'New Enquiry overlay', '[role="dialog"]');
+  await page.keyboard.press('Escape');
+  await expect(enquiry).toBeHidden();
+
+  // Overlay: Crews sheet opens, fits, and closes on Escape.
+  await page.goto('/?tab=admin');
+  await settlePage(page);
+  const team = page.locator('[data-testid="team-page"]');
+  await expect(team).toBeVisible();
+  await team.getByRole('button', { name: /Add crew|Manage crews/ }).click();
+  await settlePage(page);
+  const crews = page.locator('[role="dialog"][aria-label="Crews"]');
+  await expect(crews).toBeVisible();
+  await expect(crews.getByRole('heading', { name: 'Crews', exact: true })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p11-crews-overlay.png');
+  if (phone) await expectPhoneTargets(page, 'Crews overlay', '[role="dialog"][aria-label="Crews"]');
+  await page.keyboard.press('Escape');
+  await expect(crews).toBeHidden();
+});

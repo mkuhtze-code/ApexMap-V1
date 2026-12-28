@@ -46,6 +46,10 @@ export default defineConfig({
     timezoneId: 'Pacific/Auckland',
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
+    // Keep glyph rasterisation stable between local Linux and the CI runner.
+    launchOptions: {
+      args: ['--font-render-hinting=none', '--disable-lcd-text', '--disable-font-subpixel-positioning']
+    },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure'
   },

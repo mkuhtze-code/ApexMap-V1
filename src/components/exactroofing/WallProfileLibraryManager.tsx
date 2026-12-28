@@ -432,7 +432,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
         title="Walls & profiles"
         description="What it does: keeps the wall and roof profiles that Measure, the roof engine and the offcut pool read. Needs: a supplier, a profile name and a cover width. Next: pick the profile in Wall Elevation or the Roof lay screen."
         actions={
-          <>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <Button variant="secondary" size="sm" onClick={downloadTemplate}>
               <Download className="h-3.5 w-3.5" />
               CSV template
@@ -453,12 +453,12 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                 </Button>
               </>
             ) : null}
-          </>
+          </div>
         }
       />
 
       <div
-        className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs leading-5 text-ink-2"
+        className="rounded-lg border border-line bg-surface px-3.5 py-2.5 text-xs leading-5 text-ink-2"
         data-testid="wall-profile-purpose"
       >
         <span className="font-bold text-ink">Wall profiles.</span> A profile sets cover width, fixing rule and keep sizes for every wall face. Needs a name and a cover width; the rest starts safe. Next: choose a profile in Wall Elevation.
@@ -794,7 +794,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
                     })}
                   </div>
                 )}
-                <p className="mt-1 text-[11px] text-muted">
+                <p className="mt-1 text-xs text-muted">
                   {linkedCount(draft)} linked. Tap to link or unlink a price book row.
                 </p>
               </div>
@@ -1014,7 +1014,7 @@ export const WallProfileLibraryManager: React.FC<Props> = ({ catalogue, onUpdate
       <div className="space-y-3">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-bold text-ink">Walls</h2>
-          <span className="text-[11px] text-muted">Select a profile row to mark it active. Edit opens Wall details.</span>
+          <span className="text-xs text-muted">Select a profile row to mark it active. Edit opens Wall details.</span>
         </div>
         {groups.map((group) => {
           const sup = group.supplier;

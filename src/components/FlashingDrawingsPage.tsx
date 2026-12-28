@@ -13,7 +13,7 @@ import {
 } from '../lib/flashingDrawingSignOffs';
 import { supabase } from '../lib/supabase';
 import { FlashingDrawingSvg } from './FlashingDrawingSvg';
-import { Button } from '../ui/primitives';
+import { Button, EmptyState } from '../ui/primitives';
 
 interface Props {
   activeMemberName: string;
@@ -68,16 +68,27 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
   const [localOnlyProfileIds, setLocalOnlyProfileIds] = useState<string[]>([]);
   const [signOffNotice, setSignOffNotice] = useState<string>('');
   const [savingProfileId, setSavingProfileId] = useState<string>('');
+  const [loadingShared, setLoadingShared] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    loadSharedFlashingDrawingSignOffs(supabase).then((result) => {
-      if (cancelled) return;
-      setSignOffs(result.signOffs);
-      setTableAvailable(result.tableAvailable);
-      setLocalOnlyProfileIds(result.localOnlyProfileIds);
-      setSignOffNotice('');
-    });
+    setLoadingShared(true);
+    loadSharedFlashingDrawingSignOffs(supabase)
+      .then((result) => {
+        if (cancelled) return;
+        setSignOffs(result.signOffs);
+        setTableAvailable(result.tableAvailable);
+        setLocalOnlyProfileIds(result.localOnlyProfileIds);
+        setSignOffNotice('');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTableAvailable(false);
+        setSignOffNotice('Shared sign-offs could not be loaded. Showing the copy on this device.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingShared(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -128,12 +139,15 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+    <div
+      className="space-y-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_summary]:min-w-11 max-lg:[&_textarea]:min-h-11 max-lg:[&_textarea]:min-w-11"
+      data-testid="flashing-drawings-page"
+    >
+      <div className="rounded-lg border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             {!embedded && (
-              <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <div className="mb-1 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
                 <PenTool className="h-3.5 w-3.5" /> Flashing drawings
               </div>
             )}
@@ -151,7 +165,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
               <div className="font-mono text-lg font-bold tabular-nums text-warning">
                 {waitingCount}
               </div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Waiting
               </div>
             </div>
@@ -159,7 +173,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
               <div className="font-mono text-lg font-bold tabular-nums text-success">
                 {approvedCount}
               </div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Approved
               </div>
             </div>
@@ -167,20 +181,20 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
               <div className="font-mono text-lg font-bold tabular-nums text-danger">
                 {rejectedCount}
               </div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Rejected
               </div>
             </div>
           </div>
         </div>
-        <p className="mt-3 rounded-lg border border-line bg-paper px-3 py-2 text-[11px] leading-relaxed text-muted">
+        <p className="mt-3 rounded-lg border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-muted">
           {profiles.length} drawings are read from the saved flashing presets and profile geometry.
           Every drawing is a clean vector profile section, to a stated scale, with millimetre
           dimensions. No images or photos.
         </p>
         {!tableAvailable && (
           <div
-            className="mt-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+            className="mt-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-xs font-semibold leading-relaxed text-warning"
             data-testid="flashing-signoff-local-only"
           >
             <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -193,7 +207,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
         )}
         {tableAvailable && localOnlyProfileIds.length > 0 && (
           <div
-            className="mt-3 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+            className="mt-3 rounded-lg border border-warning/30 bg-warning-tint px-3 py-2 text-xs font-semibold leading-relaxed text-warning"
             data-testid="flashing-signoff-local-records"
           >
             {localOnlyProfileIds.length} sign-off{localOnlyProfileIds.length === 1 ? ' is' : 's are'}{' '}
@@ -202,13 +216,24 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
           </div>
         )}
         {signOffNotice && tableAvailable === false && (
-          <p className="mt-2 text-[11px] font-semibold text-warning">{signOffNotice}</p>
+          <p role="alert" className="mt-2 text-xs font-semibold text-warning">{signOffNotice}</p>
         )}
         {signOffNotice && tableAvailable === true && (
-          <p className="mt-2 text-[11px] font-semibold text-warning">{signOffNotice}</p>
+          <p role="alert" className="mt-2 text-xs font-semibold text-warning">{signOffNotice}</p>
         )}
       </div>
 
+      {loadingShared && (
+        <div role="status" className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted">
+          Checking shared sign-offs…
+        </div>
+      )}
+      {!loadingShared && reviews.length === 0 && (
+        <EmptyState
+          title="No flashing drawings yet"
+          description="Add a profile in the flashing library, then come back here to approve its drawing."
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {reviews.map(({ profile, review }) => {
           const commentValue = drafts[profile.id] ?? review.comment;
@@ -224,14 +249,14 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
           return (
             <article
               key={profile.id}
-              className="rounded-xl border border-line bg-surface p-3 sm:p-4"
+              className="rounded-lg border border-line bg-surface p-3 sm:p-4"
               data-testid={`flashing-drawing-${profile.id}`}
             >
               <FlashingDrawingSvg profile={profile} />
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${statusClass}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass}`}
                   data-testid={`flashing-drawing-status-${profile.id}`}
                 >
                   <StatusIcon className="h-3.5 w-3.5" />
@@ -242,7 +267,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
                     : 'Rejected'}
                 </span>
                 {review.reviewedBy && status !== 'not reviewed' && (
-                  <span className="text-[11px] text-muted">
+                  <span className="text-xs text-muted">
                     {review.status === 'approved' ? 'Approved' : 'Rejected'} by{' '}
                     <strong className="font-semibold text-ink-2">{review.reviewedBy}</strong>
                     {review.reviewedAt ? ` · ${formatReviewedAt(review.reviewedAt)}` : ''}
@@ -252,7 +277,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
 
               {review.geometryChanged && (
                 <p
-                  className="mt-2 flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning-tint px-2.5 py-2 text-[11px] font-semibold leading-relaxed text-warning"
+                  className="mt-2 flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning-tint px-2.5 py-2 text-xs font-semibold leading-relaxed text-warning"
                   data-testid={`flashing-drawing-geometry-changed-${profile.id}`}
                 >
                   <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -262,12 +287,12 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
               )}
 
               {review.comment && (
-                <p className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-2 text-[11px] leading-relaxed text-ink-2">
+                <p className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-2 text-xs leading-relaxed text-ink-2">
                   <span className="font-semibold">Last comment:</span> {review.comment}
                 </p>
               )}
 
-              <label className="mt-3 block text-[11px] font-semibold text-ink-2">
+              <label className="mt-3 block text-xs font-semibold text-ink-2">
                 Comment
                 <textarea
                   value={commentValue}
@@ -303,7 +328,7 @@ export const FlashingDrawingsPage: React.FC<Props> = ({ activeMemberName, embedd
                   <XCircle className="h-3.5 w-3.5" />
                   Reject
                 </Button>
-                <span className="ml-auto text-[10px] text-muted">
+                <span className="ml-auto text-xs text-muted">
                   Signed as {activeMemberName || 'Owner'}
                 </span>
               </div>

@@ -14,6 +14,7 @@ import { ROLE_LABELS } from '../lib/authority';
 import { prefillStaffInvite } from '../lib/staffInvites';
 import { ArchtechLogo } from './ArchtechLogo';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { Button, Card, Input } from '../ui/primitives';
 
 type AuthMode = 'sign_in' | 'sign_up' | 'forgot' | 'set_password';
 
@@ -24,15 +25,9 @@ interface AuthPageProps {
 
 const MIN_PASSWORD_LENGTH = 8;
 
-const FIELD_CLASS =
-  'w-full px-3 py-2 text-xs bg-white border border-slate-200 focus:border-slate-900 rounded-lg text-slate-900 focus:outline-none';
-const LABEL_CLASS = 'block text-xs font-semibold text-slate-700 mb-1';
-const PRIMARY_BUTTON_CLASS =
-  'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
+const LABEL_CLASS = 'block text-xs font-semibold text-ink-2 mb-1';
 const LINK_BUTTON_CLASS =
-  'text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer whitespace-nowrap';
-const SECONDARY_BUTTON_CLASS =
-  'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
+  'inline-flex min-h-11 items-center px-1 text-xs font-semibold text-cobalt hover:text-cobalt-hover cursor-pointer whitespace-nowrap md:min-h-0';
 
 const MODE_META: Record<
   AuthMode,
@@ -280,25 +275,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
   const displayEmail = supabaseUser?.email || profile?.email || '';
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5 pb-8">
+    <div
+      className="mx-auto w-full max-w-md space-y-5 pb-8 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_a]:min-h-11 max-lg:[&_a]:min-w-11 max-lg:[&_summary]:min-h-11 max-lg:[&_summary]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11"
+      data-testid="auth-page"
+    >
       <div className="flex flex-col items-center gap-2 text-center">
         <ArchtechLogo variant="light" className="h-9 w-auto max-w-[220px]" />
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
           Archtech Workspace
         </p>
       </div>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
+      <Card className="space-y-5 p-5 sm:p-6">
         <header className="space-y-1">
           <div className="flex items-center gap-2">
-            <ModeIcon className="w-4 h-4 text-slate-600" />
-            <h1 className="text-base font-bold text-slate-900">{meta.title}</h1>
+            <ModeIcon className="w-4 h-4 text-ink-2" />
+            <h1 className="text-base font-bold text-ink">{meta.title}</h1>
           </div>
-          <p className="text-xs text-slate-500 leading-relaxed">{meta.subtitle}</p>
+          <p className="text-xs text-muted leading-relaxed">{meta.subtitle}</p>
         </header>
 
         {!supabaseConfigured && (
-          <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-800">
+          <div role="status" className="flex items-start gap-2 rounded-lg bg-warning-tint border border-warning/30 px-3 py-2.5 text-xs text-warning">
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               Sign-in needs VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY. Until then the app runs
@@ -308,26 +306,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
         )}
 
         {error && (
-          <div className="flex items-start gap-2 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2.5 text-[11px] text-rose-700">
+          <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger-tint border border-danger/30 px-3 py-2.5 text-xs text-danger">
             <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {mode === 'sign_in' && needsConfirmation && !signedIn && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            fullWidth
+            loading={busy}
+            loadingLabel="Sending email..."
             onClick={handleResendConfirmation}
-            disabled={busy}
-            className={SECONDARY_BUTTON_CLASS}
           >
-            <Mail className="w-3.5 h-3.5" />
-            <span>{busy ? 'Sending email...' : 'Resend confirmation email'}</span>
-          </button>
+            <Mail className="h-4 w-4" />
+            <span>Resend confirmation email</span>
+          </Button>
         )}
 
         {notice && (
-          <div className="flex items-start gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2.5 text-[11px] text-emerald-800">
+          <div role="status" className="flex items-start gap-2 rounded-lg bg-success-tint border border-success/30 px-3 py-2.5 text-xs text-success">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{notice}</span>
           </div>
@@ -335,22 +335,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
 
         {signedIn ? (
           <div className="space-y-3">
-            <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-3 text-xs">
-              <div className="font-semibold text-slate-900">You are signed in</div>
-              <div className="text-slate-500 mt-0.5 break-all">{displayEmail}</div>
-              <div className="text-slate-500 mt-0.5">{ROLE_LABELS[activeRole]}</div>
+            <div className="rounded-lg bg-raised border border-line px-3 py-3 text-xs">
+              <div className="font-semibold text-ink">You are signed in</div>
+              <div className="text-muted mt-0.5 break-all">{displayEmail}</div>
+              <div className="text-muted mt-0.5">{ROLE_LABELS[activeRole]}</div>
             </div>
-            <button type="button" onClick={() => onDone?.()} className={PRIMARY_BUTTON_CLASS}>
-              <ArrowLeft className="w-3.5 h-3.5" />
+            <Button type="button" variant="primary" fullWidth onClick={() => onDone?.()}>
+              <ArrowLeft className="h-4 w-4" />
               <span>Back to workspace</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="w-full px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-            >
+            </Button>
+            <Button type="button" variant="secondary" fullWidth onClick={handleSignOut}>
               Sign out
-            </button>
+            </Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -359,14 +355,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                 <label className={LABEL_CLASS} htmlFor="auth-full-name">
                   Full name
                 </label>
-                <input
+                <Input
                   id="auth-full-name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Your full name"
                   autoComplete="name"
-                  className={FIELD_CLASS}
                 />
               </div>
             )}
@@ -376,7 +371,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                 <label className={LABEL_CLASS} htmlFor="auth-email">
                   Email
                 </label>
-                <input
+                <Input
                   id="auth-email"
                   type="email"
                   value={email}
@@ -386,7 +381,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                   autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
-                  className={FIELD_CLASS}
                 />
               </div>
             )}
@@ -396,22 +390,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
                 <label className={LABEL_CLASS} htmlFor="auth-password">
                   {mode === 'set_password' ? 'New password' : 'Password'}
                 </label>
-                <input
+                <Input
                   id="auth-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                   autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'}
-                  className={FIELD_CLASS}
                 />
               </div>
             )}
 
-            <button type="submit" disabled={busy} className={PRIMARY_BUTTON_CLASS}>
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{busy ? meta.busy : meta.submit}</span>
-            </button>
+            <Button
+              type="submit"
+              variant="primary"
+              fullWidth
+              loading={busy}
+              loadingLabel={meta.busy}
+            >
+              <KeyRound className="h-4 w-4" />
+              <span>{meta.submit}</span>
+            </Button>
 
             {mode === 'sign_in' && (
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -456,19 +455,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onDone }) => {
             )}
 
             {(mode === 'sign_in' || mode === 'sign_up') && supabaseConfigured && (
-              <div className="pt-3 border-t border-slate-100">
+              <div className="pt-3 border-t border-line">
                 <GoogleSignInButton compact label="Sign in with Google" onClick={handleGoogle} />
               </div>
             )}
           </form>
         )}
-      </section>
+      </Card>
 
       {onDone && (
         <button
           type="button"
           onClick={() => onDone()}
-          className="mx-auto flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+          className="mx-auto flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink-2 cursor-pointer"
         >
           <ArrowLeft className="w-3 h-3" />
           <span>Continue without signing in (local preview)</span>

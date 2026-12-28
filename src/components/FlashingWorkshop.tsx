@@ -168,7 +168,7 @@ export function ProfileThumbnail({
 }) {
   return (
     <div
-      className={`flex items-center justify-center rounded-xl border ${
+      className={`flex items-center justify-center rounded-lg border ${
         dark
           ? 'border-line bg-paper'
           : 'border-line bg-raised'
@@ -912,15 +912,12 @@ export const FlashingWorkshop: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-4 font-sans pb-6">
-      {/* Top Header */}
-      <div
-        className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-xl border ${
-          isDark
-            ? 'bg-surface border-line text-ink'
-            : 'bg-surface border-line text-ink shadow-none'
-        }`}
-      >
+    <div
+      className="space-y-4 pb-6 font-sans"
+      data-testid={view === 'orders' ? 'flashing-orders' : 'flashing-library'}
+    >
+      {/* Section heading and actions */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className={`flex flex-wrap items-center justify-between gap-2 text-xs font-bold tracking-wide ${isDark ? 'text-cobalt' : 'text-cobalt'}`}>
             <div className="flex items-center gap-2 min-w-0">
@@ -991,7 +988,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
       {/* Assigned Roof Lines Quick Sync Banner (when ApexMap Roof Plan has assigned flashings) */}
       {roofAssignments.length > 0 && (
         <div
-          className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+          className={`p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
             isDark
               ? 'bg-success-tint border-success/30 text-success'
               : 'bg-success-tint border-success text-success'
@@ -1008,14 +1005,14 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 {roofAssignments.reduce((acc, a) => acc + a.totalLinearMetres, 0).toFixed(1)} lm ready
               </span>
             </div>
-            <p className={`text-[11px] mt-0.5 ${isDark ? 'text-success' : 'text-success'}`}>
+            <p className={`text-xs mt-0.5 ${isDark ? 'text-success' : 'text-success'}`}>
               Pull all ridges, valleys, and barges directly from your ApexMap roof plan into workshop fabrication orders.
             </p>
           </div>
           <button
             type="button"
             onClick={handleImportRoofAssignments}
-            className="min-h-[44px] md:min-h-10 px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[44px] md:min-h-10 px-4 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-lg shrink-0 cursor-pointer flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Import to Orders</span>
@@ -1025,7 +1022,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
       {/* Segmented Tabs */}
       <div
-        className={`flex items-center gap-1 p-1 rounded-xl border w-full sm:w-fit ${
+        className={`flex items-center gap-1 p-1 rounded-lg border w-full sm:w-fit ${
           isDark
             ? 'bg-surface border-line'
             : 'bg-raised border-line'
@@ -1070,7 +1067,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
         <section className="space-y-4">
           {/* Scope Separation & Search Bar */}
           <div
-            className={`p-3 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 ${
+            className={`p-3 rounded-lg border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 ${
               isDark ? 'bg-surface border-line' : 'bg-surface border-line shadow-none'
             }`}
           >
@@ -1107,7 +1104,8 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   value={librarySearch}
                   onChange={(e) => setLibrarySearch(e.target.value)}
                   placeholder="Filter name, girth, tag..."
-                  className={`w-full min-h-[44px] md:min-h-8 pl-8 pr-3 py-1.5 rounded-xl border text-xs outline-none ${
+                  aria-label="Filter flashing profiles"
+                  className={`w-full min-h-[44px] md:min-h-8 pl-8 pr-3 py-1.5 rounded-lg border text-xs outline-none ${
                     isDark
                       ? 'bg-paper border-line text-ink placeholder:text-muted focus:border-cobalt'
                       : 'bg-raised border-line text-ink focus:border-cobalt'
@@ -1118,7 +1116,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <select
                 value={libraryCategory}
                 onChange={(e) => setLibraryCategory(e.target.value)}
-                className={`min-h-[44px] md:min-h-8 px-2.5 py-1.5 rounded-xl border text-xs font-semibold outline-none cursor-pointer ${
+                className={`min-h-[44px] md:min-h-8 px-2.5 py-1.5 rounded-lg border text-xs font-semibold outline-none cursor-pointer ${
                   isDark
                     ? 'bg-paper border-line text-ink'
                     : 'bg-raised border-line text-ink'
@@ -1135,6 +1133,28 @@ export const FlashingWorkshop: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredLibrary.length === 0 && (
+              <div
+                role="status"
+                className="col-span-full rounded-lg border border-line bg-surface p-6 text-center"
+              >
+                <p className="text-sm font-semibold text-ink">No flashing profiles match</p>
+                <p className="mt-1 text-xs text-muted">
+                  Clear the search or pick All Categories to see every profile again.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    setLibrarySearch('');
+                    setLibraryCategory('all');
+                  }}
+                >
+                  Clear filter
+                </Button>
+              </div>
+            )}
             {filteredLibrary.map((profile) => {
               const legs = profile.segments.map((s) => ({
                 id: s.id,
@@ -1156,7 +1176,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               return (
                 <article
                   key={profile.id}
-                  className={`rounded-xl border p-4 transition-all flex flex-col justify-between ${
+                  className={`rounded-lg border p-4 transition-all flex flex-col justify-between ${
                     isDark
                       ? 'border-line bg-surface hover:border-line'
                       : 'border-line bg-surface shadow-none hover:border-line-strong'
@@ -1165,7 +1185,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className={`text-[11px] font-medium flex items-center gap-1.5 ${isDark ? 'text-muted' : 'text-muted'}`}>
+                        <div className={`text-xs font-medium flex items-center gap-1.5 ${isDark ? 'text-muted' : 'text-muted'}`}>
                           <span className="truncate">{profile.category || 'Architectural Flashing'}</span>
                           <span aria-hidden="true">·</span>
                           <span className={`font-mono font-bold tabular-nums shrink-0 ${isDark ? 'text-cobalt' : 'text-cobalt'}`}>
@@ -1218,7 +1238,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     </div>
 
                     {/* Segments inline summary */}
-                    <p className={`mt-2.5 text-[11px] font-mono tabular-nums leading-relaxed ${isDark ? 'text-muted' : 'text-muted'}`}>
+                    <p className={`mt-2.5 text-xs font-mono tabular-nums leading-relaxed ${isDark ? 'text-muted' : 'text-muted'}`}>
                       {profile.segments
                         .map((segment, index) => {
                           const startW = getSegmentStartWidthMm(segment);
@@ -1249,7 +1269,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                       className={`min-h-11 md:min-h-9 px-2 py-1.5 font-semibold text-xs flex items-center gap-1.5 cursor-pointer rounded-lg transition-colors ${
                         isDark
                           ? 'text-cobalt hover:bg-raised'
-                          : 'text-cobalt hover:text-cobalt hover:bg-raised'
+                          : 'text-cobalt hover:text-cobalt-hover hover:bg-raised'
                       }`}
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -1294,7 +1314,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
           {/* Plan Flashing Pins Import Banner */}
           {Boolean(project?.flashingPins?.length) && (
             <div
-              className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+              className={`p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
                 isDark
                   ? 'bg-warning-tint border-warning/30 text-warning'
                   : 'bg-warning-tint border-warning text-warning'
@@ -1306,7 +1326,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="font-bold block">Architectural Plan Flashing Pins Available</span>
-                  <span className={`text-[11px] ${isDark ? 'text-warning' : 'text-warning'}`}>
+                  <span className={`text-xs ${isDark ? 'text-warning' : 'text-warning'}`}>
                     {project?.flashingPins?.length} callout pins are pinned to the drawing takeoff (
                     {project?.flashingPins?.reduce((acc, p) => acc + (p.lengthLm || 0), 0).toFixed(1)} lm total).
                   </span>
@@ -1315,7 +1335,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleImportPlanPins}
-                className="min-h-[44px] md:min-h-10 px-3.5 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-xl shrink-0 cursor-pointer shadow-none flex items-center justify-center gap-1.5 transition-colors self-stretch sm:self-auto"
+                className="min-h-[44px] md:min-h-10 px-3.5 py-2 bg-cobalt hover:bg-cobalt-hover text-white font-bold rounded-lg shrink-0 cursor-pointer shadow-none flex items-center justify-center gap-1.5 transition-colors self-stretch sm:self-auto"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Import all {project?.flashingPins?.length} Pins</span>
@@ -1326,7 +1346,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
           {/* Order Form */}
           <form
             onSubmit={addOrderLine}
-            className={`rounded-xl border p-4 space-y-3 ${
+            className={`rounded-lg border p-4 space-y-3 ${
               isDark
                 ? 'border-line bg-surface text-ink'
                 : 'border-line bg-surface text-ink shadow-none'
@@ -1337,7 +1357,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <ShoppingCart className={`h-4 w-4 ${isDark ? 'text-cobalt' : 'text-cobalt'}`} />
                 <h3 className="font-bold text-sm">Add Production Order Line</h3>
               </div>
-              <span className={`text-[11px] ${isDark ? 'text-muted' : 'text-muted'}`}>
+              <span className={`text-xs ${isDark ? 'text-muted' : 'text-muted'}`}>
                 Calculates blank width &amp; brake folding sequence
               </span>
             </div>
@@ -1350,7 +1370,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <select
                   value={orderProfileId}
                   onChange={(e) => setOrderProfileId(e.target.value)}
-                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-bold ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-lg font-bold ${
                     isDark
                       ? 'bg-paper border-line text-ink'
                       : 'bg-surface border-line-strong text-ink'
@@ -1375,7 +1395,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   required
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-lg font-mono font-bold tabular-nums ${
                     isDark
                       ? 'bg-paper border-line text-ink'
                       : 'bg-surface border-line-strong text-ink'
@@ -1395,7 +1415,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   required
                   value={pieceLengthLm}
                   onChange={(e) => setPieceLengthLm(e.target.value)}
-                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl font-mono font-bold tabular-nums ${
+                  className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-lg font-mono font-bold tabular-nums ${
                     isDark
                       ? 'bg-paper border-line text-ink'
                       : 'bg-surface border-line-strong text-ink'
@@ -1413,7 +1433,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 placeholder="e.g. North Gable Rake · FlaxPod · 150mm upstand"
                 value={orderNotes}
                 onChange={(e) => setOrderNotes(e.target.value)}
-                className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-xl text-xs ${
+                className={`w-full min-h-[44px] md:min-h-10 px-3 py-2 border rounded-lg text-xs ${
                   isDark
                     ? 'bg-paper border-line text-ink placeholder:text-muted'
                     : 'bg-surface border-line-strong text-ink'
@@ -1430,7 +1450,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
               </span>
               <button
                 type="submit"
-                className={`min-h-[44px] md:min-h-10 px-4 py-2 font-bold rounded-xl transition-colors cursor-pointer shadow-none flex items-center gap-1.5 ${
+                className={`min-h-[44px] md:min-h-10 px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer shadow-none flex items-center gap-1.5 ${
                   isDark
                     ? 'bg-cobalt hover:bg-cobalt-hover text-white'
                     : 'bg-surface hover:bg-raised text-ink'
@@ -1451,7 +1471,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
           {/* Grouped Shop Roll-Up & Coil Pack Export */}
           {orderRollup.length > 0 && (
             <div
-              className={`rounded-xl border overflow-hidden ${
+              className={`rounded-lg border overflow-hidden ${
                 isDark
                   ? 'border-line bg-surface text-ink'
                   : 'border-line bg-surface text-ink shadow-none'
@@ -1475,7 +1495,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => void handleDownloadCutListCsv()}
-                    className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isDark
                         ? 'border-line bg-surface text-ink hover:bg-raised'
                         : 'border-line-strong bg-surface text-ink hover:bg-raised'
@@ -1487,7 +1507,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => void handleDownloadCutListJson()}
-                    className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                       isDark
                         ? 'border-line bg-surface text-cobalt hover:bg-raised'
                         : 'border-line-strong bg-surface text-cobalt hover:bg-raised'
@@ -1500,7 +1520,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                     type="button"
                     disabled={isExportingPdf}
                     onClick={() => void handleDownloadShopPackPdf()}
-                    className="min-h-11 md:min-h-9 px-3 py-1.5 bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5 text-xs transition-colors"
+                    className="min-h-11 md:min-h-9 px-3 py-1.5 bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 text-xs transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>{isExportingPdf ? 'Building PDF...' : 'Download Shop Pack PDF'}</span>
@@ -1510,7 +1530,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                       type="button"
                       disabled={isSavingPdfToDrive}
                       onClick={() => void handleSaveShopPackToDrive()}
-                      className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg border font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                         isDark
                           ? 'border-line bg-surface text-cobalt hover:bg-raised'
                           : 'border-line-strong bg-surface text-cobalt hover:bg-raised'
@@ -1570,7 +1590,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
           {/* Order Lines Register */}
           <div
-            className={`rounded-xl border overflow-hidden ${
+            className={`rounded-lg border overflow-hidden ${
               isDark
                 ? 'border-line bg-surface text-ink'
                 : 'border-line bg-surface text-ink shadow-none'
@@ -1591,7 +1611,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 </span>
                 {!drawingTableAvailable && (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
                       isDark
                         ? 'border-warning/40 bg-surface text-warning'
                         : 'border-warning/30 bg-warning-tint text-warning'
@@ -1606,7 +1626,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 type="button"
                 onClick={handlePushOrdersToJob}
                 disabled={visibleOrders.length === 0}
-                className="min-h-11 md:min-h-9 px-3.5 py-1.5 bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5 shadow-none transition-colors"
+                className="min-h-11 md:min-h-9 px-3.5 py-1.5 bg-cobalt hover:bg-cobalt-hover disabled:opacity-45 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 shadow-none transition-colors"
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
                 <span>Push to Job Orders</span>
@@ -1639,10 +1659,10 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               className={`rounded-lg border border-dashed border-line-strong px-3 py-4 text-center ${isDark ? 'bg-surface' : 'bg-raised'}`}
                               data-testid={`flashing-schedule-placeholder-${orderedProfile.id}`}
                             >
-                              <div className="font-mono text-[11px] font-bold text-cobalt">
+                              <div className="font-mono text-xs font-bold text-cobalt">
                                 {drawingPlaceholder.code}
                               </div>
-                              <div className="mt-1 text-[11px] font-semibold leading-snug text-muted">
+                              <div className="mt-1 text-xs font-semibold leading-snug text-muted">
                                 {drawingPlaceholder.text}
                               </div>
                             </div>
@@ -1657,7 +1677,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                             <h4 className={`font-bold text-sm truncate ${isDark ? 'text-ink' : 'text-ink'}`}>
                               {line.profileName}
                             </h4>
-                            <span className={`font-mono text-[11px] tabular-nums ${isDark ? 'text-cobalt' : 'text-cobalt'}`}>
+                            <span className={`font-mono text-xs tabular-nums ${isDark ? 'text-cobalt' : 'text-cobalt'}`}>
                               · {line.girthTier || '301-450mm'}
                             </span>
                           </div>
@@ -1668,16 +1688,16 @@ export const FlashingWorkshop: React.FC<Props> = ({
                             </strong>
                           </p>
                           {orderedProfile && !drawingApproved && drawingPlaceholder && (
-                            <p className={`text-[11px] font-semibold mt-0.5 ${isDark ? 'text-warning' : 'text-warning'}`}>
+                            <p className={`text-xs font-semibold mt-0.5 ${isDark ? 'text-warning' : 'text-warning'}`}>
                               {drawingPlaceholder.code} · {drawingPlaceholder.text}
                             </p>
                           )}
                           {line.notes && (
-                            <p className={`text-[11px] mt-0.5 break-words ${isDark ? 'text-muted' : 'text-muted'}`}>
+                            <p className={`text-xs mt-0.5 break-words ${isDark ? 'text-muted' : 'text-muted'}`}>
                               {line.notes}
                             </p>
                           )}
-                          <p className={`text-[11px] font-mono mt-1 ${isDark ? 'text-muted' : 'text-muted'}`}>
+                          <p className={`text-xs font-mono mt-1 ${isDark ? 'text-muted' : 'text-muted'}`}>
                             <span className={isDark ? 'text-success font-semibold' : 'text-success font-semibold'}>
                               {line.status}
                             </span>
@@ -1697,7 +1717,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               pieceLengthLm: line.pieceLengthLm,
                               orderNotes: line.notes
                             })}
-                            className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-xl border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors ${
                               isDark
                                 ? 'border-line bg-surface text-cobalt hover:bg-raised'
                                 : 'border-line bg-surface text-cobalt hover:bg-raised'
@@ -1709,7 +1729,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                         <button
                           type="button"
                           onClick={() => removeOrderLine(line.id)}
-                          className={`min-h-11 md:min-h-9 min-w-11 md:min-w-9 flex items-center justify-center rounded-xl cursor-pointer transition-colors ${
+                          className={`min-h-11 md:min-h-9 min-w-11 md:min-w-9 flex items-center justify-center rounded-lg cursor-pointer transition-colors ${
                             isDark
                               ? 'text-muted hover:text-danger hover:bg-raised'
                               : 'text-muted hover:text-danger hover:bg-raised'
@@ -1732,7 +1752,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
       {/* Workshop Fabrication Cut Sheet Modal */}
       {cutSheetModalProfile && cutSheetEngineering && (
         <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-surface rounded-xl border border-line shadow-none max-w-2xl w-full p-4 sm:p-6 space-y-4 text-xs text-ink max-h-[90vh] overflow-y-auto">
+          <div className="bg-surface rounded-lg border border-line shadow-none max-w-2xl w-full p-4 sm:p-6 space-y-4 text-xs text-ink max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-line pb-3 gap-2">
               <div className="min-w-0">
@@ -1742,7 +1762,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                 <h3 className="text-lg font-bold text-ink mt-0.5 truncate">
                   {cutSheetModalProfile.profile.name}
                 </h3>
-                <p className="text-muted text-[11px] truncate">
+                <p className="text-muted text-xs truncate">
                   Project: {project?.projectNumber || 'ARCH-2026-041'} ({project?.title || 'Matakana Coastal Ridge'})
                 </p>
               </div>
@@ -1757,7 +1777,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
             </div>
 
             {/* Profile Large Cross-Section Drawing & Unfolded Blank Strip */}
-            <div className="p-3 bg-raised rounded-xl border border-line space-y-3">
+            <div className="p-3 bg-raised rounded-lg border border-line space-y-3">
               <div className="flex flex-col items-center w-full">
                 {reviewFlashingDrawing(cutSheetModalProfile.profile, drawingSignOffs).status ===
                 'approved' ? (
@@ -1767,19 +1787,19 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   />
                 ) : (
                   <div
-                    className="w-full max-w-xl rounded-xl border border-dashed border-line-strong bg-surface px-4 py-8 text-center"
+                    className="w-full max-w-xl rounded-lg border border-dashed border-line-strong bg-surface px-4 py-8 text-center"
                     data-testid="flashing-cut-sheet-placeholder"
                   >
                     <div className="font-mono text-xs font-bold text-cobalt">
                       {flashingDrawingCode(cutSheetModalProfile.profile)}
                     </div>
                     <div className="mt-1 text-sm font-bold text-ink">Drawing awaiting sign-off</div>
-                    <div className="mt-1 text-[11px] text-muted">
+                    <div className="mt-1 text-xs text-muted">
                       Approve this drawing in Flashing drawings to print the detail here.
                     </div>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-[11px] tabular-nums">
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-2 font-mono text-xs tabular-nums">
                   <span className="text-muted">
                     Nominal Sum: <strong>{cutSheetEngineering.nominalSumMm} mm</strong>
                   </span>
@@ -1835,13 +1855,13 @@ export const FlashingWorkshop: React.FC<Props> = ({
               )}
 
               {cutSheetValidation && !cutSheetValidation.isValid && (
-                <div className="p-2 rounded-lg bg-danger-tint border border-danger text-danger text-[11px] flex items-center gap-1.5 font-semibold">
+                <div className="p-2 rounded-lg bg-danger-tint border border-danger text-danger text-xs flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>{cutSheetValidation.errors[0]?.message}</span>
                 </div>
               )}
               {cutSheetValidation && cutSheetValidation.isValid && cutSheetValidation.hasWarnings && (
-                <div className="p-2 rounded-lg bg-warning-tint border border-warning text-warning text-[11px] flex items-center gap-1.5 font-semibold">
+                <div className="p-2 rounded-lg bg-warning-tint border border-warning text-warning text-xs flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>{cutSheetValidation.warnings[0]?.message}</span>
                 </div>
@@ -1875,14 +1895,14 @@ export const FlashingWorkshop: React.FC<Props> = ({
                   Folding Sequence Table (Recommended Brake Order)
                 </h4>
                 {cutSheetEngineering.optimalFoldSequence.length > 0 && (
-                  <span className="font-mono text-[11px] text-cobalt font-bold">
+                  <span className="font-mono text-xs text-cobalt font-bold">
                     Order: {cutSheetEngineering.optimalFoldSequence.map((s) => `#${s}`).join(' -> ')}
                   </span>
                 )}
               </div>
               <div className="border border-line rounded-lg overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left font-mono text-xs tabular-nums">
-                  <thead className="bg-raised text-ink text-[11px]">
+                  <thead className="bg-raised text-ink text-xs">
                     <tr>
                       <th className="py-2 px-3">Seq</th>
                       <th className="py-2 px-3">Fold Type</th>
@@ -1902,7 +1922,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                           </td>
                           <td className="py-2 px-3 font-semibold text-ink">{step.foldType}</td>
                           <td className="py-2 px-3 text-center">
-                            <span className={`px-2 py-0.5 rounded font-bold text-xs ${step.bendDirection === 'UP' ? 'bg-cobalt text-cobalt' : 'bg-warning-tint text-warning'}`}>
+                            <span className={`px-2 py-0.5 rounded font-bold text-xs ${step.bendDirection === 'UP' ? 'bg-cobalt-tint text-cobalt' : 'bg-warning-tint text-warning'}`}>
                               {step.bendDirection}
                             </span>
                           </td>
@@ -1912,7 +1932,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
                               ? `${step.stopPositionMm}/${step.endStopPositionMm} mm`
                               : `${step.stopPositionMm} mm`}
                           </td>
-                          <td className="py-2 px-3 font-sans text-muted text-[11px]">
+                          <td className="py-2 px-3 font-sans text-muted text-xs">
                             {step.foldOrderReason ? `${step.foldOrderReason} · ` : ''}
                             {step.notes}
                           </td>
@@ -1932,7 +1952,7 @@ export const FlashingWorkshop: React.FC<Props> = ({
 
             {/* Cut Sheet Actions */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
-              <span className="text-[11px] text-muted font-mono tabular-nums">
+              <span className="text-xs text-muted font-mono tabular-nums">
                 Order: {cutSheetModalProfile.pieceCount} pcs × {cutSheetModalProfile.pieceLengthLm} m = {cutSheetEngineering.totalLinearMetres} lm
               </span>
               <div className="flex flex-wrap items-center gap-2">

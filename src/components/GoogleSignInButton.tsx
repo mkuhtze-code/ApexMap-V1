@@ -18,7 +18,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`gsi-material-button inline-flex items-center justify-center gap-2.5 bg-white hover:bg-slate-50 active:bg-slate-100 text-[#1f1f1f] border border-[#747775] rounded-full font-medium transition-colors shadow-2xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+      className={`gsi-material-button inline-flex items-center justify-center gap-2.5 bg-surface hover:bg-raised active:bg-sunken text-ink border border-line-strong rounded-full font-medium transition-colors  cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
         compact ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm'
       }`}
     >

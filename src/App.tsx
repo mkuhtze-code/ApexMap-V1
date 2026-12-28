@@ -648,6 +648,7 @@ export default function App() {
         tabParam === 'flashing_orders' ||
         tabParam === 'flashing_library' ||
         tabParam === 'flashing_drawings' ||
+        tabParam === 'wall_profiles' ||
         tabParam === 'settings' ||
         tabParam === 'account' ||
         tabParam === 'signin' ||
@@ -2017,6 +2018,7 @@ export default function App() {
     flashing_library: 'Flashing Library',
     flashing_orders: 'Flashing Orders',
     flashing_drawings: 'Flashing Drawings',
+    wall_profiles: 'Suppliers & Profiles',
     flashing_designer: 'Flashing Designer',
     automations: 'Email Automations',
     admin_learning: 'Aerial Learning',

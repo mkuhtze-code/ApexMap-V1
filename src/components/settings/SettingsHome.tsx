@@ -2,10 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   ChevronRight,
   ExternalLink,
-  Search,
   Settings
 } from 'lucide-react';
 import type { SettingsSectionId } from '../SettingsPage';
+import { SearchInput } from '../../ui/primitives';
 
 interface HomeSection {
   id: SettingsSectionId;
@@ -101,43 +101,38 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
   }, [availableIds, cleanQuery, sectionById]);
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+    <div className="space-y-4" data-testid="settings-home">
+      <div className="bg-surface border border-line rounded-lg p-4 space-y-3">
         <div className="flex items-start gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-sky-400 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-cobalt text-white flex items-center justify-center shrink-0">
             <Settings className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-slate-900">Settings home</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-sm font-bold text-ink">Settings home</h2>
+            <p className="text-xs text-muted mt-0.5">
               Find a setting, check what it changes, then open it. Tool defaults and company settings are edited by Owner / Admin.
             </p>
           </div>
         </div>
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search settings: margin, waste, PO notes, numbering..."
-            aria-label="Search settings"
-            className="w-full min-h-[46px] pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-800 focus:bg-white"
-          />
-        </div>
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          ariaLabel="Search settings"
+          placeholder="Search settings: margin, waste, PO notes, numbering..."
+        />
       </div>
 
       {cleanQuery ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-2">
-          <div className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="bg-surface border border-line rounded-lg p-2">
+          <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
             {results.length} result{results.length === 1 ? '' : 's'} for “{query.trim()}”
           </div>
           {results.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-slate-500">
+            <div role="status" className="px-3 py-6 text-center text-xs text-muted">
               No setting matches that search. Try GST, waste, supplier or job stages.
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-line">
               {results.map((entry) => {
                 const section = sectionById.get(entry.section);
                 if (!section) return null;
@@ -147,20 +142,20 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
                     key={`${entry.section}-${entry.title}`}
                     type="button"
                     onClick={() => onSelect(entry.section)}
-                    className="w-full min-h-[52px] px-3 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    className="w-full min-h-[52px] px-3 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left hover:bg-raised cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 text-slate-400 shrink-0" />
+                      <Icon className="w-4 h-4 text-muted shrink-0" />
                       <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-slate-900 truncate">
+                        <span className="block text-xs font-semibold text-ink truncate">
                           {entry.title}
                         </span>
-                        <span className="block text-[11px] text-slate-500 truncate">
+                        <span className="block text-xs text-muted truncate">
                           {section.label} · {section.summary}
                         </span>
                       </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-muted shrink-0" />
                   </button>
                 );
               })}
@@ -177,13 +172,13 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
             return (
               <section
                 key={group.label}
-                className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-2.5"
+                className="bg-surface border border-line rounded-lg p-3 sm:p-4 space-y-2.5"
               >
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink-2">
                     {group.label}
                   </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{group.hint}</p>
+                  <p className="text-xs text-muted mt-0.5">{group.hint}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {groupSections.map((section) => {
@@ -193,22 +188,22 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
                         key={section.id}
                         type="button"
                         onClick={() => onSelect(section.id)}
-                        className="min-h-[64px] p-3 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                        className="min-h-[64px] p-3 rounded-lg border border-line bg-raised hover:bg-surface hover:border-line-strong flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
-                            <Icon className="w-4 h-4 text-slate-500" />
+                          <span className="w-8 h-8 rounded-lg bg-surface border border-line flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4 text-muted" />
                           </span>
                           <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-slate-900 truncate">
+                            <span className="block text-xs font-semibold text-ink truncate">
                               {section.label}
                             </span>
-                            <span className="block text-[11px] text-slate-500 truncate tabular-nums">
+                            <span className="block text-xs text-muted truncate tabular-nums">
                               {section.summary}
                             </span>
                           </span>
                         </span>
-                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        <ChevronRight className="w-4 h-4 text-muted shrink-0" />
                       </button>
                     );
                   })}
@@ -218,19 +213,19 @@ export const SettingsHome: React.FC<SettingsHomeProps> = ({
           })}
 
           {isAdmin && onOpenUsersAdmin && (
-            <section className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4">
+            <section className="bg-surface border border-line rounded-lg p-3 sm:p-4">
               <button
                 type="button"
                 onClick={onOpenUsersAdmin}
                 className="w-full min-h-[52px] flex items-center justify-between gap-3 text-left cursor-pointer"
               >
                 <span>
-                  <span className="block text-xs font-semibold text-slate-900">Team</span>
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-xs font-semibold text-ink">Team</span>
+                  <span className="block text-xs text-muted">
                     People, roles, contact details and what each role can see.
                   </span>
                 </span>
-                <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                <ExternalLink className="w-4 h-4 text-muted shrink-0" />
               </button>
             </section>
           )}

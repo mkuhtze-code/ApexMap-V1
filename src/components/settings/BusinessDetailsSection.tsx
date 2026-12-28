@@ -17,11 +17,11 @@ interface BusinessDetailsSectionProps {
 }
 
 const FieldHelp: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="mt-1 text-[11px] leading-snug text-slate-500">{children}</p>
+  <p className="mt-1 text-xs leading-snug text-muted">{children}</p>
 );
 
 const inputClass =
-  'w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-slate-800';
+  'w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-line';
 
 export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
   draft,
@@ -71,9 +71,9 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-        <div className="font-semibold text-slate-900">Business details on every document</div>
-        <div className="text-slate-500 leading-relaxed">
+      <div className="p-3 rounded-lg bg-raised border border-line space-y-1">
+        <div className="font-semibold text-ink">Business details on every document</div>
+        <div className="text-muted leading-relaxed">
           These details print on quotes, proposals, orders and PDFs. Blank fields are hidden and
           safe defaults are used. Each value is stored once: GST rate in commercial settings,
           quote validity in commercial settings and quote terms in proposal settings.
@@ -82,12 +82,12 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
 
       {/* Identity */}
       <div className="space-y-3">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
           Business identity
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Trading name *</label>
+            <label className="block font-semibold text-ink-2 mb-1">Trading name *</label>
             <input
               type="text"
               value={draft.companyProfile.tradeName}
@@ -104,7 +104,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             </FieldHelp>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Company legal name</label>
+            <label className="block font-semibold text-ink-2 mb-1">Company legal name</label>
             <input
               type="text"
               value={business.legalName}
@@ -118,7 +118,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             </FieldHelp>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">NZBN</label>
+            <label className="block font-semibold text-ink-2 mb-1">NZBN</label>
             <input
               type="text"
               inputMode="numeric"
@@ -132,7 +132,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             </FieldHelp>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">GST number</label>
+            <label className="block font-semibold text-ink-2 mb-1">GST number</label>
             <input
               type="text"
               value={business.gstNumber}
@@ -148,12 +148,12 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
       </div>
 
       {/* Logo */}
-      <div className="space-y-3 pt-3 border-t border-slate-200">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="space-y-3 pt-3 border-t border-line">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
           Logo
         </div>
         <div className="flex flex-col sm:flex-row gap-3 sm:items-start">
-          <div className="w-full sm:w-44 h-24 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center p-2 shrink-0 overflow-hidden">
+          <div className="w-full sm:w-44 h-24 rounded-lg border border-line bg-raised flex items-center justify-center p-2 shrink-0 overflow-hidden">
             {brand.logoUrl ? (
               <img
                 src={brand.logoUrl}
@@ -181,7 +181,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
                 type="button"
                 onClick={() => logoInputRef.current?.click()}
                 disabled={logoBusy}
-                className="min-h-[40px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {logoBusy ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 <span>{logoBusy ? 'Preparing logo...' : 'Upload logo'}</span>
@@ -190,7 +190,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => updateBusiness({ logoUrl: '' })}
-                  className="min-h-[40px] px-3 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3 rounded-lg border border-line text-ink-2 hover:bg-raised text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Use Archtech logo</span>
@@ -198,7 +198,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
               )}
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
+              <label className="block font-semibold text-ink-2 mb-1">
                 Or paste a logo URL
               </label>
               <input
@@ -213,19 +213,19 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
               Default: existing Archtech logo. Upload PNG, JPG, SVG or WebP (compressed to a small
               data URL) or paste an https link. PDFs use the logo when it is a PNG or JPG.
             </FieldHelp>
-            {logoError && <p className="text-[11px] text-rose-600">{logoError}</p>}
+            {logoError && <p className="text-xs text-danger">{logoError}</p>}
           </div>
         </div>
       </div>
 
       {/* Contact */}
-      <div className="space-y-3 pt-3 border-t border-slate-200">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="space-y-3 pt-3 border-t border-line">
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">
           Contact &amp; address
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Phone</label>
+            <label className="block font-semibold text-ink-2 mb-1">Phone</label>
             <input
               type="tel"
               value={business.phone}
@@ -236,7 +236,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             <FieldHelp>Default: blank. Printed on customer and supplier documents.</FieldHelp>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Email</label>
+            <label className="block font-semibold text-ink-2 mb-1">Email</label>
             <input
               type="email"
               value={business.email}
@@ -247,13 +247,13 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             <FieldHelp>Default: blank. Printed with the phone number on documents.</FieldHelp>
           </div>
           <div className="sm:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">Address</label>
+            <label className="block font-semibold text-ink-2 mb-1">Address</label>
             <textarea
               rows={2}
               value={business.address}
               onChange={(e) => updateBusiness({ address: e.target.value })}
               placeholder="Street, suburb, city, postcode"
-              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-slate-800"
+              className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-line"
             />
             <FieldHelp>Default: blank. Printed in document headers and footers.</FieldHelp>
           </div>
@@ -261,19 +261,19 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
       </div>
 
       {/* Bank account */}
-      <div className="space-y-3 pt-3 border-t border-slate-200">
+      <div className="space-y-3 pt-3 border-t border-line">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
             Bank account for payment details
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-xs text-muted mt-0.5">
             Optional. Hidden on documents when blank. Prints on quote acceptance and payment
             instructions, sales orders and invoices.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Account name</label>
+            <label className="block font-semibold text-ink-2 mb-1">Account name</label>
             <input
               type="text"
               value={business.bankAccount.accountName}
@@ -282,7 +282,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Bank / branch</label>
+            <label className="block font-semibold text-ink-2 mb-1">Bank / branch</label>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
@@ -303,7 +303,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             </div>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Account number</label>
+            <label className="block font-semibold text-ink-2 mb-1">Account number</label>
             <div className="grid grid-cols-[1fr_6rem] gap-2">
               <input
                 type="text"
@@ -324,7 +324,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             </div>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Payment reference</label>
+            <label className="block font-semibold text-ink-2 mb-1">Payment reference</label>
             <input
               type="text"
               value={business.bankAccount.paymentReference}
@@ -334,13 +334,13 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">Default payment terms</label>
+            <label className="block font-semibold text-ink-2 mb-1">Default payment terms</label>
             <textarea
               rows={2}
               value={business.paymentTerms}
               onChange={(e) => updateBusiness({ paymentTerms: e.target.value })}
               placeholder={DEFAULT_PAYMENT_TERMS}
-              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-slate-800"
+              className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink focus:outline-none focus:border-line"
             />
             <FieldHelp>
               Default: {DEFAULT_PAYMENT_TERMS} Printed on payment schedules, sales orders and
@@ -351,18 +351,18 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
       </div>
 
       {/* Commercial values stored once elsewhere */}
-      <div className="space-y-3 pt-3 border-t border-slate-200">
+      <div className="space-y-3 pt-3 border-t border-line">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted">
             Quote defaults
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-xs text-muted mt-0.5">
             Stored once in commercial and proposal settings. Editing here changes the same value.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">GST rate (%)</label>
+            <label className="block font-semibold text-ink-2 mb-1">GST rate (%)</label>
             <input
               type="number"
               min={0}
@@ -375,7 +375,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             <FieldHelp>Default: 15%. Used by existing GST helpers on every quote and document.</FieldHelp>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label className="block font-semibold text-ink-2 mb-1">
               Default quote validity (days)
             </label>
             <input
@@ -390,14 +390,14 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
             <FieldHelp>Default: 30 days. Sets valid until on new quotes.</FieldHelp>
           </div>
           <div className="sm:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label className="block font-semibold text-ink-2 mb-1">
               Default quote terms (one per line)
             </label>
             <textarea
               rows={4}
               value={draft.proposal.terms}
               onChange={(e) => updateProposal({ terms: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs focus:outline-none focus:border-slate-800"
+              className="w-full px-3 py-2 bg-surface border border-line rounded-lg text-ink text-xs focus:outline-none focus:border-line"
             />
             <FieldHelp>
               Default: existing terms of trade text. Printed on new proposals and quotes.
@@ -407,19 +407,19 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
       </div>
 
       {/* Preview */}
-      <div className="pt-3 border-t border-slate-200 space-y-2">
+      <div className="pt-3 border-t border-line space-y-2">
         <button
           type="button"
           onClick={() => setShowPreview((v) => !v)}
           aria-expanded={showPreview}
-          className="min-h-[40px] px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[40px] px-3 rounded-lg border border-line bg-raised hover:bg-sunken text-ink text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Eye className="w-3.5 h-3.5" />
           <span>{showPreview ? 'Hide header preview' : 'Preview header'}</span>
         </button>
         {showPreview && (
-          <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-2.5">
+          <div className="rounded-lg border border-line bg-surface p-3.5 space-y-3">
+            <div className="flex items-start justify-between gap-3 border-b border-line pb-2.5">
               <div className="flex items-center gap-3 min-w-0">
                 {brand.logoUrl ? (
                   <img
@@ -431,22 +431,22 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
                   <ArchtechLogo variant="light" className="h-8 w-auto max-w-[140px]" />
                 )}
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 truncate">
+                  <div className="text-xs font-bold text-ink truncate">
                     {brand.tradingName}
                   </div>
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-xs text-muted truncate">
                     {getBusinessRegistrationLine(brand) || 'NZBN and GST number hidden when blank'}
                   </div>
                 </div>
               </div>
-              <div className="text-right text-[9px] text-slate-500 shrink-0">
-                <div className="font-mono font-bold text-slate-900">QT-1042</div>
+              <div className="text-right text-xs text-muted shrink-0">
+                <div className="font-mono font-bold text-ink">QT-1042</div>
                 <div>Proposal preview</div>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] text-slate-600">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink-2">
               <div>
-                <div className="font-semibold text-slate-500 uppercase tracking-wider text-[9px]">
+                <div className="font-semibold text-muted uppercase tracking-wider text-xs">
                   Footer identity
                 </div>
                 <div>{brand.legalName}</div>
@@ -455,7 +455,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
                 <div>{getBusinessContactLine(brand) || 'No phone or email set'}</div>
               </div>
               <div>
-                <div className="font-semibold text-slate-500 uppercase tracking-wider text-[9px]">
+                <div className="font-semibold text-muted uppercase tracking-wider text-xs">
                   Payment lines
                 </div>
                 {brand.hasBankDetails ? (
@@ -469,7 +469,7 @@ export const BusinessDetailsSection: React.FC<BusinessDetailsSectionProps> = ({
                 </div>
               </div>
             </div>
-            <div className="text-[10px] text-slate-500 border-t border-slate-100 pt-2 flex items-center gap-1.5">
+            <div className="text-xs text-muted border-t border-line pt-2 flex items-center gap-1.5">
               <ImageIcon className="w-3 h-3 shrink-0" />
               <span>
                 Preview only. Save changes to update quotes, orders and PDFs. Defaults shown:

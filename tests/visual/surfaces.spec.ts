@@ -44,14 +44,20 @@ async function openField(page: Page): Promise<void> {
 }
 
 async function waitForWorkersToSettle(page: Page): Promise<void> {
-  await page
-    .waitForFunction(
-      () => !/Building sheet plan|Auditing engine/i.test(document.body.innerText),
-      undefined,
-      { timeout: 30_000 }
-    )
-    .catch(() => undefined);
-  await page.waitForTimeout(300);
+  const busyPattern = /Building sheet plan|Auditing engine|Saving roof plan|Running takeoff|Building takeoff|Calculating sheet/i;
+  // Async layout and audit work can start a moment after navigation. Only
+  // proceed after the screen stays quiet for one full second.
+  await page.waitForTimeout(500);
+  let quietChecks = 0;
+  for (let attempt = 0; attempt < 80 && quietChecks < 4; attempt += 1) {
+    const busy = await page.evaluate((pattern) => {
+      const spinners = document.querySelectorAll('.animate-spin').length;
+      return spinners > 0 || new RegExp(pattern, 'i').test(document.body.innerText);
+    }, busyPattern.source);
+    quietChecks = busy ? 0 : quietChecks + 1;
+    await page.waitForTimeout(250);
+  }
+  await page.waitForTimeout(250);
 }
 
 async function capture(page: Page, name: string): Promise<void> {

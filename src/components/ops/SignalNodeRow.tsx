@@ -267,9 +267,13 @@ export const SignalNodeCard: React.FC<SignalNodeCardProps> = ({
       {metaText && <div className="truncate text-xs text-ink-2">{metaText}</div>}
 
       <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-        <span className="font-mono text-sm font-semibold tabular-nums text-ink">
-          {valueText || '—'}
-        </span>
+        {valueText ? (
+          <span className="font-mono text-sm font-semibold tabular-nums text-ink">
+            {valueText}
+          </span>
+        ) : (
+          <span aria-hidden="true" />
+        )}
         <div className="flex items-center gap-1">{footerControls}</div>
       </div>
     </div>

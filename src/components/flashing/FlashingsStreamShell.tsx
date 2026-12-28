@@ -36,6 +36,7 @@ import {
 } from '../../utils/flashingConflictActions';
 import { getPressableProps } from '../../ui/motion';
 import { UI_FOCUS_RING } from '../../ui/tokens';
+import { SegmentedControl } from '../../ui/primitives';
 
 export type FlashingStreamMode = 'assign' | 'designer' | 'workshop';
 
@@ -249,58 +250,40 @@ export const FlashingsStreamShell: React.FC<Props> = ({
     <div className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden relative">
       {/* Compact Stream Header: Assign -> Design -> Workshop continuity */}
       <div
-        className={`px-2 sm:px-3 py-1.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
+        className={`px-4 sm:px-5 lg:px-6 py-1.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
       >
-        <div className="flex items-center gap-1">
-          <motion.button
-            type="button"
-            {...getPressableProps(reduced)}
-            onClick={() => onChangeMode('assign')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
-              mode === 'assign'
-                ? 'bg-cobalt border-cobalt text-white'
-                : `bg-surface text-ink-2 hover:text-ink border-line`
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5 shrink-0" />
-            <span>Assign</span>
-            {flashingConflicts.length > 0 && (
-              <span className="font-mono text-[11px] font-bold px-1 rounded bg-danger-tint text-danger tabular-nums">
-                {flashingConflicts.length}
-              </span>
-            )}
-          </motion.button>
-
-          <motion.button
-            type="button"
-            {...getPressableProps(reduced)}
-            onClick={() => {
-              onChangeMode('designer');
-            }}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
-              mode === 'designer'
-                ? 'bg-cobalt border-cobalt text-white'
-                : `bg-surface text-ink-2 hover:text-ink border-line`
-            }`}
-          >
-            <PenTool className="w-3.5 h-3.5 shrink-0" />
-            <span>Design</span>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            {...getPressableProps(reduced)}
-            onClick={() => onChangeMode('workshop')}
-            className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors border ${UI_FOCUS_RING} ${
-              mode === 'workshop'
-                ? 'bg-cobalt border-cobalt text-white'
-                : `bg-surface text-ink-2 hover:text-ink border-line`
-            }`}
-          >
-            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-            <span>Workshop</span>
-          </motion.button>
-        </div>
+        <SegmentedControl
+          label="Flashing stream"
+          size="sm"
+          value={mode}
+          onChange={(next) => onChangeMode(next as FlashingStreamMode)}
+          options={[
+            {
+              id: 'assign',
+              label: (
+                <>
+                  Assign
+                  {flashingConflicts.length > 0 && (
+                    <span className="ml-1 rounded bg-danger-tint px-1 font-mono text-[11px] font-bold tabular-nums text-danger">
+                      {flashingConflicts.length}
+                    </span>
+                  )}
+                </>
+              ),
+              icon: <Sliders className="h-3.5 w-3.5 shrink-0" />
+            },
+            {
+              id: 'designer',
+              label: 'Design',
+              icon: <PenTool className="h-3.5 w-3.5 shrink-0" />
+            },
+            {
+              id: 'workshop',
+              label: 'Workshop',
+              icon: <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+            }
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
           {selectedProfile && (
@@ -335,7 +318,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
       {/* Nested Mode Body */}
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {mode === 'assign' && (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4 space-y-3">
+          <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3">
             {/* Conflict Resolution Deck (rebuilt/stale overrides from geometry edits) */}
             {flashingConflicts.length > 0 && (
               <section
@@ -722,7 +705,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
         )}
 
         {mode === 'workshop' && (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain">
             <FlashingWorkshop
               view={workshopView}
               onChangeView={setWorkshopView}

@@ -7,7 +7,27 @@
   "jobs": {
     "targetUnder44": 19,
     "targetUnder44Both": 1,
+    "tinyTextElements": 5
+  },
+  "leads": {
+    "targetUnder44": 15,
+    "targetUnder44Both": 1,
+    "tinyTextElements": 6
+  },
+  "schedule": {
+    "targetUnder44": 27,
+    "targetUnder44Both": 6,
     "tinyTextElements": 1
+  },
+  "site-visits": {
+    "targetUnder44": 29,
+    "targetUnder44Both": 2,
+    "tinyTextElements": 2
+  },
+  "jobs-board": {
+    "targetUnder44": 18,
+    "targetUnder44Both": 3,
+    "tinyTextElements": 5
   },
   "job": {
     "targetUnder44": 24,
@@ -20,14 +40,45 @@
     "tinyTextElements": 84
   },
   "quote": {
-    "targetUnder44": 9,
+    "targetUnder44": 7,
     "targetUnder44Both": 3,
     "tinyTextElements": 10
   },
-  "more-sheet": {
-    "targetUnder44": 10,
+  "job-brief": {
+    "targetUnder44": 26,
+    "targetUnder44Both": 3,
+    "tinyTextElements": 7
+  },
+  "job-rich-measure": {
+    "targetUnder44": 57,
+    "targetUnder44Both": 15,
+    "tinyTextElements": 114
+  },
+  "job-rich-flashings": {
+    "targetUnder44": 77,
+    "targetUnder44Both": 26,
+    "formControlWithoutLabel": 5,
+    "tinyTextElements": 47
+  },
+  "job-rich-order": {
+    "targetUnder44": 9,
     "targetUnder44Both": 4,
-    "tinyTextElements": 10
+    "tinyTextElements": 8
+  },
+  "job-rich-quote": {
+    "targetUnder44": 18,
+    "targetUnder44Both": 4,
+    "tinyTextElements": 61
+  },
+  "job-rich-site": {
+    "targetUnder44": 30,
+    "targetUnder44Both": 4,
+    "tinyTextElements": 35
+  },
+  "more-sheet": {
+    "targetUnder44": 31,
+    "targetUnder44Both": 5,
+    "tinyTextElements": 35
   },
   "new-enquiry": {
     "targetUnder44": 25,

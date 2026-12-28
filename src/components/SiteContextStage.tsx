@@ -157,8 +157,8 @@ export const SiteContextStage: React.FC<Props> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-paper p-3 text-ink sm:p-4">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="app-page flex-1 min-h-0 overflow-y-auto overscroll-contain bg-paper text-ink">
+      <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Core Site & Spec Form */}
         <div className="space-y-4 lg:col-span-8">
           {/* Quick Intake Launchers */}
@@ -171,7 +171,7 @@ export const SiteContextStage: React.FC<Props> = ({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" size="sm" onClick={() => onLaunchMeasure('aerial')}>
+              <Button variant="secondary" size="sm" onClick={() => onLaunchMeasure('aerial')}>
                 <Compass aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>Aerial</span>
               </Button>

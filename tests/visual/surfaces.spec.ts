@@ -43,6 +43,56 @@ async function openField(page: Page): Promise<void> {
   await expect(page.locator('[aria-label="Next moves"]')).toBeVisible();
 }
 
+/** Select a job stage from the desktop rail or the phone More sheet. */
+async function selectJobTool(page: Page, label: string): Promise<void> {
+  const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
+  if (await mobileNav.isVisible().catch(() => false)) {
+    if (label === 'Measure' || label === 'Quote') {
+      await mobileNav.getByRole('button', { name: label, exact: true }).click();
+      await settlePage(page);
+      return;
+    }
+    await mobileNav.getByRole('button', { name: /^More/ }).click();
+    await settlePage(page);
+    const dialog = page.locator('[role="dialog"]').last();
+    await dialog.getByRole('button', { name: label, exact: true }).first().click();
+    await settlePage(page);
+    if (await dialog.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
+      await settlePage(page);
+    }
+    return;
+  }
+  const rail = page.locator('aside[aria-label="Primary tool rail"]');
+  if (label === 'Job Brief') {
+    // Desktop opens the brief as the job's default stage. Set the last stage
+    // for the rich fixture job, then reopen it from Field.
+    await page.evaluate(() => {
+      localStorage.setItem(
+        'archtech_job_last_stage_v1',
+        JSON.stringify({ 'proj-1': 'site_context' })
+      );
+    });
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await settlePage(page);
+    await openRichJob(page);
+    return;
+  }
+  await rail.getByRole('button', { name: label, exact: true }).click();
+  await settlePage(page);
+}
+
+async function openRichJob(page: Page): Promise<void> {
+  await openField(page);
+  await page
+    .locator('article[role="button"]')
+    .filter({ hasText: '88 Matakana Valley Road' })
+    .first()
+    .click();
+  await settlePage(page);
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+}
+
 async function waitForWorkersToSettle(page: Page): Promise<void> {
   const busyPattern = /Building sheet plan|Auditing engine|Saving roof plan|Running takeoff|Building takeoff|Calculating sheet/i;
   // Async layout and audit work can start a moment after navigation. Only
@@ -412,6 +462,7 @@ async function openDialogAndCapture(
 
 test.describe('Apex surfaces and controls', () => {
   test('capture baseline and compare control findings', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
     const projectName = testInfo.project.name;
     const phone = isPhone(projectName);
     await seedLocalFixture(page);
@@ -438,7 +489,30 @@ test.describe('Apex surfaces and controls', () => {
     await capture(page, 'jobs');
     await audit('jobs');
 
-    // Job home (first job card opens the job shell)
+    // Leads, Schedule and Site visits (day-to-day staff screens)
+    await page.goto('/?tab=leads');
+    await settlePage(page);
+    await capture(page, 'leads');
+    await audit('leads');
+
+    await page.goto('/?tab=schedule');
+    await settlePage(page);
+    await capture(page, 'schedule');
+    await audit('schedule');
+
+    await page.goto('/?tab=site_visit');
+    await settlePage(page);
+    await capture(page, 'site-visits');
+    await audit('site-visits');
+
+    // Jobs board view
+    await clickNav(page, 'Jobs');
+    await page.getByRole('button', { name: 'Board', exact: true }).click();
+    await settlePage(page);
+    await capture(page, 'jobs-board');
+    await audit('jobs-board');
+
+    // Sparse / empty-data job (first job card: 1Demo Way) opens the job shell.
     await openField(page);
     const firstJob = page.locator('article[role="button"]').first();
     await firstJob.click();
@@ -447,17 +521,34 @@ test.describe('Apex surfaces and controls', () => {
     await capture(page, 'job');
     await audit('job');
 
-    // Measure inside the job
+    // Measure inside the empty-data job
     await clickNav(page, 'Measure');
     await page.waitForTimeout(900);
     await capture(page, 'measure');
     await audit('measure');
 
-    // Quote inside the job
+    // Quote inside the empty-data job
     await clickNav(page, 'Quote');
     await page.waitForTimeout(900);
     await capture(page, 'quote');
     await audit('quote');
+
+    // Job with real data (88 Matakana Valley Road): every stage and the JobBar.
+    await openRichJob(page);
+    for (const [tool, name] of [
+      ['Job Brief', 'job-brief'],
+      ['Measure', 'job-rich-measure'],
+      ['Flashings', 'job-rich-flashings'],
+      ['Order', 'job-rich-order'],
+      ['Quote', 'job-rich-quote'],
+      ['Site', 'job-rich-site']
+    ] as const) {
+      await selectJobTool(page, tool);
+      await page.waitForTimeout(700);
+      await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+      await capture(page, name);
+      await audit(name);
+    }
 
     // Phone More sheet. The desktop rail has no More sheet.
     if (phone) {
@@ -498,6 +589,55 @@ test.describe('Apex surfaces and controls', () => {
         }
       }
     }
+  });
+
+  test('daily screens show empty states and clearable shared search', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const phone = isPhone(testInfo.project.name);
+    await seedLocalFixture(page);
+
+    const searchAndClear = async (
+      url: string,
+      searchLabel: string,
+      emptyText: string
+    ) => {
+      await page.goto(url);
+      await settlePage(page);
+      const search = page.getByRole('searchbox', { name: searchLabel });
+      await search.fill('zzzz-no-match');
+      await settlePage(page);
+      await expect(page.getByText(emptyText).first()).toBeVisible();
+      const clear = page.getByRole('button', { name: 'Clear search', exact: true }).first();
+      await expect(clear).toBeVisible();
+      await clear.click();
+      await settlePage(page);
+      await expect(search).toHaveValue('');
+      await expect(page.getByText(emptyText).first()).toBeHidden();
+    };
+
+    await searchAndClear('/', 'Search jobs by address, job number or client', 'No jobs match');
+
+    // Field filter sheet uses the shared chips at phone tap size.
+    const filtersButton = page.getByRole('button', { name: /^Filters/ }).first();
+    await filtersButton.click();
+    await settlePage(page);
+    const dialog = page.locator('[role="dialog"]').last();
+    await expect(dialog).toBeVisible();
+    if (phone && (page.viewportSize()?.width ?? 0) < 768) {
+      const tooSmall = await dialog.evaluate((root) =>
+        Array.from(root.querySelectorAll<HTMLElement>('button')).filter((button) => {
+          if ((button as HTMLButtonElement).disabled) return false;
+          const rect = button.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && Math.min(rect.width, rect.height) < 43.5;
+        }).length
+      );
+      expect(tooSmall, 'Field filter sheet has a tap target under 44px').toBe(0);
+    }
+    await closeOverlay(page);
+
+    await searchAndClear('/?tab=status_board', 'Filter jobs', 'No jobs match');
+    await searchAndClear('/?tab=leads', 'Filter leads', 'No enquiries match');
+    await searchAndClear('/?tab=schedule', 'Search scheduled events', 'No site visits match');
   });
 
   test('shell and nav on every top-level screen', async ({ page }, testInfo) => {

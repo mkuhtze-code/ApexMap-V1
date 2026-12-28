@@ -83,11 +83,17 @@ export function buildJobSignalMetaItems(signal: JobSignal): SignalMetaItem[] {
     });
   }
 
-  items.push({
-    key: 'geometry',
-    text: `${signal.areaM2}m² · ${signal.pitchDeg}°`,
-    mono: true
-  });
+  const geometryParts = [
+    signal.areaM2 > 0 ? `${signal.areaM2}m²` : null,
+    signal.pitchDeg > 0 ? `${signal.pitchDeg}°` : null
+  ].filter(Boolean);
+  if (geometryParts.length > 0) {
+    items.push({
+      key: 'geometry',
+      text: geometryParts.join(' · '),
+      mono: true
+    });
+  }
 
   if (quoteText) {
     items.push({
@@ -107,12 +113,6 @@ export function buildJobSignalMetaItems(signal: JobSignal): SignalMetaItem[] {
         : signal.logisticsFlags.requiresCrane
         ? 'accent'
         : 'default'
-    });
-  } else if (signal.logisticsFlags.missingDeliveryMethod) {
-    items.push({
-      key: 'delivery_missing',
-      text: 'Delivery unset',
-      tone: 'danger'
     });
   }
 

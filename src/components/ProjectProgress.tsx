@@ -695,7 +695,7 @@ export const ProjectProgress: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={() => handleChangeStage(nextStageDef.key)}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-cobalt px-3.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:min-h-9"
+                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-raised sm:min-h-9"
                   >
                     <span>Advance to {nextStageDef.label}</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -836,7 +836,7 @@ export const ProjectProgress: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={nextAction.onClick}
-                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-cobalt px-4 text-[13px] font-semibold text-white transition-colors hover:bg-cobalt-hover sm:w-auto sm:self-start"
+                className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-raised sm:w-auto sm:self-start"
               >
                 <span>{nextAction.ctaLabel}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1669,7 +1669,7 @@ export const ProjectProgress: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setIsRecordSiteProgressOpen(true)}
-                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-cobalt px-3.5 text-xs font-semibold text-white transition-colors hover:bg-cobalt-hover sm:min-h-9"
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-raised sm:min-h-9"
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add site photo</span>

@@ -67,8 +67,9 @@ assert.match(jobs, /viewFormat === 'board'/, 'Jobs must keep board view');
 assert.match(jobs, /viewFormat === 'enquiries'/, 'Jobs must keep the leads view');
 
 const leads = read('src/components/LeadPipeline.tsx');
-assert.match(leads, /<span>Board<\/span>/, 'Leads must keep board view');
-assert.match(leads, /<span>List<\/span>/, 'Leads must keep list view');
+assert.match(leads, /label: 'Board'/, 'Leads must keep board view');
+assert.match(leads, /label: 'List'/, 'Leads must keep list view');
+assert.match(leads, /<SegmentedControl/, 'Leads view switch must use the shared segmented control');
 assert.match(leads, /title="New Enquiry"/, 'Leads must keep the New Enquiry modal');
 
 const schedule = read('src/components/ScheduleCalendar.tsx');
@@ -79,7 +80,7 @@ assert.match(schedule, /aria-label="Filter by crew"/, 'Schedule must keep the cr
 assert.match(schedule, /aria-label="Filter by event type"/, 'Schedule must keep the event type filter');
 
 const site = read('src/components/OnsiteJobHub.tsx');
-assert.match(site, /aria-label="Site sections"/, 'Field Sheet must keep one tab row');
+assert.match(site, /label="Site sections"/, 'Field Sheet must keep one tab row');
 for (const label of ['Overview', 'QA & Schedule', 'Commercials', 'Files']) {
   assert.match(site, new RegExp(`label: '${label}'`), `Field Sheet tab ${label} must stay`);
 }

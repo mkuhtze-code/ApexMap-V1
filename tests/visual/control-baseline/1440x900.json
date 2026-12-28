@@ -1,14 +1,43 @@
 {
   "field": {},
-  "jobs": {},
+  "jobs": {
+    "desktopTargetUnder32": 2
+  },
+  "leads": {
+    "desktopTargetUnder32": 2
+  },
+  "schedule": {
+    "desktopTargetUnder32": 11
+  },
+  "site-visits": {
+    "desktopTargetUnder32": 1
+  },
+  "jobs-board": {
+    "desktopTargetUnder32": 2
+  },
   "job": {
-    "desktopTargetUnder32": 4
+    "desktopTargetUnder32": 7
   },
   "measure": {
     "desktopTargetUnder32": 16
   },
-  "quote": {
-    "desktopTargetUnder32": 2
+  "quote": {},
+  "job-brief": {},
+  "job-rich-measure": {
+    "desktopTargetUnder32": 24
+  },
+  "job-rich-flashings": {
+    "desktopTargetUnder32": 15,
+    "formControlWithoutLabel": 5
+  },
+  "job-rich-order": {},
+  "job-rich-quote": {
+    "desktopTargetUnder32": 6,
+    "tinyTextElements": 9
+  },
+  "job-rich-site": {
+    "desktopTargetUnder32": 4,
+    "tinyTextElements": 15
   },
   "new-enquiry": {
     "desktopTargetUnder32": 2,

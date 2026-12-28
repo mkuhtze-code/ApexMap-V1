@@ -42,13 +42,18 @@ import {
   LeadSignal
 } from '../ops/signals';
 import {
+  ActionMenu,
   Button,
+  Chip,
+  Drawer,
+  EmptyState,
   Field,
-  IconButton,
   Input,
   Modal,
   ModalFooter,
   PageHeader,
+  SearchInput,
+  SegmentedControl,
   Select,
   StatusChip,
   cn
@@ -365,8 +370,8 @@ export const LeadPipeline: React.FC<Props> = ({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper text-ink">
-      <div className="shrink-0 border-b border-line bg-surface px-3 py-3 sm:px-4">
+    <div className="app-page flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-paper text-ink">
+      <div className="space-y-3">
         <PageHeader
           title="Leads"
           description={
@@ -377,55 +382,29 @@ export const LeadPipeline: React.FC<Props> = ({
           }
           actions={
             <>
-              <div className="inline-flex items-center rounded-md border border-line bg-raised p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('kanban')}
-                  aria-pressed={viewMode === 'kanban'}
-                  className={cn(
-                    'inline-flex h-11 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors md:h-8',
-                    viewMode === 'kanban'
-                      ? 'bg-cobalt-tint text-cobalt'
-                      : 'text-ink-2 hover:bg-surface hover:text-ink',
-                    UI_FOCUS_RING
-                  )}
-                >
-                  <Kanban aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Board</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  aria-pressed={viewMode === 'list'}
-                  className={cn(
-                    'inline-flex h-11 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors md:h-8',
-                    viewMode === 'list'
-                      ? 'bg-cobalt-tint text-cobalt'
-                      : 'text-ink-2 hover:bg-surface hover:text-ink',
-                    UI_FOCUS_RING
-                  )}
-                >
-                  <List aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>List</span>
-                </button>
-              </div>
-
               {onOpenSettings && (
-                <IconButton label="Open lead settings" size="sm" onClick={onOpenSettings}>
-                  <Settings aria-hidden="true" className="h-4 w-4" />
-                </IconButton>
+                <ActionMenu
+                  label="Lead actions"
+                  items={[
+                    {
+                      id: 'lead-settings',
+                      label: 'Lead settings',
+                      icon: <Settings aria-hidden="true" className="h-4 w-4" />,
+                      onSelect: () => onOpenSettings()
+                    }
+                  ]}
+                />
               )}
-
               {canCreate && (
                 <Button
                   variant="primary"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     setLeadError(null);
                     setIsAddModalOpen(true);
                   }}
                 >
-                  <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                  <Plus aria-hidden="true" className="h-4 w-4" />
                   <span>New Enquiry</span>
                 </Button>
               )}
@@ -433,75 +412,54 @@ export const LeadPipeline: React.FC<Props> = ({
           }
         />
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto">
-              {filterButtons.map((btn) => {
-                const active = filterMode === btn.id;
-                return (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    onClick={() => setFilterMode(btn.id)}
-                    aria-pressed={active}
-                    className={cn(
-                      'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition-colors md:h-9',
-                      active
-                        ? 'border-cobalt bg-cobalt-tint text-cobalt'
-                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
-                      UI_FOCUS_RING
-                    )}
-                  >
-                    <span>{btn.label}</span>
-                    <span
-                      className={cn(
-                        'font-mono tabular-nums',
-                        active ? 'text-cobalt' : 'text-muted'
-                      )}
-                    >
-                      {btn.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl
+            label="Leads view"
+            size="sm"
+            value={viewMode}
+            onChange={(next) => setViewMode(next as 'kanban' | 'list')}
+            options={[
+              { id: 'kanban', label: 'Board', icon: <Kanban aria-hidden="true" className="h-3.5 w-3.5" /> },
+              { id: 'list', label: 'List', icon: <List aria-hidden="true" className="h-3.5 w-3.5" /> }
+            ]}
+          />
+          <span className="ml-auto font-mono text-xs tabular-nums text-muted">
+            {filteredEntries.length}/{leads.length} enquiries
+          </span>
+        </div>
 
-            <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-              />
-              <Input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filter client, architect, address..."
-                aria-label="Filter leads"
-                className="pl-8 pr-8 text-xs"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  aria-label="Clear search"
-                  className={cn(
-                    'absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-ink',
-                    UI_FOCUS_RING
-                  )}
-                >
-                  <X aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+            {filterButtons.map((btn) => (
+              <Chip
+                key={btn.id}
+                tone="info"
+                selected={filterMode === btn.id}
+                onClick={() => setFilterMode(btn.id)}
+              >
+                <span>{btn.label}</span>
+                <span className="font-mono text-[11px] tabular-nums">{btn.count}</span>
+              </Chip>
+            ))}
+          </div>
 
-            <div className="w-44 shrink-0">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:justify-end">
+            <SearchInput
+              value={searchTerm}
+              onChange={setSearchTerm}
+              ariaLabel="Filter leads"
+              placeholder="Search leads"
+              className="min-w-0 flex-1 basis-40 sm:max-w-xs"
+            />
+
+            <div className="w-[150px] shrink-0">
               <Select
                 value={regionFilter}
                 onChange={(e) => setRegionFilter(e.target.value)}
                 aria-label="Filter by region"
                 className="text-xs"
               >
-                <option value="all">All Regions</option>
+                <option value="all">All regions</option>
                 {companySettings.companyProfile.regionsServed.map((reg) => (
                   <option key={reg} value={reg}>
                     {reg}
@@ -511,34 +469,64 @@ export const LeadPipeline: React.FC<Props> = ({
             </div>
 
             {(searchTerm || regionFilter !== 'all' || filterMode !== 'all') && (
-              <button
-                type="button"
+              <Button
+                variant="link"
+                size="sm"
                 onClick={() => {
                   setSearchTerm('');
                   setRegionFilter('all');
                   setFilterMode('all');
                 }}
-                className={cn(
-                  'inline-flex h-11 items-center px-2 text-xs font-semibold text-cobalt hover:underline md:h-9',
-                  UI_FOCUS_RING
-                )}
               >
-                Clear
-              </button>
+                Clear all
+              </Button>
             )}
           </div>
-
-          <span className="font-mono text-xs tabular-nums text-muted">
-            {filteredEntries.length}/{leads.length}
-          </span>
         </div>
       </div>
 
       {/* BOARD OR LIST */}
-      <div className="app-page min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="w-full">
         <div className="w-full">
           {viewMode === 'kanban' ? (
-            <div className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
+            filteredEntries.length === 0 ? (
+              <EmptyState
+                title={leads.length === 0 ? 'No enquiries yet.' : 'No enquiries match the current filter.'}
+                description={
+                  leads.length === 0
+                    ? 'Leads holds every new enquiry until it becomes a job. Add the first one to start.'
+                    : 'Clear the search and filters to see every enquiry.'
+                }
+                action={
+                  leads.length === 0 && canCreate ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setLeadError(null);
+                        setIsAddModalOpen(true);
+                      }}
+                    >
+                      <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>New Enquiry</span>
+                    </Button>
+                  ) : leads.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setRegionFilter('all');
+                        setFilterMode('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+            <div className="grid grid-cols-1 gap-3 pb-2 md:grid-cols-4">
               {STAGES.map((stage) => {
                 const stageEntries = filteredEntries.filter(
                   ({ lead }) => lead.stage === stage.key
@@ -557,7 +545,10 @@ export const LeadPipeline: React.FC<Props> = ({
                 return (
                   <div
                     key={stage.key}
-                    className="flex w-full flex-col rounded-lg border border-line bg-surface p-3 md:max-h-[calc(100dvh-260px)] md:w-72 md:flex-shrink-0"
+                    className={cn(
+                      'flex w-full min-w-0 flex-col self-start rounded-lg border border-line bg-surface p-3 md:max-h-[calc(100dvh-260px)]',
+                      stageEntries.length === 0 && 'hidden md:flex'
+                    )}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
                       <div className="min-w-0">
@@ -594,13 +585,18 @@ export const LeadPipeline: React.FC<Props> = ({
                           subtitle={`${lead.projectAddress}${
                             lead.companyOrArchitect ? ` · ${lead.companyOrArchitect}` : ''
                           }`}
-                          metricRight={`${lead.roofAreaM2}m²`}
+                          metricRight={lead.roofAreaM2 > 0 ? `${lead.roofAreaM2}m²` : undefined}
                           severity={signal.severity}
                           severityLabel={signal.severityLabel}
                           metaText={
-                            signal.isOverdue
-                              ? `Overdue ${signal.daysOverdue}d · ${lead.profilePreferred}`
-                              : `Due ${signal.followUpLabel} · ${lead.profilePreferred}`
+                            [
+                              signal.isOverdue
+                                ? `Overdue ${signal.daysOverdue}d`
+                                : `Due ${signal.followUpLabel}`,
+                              lead.profilePreferred || null
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || undefined
                           }
                           valueText={
                             lead.estimatedValueNZD > 0
@@ -610,52 +606,49 @@ export const LeadPipeline: React.FC<Props> = ({
                           isSelected={selectedLead?.id === lead.id}
                           onSelect={() => setSelectedLead(lead)}
                           footerControls={
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
                               {signal.linkedJobId && onFocusProject && (
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     openLinkedJobOrganism(signal);
                                   }}
-                                  className={cn(
-                                    'inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink md:min-h-[32px]',
-                                    UI_FOCUS_RING
-                                  )}
+                                  className="px-2 text-xs"
                                   title="Open linked Job workspace"
                                 >
                                   <Building aria-hidden="true" className="h-3 w-3" />
                                   <span>Job</span>
-                                </button>
+                                </Button>
                               )}
-                              <button
-                                type="button"
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onCreateQuoteFromLead(lead);
                                 }}
-                                className={cn(
-                                  'inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-cobalt hover:bg-cobalt-tint md:min-h-[32px]',
-                                  UI_FOCUS_RING
-                                )}
+                                className="px-2 text-xs text-cobalt"
                                 title="Generate Quote Takeoff from this enquiry"
                               >
                                 <Sparkles aria-hidden="true" className="h-3 w-3" />
-                                <span>Quote →</span>
-                              </button>
+                                <span>Quote</span>
+                              </Button>
                             </div>
                           }
                         />
                       ))}
 
                       {stageEntries.length === 0 && (
-                        <div className="py-3 text-center text-xs text-muted">Empty</div>
+                        <div className="px-1 py-0.5 text-xs text-muted">No enquiries</div>
                       )}
                     </div>
                   </div>
                 );
               })}
             </div>
+            )
           ) : filteredEntries.length > 0 ? (
             <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
               {filteredEntries.map(({ lead, signal }) => (
@@ -697,88 +690,84 @@ export const LeadPipeline: React.FC<Props> = ({
               ))}
             </div>
           ) : (
-            <LensEmptyState
-              message="No enquiries match the current filter."
-              actionLabel="Clear filters"
-              onAction={() => {
-                setSearchTerm('');
-                setRegionFilter('all');
-                setFilterMode('all');
-              }}
+            <EmptyState
+              title={leads.length === 0 ? 'No enquiries yet.' : 'No enquiries match the current filter.'}
+              description={
+                leads.length === 0
+                  ? 'Leads holds every new enquiry until it becomes a job. Add the first one to start.'
+                  : 'Clear the search and filters to see every enquiry.'
+              }
+              action={
+                leads.length === 0 && canCreate ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setLeadError(null);
+                      setIsAddModalOpen(true);
+                    }}
+                  >
+                    <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>New Enquiry</span>
+                  </Button>
+                ) : leads.length > 0 ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setRegionFilter('all');
+                      setFilterMode('all');
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
             />
           )}
         </div>
       </div>
 
       {/* LEVEL-2 LEAD SHEET DRAWER */}
-      <AnimatePresence>
-        {selectedLead && (
-          <motion.div
-            variants={jobBackdropVariants}
-            initial={reduced ? false : 'closed'}
-            animate="open"
-            exit={reduced ? undefined : 'closed'}
-            className="fixed inset-0 z-50 flex items-end bg-ink/40 md:items-stretch md:justify-end"
-            onClick={() => setSelectedLead(null)}
-          >
-            <motion.div
-              variants={
-                typeof window !== 'undefined' && window.innerWidth < 768
-                  ? inspectorMobileSheetVariants
-                  : inspectorDrawerVariants
-              }
-              initial={reduced ? false : 'closed'}
-              animate="open"
-              exit={reduced ? undefined : 'closed'}
-              className={cn(
-                'flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-xl border-t border-line bg-surface text-ink md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-l md:border-t-0',
-                UI_ELEVATION.overlay
-              )}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex shrink-0 justify-center pt-2 md:hidden">
-                <div className="h-1 w-10 rounded-full bg-line-strong" />
-              </div>
-
-              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3.5">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {selectedLeadSignal && (
-                      <StatusChip
-                        tone={
-                          selectedLeadSignal.severity === 'blocked'
-                            ? 'blocked'
-                            : selectedLeadSignal.severity === 'attention'
-                            ? 'due'
-                            : 'done'
-                        }
-                      >
-                        {selectedLeadSignal.severityLabel}
-                      </StatusChip>
-                    )}
-                    <span className="text-muted" aria-hidden="true">·</span>
-                    <span className="truncate text-muted">{selectedLead.region || 'NZ'}</span>
-                  </div>
-                  <h2 className="mt-1 truncate text-base font-semibold text-ink">
-                    {selectedLead.clientName}
-                  </h2>
-                  <p className="truncate text-xs text-ink-2">{selectedLead.projectAddress}</p>
-                </div>
-                <IconButton
-                  label="Close lead details"
-                  size="sm"
-                  onClick={() => setSelectedLead(null)}
-                >
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </IconButton>
-              </div>
-
-              <div
-                className={cn(
-                  'flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pt-4 text-xs',
-                  UI_SAFE_AREA.bottomSheet
+      <Drawer
+        open={!!selectedLead}
+        onClose={() => setSelectedLead(null)}
+        size="lg"
+        title={
+          selectedLead ? (
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2 text-xs">
+                {selectedLeadSignal && (
+                  <StatusChip
+                    tone={
+                      selectedLeadSignal.severity === 'blocked'
+                        ? 'blocked'
+                        : selectedLeadSignal.severity === 'attention'
+                        ? 'due'
+                        : 'done'
+                    }
+                  >
+                    {selectedLeadSignal.severityLabel}
+                  </StatusChip>
                 )}
-              >
+                <span className="text-muted" aria-hidden="true">·</span>
+                <span className="truncate font-normal text-muted">
+                  {selectedLead.region || 'NZ'}
+                </span>
+              </span>
+              <span className="truncate text-base font-semibold text-ink">
+                {selectedLead.clientName}
+              </span>
+              <span className="truncate text-xs font-normal text-ink-2">
+                {selectedLead.projectAddress}
+              </span>
+            </span>
+          ) : null
+        }
+      >
+        {selectedLead && (
+              <div className="space-y-4 text-xs">
                 {selectedLeadSignal?.linkedJobId && onFocusProject && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-raised p-3">
                     <div className="min-w-0">
@@ -960,7 +949,7 @@ export const LeadPipeline: React.FC<Props> = ({
                       className="min-w-0 flex-1 text-xs"
                     />
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
                       onClick={handleAddNote}
                       disabled={!newNoteText.trim()}
@@ -970,10 +959,8 @@ export const LeadPipeline: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
         )}
-      </AnimatePresence>
+      </Drawer>
 
       <Modal
         open={isAddModalOpen}

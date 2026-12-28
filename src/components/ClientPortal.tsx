@@ -734,7 +734,7 @@ export const ClientPortal: React.FC<Props> = ({
         {portalStage === 'quote' && activeQuote && (
           <>
             <Card data-testid="portal-quote-hero" className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3 max-md:flex-col">
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
                     {brand.tradingName} · Quote {activeQuote.quoteNumber} · Version {activeQuote.version || 1}.0

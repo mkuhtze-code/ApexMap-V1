@@ -16,7 +16,6 @@ const phase2Screens = [
   'src/components/LeadPipeline.tsx',
   'src/components/ScheduleCalendar.tsx',
   'src/components/ScheduleSiteHub.tsx',
-  'src/components/MobileSiteVisit.tsx',
   'src/components/OnsiteJobHub.tsx',
   'src/components/ProjectProgress.tsx',
   'src/components/SiteContextStage.tsx'

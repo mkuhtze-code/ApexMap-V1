@@ -15,7 +15,7 @@ import {
   Settings,
   UserCircle
 } from 'lucide-react';
-import { NavTab } from './Sidebar';
+import { NavTab } from '../types/navigation';
 import { ActiveToolId } from '../utils/jobStages';
 import { UI_FOCUS_RING } from '../ui/tokens';
 

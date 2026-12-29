@@ -241,7 +241,7 @@ export const SmartComplianceAuditorDrawer: React.FC<Props> = ({
                 Cancel
               </button>
             </div>
-            <p className="text-xs text-muted">To undo after applying, restore the previous quote version.</p>
+            <p className="text-xs text-muted">After applying, use Undo compliance auto-fix in Quote to restore the previous quote.</p>
           </div>
         )}
 

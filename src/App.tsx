@@ -50,12 +50,11 @@ import {
 } from './utils/priceBookGate';
 import { PriceBookStop } from './components/PriceBookStop';
 import { OPEN_FLASHING_DRAWINGS_EVENT } from './utils/flashingDrawings';
-import { NavTab, StudioSubTool } from './components/Sidebar';
+import { NavTab, StudioSubTool } from './types/navigation';
 import { JobRail } from './components/JobRail';
 import { AppTopBar } from './components/AppTopBar';
 import { ToolRail } from './components/ToolRail';
 import { ArchtechLogo } from './components/ArchtechLogo';
-import { JobPickerPopover } from './components/JobPickerPopover';
 import {
   ActiveToolId,
   JobStageId,
@@ -1765,7 +1764,9 @@ export default function App() {
           )}
           <div
             className={`flex min-h-0 min-w-0 flex-1 flex-col ${
-              isMobile ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]' : ''
+              isMobile && !(flashingDesignerFocus && viewportHeight < 520)
+                ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]'
+                : ''
             }`}
           >
             <main className="app-main">

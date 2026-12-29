@@ -265,7 +265,7 @@ export const SmartProposalAIPolisherModal: React.FC<Props> = ({
                 Keep old text
               </button>
             </div>
-            <p className="text-xs text-muted">To undo after applying, edit the cover letter in Quote.</p>
+            <p className="text-xs text-muted">After applying, use Undo AI cover letter change in Quote to restore the previous letter.</p>
           </div>
         )}
 

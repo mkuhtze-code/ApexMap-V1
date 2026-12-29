@@ -16,7 +16,8 @@ import {
   Upload,
   Wrench,
   X,
-  Zap
+  Zap,
+  Undo2
 } from 'lucide-react';
 import {
   AssignableRoofLine,
@@ -95,6 +96,7 @@ interface Props {
     gableEdgeIndices?: number[]
   ) => void;
   onApplyDeterministicPatches: (patches: DeterministicRoofPatch[]) => void;
+  onUndoAiChange?: () => void;
   onJumpToCompletenessIssue?: (issue: TakeoffCompletenessIssue) => void;
   onOpenWallPlan?: () => void;
   onExecuteAction: (action: SuggestedAction) => void;
@@ -145,6 +147,7 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
   orderPack = null,
   onApplyScannedRoof,
   onApplyDeterministicPatches,
+  onUndoAiChange,
   onJumpToCompletenessIssue,
   onOpenWallPlan,
   onExecuteAction,
@@ -159,6 +162,8 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
   const [appliedPatchIds, setAppliedPatchIds] = useState<Set<string>>(new Set());
   const [assistantError, setAssistantError] = useState<string | null>(null);
   const [pendingPatchApply, setPendingPatchApply] = useState<DeterministicRoofPatch[] | null>(null);
+  const [pendingScanApply, setPendingScanApply] = useState(false);
+  const [scanApplied, setScanApplied] = useState(false);
 
   // Field Assistant State
   const [question, setQuestion] = useState<string>('');
@@ -814,9 +819,22 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                       </div>
                     )}
                     {appliedPatchIds.size > 0 && (
-                      <p className="rounded-lg border border-success/30 bg-success-tint px-2.5 py-1.5 text-[11px] text-success">
-                        Patch applied. To undo it, use Undo last edit in Measure.
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success-tint px-2.5 py-1.5 text-[11px] text-success">
+                        <span>Roof patch applied. Undo restores the roof you had before.</span>
+                        {onUndoAiChange && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUndoAiChange();
+                              setAppliedPatchIds(new Set());
+                            }}
+                            className="inline-flex min-h-11 md:min-h-0 items-center gap-1 rounded-lg border border-success/30 bg-surface px-2.5 py-1 text-[11px] font-semibold text-success hover:bg-raised"
+                          >
+                            <Undo2 className="w-3 h-3" />
+                            <span>Undo roof patch</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                     {activePatches.map((patch) => (
                       <div
@@ -924,21 +942,62 @@ export const ExactRoofingAiDrawer: React.FC<Props> = ({
                       <span className="capitalize font-sans text-ink-2">{scanResult.roofStyle}</span>
                     </div>
                     <p className="text-xs text-ink-2">{scanResult.summary}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onApplyScannedRoof(
-                          scanResult.points,
-                          scanResult.recommendedPitchDeg,
-                          scanResult.gableEdgeIndices
-                        );
-                        onClose();
-                      }}
-                      className="min-h-11 md:min-h-0 w-full min-h-10 rounded-xl bg-success hover:bg-success text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Compass className="w-4 h-4" />
-                      <span>Apply Scanned Footprint</span>
-                    </button>
+                    {scanApplied ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success-tint px-2.5 py-1.5 text-[11px] text-success">
+                        <span>Scanned footprint applied. Undo restores the roof you had before.</span>
+                        {onUndoAiChange && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUndoAiChange();
+                              setScanApplied(false);
+                            }}
+                            className="inline-flex min-h-11 md:min-h-0 items-center gap-1 rounded-lg border border-success/30 bg-surface px-2.5 py-1 text-[11px] font-semibold text-success hover:bg-raised"
+                          >
+                            <Undo2 className="w-3 h-3" />
+                            <span>Undo scan change</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : pendingScanApply ? (
+                      <div role="alertdialog" aria-label="Confirm scanned footprint" className="rounded-xl border border-warning/30 bg-warning-tint p-3 space-y-2 text-xs text-ink">
+                        <p className="font-semibold">Check before this changes the roof</p>
+                        <p>This replaces the roof footprint with the scanned shape ({scanResult.points.length} corners, {scanResult.recommendedPitchDeg} ° pitch). Geometry, areas and takeoff numbers will change after the rebuild.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onApplyScannedRoof(
+                                scanResult.points,
+                                scanResult.recommendedPitchDeg,
+                                scanResult.gableEdgeIndices
+                              );
+                              setPendingScanApply(false);
+                              setScanApplied(true);
+                            }}
+                            className="min-h-11 md:min-h-0 rounded-lg bg-cobalt px-3 py-1.5 text-xs font-semibold text-white hover:bg-cobalt-hover"
+                          >
+                            Confirm and apply footprint
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingScanApply(false)}
+                            className="min-h-11 md:min-h-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPendingScanApply(true)}
+                        className="min-h-11 md:min-h-0 w-full rounded-xl bg-success hover:bg-success text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Compass className="w-4 h-4" />
+                        <span>Apply Scanned Footprint</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

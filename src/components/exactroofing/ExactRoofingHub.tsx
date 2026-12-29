@@ -8137,6 +8137,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
           orderPack={liveOrderPack}
           onApplyScannedRoof={handleApplyAiRoof}
           onApplyDeterministicPatches={handleApplyDeterministicPatches}
+          onUndoAiChange={handleUndo}
           onJumpToCompletenessIssue={handleJumpToCompletenessIssue}
           onOpenWallPlan={() => {
             setWallSubView('plan');
@@ -10303,6 +10304,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         planes={planes}
         layout={layoutResult}
         onApplyGeneratedRoof={handleApplyAiRoof}
+        onUndoAppliedRoof={handleUndo}
         projectTitle={project?.title || 'Profiled Metal Roof'}
       />
 
@@ -10333,6 +10335,7 @@ export const ExactRoofingHub: React.FC<Props> = ({
         orderPack={liveOrderPack}
         onApplyScannedRoof={handleApplyAiRoof}
         onApplyDeterministicPatches={handleApplyDeterministicPatches}
+        onUndoAiChange={handleUndo}
         onJumpToCompletenessIssue={handleJumpToCompletenessIssue}
         onOpenWallPlan={() => {
           setWallSubView('plan');

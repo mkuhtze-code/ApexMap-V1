@@ -744,7 +744,7 @@ export const BusinessDashboard: React.FC<Props> = ({
   if (!hasAccess) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
-        <div className="mx-auto max-w-2xl px-3 py-4 sm:px-4 md:px-6 md:py-6">
+        <div className="app-page">
           <Card className="text-sm text-ink-2">
             Business reports are available to staff roles only.
           </Card>

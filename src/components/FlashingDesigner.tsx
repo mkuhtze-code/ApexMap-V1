@@ -2412,7 +2412,7 @@ export const FlashingDesigner: React.FC<Props> = ({
     >
       {/* ONE COMPACT DESIGNER BAR: back, title, saved, book, tune, Save. */}
       <header
-        data-testid={embedded ? 'flashing-designer-bar' : 'flashing-designer-header'}
+        data-testid="flashing-designer-bar"
         className={`shrink-0 border-b border-line bg-surface z-20 ${
           compactLayout ? 'flex flex-row items-center gap-0.5 px-1 py-1' : 'flex flex-row items-center gap-2 px-2 py-1'
         }`}

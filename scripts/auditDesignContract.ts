@@ -136,9 +136,9 @@ assert.match(read('src/App.tsx'), /<AppTopBar/, 'App must own the single AppTopB
 assert.doesNotMatch(read('src/components/AppTopBar.tsx'), /sticky|fixed inset-x-0|data-testid="app-topbar"[\s\S]*data-testid="app-topbar"/, 'AppTopBar must be one non-sticky header owned by the shell');
 const jobShellSource = read('src/components/JobShell.tsx');
 assert.equal((jobShellSource.match(/<JobBar\b/g) ?? []).length, 1, 'JobShell must render one JobBar');
-assert.equal((jobShellSource.match(/data-testid="flashing-designer-bar"/g) ?? []).length, 1, 'JobShell must render one compact designer bar');
+assert.equal((jobShellSource.match(/data-testid="flashing-designer-bar"/g) ?? []).length, 0, 'JobShell must not stack a second bar above the designer');
 const designerSource = read('src/components/FlashingDesigner.tsx');
-assert.equal((designerSource.match(/data-testid="flashing-designer-header"/g) ?? []).length, 1, 'Designer must render one header bar');
+assert.equal((designerSource.match(/data-testid="flashing-designer-bar"/g) ?? []).length, 1, 'Designer must render one compact designer bar');
 assert.equal((designerSource.match(/data-testid="flashing-view-tabs"/g) ?? []).length, 1, 'Designer must render one view tab row');
 // 44px lock: shell header controls must not shrink below 44 on desktop either.
 const appTopBar = read('src/components/AppTopBar.tsx');

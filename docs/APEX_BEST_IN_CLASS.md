@@ -27,7 +27,7 @@ Apex is strongest where model, take-off and quote meet; weaker where another scr
 
 **Client portal and secure links.** `src/components/ClientPortal.tsx` shows scope, 3D roof view, payment milestones, invoices, documents and acceptance. The shared copy is stripped of cost, markup and margin fields (`src/utils/clientQuotePayload.ts:76-110`). Tokens are hashed and compared in constant time (`src/server/quoteStore.ts:122-127`). Links expire, can be revoked, and acceptance is written server-side with signer, time and IP (`quoteStore.ts:418-427`, `481-536`). Routes live in `server.ts` and `clientQuoteApi.ts`; versioning and client store tests exist (`quoteVersioning.test.ts`, `quoteStore.test.ts`). Apex has stronger version history than Jobber and Better Proposals, and more published view tracking than Xero.
 
-**Site records and schedule.** `OnsiteJobHub.tsx` captures photos, measures, time, snags and site notes. `ScheduleCalendar.tsx` has week, crew and list views over `project.fieldSchedule`. `ProjectDrivePanel` holds job files. `ProjectProgress.tsx` has QA milestones, daily logs, variations and documents; `MobileSiteVisit.tsx` covers phone site visits.
+**Site records and schedule.** `OnsiteJobHub.tsx` captures photos, measures, time, snags and site notes. `ScheduleCalendar.tsx` has week, crew and list views over `project.fieldSchedule`. `ProjectDrivePanel` holds job files. `ProjectProgress.tsx` has QA milestones, daily logs, variations and documents. The Site visits route uses `ScheduleSiteHub.tsx` and `OnsiteJobHub.tsx` on phone (the old `MobileSiteVisit.tsx` duplicate is retired).
 
 **Offline and roles.** `OfflineIndicator.tsx` shows pending and failed changes. `offlineQueue.ts` queues project create/update and quote metadata locally and replays them. Roles sit in `authority.ts` and `projectsRepository.ts`.
 
@@ -79,7 +79,7 @@ So an unanswered quote has no follow-up date and no quiet flag. With the reply l
 
 ### 2.5 A return visit
 
-Apex has `SnaggingItem` punchlists during the job, captured from `OnsiteJobHub.tsx` and `MobileSiteVisit.tsx` (`src/types/crm.ts`). Handover documents have a Warranty category, and the portal prints warranty text (`ClientPortal.tsx:430-490`).
+Apex has `SnaggingItem` punchlists during the job, captured from `OnsiteJobHub.tsx` and `ScheduleSiteHub.tsx` (`src/types/crm.ts`). Handover documents have a Warranty category, and the portal prints warranty text (`ClientPortal.tsx:430-490`).
 
 There is no warranty claim, service request or return-visit record. Nothing links a future leak or damaged flashing to the original job, roof model, material order or coil batch, photos and installer. The natural home is a new record on the original job — a new feature, so it sits below sharpening moves during the freeze.
 

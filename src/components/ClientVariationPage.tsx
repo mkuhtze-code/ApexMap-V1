@@ -188,7 +188,7 @@ export const ClientVariationPage: React.FC<{
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="mx-auto max-w-2xl px-4 py-5 space-y-4" data-testid="client-variation-page">
+      <div className="app-page space-y-4" data-testid="client-variation-page">
         <header className="rounded-2xl bg-[#0B1526] text-white p-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="rounded-lg bg-white px-2.5 py-1.5 inline-flex">

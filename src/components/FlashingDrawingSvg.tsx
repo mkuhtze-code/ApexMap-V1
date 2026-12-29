@@ -21,7 +21,7 @@ export const FlashingDrawingSvg: React.FC<Props> = ({ profile, compact = false, 
 
   return (
     <figure className={`rounded-xl border border-line bg-paper overflow-hidden ${className}`}>
-      <div className="w-full bg-[#fbfcfe] p-2 sm:p-3">
+      <div className="w-full bg-drawing p-2 sm:p-3">
         <svg
           viewBox={`0 0 ${model.viewBoxWidth} ${model.viewBoxHeight}`}
           className="block w-full h-auto"

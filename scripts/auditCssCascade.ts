@@ -86,7 +86,7 @@ for (const name of requiredTokens) {
   assert.match(tokens, new RegExp(`${escape(name)}\\s*:`), `tokens.css must define ${name}`);
 }
 
-const legacyAliases = [
+const forbiddenLegacy = [
   '--brand-primary',
   '--brand-primary-hover',
   '--brand-primary-muted',
@@ -99,15 +99,39 @@ const legacyAliases = [
   '--border-subtle',
   '--border-strong',
   '--text-primary',
-  '--text-muted'
+  '--text-muted',
+  '--stage-enquiry',
+  '--stage-quoting',
+  '--stage-sent',
+  '--stage-prestart',
+  '--stage-onsite',
+  '--stage-qa',
+  '--stage-complete',
+  '--bench-canvas',
+  '--bench-chrome',
+  '--bench-surface',
+  '--bench-elevated',
+  '--bench-input',
+  '--bench-border',
+  '--bench-border-subtle',
+  '--bench-border-active',
+  '--bench-text-primary',
+  '--bench-text-secondary',
+  '--bench-text-muted',
+  '--color-brand'
 ];
-for (const name of legacyAliases) {
-  assert.match(
+for (const name of forbiddenLegacy) {
+  assert.doesNotMatch(
     tokens,
-    new RegExp(`^\\s*${escape(name)}:\\s*var\\(--[a-z0-9-]+\\);`, 'm'),
-    `Legacy name ${name} must stay as an alias to a canonical token`
+    new RegExp(`^\\s*${escape(name)}\\s*:`, 'm'),
+    `Legacy token ${name} must not return; use the one light token source`
   );
 }
+assert.match(
+  shell,
+  /\.app-page\s*\{[\s\S]*?max-width:\s*var\(--page-max-width\);/,
+  'app-page must be the single page width rule backed by --page-max-width'
+);
 
 const allowedDefinitions = new Set(
   Array.from(tokens.matchAll(/(--[a-z0-9-]+)\s*:/g), (match) => match[1])
@@ -134,8 +158,9 @@ assert.match(shell, /\.safe-area\s*\{/, 'shell.css must own the safe-area helper
 assert.match(shell, /\.archtech-sidebar-shell\s*\{/, 'shell.css must own the app shell motion');
 assert.match(shell, /@keyframes\s+archtechFlyoutIn\s*\{/, 'shell.css must own the shell flyout motion');
 assert.match(components, /::-webkit-scrollbar\s*\{/, 'components.css must own the shared scrollbar');
-assert.match(surfaces, /\.bench-conflict-pulse\s*\{/, 'surfaces.css must own the bench status motion');
-assert.match(surfaces, /\.archtech-vision-canvas\s*\{/, 'surfaces.css must own the dark 3D surfaces');
+assert.match(surfaces, /\.conflict-pulse\s*\{/, 'surfaces.css must own the conflict status motion');
+assert.match(surfaces, /\.settle-flash\s*\{/, 'surfaces.css must own the settle motion');
+assert.doesNotMatch(surfaces, /archtech-vision|bench-conflict|bench-settle|#[0-9a-fA-F]{3,8}\b/, 'surfaces.css must not keep unused dark Archtech vision or old bench rules');
 assert.match(proposal, /\/\* A4 proposal document/, 'proposal.css must own the A4 proposal block');
 assert.equal(imports.at(-1), './styles/proposal.css', 'proposal.css must be imported last');
 

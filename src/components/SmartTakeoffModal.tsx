@@ -634,7 +634,7 @@ Wind zone is Extra High (Zone D Severe Marine). MagnaFlow® substrate required.`
           <div role="alertdialog" aria-label="Confirm scope change" className="mx-5 mb-2 rounded-xl border border-warning/30 bg-warning-tint p-3 space-y-2 text-xs text-ink">
             <p className="font-semibold">Check before this changes the quote</p>
             <p>
-              This replaces the quote sections and rows with {preview.sections.length} sections and {preview.rows.length} line items. Rates and the quote total will change. To undo after applying, restore the previous quote version.
+              This replaces the quote sections and rows with {preview.sections.length} sections and {preview.rows.length} line items. Rates and the quote total will change. After applying, use Undo Smart Scope change to restore the previous quote.
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={handleApplyToQuote} className="min-h-11 md:min-h-0 rounded-lg bg-cobalt px-3 py-1.5 text-xs font-semibold text-white hover:bg-cobalt-hover">

@@ -70,7 +70,8 @@ import {
   ArrowRight,
   LayoutTemplate,
   FileCheck,
-  ListChecks
+  ListChecks,
+  Undo2
 } from 'lucide-react';
 import { ArchtechLogo } from './ArchtechLogo';
 import { ArchitecturalSvgDiagram } from './ArchitecturalSvgDiagram';
@@ -674,6 +675,7 @@ export const QuoteBuilder: React.FC<Props> = ({
   const [isComplianceAuditorOpen, setIsComplianceAuditorOpen] = useState(false);
   const [isAIPolisherOpen, setIsAIPolisherOpen] = useState(false);
   const [isApexStudioModalOpen, setIsApexStudioModalOpen] = useState(false);
+  const [aiUndo, setAiUndo] = useState<{ label: string; quote: Quote; coverLetterText: string } | null>(null);
 
   // Live real-time NZBC E2/AS1 Compliance Audit
   const liveAuditResult = useMemo(() => {
@@ -683,6 +685,21 @@ export const QuoteBuilder: React.FC<Props> = ({
   const showMatrixToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setMatrixToast({ text, type });
     setTimeout(() => setMatrixToast(null), 4500);
+  };
+
+  const applyAiQuoteUpdate = (updated: Quote, successMessage: string, undoLabel: string) => {
+    setAiUndo({ label: undoLabel, quote: activeQuote, coverLetterText });
+    persistQuoteUpdate(updated);
+    showMatrixToast(successMessage, 'success');
+  };
+
+  const handleUndoAiChange = () => {
+    if (!aiUndo) return;
+    const target = aiUndo;
+    setAiUndo(null);
+    setCoverLetterText(target.coverLetterText);
+    persistQuoteUpdate(target.quote);
+    showMatrixToast(`Undid ${target.label}. Quote restored.`, 'success');
   };
 
   const handleApplySmartScope = (newSections: SpreadsheetSection[], newRows: SpreadsheetRow[], summary: string) => {
@@ -703,14 +720,16 @@ export const QuoteBuilder: React.FC<Props> = ({
       totalNZD: newTotal,
       notes: summary
     };
-    persistQuoteUpdate(updated);
-    showMatrixToast(`Applied Smart Scope (${newSections.length} packages, ${newRows.length} items, total ${formatNZD(newTotal)})!`, 'success');
+    applyAiQuoteUpdate(
+      updated,
+      `Applied Smart Scope (${newSections.length} packages, ${newRows.length} items, total ${formatNZD(newTotal)})!`,
+      'Smart Scope change'
+    );
   };
 
   const handleApplyFixPatch = (patch: Partial<Quote>, successMessage: string) => {
     const updated = { ...activeQuote, ...patch };
-    persistQuoteUpdate(updated);
-    showMatrixToast(successMessage, 'success');
+    applyAiQuoteUpdate(updated, successMessage, 'compliance auto-fix');
   };
 
   const handleApplyAllFixes = () => {
@@ -723,8 +742,7 @@ export const QuoteBuilder: React.FC<Props> = ({
     if (!patched.validUntil && !patched.expiresAt) {
       patched.validUntil = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
     }
-    persistQuoteUpdate(patched);
-    showMatrixToast('Applied all automated architectural compliance fixes!', 'success');
+    applyAiQuoteUpdate(patched, 'Applied all automated architectural compliance fixes!', 'compliance auto-fixes');
   };
 
   const handleCreateNewVersion = async (e: React.FormEvent) => {
@@ -3074,6 +3092,19 @@ export const QuoteBuilder: React.FC<Props> = ({
 
   return (
     <div data-testid="quote-builder" className="space-y-4 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_textarea]:min-h-11">
+      {aiUndo && (
+        <div data-testid="ai-undo-bar" role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#b7e4c7] bg-success-tint px-3 py-2 text-xs text-success">
+          <span>{aiUndo.label} applied. Undo restores the previous quote exactly.</span>
+          <button
+            type="button"
+            onClick={handleUndoAiChange}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#b7e4c7] bg-surface px-3 py-1.5 font-semibold text-success hover:bg-raised"
+          >
+            <Undo2 aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Undo {aiUndo.label}</span>
+          </button>
+        </div>
+      )}
       {/* Job row: where this quote sits */}
       {(matchingProject || onBackToJob) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4807,11 +4838,14 @@ export const QuoteBuilder: React.FC<Props> = ({
         currentLetterText={coverLetterText}
         onApplyLetter={(newLetter) => {
           setCoverLetterText(newLetter);
-          persistQuoteUpdate({
-            ...activeQuote,
-            proposalCoverLetter: newLetter
-          });
-          showMatrixToast('Applied AI executive cover letter to proposal!', 'success');
+          applyAiQuoteUpdate(
+            {
+              ...activeQuote,
+              proposalCoverLetter: newLetter
+            },
+            'Applied AI executive cover letter to proposal!',
+            'AI cover letter change'
+          );
         }}
       />
 

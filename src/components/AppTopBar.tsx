@@ -63,7 +63,7 @@ export const AppTopBar: React.FC<Props> = ({
           type="button"
           onClick={project ? onOpenJob : onOpenJobs}
           title={project ? `Open ${street || project.projectNumber}` : 'Open the jobs list'}
-          className={`flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-raised active:bg-sunken md:min-h-0 md:flex-none md:gap-2 ${UI_FOCUS_RING}`}
+          className={`flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-raised active:bg-sunken md:flex-none md:gap-2 ${UI_FOCUS_RING}`}
         >
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-cobalt" />
           <span className="truncate text-sm font-semibold text-ink">
@@ -91,7 +91,7 @@ export const AppTopBar: React.FC<Props> = ({
             onClick={onOpenSearch}
             title="Search jobs and tools (Cmd/Ctrl+K)"
             aria-label="Search jobs and tools"
-            className={`inline-flex h-11 w-11 items-center justify-center gap-2 rounded border border-line bg-surface text-left text-xs text-muted transition-colors hover:border-line-strong hover:bg-raised hover:text-ink active:bg-sunken md:h-9 md:w-auto md:justify-start md:px-2.5 ${UI_FOCUS_RING}`}
+            className={`inline-flex h-11 w-11 items-center justify-center gap-2 rounded border border-line bg-surface text-left text-xs text-muted transition-colors hover:border-line-strong hover:bg-raised hover:text-ink active:bg-sunken md:w-auto md:justify-start md:px-2.5 ${UI_FOCUS_RING}`}
           >
             <Search aria-hidden="true" className="h-4 w-4 shrink-0 md:h-3.5 md:w-3.5" />
             <span className="hidden md:inline">Search jobs, quotes, tools</span>
@@ -105,7 +105,7 @@ export const AppTopBar: React.FC<Props> = ({
               type="button"
               onClick={onSignIn}
               title="Sign in with your email and password"
-              className={`inline-flex h-11 shrink-0 items-center rounded border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised active:bg-sunken md:h-9 ${UI_FOCUS_RING}`}
+              className={`inline-flex h-11 shrink-0 items-center rounded border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-raised active:bg-sunken ${UI_FOCUS_RING}`}
             >
               Sign in
             </button>
@@ -116,7 +116,7 @@ export const AppTopBar: React.FC<Props> = ({
             onClick={onOpenAccount}
             title="Account"
             aria-label="Account"
-            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded px-0 hover:bg-raised active:bg-sunken md:h-9 md:w-auto md:px-1.5 ${UI_FOCUS_RING}`}
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded px-0 hover:bg-raised active:bg-sunken md:w-auto md:min-w-11 md:px-1.5 ${UI_FOCUS_RING}`}
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cobalt-tint text-[11px] font-semibold text-cobalt">
               {initialsOf(userName)}

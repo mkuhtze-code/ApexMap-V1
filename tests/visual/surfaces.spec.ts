@@ -2115,7 +2115,7 @@ test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop 
   // One compact designer bar: back, title, saved count, book, tune and Save.
   const bar = page.locator('[data-testid="flashing-designer-bar"]');
   await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Back to job', exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
   await expect(bar.locator('[data-testid="flashing-designer-title"]')).toBeVisible();
   await expect(bar.locator('[data-testid="flashing-saved-count"]')).toContainText('0 Saved');
   await expect(bar.getByRole('button', { name: 'Flashing presets', exact: true })).toBeVisible();

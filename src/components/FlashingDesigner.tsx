@@ -2426,7 +2426,7 @@ export const FlashingDesigner: React.FC<Props> = ({
                 compactLayout ? '' : '-ml-1'
               }`}
               title={onBackToJob ? 'Back to job' : 'Return to workshop'}
-              aria-label={onBackToJob ? 'Back to job' : 'Return to workshop'}
+              aria-label={onBackToJob ? 'Back' : 'Return to workshop'}
             >
               <ChevronLeft className="w-5 h-5" />
             </button>

@@ -8,7 +8,8 @@ const auditedFiles = [
   'src/index.css',
   'src/styles/base.css',
   'src/styles/shell.css',
-  'src/styles/components.css'
+  'src/styles/components.css',
+  'src/styles/surfaces.css'
 ];
 
 const rules = [
@@ -34,5 +35,5 @@ for (const rel of auditedFiles) {
 }
 
 console.log(
-  `rawColours: ok (${auditedFiles.length} CSS files use tokens only; raw colour values live in tokens.css, surfaces.css and proposal.css)`
+  `rawColours: ok (${auditedFiles.length} CSS files use tokens only; raw colour values live only in tokens.css and frozen proposal.css)`
 );

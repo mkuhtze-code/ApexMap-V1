@@ -3917,7 +3917,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                           strokeWidth="6"
                           strokeOpacity="0.28"
                           pointerEvents="none"
-                          className="bench-conflict-pulse"
+                          className="conflict-pulse"
                         />
                       )}
                     </>
@@ -4714,7 +4714,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                     strokeWidth={conflictLineIds.has(s.id) ? '10' : isMultiLine ? '9.5' : '8.5'}
                     strokeLinecap="round"
-                    className={conflictLineIds.has(s.id) ? 'bench-conflict-pulse' : undefined}
+                    className={conflictLineIds.has(s.id) ? 'conflict-pulse' : undefined}
                   />
                 )}
                 <line
@@ -4869,7 +4869,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                     }
                     strokeWidth={conflictLineIds.has(e.id) ? '11' : isMultiEdge ? '10' : '9'}
                     strokeLinecap="round"
-                    className={conflictLineIds.has(e.id) ? 'bench-conflict-pulse' : undefined}
+                    className={conflictLineIds.has(e.id) ? 'conflict-pulse' : undefined}
                   />
                 )}
                 {wallLine && wallLine.eaveSetbackM > 0.02 && (
@@ -5889,7 +5889,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
                 fillOpacity="0.22"
                 stroke="#fb7185"
                 strokeWidth="1.8"
-                className="bench-conflict-pulse"
+                className="conflict-pulse"
               />
               <circle r="4.2" fill="#e11d48" stroke="#ffffff" strokeWidth="1.2" />
             </g>
@@ -5982,7 +5982,7 @@ export const ExactRoofingCanvas: React.FC<Props> = ({
           flashingConflicts.length > 0 ||
           pitchConflicts.length > 0) && (
           <div className="absolute top-14 left-3 z-25 max-w-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-surface border border-danger/30 text-[11px] text-danger shadow-none pointer-events-auto">
-            <span className="w-2 h-2 rounded-full bg-danger shrink-0 bench-conflict-pulse" />
+            <span className="w-2 h-2 rounded-full bg-danger shrink-0 conflict-pulse" />
             <span className="font-semibold truncate">
               {eaveHeightConflicts.length > 0
                 ? `${eaveHeightConflicts.length} eave conflict${eaveHeightConflicts.length > 1 ? 's' : ''}`

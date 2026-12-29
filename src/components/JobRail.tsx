@@ -27,7 +27,7 @@ import {
   Users
 } from 'lucide-react';
 import { Project } from '../types/crm';
-import { NavTab } from './Sidebar';
+import { NavTab } from '../types/navigation';
 import { ActiveToolId, JOB_TOOLS } from '../utils/jobStages';
 import { useAuth } from '../contexts/AuthContext';
 import { canManageUsers, ROLE_LABELS } from '../lib/authority';

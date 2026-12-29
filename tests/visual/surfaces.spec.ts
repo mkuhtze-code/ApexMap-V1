@@ -389,6 +389,23 @@ async function assertShellChrome(
 
   if (phone) {
     expect(metrics.railVisible, `${label} phone must not show the desktop rail`).toBe(false);
+    const hideDockForDesigner =
+      allowFlashingDesignerFocus && metrics.viewportHeight < 520;
+    if (hideDockForDesigner) {
+      // Phase 12: short landscape gives the flashing drawing the dock's height.
+      expect(metrics.dockVisible, `${label} short-landscape designer must hide the bottom dock`).toBe(false);
+      expect(metrics.workspacePaddingBottom, `${label} workspace must not reserve a hidden dock`).toBeLessThanOrEqual(1);
+      if (metrics.mainTop !== null && metrics.mainBottom !== null) {
+        expect(metrics.mainBottom, `${label} main must use the full short-landscape height`).toBeLessThanOrEqual(
+          metrics.viewportHeight + 1
+        );
+      }
+      if (metrics.dialogBottom !== null) {
+        expect(metrics.dialogBottom, `${label} sheet must stay inside the short landscape`).toBeLessThanOrEqual(
+          metrics.viewportHeight + 1
+        );
+      }
+    } else {
     expect(metrics.dockVisible, `${label} phone must show the fixed bottom dock`).toBe(true);
     expect(metrics.dockHeight, `${label} dock must be at least 76px tall`).toBeGreaterThanOrEqual(75.5);
     expect(metrics.dockLeft, `${label} dock must span the left edge`).toBeLessThanOrEqual(1);
@@ -426,6 +443,7 @@ async function assertShellChrome(
     for (const button of metrics.dockButtons) {
       expect(button.width, `${label} ${button.label} target width`).toBeGreaterThanOrEqual(43.5);
       expect(button.height, `${label} ${button.label} target height`).toBeGreaterThanOrEqual(43.5);
+    }
     }
   } else {
     expect(metrics.dockVisible, `${label} desktop must not show the phone dock`).toBe(false);
@@ -2006,6 +2024,81 @@ test('Phase 11 Back office, admin, remaining Library screens and overlays at eve
   await expect(crews).toBeHidden();
 });
 
+
+
+test('Phase 12 final audit: one header, 44px shell targets, light chrome and short-landscape designer height', async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
+  const vp = testInfo.project.name;
+  const phone = isPhone(vp);
+  const shortLandscape = vp === '800x360' || vp === '640x360';
+  await seedLocalFixture(page);
+  await openRichJob(page);
+  await page.waitForTimeout(900);
+
+  // One app header and light shell chrome on the operation screen.
+  await expect(page.locator('header[data-testid="app-topbar"]')).toHaveCount(1);
+  const topbarColour = await page.locator('header[data-testid="app-topbar"]').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, color: cs.color };
+  });
+  const rgb = (value: string) => (value.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+  const lum = (value: string) => {
+    const [r, g, b] = rgb(value);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  expect(lum(topbarColour.bg), `[${vp}] header must be light shell chrome`).toBeGreaterThan(0.8);
+  expect(lum(topbarColour.color), `[${vp}] header text must be dark ink`).toBeLessThan(0.35);
+  // Shell chrome targets stay at least 44px on phone, landscape and desktop.
+  const small = await page.evaluate(() => {
+    const roots = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'header[data-testid="app-topbar"], nav[aria-label="Mobile navigation"], aside[aria-label="Primary tool rail"], [data-testid="flashing-designer-bar"], [data-testid="flashing-designer-header"], [data-testid="flashing-view-tabs"]'
+      )
+    );
+    const out: { where: string; text: string; w: number; h: number }[] = [];
+    for (const root of roots) {
+      if (root.getClientRects().length === 0) continue;
+      for (const el of Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input, select, [role="button"], [role="tab"]'))) {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+        if (r.width === 0 || r.height === 0) continue;
+        if ((el as HTMLButtonElement).disabled) continue;
+        if (Math.min(r.width, r.height) < 43.5) {
+          out.push({
+            where: root.getAttribute('data-testid') || root.getAttribute('aria-label') || root.tagName,
+            text: (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 32),
+            w: Math.round(r.width),
+            h: Math.round(r.height)
+          });
+        }
+      }
+    }
+    return out;
+  });
+  expect(small, `[${vp}] shell controls under 44px: ${JSON.stringify(small)}`).toEqual([]);
+
+  // Flashing designer focus: dock hides on short landscape for the extra height.
+  await selectJobTool(page, 'Flashings');
+  await page.waitForTimeout(1200);
+  const designerBar = page.locator('[data-testid="flashing-designer-bar"]');
+  await expect(designerBar).toBeVisible();
+  const dock = page.locator('nav[aria-label="Mobile navigation"]');
+  if (shortLandscape) {
+    await expect(dock).toHaveCount(0);
+    const padding = await page.locator('[data-testid="app-workspace"]').evaluate((el) => getComputedStyle(el).paddingBottom);
+    expect(parseFloat(padding) || 0, `[${vp}] hidden dock must not reserve bottom padding`).toBeLessThanOrEqual(1);
+    const svg = page.locator('[data-testid="flashing-designer-root"] svg.w-full.h-full.touch-none').first();
+    await expect(svg).toBeVisible();
+    const height = await svg.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height, `[${vp}] short-landscape drawing must get the recovered dock height`).toBeGreaterThanOrEqual(240);
+  } else if (phone) {
+    await expect(dock).toBeVisible();
+  }
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p12-final-audit.png');
+});
+
 test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop with an on-demand settings sheet', async ({ page }, testInfo) => {
   test.setTimeout(360_000);
   const phone = isPhone(testInfo.project.name);
@@ -2017,6 +2110,10 @@ test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop 
 
   const designer = page.locator('[data-testid="flashing-designer-root"]');
   await expect(designer).toBeVisible();
+  if (vp === '800x360' || vp === '640x360') {
+    // Short landscape trades the phone dock for drawing height.
+    await expect(page.locator('nav[aria-label="Mobile navigation"]')).toHaveCount(0);
+  }
   // One compact job/tool bar, no stage row or breadcrumb above the designer.
   const bar = page.locator('[data-testid="flashing-designer-bar"]');
   await expect(bar).toBeVisible();

@@ -7,7 +7,7 @@ import {
   getJobAddressHeadline,
   JOB_TOOLS
 } from '../utils/jobStages';
-import { NavTab } from './Sidebar';
+import { NavTab } from '../types/navigation';
 import {
   Activity,
   Building,
@@ -453,11 +453,11 @@ export const SmartCommandPalette: React.FC<Props> = ({
             initial={reduced ? false : 'closed'}
             animate="open"
             exit={reduced ? undefined : 'closed'}
-            className="bg-[var(--bench-elevated)] text-muted rounded-none sm:rounded-lg border-0 sm:border sm:border-[color:var(--bench-border)]  max-w-2xl w-full overflow-hidden text-xs flex flex-col h-[100dvh] sm:h-auto sm:max-h-[82vh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0"
+            className="bg-surface text-muted rounded-none sm:rounded-lg border-0 sm:border sm:border-line  max-w-2xl w-full overflow-hidden text-xs flex flex-col h-[100dvh] sm:h-auto sm:max-h-[82vh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Search Input */}
-            <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-[color:var(--bench-border)] flex items-center gap-2 sm:gap-3 bg-[var(--bench-input)] shrink-0">
+            <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-line flex items-center gap-2 sm:gap-3 bg-paper shrink-0">
               <Search className="w-4 h-4 text-muted shrink-0" />
               <input
                 ref={inputRef}
@@ -465,13 +465,13 @@ export const SmartCommandPalette: React.FC<Props> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Jump to tool, job address, quote, or lead..."
-                className="w-full min-h-[44px] sm:min-h-0 bg-transparent text-sm font-medium text-white placeholder-line focus:outline-none"
+                className="w-full min-h-[44px] sm:min-h-0 bg-transparent text-sm font-medium text-ink placeholder:text-muted focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 text-muted hover:text-white p-1.5 flex items-center justify-center cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 text-muted hover:text-ink p-1.5 flex items-center justify-center cursor-pointer"
                   aria-label="Clear search"
                 >
                   <X className="w-4 h-4" />
@@ -480,11 +480,11 @@ export const SmartCommandPalette: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="sm:hidden min-h-[44px] px-3 rounded-lg bg-[var(--bench-surface)] border border-[color:var(--bench-border)] text-muted font-semibold cursor-pointer shrink-0"
+                className="sm:hidden min-h-[44px] px-3 rounded-lg bg-surface border border-line text-muted font-semibold cursor-pointer shrink-0"
               >
                 Close
               </button>
-              <span className="hidden sm:inline text-xs font-mono bg-[var(--bench-surface)] px-2 py-0.5 rounded border border-[color:var(--bench-border)] text-muted shrink-0">
+              <span className="hidden sm:inline text-xs font-mono bg-surface px-2 py-0.5 rounded border border-line text-muted shrink-0">
                 ESC
               </span>
             </div>
@@ -517,7 +517,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                             isActive
                               ? 'bg-cobalt border-cobalt/30 text-white'
-                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] text-muted'
+                              : 'bg-surface hover:bg-surface border-line text-muted'
                           }`}
                         >
                           <span>{tool.toolLabel}</span>
@@ -547,7 +547,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`min-h-[44px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                             isActive
                               ? 'bg-cobalt border-cobalt/30 text-white'
-                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] text-cobalt'
+                              : 'bg-surface hover:bg-surface border-line text-cobalt'
                           }`}
                         >
                           <Building className="w-3.5 h-3.5 text-muted" />
@@ -582,7 +582,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-cobalt border-cobalt/30 text-white'
-                              : 'bg-[var(--bench-surface)] hover:bg-[var(--bench-elevated)] border-[color:var(--bench-border)] hover:border-[color:var(--bench-border-strong)]'
+                              : 'bg-surface hover:bg-surface border-line hover:border-line-strong'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
@@ -628,13 +628,13 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-cobalt-tint border-cobalt/30'
-                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
+                              : 'bg-surface/75 hover:bg-surface border-transparent hover:border-line'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Building className="w-4 h-4 text-muted shrink-0" />
                             <div className="min-w-0">
-                              <div className="font-semibold text-white truncate">
+                              <div className="font-semibold text-ink truncate">
                                 {getJobAddressHeadline(pItem)}
                               </div>
                               <div className="text-xs text-muted truncate">
@@ -677,13 +677,13 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-cobalt-tint border-cobalt/30'
-                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
+                              : 'bg-surface/75 hover:bg-surface border-transparent hover:border-line'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <FileText className="w-4 h-4 text-warning shrink-0" />
                             <div className="min-w-0">
-                              <div className="font-semibold text-white truncate">
+                              <div className="font-semibold text-ink truncate">
                                 {qItem.quoteNumber} · {qItem.clientName}
                               </div>
                               <div className="text-xs text-muted truncate">
@@ -726,13 +726,13 @@ export const SmartCommandPalette: React.FC<Props> = ({
                           className={`w-full min-h-[48px] sm:min-h-0 px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
                             isActive
                               ? 'bg-cobalt-tint border-cobalt/30'
-                              : 'bg-[var(--bench-surface)]/75 hover:bg-[var(--bench-elevated)] border-transparent hover:border-[color:var(--bench-border)]'
+                              : 'bg-surface/75 hover:bg-surface border-transparent hover:border-line'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <Users className="w-4 h-4 text-success shrink-0" />
                             <div className="min-w-0">
-                              <div className="font-semibold text-white truncate">
+                              <div className="font-semibold text-ink truncate">
                                 {lItem.clientName}
                               </div>
                               <div className="text-xs text-muted truncate">
@@ -762,7 +762,7 @@ export const SmartCommandPalette: React.FC<Props> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-2.5 bg-[var(--bench-chrome)] border-t border-[color:var(--bench-border)] text-xs text-muted flex items-center justify-between pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:pb-2.5">
+            <div className="px-4 py-2.5 bg-paper border-t border-line text-xs text-muted flex items-center justify-between pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:pb-2.5">
               <span>↑↓ Navigate · Enter Open · M Measure · F Flashings · O Order · Q Quote · S Site</span>
               <span className="font-mono hidden sm:inline">⌘K</span>
             </div>

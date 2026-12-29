@@ -46,7 +46,7 @@ import {
   SignalNodeCard,
   SignalNodeRow
 } from './ops/SignalNodeRow';
-import { buildJobSignalMetaItems } from './ops/OperationSurface';
+import { buildJobSignalMetaItems } from './ops/jobSignalMeta';
 import {
   buildGentleReminder,
   evaluateQuoteFollowUp,

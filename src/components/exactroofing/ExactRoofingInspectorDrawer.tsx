@@ -599,7 +599,7 @@ export const ExactRoofingInspectorDrawer: React.FC<Props> = ({
       {recomputeSeq > 0 && (
         <div
           key={`recompute-${recomputeSeq}`}
-          className="bench-settle-flash px-2.5 py-1 rounded-lg bg-success-tint border border-success/30 text-[11px] font-medium text-success flex items-center justify-between gap-2 tabular-nums"
+          className="settle-flash px-2.5 py-1 rounded-lg bg-success-tint border border-success/30 text-[11px] font-medium text-success flex items-center justify-between gap-2 tabular-nums"
         >
           <span>Model settled · Edges &amp; cuts synced</span>
           <span className="font-mono text-[11px] text-success">#{recomputeSeq}</span>

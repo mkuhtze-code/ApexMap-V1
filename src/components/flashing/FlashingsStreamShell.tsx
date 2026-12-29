@@ -54,6 +54,9 @@ interface Props {
   onSaveToLibrary: (profile: FlashingProfile) => 'saved' | 'duplicate' | 'storage-error';
   onOpenMeasure?: () => void;
   compact?: boolean;
+  designerFocus?: boolean;
+  onBackToJob?: () => void;
+  onOpenStages?: () => void;
 }
 
 type AssignFilter = 'all' | 'unassigned' | 'conflicts';
@@ -71,7 +74,10 @@ export const FlashingsStreamShell: React.FC<Props> = ({
   onUpdateProject,
   onSaveToLibrary,
   onOpenMeasure,
-  compact = false
+  compact = false,
+  designerFocus = false,
+  onBackToJob,
+  onOpenStages
 }) => {
   const reduced = useReducedMotion();
   const [workshopView, setWorkshopView] = useState<'orders' | 'library'>('orders');
@@ -689,7 +695,9 @@ export const FlashingsStreamShell: React.FC<Props> = ({
           <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${compact ? 'p-0' : 'p-0 sm:p-1.5'}`}>
             <FlashingDesigner
               embedded
-              hideBack={compact}
+              designerFocus={designerFocus}
+              onBackToJob={onBackToJob}
+              onOpenStages={onOpenStages}
               project={project}
               activeMemberName={activeMemberName}
               initialProfileId={selectedFlashingId}

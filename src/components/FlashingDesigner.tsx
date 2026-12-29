@@ -21,6 +21,9 @@ import {
   ChevronDown,
   BookOpen,
   Sliders,
+  Layers,
+  Eye,
+  EyeOff,
   FlipHorizontal,
   ArrowLeftRight,
   Scissors,
@@ -102,6 +105,9 @@ interface Props {
   onAssignProfile?: (profile: FlashingProfile) => void;
   embedded?: boolean;
   hideBack?: boolean;
+  designerFocus?: boolean;
+  onBackToJob?: () => void;
+  onOpenStages?: () => void;
 }
 
 type Mode = 'field' | 'draw';
@@ -253,7 +259,10 @@ export const FlashingDesigner: React.FC<Props> = ({
   assignmentContext,
   onAssignProfile,
   embedded = false,
-  hideBack = false
+  hideBack = false,
+  designerFocus = false,
+  onBackToJob,
+  onOpenStages
 }) => {
   const anyProj = project as Project & { flashingProfiles?: FlashingProfile[] };
   const profiles = anyProj.flashingProfiles || [];
@@ -391,6 +400,9 @@ export const FlashingDesigner: React.FC<Props> = ({
   const [showPresetsModal, setShowPresetsModal] = useState(false);
   const [presetCategoryFilter, setPresetCategoryFilter] = useState<string>('all');
   const [showSavedSheet, setShowSavedSheet] = useState(false);
+  const [showHelpSheet, setShowHelpSheet] = useState(false);
+  const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  const [showAnnotations, setShowAnnotations] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -614,6 +626,36 @@ export const FlashingDesigner: React.FC<Props> = ({
 
   const activeMaterialSpec = STANDARD_SHEET_MATERIALS[materialKey] || STANDARD_SHEET_MATERIALS['vitor_055'];
   const paintedHex = useMemo(() => resolveColorsteelHex(colorName, '#2c2f2c'), [colorName]);
+
+  const selectViewMode = (next: 'field' | '3d' | 'blank' | 'draw') => {
+    setCompactMenuOpen(false);
+    if (next === 'field') {
+      drawBackupRef.current = null;
+      setMode('field');
+      setViewMode('profile');
+      return;
+    }
+    if (next === '3d') {
+      setMode('field');
+      setViewMode('3d');
+      return;
+    }
+    if (next === 'blank') {
+      setMode('field');
+      setViewMode('blank');
+      return;
+    }
+    if (mode !== 'draw') {
+      drawBackupRef.current = {
+        points: points.map((pt) => ({ ...pt })),
+        segments: workingSegments.map((s) => ({ ...s }))
+      };
+    }
+    setInlineLengthOverlay(null);
+    setInlineBendOverlay(null);
+    setViewMode('profile');
+    setMode('draw');
+  };
 
   const handleSelectScaleMode = (nextScale: FlashingScaleMode) => {
     setScaleMode(nextScale);
@@ -2016,6 +2058,8 @@ export const FlashingDesigner: React.FC<Props> = ({
         svgRef={svgRef}
         mode={mode}
         isMobile={isMobile}
+        compact={compactLayout}
+        showAnnotations={showAnnotations}
         viewBox={viewBox}
         scaleMode={scaleMode}
         onChangeScaleMode={handleSelectScaleMode}
@@ -2198,6 +2242,165 @@ export const FlashingDesigner: React.FC<Props> = ({
   const canSubmitProfile = workingSegments.length > 0 && points.length >= 2 && !taperValidationError;
   const panelOpen = !compactLayout || mobileSheetState !== 'peek';
 
+  useEffect(() => {
+    if (!compactMenuOpen && !showHelpSheet) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCompactMenuOpen(false);
+        setShowHelpSheet(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [compactMenuOpen, showHelpSheet]);
+
+  const currentViewLabel =
+    viewMode === '3d'
+      ? '3D Fold'
+      : viewMode === 'blank'
+      ? 'Flat Blank'
+      : mode === 'draw'
+      ? 'Advanced Draw'
+      : 'Field 2D';
+  const currentScaleLabel = scaleMode === 'fit' ? 'Fit' : scaleMode;
+  const activeViewId =
+    mode === 'draw' ? 'draw' : viewMode === '3d' ? '3d' : viewMode === 'blank' ? 'blank' : 'field';
+  const VIEW_OPTIONS: { id: 'field' | '3d' | 'blank' | 'draw'; label: string }[] = [
+    { id: 'field', label: 'Field 2D' },
+    { id: '3d', label: '3D Fold' },
+    { id: 'blank', label: 'Flat Blank' },
+    { id: 'draw', label: 'Advanced Draw' }
+  ];
+  const COMPACT_SCALE_OPTIONS: { id: FlashingScaleMode; label: string }[] = [
+    { id: 'fit', label: 'Fit' },
+    { id: '1:2', label: '1:2' },
+    { id: '1:5', label: '1:5' },
+    { id: '1:10', label: '1:10' }
+  ];
+
+  const renderCompactCanvasControls = () => {
+    if (!compactLayout || mode === 'draw') return null;
+    return (
+      <>
+        {compactMenuOpen && (
+          <div
+            className="absolute inset-0 z-30"
+            aria-hidden="true"
+            onClick={() => setCompactMenuOpen(false)}
+            onPointerDown={(e) => e.stopPropagation()}
+          />
+        )}
+        <div
+          data-testid="flashing-canvas-controls"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-1.5 left-1.5 z-30 flex items-center gap-1"
+        >
+          <button
+            type="button"
+            data-testid="flashing-view-scale-button"
+            onClick={() => setCompactMenuOpen((prev) => !prev)}
+            aria-haspopup="menu"
+            aria-expanded={compactMenuOpen}
+            aria-label={`View and scale: ${currentViewLabel}${viewMode === 'profile' ? `, ${currentScaleLabel}` : ''}`}
+            className="min-h-11 h-11 px-2.5 rounded-lg border border-line bg-surface text-ink text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <span>{currentViewLabel}</span>
+            {viewMode === 'profile' && (
+              <span className="text-muted font-mono tabular-nums">{currentScaleLabel}</span>
+            )}
+            <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${compactMenuOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {viewMode === 'profile' && (
+            <button
+              type="button"
+              data-testid="flashing-labels-toggle"
+              onClick={() => setShowAnnotations((prev) => !prev)}
+              aria-label={showAnnotations ? 'Hide drawing labels' : 'Show drawing labels'}
+              aria-pressed={showAnnotations}
+              title={showAnnotations ? 'Hide drawing labels' : 'Show drawing labels'}
+              className={`min-h-11 min-w-11 h-11 flex items-center justify-center rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                showAnnotations
+                  ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
+                  : 'bg-surface border-line text-ink-2'
+              }`}
+            >
+              {showAnnotations ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="flashing-help-button"
+            onClick={() => setShowHelpSheet(true)}
+            aria-label="Designer help"
+            title="Designer help"
+            className="min-h-11 min-w-11 h-11 flex items-center justify-center rounded-lg border border-line bg-surface text-ink text-base font-bold cursor-pointer shrink-0"
+          >
+            <span aria-hidden="true">?</span>
+          </button>
+        </div>
+        {compactMenuOpen && (
+          <div
+            role="menu"
+            data-testid="flashing-view-scale-menu"
+            aria-label="View and scale"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-14 left-1.5 z-40 w-56 max-w-[calc(100%-12px)] rounded-xl border border-line bg-surface p-2 space-y-2"
+          >
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-muted px-1">View</div>
+              <div className="grid grid-cols-2 gap-1">
+                {VIEW_OPTIONS.map((opt) => {
+                  const active = activeViewId === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => selectViewMode(opt.id)}
+                      aria-pressed={active}
+                      className={`min-h-11 px-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                        active ? 'bg-cobalt text-white font-bold' : 'bg-paper border border-line text-ink-2'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {viewMode === 'profile' && (
+              <div className="space-y-1">
+                <div className="text-xs font-bold uppercase tracking-wider text-muted px-1">Scale</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {COMPACT_SCALE_OPTIONS.map((opt) => {
+                    const active = scaleMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setCompactMenuOpen(false);
+                          handleSelectScaleMode(opt.id);
+                        }}
+                        aria-pressed={active}
+                        className={`min-h-11 px-1 rounded-lg text-xs font-mono font-bold tabular-nums cursor-pointer ${
+                          active ? 'bg-cobalt text-white' : 'bg-paper border border-line text-ink-2'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+
   return (
     <div
       data-testid="flashing-designer-root"
@@ -2207,25 +2410,38 @@ export const FlashingDesigner: React.FC<Props> = ({
           : 'relative fixed inset-0 z-[90] bg-paper text-ink flex flex-col select-none font-sans overflow-hidden [&_button]:min-h-11 [&_button]:min-w-11 [&_a]:min-h-11 [&_a]:min-w-11 [&_input]:min-h-11 [&_input]:min-w-11 [&_select]:min-h-11 [&_select]:min-w-11 [&_textarea]:min-h-11'
       }
     >
-      {/* ONE COMPACT DESIGNER BAR: name, saved count, setup, one Save, four view tabs */}
+      {/* ONE COMPACT DESIGNER BAR: back, title, saved, book, tune, Save. */}
       <header
-        data-testid="flashing-designer-header"
-        className={`shrink-0 border-b border-line bg-surface px-2 py-1 z-20 ${
-          shortLandscape || wideLayout
-            ? 'flex flex-row items-center gap-2'
-            : 'flex flex-col gap-1.5'
+        data-testid="flashing-designer-bar"
+        className={`shrink-0 border-b border-line bg-surface z-20 ${
+          compactLayout ? 'flex flex-row items-center gap-0.5 px-1 py-1' : 'flex flex-row items-center gap-2 px-2 py-1'
         }`}
       >
-        <div className={`flex min-w-0 items-center gap-1.5 ${shortLandscape || wideLayout ? 'flex-1' : ''}`}>
+        <div className={`flex min-w-0 items-center ${compactLayout ? 'gap-0.5 flex-1' : 'gap-1.5 flex-1'}`}>
           {!hideBack && (
             <button
               type="button"
-              onClick={onClose}
-              className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 flex items-center justify-center -ml-1 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer shrink-0"
-              title="Return to workshop"
-              aria-label="Return to workshop"
+              onClick={() => (onBackToJob ? onBackToJob() : onClose())}
+              className={`min-h-11 min-w-11 flex items-center justify-center text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer shrink-0 ${
+                compactLayout ? '' : '-ml-1'
+              }`}
+              title={onBackToJob ? 'Back to job' : 'Return to workshop'}
+              aria-label={onBackToJob ? 'Back' : 'Return to workshop'}
             >
               <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+          {onOpenStages && (
+            <button
+              type="button"
+              onClick={onOpenStages}
+              aria-haspopup="dialog"
+              aria-label="Stages"
+              title="Stages and job tools"
+              className="min-h-11 min-w-11 flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface text-ink-2 hover:bg-raised hover:text-ink text-xs font-semibold shrink-0"
+            >
+              <Layers className="h-4 w-4 shrink-0" />
+              {!compactLayout && <span>Stages</span>}
             </button>
           )}
           <input
@@ -2243,23 +2459,36 @@ export const FlashingDesigner: React.FC<Props> = ({
             }}
             placeholder="Flashing Profile Name"
             aria-label="Flashing profile name"
-            className="bg-transparent font-bold text-xs sm:text-sm text-ink placeholder:text-muted outline-none min-w-0 flex-1 border-b border-transparent focus:border-cobalt px-1 min-h-11 md:min-h-0"
+            data-testid="flashing-designer-title"
+            className={`bg-transparent font-bold text-xs text-ink placeholder:text-muted outline-none min-w-0 flex-1 border-b border-transparent focus:border-cobalt min-h-11 truncate ${
+              compactLayout ? 'px-0.5' : 'px-1 sm:text-sm'
+            }`}
           />
-          <Button
-            variant="ghost"
-            size="sm"
+          <button
+            type="button"
             onClick={() => setShowSavedSheet(true)}
-            className="tabular-nums min-h-11 md:min-h-8 shrink-0"
+            data-testid="flashing-saved-count"
+            className="tabular-nums min-h-11 min-w-11 px-1 rounded-lg text-xs font-semibold text-ink-2 hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             {profiles.length} Saved
-          </Button>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPresetsModal(true)}
+            data-testid="flashing-presets-button"
+            aria-label="Flashing presets"
+            title="Flashing presets"
+            className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-ink-2 hover:text-ink hover:bg-raised transition-colors cursor-pointer shrink-0"
+          >
+            <BookOpen className="w-4 h-4" />
+          </button>
           {compactLayout && (
             <button
               type="button"
               onClick={() =>
                 setMobileSheetState((prev) => (prev === 'peek' ? 'half' : 'peek'))
               }
-              className={`min-h-11 min-w-11 md:min-h-8 md:min-w-8 px-2 flex items-center justify-center gap-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+              className={`min-h-11 min-w-11 px-1 flex items-center justify-center gap-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
                 panelOpen
                   ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
                   : 'bg-surface border-line text-ink-2 hover:text-ink'
@@ -2271,16 +2500,35 @@ export const FlashingDesigner: React.FC<Props> = ({
               <Sliders className="w-4 h-4" />
             </button>
           )}
+          {wideLayout && (
+            <button
+              type="button"
+              onClick={() => setShowAnnotations((prev) => !prev)}
+              aria-label={showAnnotations ? 'Hide drawing labels' : 'Show drawing labels'}
+              aria-pressed={showAnnotations}
+              title={showAnnotations ? 'Hide drawing labels' : 'Show drawing labels'}
+              className={`min-h-11 min-w-11 flex items-center justify-center rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                showAnnotations
+                  ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
+                  : 'bg-surface border-line text-ink-2 hover:text-ink'
+              }`}
+            >
+              {showAnnotations ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCommitAndAssign}
             disabled={!canSubmitProfile}
+            data-testid="flashing-save-button"
             title={
               assignmentContext
                 ? `Save & assign to ${assignmentContext.lineLabel}`
                 : 'Save & Add to Order'
             }
-            className="min-h-11 md:min-h-8 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            className={`min-h-11 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap ${
+              compactLayout ? 'px-2' : 'px-3 sm:text-sm'
+            }`}
           >
             {assignmentContext ? (
               <>
@@ -2299,90 +2547,71 @@ export const FlashingDesigner: React.FC<Props> = ({
           </button>
         </div>
 
-        <div
-          data-testid="flashing-view-tabs"
-          className={`grid grid-cols-[0.95fr_0.8fr_1fr_1.22fr] gap-1 bg-paper border border-line p-0.5 rounded-lg text-xs font-semibold ${
-            shortLandscape ? 'flex-[1.5] min-w-0' : wideLayout ? 'w-[430px] shrink-0' : 'w-full'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              drawBackupRef.current = null;
-              setMode('field');
-              setViewMode('profile');
-            }}
-            aria-pressed={mode === 'field' && viewMode === 'profile'}
-            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
-              mode === 'field' && viewMode === 'profile'
-                ? 'bg-cobalt text-white font-bold'
-                : 'text-muted hover:text-ink'
-            }`}
+        {wideLayout && (
+          <div
+            data-testid="flashing-view-tabs"
+            className="grid grid-cols-[0.95fr_0.8fr_1fr_1.22fr] gap-1 bg-paper border border-line p-0.5 rounded-lg text-xs font-semibold w-[430px] shrink-0"
           >
-            Field 2D
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('field');
-              setViewMode('3d');
-            }}
-            aria-pressed={viewMode === '3d'}
-            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
-              viewMode === '3d'
-                ? 'bg-cobalt text-white font-bold'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            3D Fold
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('field');
-              setViewMode('blank');
-            }}
-            aria-pressed={viewMode === 'blank'}
-            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
-              viewMode === 'blank'
-                ? 'bg-cobalt text-white font-bold'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            Flat Blank
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (mode !== 'draw') {
-                drawBackupRef.current = {
-                  points: points.map((pt) => ({ ...pt })),
-                  segments: workingSegments.map((s) => ({ ...s }))
-                };
-              }
-              setInlineLengthOverlay(null);
-              setInlineBendOverlay(null);
-              setViewMode('profile');
-              setMode('draw');
-            }}
-            aria-pressed={viewMode === 'profile' && mode === 'draw'}
-            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
-              viewMode === 'profile' && mode === 'draw'
-                ? 'bg-cobalt text-white font-bold'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            Advanced Draw
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => selectViewMode('field')}
+              aria-pressed={mode === 'field' && viewMode === 'profile'}
+              className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                mode === 'field' && viewMode === 'profile'
+                  ? 'bg-cobalt text-white font-bold'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              Field 2D
+            </button>
+            <button
+              type="button"
+              onClick={() => selectViewMode('3d')}
+              aria-pressed={viewMode === '3d'}
+              className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                viewMode === '3d'
+                  ? 'bg-cobalt text-white font-bold'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              3D Fold
+            </button>
+            <button
+              type="button"
+              onClick={() => selectViewMode('blank')}
+              aria-pressed={viewMode === 'blank'}
+              className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                viewMode === 'blank'
+                  ? 'bg-cobalt text-white font-bold'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              Flat Blank
+            </button>
+            <button
+              type="button"
+              onClick={() => selectViewMode('draw')}
+              aria-pressed={viewMode === 'profile' && mode === 'draw'}
+              className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                viewMode === 'profile' && mode === 'draw'
+                  ? 'bg-cobalt text-white font-bold'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              Advanced Draw
+            </button>
+          </div>
+        )}
       </header>
 
-      <p
-        data-testid="flashing-designer-purpose"
-        className={`${shortLandscape ? 'hidden' : 'shrink-0 border-b border-line bg-surface px-2.5 py-1'} text-[11px] leading-4 text-ink-2 whitespace-nowrap overflow-hidden text-ellipsis`}
-      >
-        <span className="font-semibold text-ink">Flashing designer.</span> Edit legs, check blank, then Save.
-      </p>
+      {!compactLayout && (
+        <p
+          data-testid="flashing-designer-purpose"
+          className="shrink-0 border-b border-line bg-surface px-2.5 py-1 text-xs leading-4 text-ink-2 whitespace-nowrap overflow-hidden text-ellipsis"
+        >
+          <span className="font-semibold text-ink">Flashing designer.</span> Edit legs, check blank, then Save.
+        </p>
+      )}
       {/* TOAST NOTICE */}
       {notice && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-surface border border-line-strong text-ink text-xs font-semibold px-4 py-2 rounded-xl shadow-none flex items-center gap-2">
@@ -2400,11 +2629,13 @@ export const FlashingDesigner: React.FC<Props> = ({
         {mode === 'draw' ? (
           <div className="flex-1 min-w-0 h-full relative overflow-hidden">
             {renderViewport()}
+            {renderCompactCanvasControls()}
           </div>
         ) : compactLayout ? (
           <>
             <div className="flex-1 min-w-0 h-full relative overflow-hidden">
               {renderViewport()}
+              {renderCompactCanvasControls()}
             </div>
 
             {panelOpen && (
@@ -2892,6 +3123,42 @@ export const FlashingDesigner: React.FC<Props> = ({
           </aside>
         )}
       </div>
+
+      {/* SHORT HELP SHEET BEHIND THE ? BUTTON */}
+      {showHelpSheet && (
+        <div
+          className="absolute inset-0 z-40 flex items-end sm:items-center justify-center bg-ink/40"
+          onClick={() => setShowHelpSheet(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Designer help"
+            data-testid="flashing-help-sheet"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full sm:max-w-sm rounded-t-2xl sm:rounded-xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-ink">Flashing designer</h2>
+              <button
+                type="button"
+                onClick={() => setShowHelpSheet(false)}
+                aria-label="Close help"
+                title="Close help"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-raised cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p data-testid="flashing-designer-purpose" className="text-xs leading-5 text-ink-2">
+              <span className="font-semibold text-ink">Flashing designer.</span> Edit legs, check blank, then Save.
+            </p>
+            <p className="text-xs leading-5 text-muted">
+              Drag to pan. Pinch or use the zoom pill to zoom. Open the view menu to change view or scale.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* NZBC E2/AS1 ARCHITECTURAL PRESETS MODAL */}
       {showPresetsModal && (

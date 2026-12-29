@@ -2144,7 +2144,7 @@ export default function App() {
           <div
             data-testid="app-workspace"
             className={`flex min-h-0 min-w-0 flex-1 flex-col ${
-              isMobile && !(flashingDesignerFocus && viewportHeight < 520)
+              isMobile && !flashingDesignerFocus
                 ? 'pb-[calc(var(--shell-dock-height)+var(--safe-area-bottom))]'
                 : ''
             }`}
@@ -2579,9 +2579,10 @@ export default function App() {
           </div>
         </div>
 
-        {/* One fixed phone dock: Jobs, Field, Measure, Quote, More + Settings */}
+        {/* One fixed phone dock: Jobs, Field, Measure, Quote, More + Settings.
+            The flashing designer focus view hides it so the drawing owns the screen. */}
         {isMobile &&
-          !(flashingDesignerFocus && viewportHeight < 520) &&
+          !flashingDesignerFocus &&
           renderPhoneDock({
             inJobShell,
             activeStage: activeJobStage,

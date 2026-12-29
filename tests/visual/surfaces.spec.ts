@@ -389,23 +389,17 @@ async function assertShellChrome(
 
   if (phone) {
     expect(metrics.railVisible, `${label} phone must not show the desktop rail`).toBe(false);
-    const hideDockForDesigner =
-      allowFlashingDesignerFocus && metrics.viewportHeight < 520;
-    if (hideDockForDesigner) {
-      // Phase 12: short landscape gives the flashing drawing the dock's height.
-      expect(metrics.dockVisible, `${label} short-landscape designer must hide the bottom dock`).toBe(false);
-      expect(metrics.workspacePaddingBottom, `${label} workspace must not reserve a hidden dock`).toBeLessThanOrEqual(1);
-      if (metrics.mainTop !== null && metrics.mainBottom !== null) {
-        expect(metrics.mainBottom, `${label} main must use the full short-landscape height`).toBeLessThanOrEqual(
-          metrics.viewportHeight + 1
-        );
-      }
-      if (metrics.dialogBottom !== null) {
-        expect(metrics.dialogBottom, `${label} sheet must stay inside the short landscape`).toBeLessThanOrEqual(
-          metrics.viewportHeight + 1
-        );
-      }
-    } else {
+    if (allowFlashingDesignerFocus) {
+      expect(metrics.dockVisible, `${label} phone flashing designer focus must hide the bottom dock`).toBe(false);
+      expect(
+        metrics.workspacePaddingBottom,
+        `${label} flashing designer focus must remove dock clearance`
+      ).toBeLessThanOrEqual(1);
+      expect(metrics.workspaceContentBottom, `${label} focus workspace must use the full height`).toBeGreaterThanOrEqual(
+        metrics.viewportHeight - 1
+      );
+      return;
+    }
     expect(metrics.dockVisible, `${label} phone must show the fixed bottom dock`).toBe(true);
     expect(metrics.dockHeight, `${label} dock must be at least 76px tall`).toBeGreaterThanOrEqual(75.5);
     expect(metrics.dockLeft, `${label} dock must span the left edge`).toBeLessThanOrEqual(1);
@@ -443,7 +437,6 @@ async function assertShellChrome(
     for (const button of metrics.dockButtons) {
       expect(button.width, `${label} ${button.label} target width`).toBeGreaterThanOrEqual(43.5);
       expect(button.height, `${label} ${button.label} target height`).toBeGreaterThanOrEqual(43.5);
-    }
     }
   } else {
     expect(metrics.dockVisible, `${label} desktop must not show the phone dock`).toBe(false);
@@ -1085,14 +1078,25 @@ test('Flashing surfaces: light chrome, plain rules, AI modal and phone tap targe
   await selectJobTool(page, 'Flashings');
   await page.waitForTimeout(1400);
 
-  // Flashing designer.
-  await expect(page.locator('[data-testid="flashing-designer-purpose"]').first()).toContainText(/Flashing designer/i);
+  // Flashing designer. The hint lives behind the ? help button on compact phone layouts.
+  if (phone) {
+    await page.locator('[data-testid="flashing-help-button"]').first().click();
+    await expect(page.locator('[data-testid="flashing-designer-purpose"]').first()).toContainText(/Flashing designer/i);
+    await page.getByRole('button', { name: 'Close help', exact: true }).click();
+  } else {
+    await expect(page.locator('[data-testid="flashing-designer-purpose"]').first()).toContainText(/Flashing designer/i);
+  }
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('flash-designer.png');
   if (phone) await expectPhoneTargets(page, 'flashing designer', '[data-testid="flashing-surface"]');
 
   // Advanced draw mode stays light around the canvas.
-  await page.getByRole('button', { name: /Advanced Draw/i }).first().click();
+  if (phone) {
+    await page.locator('[data-testid="flashing-view-scale-button"]').first().click();
+    await page.locator('[data-testid="flashing-view-scale-menu"]').getByRole('menuitem', { name: 'Advanced Draw', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: /Advanced Draw/i }).first().click();
+  }
   await page.waitForTimeout(700);
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('flash-designer-advanced.png');
@@ -2084,16 +2088,14 @@ test('Phase 12 final audit: one header, 44px shell targets, light chrome and sho
   const designerBar = page.locator('[data-testid="flashing-designer-bar"]');
   await expect(designerBar).toBeVisible();
   const dock = page.locator('nav[aria-label="Mobile navigation"]');
-  if (shortLandscape) {
+  if (phone) {
     await expect(dock).toHaveCount(0);
     const padding = await page.locator('[data-testid="app-workspace"]').evaluate((el) => getComputedStyle(el).paddingBottom);
     expect(parseFloat(padding) || 0, `[${vp}] hidden dock must not reserve bottom padding`).toBeLessThanOrEqual(1);
     const svg = page.locator('[data-testid="flashing-designer-root"] svg.w-full.h-full.touch-none').first();
     await expect(svg).toBeVisible();
     const height = await svg.evaluate((el) => el.getBoundingClientRect().height);
-    expect(height, `[${vp}] short-landscape drawing must get the recovered dock height`).toBeGreaterThanOrEqual(240);
-  } else if (phone) {
-    await expect(dock).toBeVisible();
+    expect(height, `[${vp}] focus drawing must get the recovered dock height`).toBeGreaterThanOrEqual(240);
   }
   await hideTransientBadges(page);
   await expect(page).toHaveScreenshot('p12-final-audit.png');
@@ -2110,35 +2112,58 @@ test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop 
 
   const designer = page.locator('[data-testid="flashing-designer-root"]');
   await expect(designer).toBeVisible();
-  if (vp === '800x360' || vp === '640x360') {
-    // Short landscape trades the phone dock for drawing height.
-    await expect(page.locator('nav[aria-label="Mobile navigation"]')).toHaveCount(0);
-  }
-  // One compact job/tool bar, no stage row or breadcrumb above the designer.
+  // One compact designer bar: back, title, saved count, book, tune and Save.
   const bar = page.locator('[data-testid="flashing-designer-bar"]');
   await expect(bar).toBeVisible();
-  await expect(bar).toContainText('ARCH-2026-041');
-  await expect(bar).toContainText(/Flashing designer/i);
+  await expect(bar.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await expect(bar.locator('[data-testid="flashing-designer-title"]')).toBeVisible();
+  await expect(bar.locator('[data-testid="flashing-saved-count"]')).toContainText('0 Saved');
+  await expect(bar.getByRole('button', { name: 'Flashing presets', exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Stages', exact: true })).toBeVisible();
+  if (vp !== '1440x900') {
+    await expect(bar.getByRole('button', { name: 'Open flashing settings', exact: true })).toBeVisible();
+  }
   await expect(page.locator('nav[aria-label="Job stages"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="topbar-location"]')).toHaveCount(0);
-
-  // All four view tabs fit with no clipping and no horizontal scroll.
-  const tabs = page.locator('[data-testid="flashing-view-tabs"]');
-  await expect(tabs).toBeVisible();
-  const tabLabels = ['Field 2D', '3D Fold', 'Flat Blank', 'Advanced Draw'];
-  for (const label of tabLabels) {
-    const btn = tabs.getByRole('button', { name: label, exact: true });
-    await expect(btn).toBeVisible();
-    const fit = await btn.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
-    });
-    expect(fit.left).toBeGreaterThanOrEqual(0);
-    expect(fit.right).toBeLessThanOrEqual(page.viewportSize()!.width + 0.5);
-    expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth + 1);
+  if (phone) {
+    await expect(page.locator('header[data-testid="app-topbar"]')).toHaveCount(0);
+    await expect(page.locator('nav[aria-label="Mobile navigation"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="flashing-designer-purpose"]')).toHaveCount(0);
   }
-  const tabsOverflow = await tabs.evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(tabsOverflow).toBeLessThanOrEqual(1);
+
+  const compact = vp !== '1440x900';
+  if (compact) {
+    // View switch and scale presets live in one compact menu instead of a second row.
+    await expect(page.locator('[data-testid="flashing-view-tabs"]')).toHaveCount(0);
+    const viewScaleButton = page.locator('[data-testid="flashing-view-scale-button"]').first();
+    await expect(viewScaleButton).toBeVisible();
+    await viewScaleButton.click();
+    const viewMenu = page.locator('[data-testid="flashing-view-scale-menu"]');
+    await expect(viewMenu).toBeVisible();
+    for (const label of ['Field 2D', '3D Fold', 'Flat Blank', 'Advanced Draw', 'Fit', '1:2', '1:5', '1:10']) {
+      await expect(viewMenu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+    }
+    await viewScaleButton.click();
+    await expect(viewMenu).toHaveCount(0);
+  } else {
+    // Desktop keeps the visible four-way view switch.
+    const tabs = page.locator('[data-testid="flashing-view-tabs"]');
+    await expect(tabs).toBeVisible();
+    const tabLabels = ['Field 2D', '3D Fold', 'Flat Blank', 'Advanced Draw'];
+    for (const label of tabLabels) {
+      const btn = tabs.getByRole('button', { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      const fit = await btn.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+      });
+      expect(fit.left).toBeGreaterThanOrEqual(0);
+      expect(fit.right).toBeLessThanOrEqual(page.viewportSize()!.width + 0.5);
+      expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth + 1);
+    }
+    const tabsOverflow = await tabs.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(tabsOverflow).toBeLessThanOrEqual(1);
+  }
 
   // Drawing is visible without scrolling and owns the screen.
   const drawing = designer.locator('svg.w-full.h-full.touch-none').first();
@@ -2169,7 +2194,33 @@ test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop 
     right = Math.min(right, window.innerWidth);
     const h = Math.max(0, bottom - top);
     const w = Math.max(0, right - left);
-    return { x: Math.round(left), y: Math.round(top), w: Math.round(w), h: Math.round(h), area: Math.round(w * h), chromeAbove: Math.round(top) };
+    const cx = left + w / 2;
+    const cy = top + h / 2;
+    const overlays = ['flashing-canvas-controls', 'flashing-scale-readout', 'flashing-zoom-pill', 'flashing-view-scale-menu'];
+    const covering = overlays.filter((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return false;
+      const b = el.getBoundingClientRect();
+      return cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+    });
+    const hit = document.elementFromPoint(cx, cy) as HTMLElement | null;
+    const overlayHit = Boolean(
+      hit?.closest(
+        '[data-testid="flashing-canvas-controls"], [data-testid="flashing-scale-readout"], [data-testid="flashing-zoom-pill"], [data-testid="flashing-view-scale-menu"]'
+      )
+    );
+    return {
+      x: Math.round(left),
+      y: Math.round(top),
+      w: Math.round(w),
+      h: Math.round(h),
+      share: h / window.innerHeight,
+      area: Math.round(w * h),
+      chromeAbove: Math.round(top),
+      covering,
+      overlayHit,
+      centreInsideSvg: Boolean(hit && (hit === svg || svg.contains(hit)))
+    };
   });
   expect(measure).not.toBeNull();
   const minHeight: Record<string, number> = {
@@ -2181,10 +2232,37 @@ test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop 
   };
   expect(measure!.h).toBeGreaterThanOrEqual(minHeight[vp]);
   expect(measure!.chromeAbove).toBeLessThanOrEqual(vp === '1440x900' ? 220 : 200);
+  if (phone) {
+    // Phone focus must give the drawing at least 60% of the screen height on portrait sizes.
+    expect(measure!.share, `${vp} canvas share of screen height`).toBeGreaterThanOrEqual(0.6);
+  }
+  // Nothing overlays the centre of the drawing.
+  expect(measure!.covering, `${vp} overlays covering the canvas centre`).toEqual([]);
+  expect(measure!.overlayHit, `${vp} centre hit an overlay control`).toBe(false);
+  expect(measure!.centreInsideSvg, `${vp} canvas centre must sit on the drawing`).toBe(true);
   if (vp === '1440x900') {
     expect(measure!.w).toBeGreaterThanOrEqual(700);
   } else {
     expect(measure!.w).toBeGreaterThanOrEqual(page.viewportSize()!.width - 4);
+  }
+
+  // Drawing labels can be toggled with one tap and sit in corners when shown.
+  if (compact) {
+    const labelsToggle = page.locator('[data-testid="flashing-labels-toggle"]').first();
+    await expect(labelsToggle).toBeVisible();
+    const labelsBefore = await drawing.locator('text').filter({ hasText: /150 mm|Safety|135 °/ }).count();
+    expect(labelsBefore).toBeGreaterThan(0);
+    await labelsToggle.click();
+    await expect(drawing.locator('text').filter({ hasText: /150 mm|Safety|135 °/ })).toHaveCount(0);
+    await labelsToggle.click();
+    // Help text lives behind the ? button and opens a short sheet.
+    await page.locator('[data-testid="flashing-help-button"]').first().click();
+    const helpSheet = page.locator('[data-testid="flashing-help-sheet"]');
+    await expect(helpSheet).toBeVisible();
+    await expect(helpSheet.locator('[data-testid="flashing-designer-purpose"]')).toContainText(/Flashing designer/i);
+    if (phone) await expectPhoneTargets(page, 'Flashing designer help sheet', '[data-testid="flashing-help-sheet"]');
+    await page.getByRole('button', { name: 'Close help', exact: true }).click();
+    await expect(helpSheet).toHaveCount(0);
   }
 
   await hideTransientBadges(page);

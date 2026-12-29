@@ -53,6 +53,7 @@ interface Props {
   onUpdateProject: (updated: Project) => void;
   onSaveToLibrary: (profile: FlashingProfile) => 'saved' | 'duplicate' | 'storage-error';
   onOpenMeasure?: () => void;
+  compact?: boolean;
 }
 
 type AssignFilter = 'all' | 'unassigned' | 'conflicts';
@@ -69,7 +70,8 @@ export const FlashingsStreamShell: React.FC<Props> = ({
   onSelectLineId,
   onUpdateProject,
   onSaveToLibrary,
-  onOpenMeasure
+  onOpenMeasure,
+  compact = false
 }) => {
   const reduced = useReducedMotion();
   const [workshopView, setWorkshopView] = useState<'orders' | 'library'>('orders');
@@ -249,6 +251,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
   return (
     <div data-testid="flashing-surface" className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden relative max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11">
       {/* Compact Stream Header: Assign -> Design -> Workshop continuity */}
+      {!compact && (
       <div
         className={`px-4 sm:px-5 lg:px-6 py-1.5 bg-surface border-b border-line flex flex-wrap items-center justify-between gap-2 shrink-0 select-none`}
       >
@@ -307,6 +310,7 @@ export const FlashingsStreamShell: React.FC<Props> = ({
           </span>
         </div>
       </div>
+      )}
 
       {notice && (
         <div className="px-3 py-1.5 bg-surface border-b border-line-strong text-xs text-cobalt flex items-center gap-2 shrink-0">
@@ -682,9 +686,10 @@ export const FlashingsStreamShell: React.FC<Props> = ({
         )}
 
         {mode === 'designer' && (
-          <div className="flex-1 min-h-0 p-0 sm:p-1.5 overflow-hidden flex flex-col">
+          <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${compact ? 'p-0' : 'p-0 sm:p-1.5'}`}>
             <FlashingDesigner
               embedded
+              hideBack={compact}
               project={project}
               activeMemberName={activeMemberName}
               initialProfileId={selectedFlashingId}

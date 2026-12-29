@@ -48,8 +48,16 @@ async function openField(page: Page): Promise<void> {
 async function selectJobTool(page: Page, label: string): Promise<void> {
   const stageLabel = label === 'Job Brief' ? 'Brief' : label;
   const stageBar = page.locator('nav[aria-label="Job stages"]');
-  await expect(stageBar).toBeVisible();
-  await stageBar.getByRole('button', { name: stageLabel, exact: true }).click();
+  if ((await stageBar.count()) > 0 && (await stageBar.first().isVisible().catch(() => false))) {
+    await stageBar.getByRole('button', { name: stageLabel, exact: true }).click();
+    await settlePage(page);
+    return;
+  }
+  // Phase 12: in flashing designer focus, stages live in the one-tap Stages sheet.
+  await page.locator('[data-testid="flashing-designer-bar"]').getByRole('button', { name: 'Stages', exact: true }).click();
+  const sheet = page.locator('[role="dialog"][aria-label="Job stages and actions"]');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: stageLabel, exact: true }).click();
   await settlePage(page);
 }
 
@@ -81,6 +89,21 @@ async function openTraceFromPlan(page: Page): Promise<void> {
   await expect(readout).toContainText(/1:\d+/);
   await expect.poll(async () => (await readout.innerText()).includes(' on screen')).toBe(true);
   await page.waitForTimeout(700);
+}
+
+
+async function selectFlashingMode(page: Page, mode: 'Assign' | 'Workshop'): Promise<void> {
+  const direct = page.getByRole('button', { name: mode, exact: true }).filter({ visible: true }).first();
+  if ((await direct.count()) > 0) {
+    await direct.click();
+    await settlePage(page);
+    return;
+  }
+  await page.getByRole('button', { name: 'Stages', exact: true }).first().click();
+  const sheet = page.locator('[role="dialog"][aria-label="Job stages and actions"]');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: mode, exact: true }).click();
+  await settlePage(page);
 }
 
 async function openRichJob(page: Page): Promise<void> {
@@ -273,7 +296,12 @@ type ShellMetrics = {
  * One shell contract for every screen: one top bar, one desktop rail or one
  * phone dock, and content that stops above the dock and below the top bar.
  */
-async function assertShellChrome(page: Page, phone: boolean, screen: string): Promise<void> {
+async function assertShellChrome(
+  page: Page,
+  phone: boolean,
+  screen: string,
+  allowFlashingDesignerFocus = false
+): Promise<void> {
   const metrics = await page.evaluate<ShellMetrics>(() => {
     const isVisible = (el: Element | null): boolean => {
       if (!el) return false;
@@ -347,11 +375,17 @@ async function assertShellChrome(page: Page, phone: boolean, screen: string): Pr
   });
 
   const label = `[${screen}]`;
-  expect(metrics.topbarVisible, `${label} AppTopBar must be visible`).toBe(true);
-  expect(metrics.topbarHeight, `${label} AppTopBar must keep a 44px+ touch row`).toBeGreaterThanOrEqual(44);
-  expect(metrics.workspaceTop, `${label} content starts under the top bar`).toBeGreaterThanOrEqual(
-    metrics.topbarBottom - 1
-  );
+  if (allowFlashingDesignerFocus) {
+    // Phase 12: the designer focus replaces the global top bar with one compact job/tool bar.
+    expect(metrics.topbarVisible, `${label} AppTopBar must be hidden in flashing designer focus`).toBe(false);
+    await expect(page.locator('[data-testid="flashing-designer-bar"]')).toBeVisible();
+  } else {
+    expect(metrics.topbarVisible, `${label} AppTopBar must be visible`).toBe(true);
+    expect(metrics.topbarHeight, `${label} AppTopBar must keep a 44px+ touch row`).toBeGreaterThanOrEqual(44);
+    expect(metrics.workspaceTop, `${label} content starts under the top bar`).toBeGreaterThanOrEqual(
+      metrics.topbarBottom - 1
+    );
+  }
 
   if (phone) {
     expect(metrics.railVisible, `${label} phone must not show the desktop rail`).toBe(false);
@@ -475,7 +509,7 @@ test.describe('Apex surfaces and controls', () => {
       screenFindings[screen] = counts;
     };
     const audit = async (screen: string) => {
-      await assertShellChrome(page, phone, screen);
+      await assertShellChrome(page, phone, screen, phone && screen === 'job-rich-flashings');
       record(screen, await inspectControls(page, phone));
     };
 
@@ -1049,7 +1083,7 @@ test('Flashing surfaces: light chrome, plain rules, AI modal and phone tap targe
   await page.waitForTimeout(600);
 
   // Flashing assignment screen.
-  await page.getByRole('button', { name: 'Assign', exact: true }).first().click();
+  await selectFlashingMode(page, 'Assign');
   await page.waitForTimeout(800);
   await expect(page.locator('[data-testid="flashing-assign-purpose"]')).toContainText(/Flashing assignment/i);
   await hideTransientBadges(page);
@@ -1057,7 +1091,7 @@ test('Flashing surfaces: light chrome, plain rules, AI modal and phone tap targe
   if (phone) await expectPhoneTargets(page, 'flashing assignment', '[data-testid="flashing-surface"]');
 
   // Flashing workshop: profile library and production orders.
-  await page.getByRole('button', { name: 'Workshop', exact: true }).first().click();
+  await selectFlashingMode(page, 'Workshop');
   await page.waitForTimeout(1000);
   await expect(page.locator('[data-testid="flashing-workshop-purpose"]').first()).toContainText(/Production orders|Profile library|Flashing/i);
   await hideTransientBadges(page);
@@ -1970,4 +2004,139 @@ test('Phase 11 Back office, admin, remaining Library screens and overlays at eve
   if (phone) await expectPhoneTargets(page, 'Crews overlay', '[role="dialog"][aria-label="Crews"]');
   await page.keyboard.press('Escape');
   await expect(crews).toBeHidden();
+});
+
+test('Phase 12 Flashing designer: drawing first on phone, landscape and desktop with an on-demand settings sheet', async ({ page }, testInfo) => {
+  test.setTimeout(360_000);
+  const phone = isPhone(testInfo.project.name);
+  const vp = testInfo.project.name;
+  await seedLocalFixture(page);
+  await openRichJob(page);
+  await selectJobTool(page, 'Flashings');
+  await page.waitForTimeout(1400);
+
+  const designer = page.locator('[data-testid="flashing-designer-root"]');
+  await expect(designer).toBeVisible();
+  // One compact job/tool bar, no stage row or breadcrumb above the designer.
+  const bar = page.locator('[data-testid="flashing-designer-bar"]');
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('ARCH-2026-041');
+  await expect(bar).toContainText(/Flashing designer/i);
+  await expect(page.locator('nav[aria-label="Job stages"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="topbar-location"]')).toHaveCount(0);
+
+  // All four view tabs fit with no clipping and no horizontal scroll.
+  const tabs = page.locator('[data-testid="flashing-view-tabs"]');
+  await expect(tabs).toBeVisible();
+  const tabLabels = ['Field 2D', '3D Fold', 'Flat Blank', 'Advanced Draw'];
+  for (const label of tabLabels) {
+    const btn = tabs.getByRole('button', { name: label, exact: true });
+    await expect(btn).toBeVisible();
+    const fit = await btn.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+    });
+    expect(fit.left).toBeGreaterThanOrEqual(0);
+    expect(fit.right).toBeLessThanOrEqual(page.viewportSize()!.width + 0.5);
+    expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth + 1);
+  }
+  const tabsOverflow = await tabs.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(tabsOverflow).toBeLessThanOrEqual(1);
+
+  // Drawing is visible without scrolling and owns the screen.
+  const drawing = designer.locator('svg.w-full.h-full.touch-none').first();
+  await expect(drawing).toBeVisible();
+  const measure = await page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="flashing-designer-root"] svg.w-full.h-full.touch-none');
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    let top = r.top;
+    let bottom = r.bottom;
+    let left = r.left;
+    let right = r.right;
+    let node: Element | null = svg.parentElement;
+    while (node) {
+      const cs = getComputedStyle(node);
+      if (/(hidden|clip|auto|scroll)/.test(cs.overflow + cs.overflowX + cs.overflowY)) {
+        const pr = node.getBoundingClientRect();
+        top = Math.max(top, pr.top);
+        bottom = Math.min(bottom, pr.bottom);
+        left = Math.max(left, pr.left);
+        right = Math.min(right, pr.right);
+      }
+      node = node.parentElement;
+    }
+    top = Math.max(top, 0);
+    left = Math.max(left, 0);
+    bottom = Math.min(bottom, window.innerHeight);
+    right = Math.min(right, window.innerWidth);
+    const h = Math.max(0, bottom - top);
+    const w = Math.max(0, right - left);
+    return { x: Math.round(left), y: Math.round(top), w: Math.round(w), h: Math.round(h), area: Math.round(w * h), chromeAbove: Math.round(top) };
+  });
+  expect(measure).not.toBeNull();
+  const minHeight: Record<string, number> = {
+    '360x800': 480,
+    '360x640': 320,
+    '800x360': 160,
+    '640x360': 100,
+    '1440x900': 600
+  };
+  expect(measure!.h).toBeGreaterThanOrEqual(minHeight[vp]);
+  expect(measure!.chromeAbove).toBeLessThanOrEqual(vp === '1440x900' ? 220 : 200);
+  if (vp === '1440x900') {
+    expect(measure!.w).toBeGreaterThanOrEqual(700);
+  } else {
+    expect(measure!.w).toBeGreaterThanOrEqual(page.viewportSize()!.width - 4);
+  }
+
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p12-flashing-designer.png');
+  if (phone) await expectPhoneTargets(page, 'Flashing designer closed', '[data-testid="flashing-surface"]');
+
+  // Settings, templates and presets live in one sheet that opens and closes.
+  const settingsButton = page.getByRole('button', { name: 'Open flashing settings', exact: true }).first();
+  if (vp === '1440x900') {
+    // Desktop keeps settings beside the drawing; the sheet button is not needed.
+    const panel = page.locator('[data-testid="flashing-designer-panel"]');
+    await expect(panel).toHaveCount(0);
+    await expect(designer.getByText(/Paint face/i).first()).toBeVisible();
+    await expect(designer.getByRole('button', { name: 'All Presets', exact: true })).toBeVisible();
+  } else {
+    await expect(page.locator('[data-testid="flashing-designer-panel"]')).toHaveCount(0);
+    await settingsButton.click();
+    const panel = page.locator('[data-testid="flashing-designer-panel"]');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText('Flashing settings', { exact: true })).toBeVisible();
+    await expect(panel.getByText(/Paint face/i).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'All Presets', exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Outside', exact: true })).toBeVisible();
+    await expect(panel.getByLabel('Sticks')).toBeVisible().catch(async () => {
+      await expect(panel.getByText(/Sticks/i).first()).toBeVisible();
+    });
+    await hideTransientBadges(page);
+    await expect(page).toHaveScreenshot('p12-flashing-designer-panel.png');
+    if (phone) await expectPhoneTargets(page, 'Flashing designer settings sheet', '[data-testid="flashing-designer-panel"]');
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    // Close by the header Setup button too.
+    await settingsButton.click();
+    await expect(panel).toBeVisible();
+    await page.getByRole('button', { name: 'Close flashing settings', exact: true }).first().click();
+    await expect(panel).toHaveCount(0);
+  }
+
+  // Stages and job actions sheet: all six stages stay one tap away.
+  await page.getByRole('button', { name: 'Stages', exact: true }).first().click();
+  const stagesSheet = page.locator('[role="dialog"][aria-label="Job stages and actions"]');
+  await expect(stagesSheet).toBeVisible();
+  for (const stage of ['Brief', 'Measure', 'Flashings', 'Order', 'Quote', 'Site']) {
+    await expect(stagesSheet.getByRole('button', { name: stage, exact: true })).toBeVisible();
+  }
+  await expect(stagesSheet.getByRole('button', { name: /Model roof geometry/i })).toBeVisible();
+  await hideTransientBadges(page);
+  await expect(page).toHaveScreenshot('p12-flashing-stages.png');
+  if (phone) await expectPhoneTargets(page, 'Flashing stages sheet', '[role="dialog"][aria-label="Job stages and actions"]');
+  await page.keyboard.press('Escape');
+  await expect(stagesSheet).toHaveCount(0);
 });

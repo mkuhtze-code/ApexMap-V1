@@ -9,9 +9,7 @@
   "schedule": {
     "desktopTargetUnder32": 11
   },
-  "site-visits": {
-    "desktopTargetUnder32": 1
-  },
+  "site-visits": {},
   "jobs-board": {
     "desktopTargetUnder32": 2
   },
@@ -27,17 +25,15 @@
     "desktopTargetUnder32": 24
   },
   "job-rich-flashings": {
-    "desktopTargetUnder32": 15,
-    "formControlWithoutLabel": 5
+    "formControlWithoutLabel": 4
   },
   "job-rich-order": {},
   "job-rich-quote": {
-    "desktopTargetUnder32": 5,
-    "tinyTextElements": 9
+    "desktopTargetUnder32": 1,
+    "tinyTextElements": 8
   },
   "job-rich-site": {
-    "desktopTargetUnder32": 4,
-    "tinyTextElements": 15
+    "desktopTargetUnder32": 4
   },
   "new-enquiry": {
     "desktopTargetUnder32": 2,

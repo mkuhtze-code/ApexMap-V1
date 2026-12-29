@@ -101,6 +101,7 @@ interface Props {
   };
   onAssignProfile?: (profile: FlashingProfile) => void;
   embedded?: boolean;
+  hideBack?: boolean;
 }
 
 type Mode = 'field' | 'draw';
@@ -251,7 +252,8 @@ export const FlashingDesigner: React.FC<Props> = ({
   onAddOrderLine,
   assignmentContext,
   onAssignProfile,
-  embedded = false
+  embedded = false,
+  hideBack = false
 }) => {
   const anyProj = project as Project & { flashingProfiles?: FlashingProfile[] };
   const profiles = anyProj.flashingProfiles || [];
@@ -375,17 +377,30 @@ export const FlashingDesigner: React.FC<Props> = ({
     topPx: number;
   } | null>(null);
 
-  const { isMobile } = useDeviceDetection();
+  const { isMobile, isTablet, viewportHeight } = useDeviceDetection();
+  const compactLayout = isMobile || isTablet || viewportHeight < 520;
+  const shortLandscape = compactLayout && viewportHeight < 520;
+  const wideLayout = !compactLayout;
 
   // Shop / Advanced drawer collapsed by default so field chrome stays minimal
   const [showInspector, setShowInspector] = useState<boolean>(false);
   // Mobile bottom sheet state for FieldLegListPanel: 'peek' maximises canvas, 'half' is split, 'full' is full editing
-  const [mobileSheetState, setMobileSheetState] = useState<'peek' | 'half' | 'full'>('half');
+  const [mobileSheetState, setMobileSheetState] = useState<'peek' | 'half' | 'full'>('peek');
+  const [taperValidationError, setTaperValidationError] = useState(false);
 
   const [showPresetsModal, setShowPresetsModal] = useState(false);
   const [presetCategoryFilter, setPresetCategoryFilter] = useState<string>('all');
   const [showSavedSheet, setShowSavedSheet] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!compactLayout || mobileSheetState === 'peek') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileSheetState('peek');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [compactLayout, mobileSheetState]);
 
   // Drawing constraints (used inside Advanced Draw + canvas vertex drag)
   const [snapAngleMode, setSnapAngleMode] = useState<SnapAngleMode>('angle45');
@@ -450,7 +465,7 @@ export const FlashingDesigner: React.FC<Props> = ({
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [viewMode, showInspector, mode, isMobile]);
+  }, [viewMode, showInspector, mode, isMobile, mobileSheetState]);
 
   const modelUnitsPerScreenPixel = useMemo(() => {
     const scaleX = viewBox.w / Math.max(1, svgViewportSize.w);
@@ -2114,92 +2129,230 @@ export const FlashingDesigner: React.FC<Props> = ({
     );
   };
 
+  const renderFieldPanel = (mobilePanel: boolean) => (
+    <FieldLegListPanel
+      activeTemplateId={activeTemplateId}
+      segments={workingSegments}
+      selectedSegIndex={selectedSegIndex}
+      onSelectSegment={(idx) => {
+        setSelectedSegIndex(idx);
+        setSelectedBendIndex(null);
+      }}
+      onSelectTemplate={handleLoadPreset}
+      onOpenAllTemplates={() => setShowPresetsModal(true)}
+      onSwitchToDraw={() => {
+        drawBackupRef.current = {
+          points: points.map((pt) => ({ ...pt })),
+          segments: workingSegments.map((s) => ({ ...s }))
+        };
+        setViewMode('profile');
+        setMode('draw');
+      }}
+      onOpenShopAdvanced={() => setShowInspector(true)}
+      paintSide={paintSide}
+      onChangePaintSide={(side) => {
+        setPaintSide(side);
+        updateSelectedSpecMetadata({ paintSide: side });
+      }}
+      materialKey={materialKey}
+      onChangeMaterialKey={(key) => {
+        setMaterialKey(key);
+        updateSelectedSpecMetadata({ materialKey: key });
+      }}
+      colorName={colorName}
+      onChangeColorName={(col) => {
+        setColorName(col);
+        updateSelectedSpecMetadata({ colorName: col });
+      }}
+      pieceLengthLm={pieceLengthLm}
+      onChangePieceLengthLm={(val) => setPieceLengthLm(val)}
+      pieceCount={pieceCount}
+      onChangePieceCount={(val) => setPieceCount(val)}
+      onChangeLegLength={handleChangeLegLength}
+      onChangeLegKind={changeSegmentKind}
+      onToggleLegLock={handleToggleLegLock}
+      onChangeLegTaper={handleChangeLegTaper}
+      onChangeBendAngle={handleChangeBendAngle}
+      onFlipBendDirection={handleFlipBendDirection}
+      onAddLeg={handleAddLeg}
+      onDeleteLeg={(idx) => deleteEdgeAt(idx)}
+      engineeringSummary={engineeringSummary}
+      validationReport={validationReport}
+      assignmentContext={
+        assignmentContext
+          ? {
+              lineLabel: assignmentContext.lineLabel,
+              flashingKindLabel: assignmentContext.flashingKindLabel
+            }
+          : undefined
+      }
+      onPrimarySubmit={handleSaveAndAddOrder}
+      onSaveProfileOnly={handleSaveProfileOnly}
+      canSubmit={workingSegments.length > 0 && points.length >= 2}
+      isMobile={mobilePanel}
+      hidePrimarySubmit
+      onTaperValidationChange={setTaperValidationError}
+    />
+  );
+
+  const canSubmitProfile = workingSegments.length > 0 && points.length >= 2 && !taperValidationError;
+  const panelOpen = !compactLayout || mobileSheetState !== 'peek';
+
   return (
     <div
+      data-testid="flashing-designer-root"
       className={
         embedded
-          ? 'relative flex-1 min-h-0 w-full h-full bg-paper text-ink flex flex-col select-none font-sans overflow-hidden rounded-xl border border-line'
-          : 'relative fixed inset-0 z-[90] bg-paper text-ink flex flex-col select-none font-sans overflow-hidden'
+          ? 'relative flex-1 min-h-0 w-full h-full bg-paper text-ink flex flex-col select-none font-sans overflow-hidden rounded-xl border border-line [&_button]:min-h-11 [&_button]:min-w-11 [&_a]:min-h-11 [&_a]:min-w-11 [&_input]:min-h-11 [&_input]:min-w-11 [&_select]:min-h-11 [&_select]:min-w-11 [&_textarea]:min-h-11'
+          : 'relative fixed inset-0 z-[90] bg-paper text-ink flex flex-col select-none font-sans overflow-hidden [&_button]:min-h-11 [&_button]:min-w-11 [&_a]:min-h-11 [&_a]:min-w-11 [&_input]:min-h-11 [&_input]:min-w-11 [&_select]:min-h-11 [&_select]:min-w-11 [&_textarea]:min-h-11'
       }
     >
-      {/* STREAMLINED FIELD-FIRST HEADER */}
-      <header className="min-h-12 border-b border-line bg-paper px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
-          <button
-            onClick={onClose}
-            className="min-h-11 md:min-h-9 min-w-11 md:min-w-9 flex items-center justify-center -ml-1 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer shrink-0"
-            title="Return to workshop"
-            aria-label="Return to workshop"
+      {/* ONE COMPACT DESIGNER BAR: name, saved count, setup, one Save, four view tabs */}
+      <header
+        data-testid="flashing-designer-header"
+        className={`shrink-0 border-b border-line bg-surface px-2 py-1 z-20 ${
+          shortLandscape || wideLayout
+            ? 'flex flex-row items-center gap-2'
+            : 'flex flex-col gap-1.5'
+        }`}
+      >
+        <div className={`flex min-w-0 items-center gap-1.5 ${shortLandscape || wideLayout ? 'flex-1' : ''}`}>
+          {!hideBack && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 flex items-center justify-center -ml-1 text-ink-2 hover:text-ink hover:bg-raised rounded-lg transition-colors cursor-pointer shrink-0"
+              title="Return to workshop"
+              aria-label="Return to workshop"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+          <input
+            type="text"
+            value={profileName}
+            onChange={(e) => setProfileName(e.target.value)}
+            onBlur={() => {
+              if (selected && profileName.trim()) {
+                persistProfiles(
+                  profiles.map((p) =>
+                    p.id === selected.id ? { ...p, name: profileName.trim() } : p
+                  )
+                );
+              }
+            }}
+            placeholder="Flashing Profile Name"
+            aria-label="Flashing profile name"
+            className="bg-transparent font-bold text-xs sm:text-sm text-ink placeholder:text-muted outline-none min-w-0 flex-1 border-b border-transparent focus:border-cobalt px-1 min-h-11 md:min-h-0"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowSavedSheet(true)}
+            className="tabular-nums min-h-11 md:min-h-8 shrink-0"
           >
-            <ChevronLeft className="w-5 h-5" />
+            {profiles.length} Saved
+          </Button>
+          {compactLayout && (
+            <button
+              type="button"
+              onClick={() =>
+                setMobileSheetState((prev) => (prev === 'peek' ? 'half' : 'peek'))
+              }
+              className={`min-h-11 min-w-11 md:min-h-8 md:min-w-8 px-2 flex items-center justify-center gap-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                panelOpen
+                  ? 'bg-cobalt-tint border-cobalt/40 text-cobalt'
+                  : 'bg-surface border-line text-ink-2 hover:text-ink'
+              }`}
+              title="Flashing settings and presets"
+              aria-label={panelOpen ? 'Close flashing settings' : 'Open flashing settings'}
+              aria-expanded={panelOpen}
+            >
+              <Sliders className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCommitAndAssign}
+            disabled={!canSubmitProfile}
+            title={
+              assignmentContext
+                ? `Save & assign to ${assignmentContext.lineLabel}`
+                : 'Save & Add to Order'
+            }
+            className="min-h-11 md:min-h-8 px-3 rounded-lg bg-cobalt hover:bg-cobalt-hover disabled:bg-raised disabled:text-muted text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            {assignmentContext ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                {wideLayout ? (
+                  <span className="truncate max-w-[170px]">Save &amp; Assign to {assignmentContext.lineLabel}</span>
+                ) : (
+                  <span>Assign</span>
+                )}
+              </>
+            ) : wideLayout ? (
+              <span>Save &amp; Add to Order</span>
+            ) : (
+              <span>Save</span>
+            )}
           </button>
-
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="hidden sm:inline font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-raised text-ink-2 shrink-0">
-              {project.projectNumber}
-            </span>
-            <input
-              type="text"
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-              onBlur={() => {
-                if (selected && profileName.trim()) {
-                  persistProfiles(
-                    profiles.map((p) =>
-                      p.id === selected.id ? { ...p, name: profileName.trim() } : p
-                    )
-                  );
-                }
-              }}
-              placeholder="Flashing Profile Name"
-              className="bg-transparent font-bold text-xs sm:text-sm text-ink placeholder:text-muted outline-none min-w-0 w-full sm:w-48 border-b border-transparent focus:border-cobalt px-1 py-0.5"
-            />
-          </div>
         </div>
 
-        {/* Mode & View Switcher: Field (default) / 3D Fold / Flat Blank / Advanced Draw */}
-        <div className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-1 bg-surface border border-line p-0.5 rounded-lg text-[11px] sm:text-xs font-semibold">
+        <div
+          data-testid="flashing-view-tabs"
+          className={`grid grid-cols-[0.95fr_0.8fr_1fr_1.22fr] gap-1 bg-paper border border-line p-0.5 rounded-lg text-xs font-semibold ${
+            shortLandscape ? 'flex-[1.5] min-w-0' : wideLayout ? 'w-[430px] shrink-0' : 'w-full'
+          }`}
+        >
           <button
+            type="button"
             onClick={() => {
               drawBackupRef.current = null;
               setMode('field');
               setViewMode('profile');
             }}
-            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            aria-pressed={mode === 'field' && viewMode === 'profile'}
+            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
               mode === 'field' && viewMode === 'profile'
-                ? 'bg-white text-ink font-bold shadow-none'
+                ? 'bg-cobalt text-white font-bold'
                 : 'text-muted hover:text-ink'
             }`}
           >
             Field 2D
           </button>
           <button
+            type="button"
             onClick={() => {
               setMode('field');
               setViewMode('3d');
             }}
-            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            aria-pressed={viewMode === '3d'}
+            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
               viewMode === '3d'
-                ? 'bg-cobalt text-white font-bold shadow-none'
+                ? 'bg-cobalt text-white font-bold'
                 : 'text-muted hover:text-ink'
             }`}
           >
             3D Fold
           </button>
           <button
+            type="button"
             onClick={() => {
               setMode('field');
               setViewMode('blank');
             }}
-            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            aria-pressed={viewMode === 'blank'}
+            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
               viewMode === 'blank'
-                ? 'bg-cobalt text-white font-bold shadow-none'
+                ? 'bg-cobalt text-white font-bold'
                 : 'text-muted hover:text-ink'
             }`}
           >
             Flat Blank
           </button>
           <button
+            type="button"
             onClick={() => {
               if (mode !== 'draw') {
                 drawBackupRef.current = {
@@ -2212,74 +2365,23 @@ export const FlashingDesigner: React.FC<Props> = ({
               setViewMode('profile');
               setMode('draw');
             }}
-            className={`min-h-11 min-w-11 md:min-h-0 md:min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md transition-all cursor-pointer whitespace-nowrap ${
+            aria-pressed={viewMode === 'profile' && mode === 'draw'}
+            className={`min-h-11 min-w-0 px-0.5 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap flex items-center justify-center ${
               viewMode === 'profile' && mode === 'draw'
-                ? 'bg-cobalt text-white font-bold shadow-none'
+                ? 'bg-cobalt text-white font-bold'
                 : 'text-muted hover:text-ink'
             }`}
           >
             Advanced Draw
           </button>
         </div>
-
-        {/* Right tools */}
-        <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
-          {assignmentContext && onAssignProfile && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleCommitAndAssign}
-              disabled={points.length < 2 && workingSegments.length === 0}
-              title={`Save & assign to ${assignmentContext.lineLabel}`}
-            >
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate max-w-[110px] sm:max-w-[170px]">
-                Assign {isMobile ? '' : `to ${assignmentContext.lineLabel}`}
-              </span>
-            </Button>
-          )}
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setShowPresetsModal(true)}
-            title="Browse all E2/AS1 Presets"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Presets</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowSavedSheet(true)}
-            className="tabular-nums"
-          >
-            {profiles.length} Saved
-          </Button>
-
-          <button
-            onClick={() => setShowInspector(!showInspector)}
-            className={`min-h-11 md:min-h-9 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              showInspector
-                ? 'bg-cobalt border-cobalt text-cobalt'
-                : 'bg-surface border-line text-ink-2 hover:text-ink'
-            }`}
-            title="Shop / Advanced CAD Tools, Ends & Brake Checks"
-            aria-label="Shop / Advanced CAD Tools"
-          >
-            <Sliders className="w-4 h-4" />
-            <span className="hidden md:inline">Shop</span>
-          </button>
-        </div>
       </header>
 
       <p
         data-testid="flashing-designer-purpose"
-        className="shrink-0 border-b border-line bg-surface px-3 py-2 text-xs lg:text-[11px] leading-snug text-ink-2"
+        className={`${shortLandscape ? 'hidden' : 'shrink-0 border-b border-line bg-surface px-2.5 py-1'} text-[11px] leading-4 text-ink-2 whitespace-nowrap overflow-hidden text-ellipsis`}
       >
-        <span className="font-semibold text-ink">Flashing designer.</span> Draw or edit the profile, check the legs and developed blank, then save it to the job.{' '}
-        <span className="text-ink-2">Next: pick a preset or edit the legs, then Save.</span>
+        <span className="font-semibold text-ink">Flashing designer.</span> Edit legs, check blank, then Save.
       </p>
       {/* TOAST NOTICE */}
       {notice && (
@@ -2289,231 +2391,74 @@ export const FlashingDesigner: React.FC<Props> = ({
         </div>
       )}
 
-      {/* FIELD-FIRST MAIN WORKSPACE */}
+      {/* FIELD-FIRST MAIN WORKSPACE: drawing first, panel opened on demand */}
       <div
         className={`flex-1 min-h-0 flex relative overflow-hidden ${
-          mode === 'field' && isMobile ? 'flex-col' : 'flex-row'
+          mode === 'field' && compactLayout ? 'flex-col' : 'flex-row'
         }`}
       >
         {mode === 'draw' ? (
           <div className="flex-1 min-w-0 h-full relative overflow-hidden">
             {renderViewport()}
           </div>
-        ) : isMobile ? (
+        ) : compactLayout ? (
           <>
-            {/* Mobile Canvas Hero: expands to dominate screen height above bottom sheet */}
-            <div className="flex-1 min-h-[220px] relative overflow-hidden border-b border-line">
+            <div className="flex-1 min-w-0 h-full relative overflow-hidden">
               {renderViewport()}
             </div>
 
-            {/* Mobile Draggable/Collapsible Leg Bottom Sheet */}
-            <div
-              className={`shrink-0 bg-paper border-t border-line flex flex-col overflow-hidden transition-[height] duration-200 pb-[env(safe-area-inset-bottom)] ${
-                mobileSheetState === 'peek'
-                  ? 'h-[112px]'
-                  : mobileSheetState === 'half'
-                  ? 'h-[42dvh] min-h-[240px]'
-                  : 'h-[76dvh]'
-              }`}
-            >
-              {/* Drag / Toggle Sheet Handle */}
-              <button
-                type="button"
-                onClick={() =>
-                  setMobileSheetState((prev) =>
-                    prev === 'peek' ? 'half' : prev === 'half' ? 'full' : 'peek'
-                  )
-                }
-                className="min-h-[44px] px-3 py-1.5 border-b border-line bg-surface flex items-center justify-between gap-2 cursor-pointer shrink-0"
-                aria-label="Toggle leg sheet height"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-xs font-bold text-ink tabular-nums">
-                    {workingSegments.length} legs
-                  </span>
-                  {selectedSegIndex !== null && workingSegments[selectedSegIndex] && (
-                    <span className="font-mono text-xs font-bold text-cobalt truncate tabular-nums">
-                      · L{selectedSegIndex + 1}:{' '}
-                      {Math.round(getSegmentStartWidthMm(workingSegments[selectedSegIndex]))} mm
-                    </span>
-                  )}
-                  <span className="font-mono text-[11px] text-success font-bold tabular-nums">
-                    · {developedBlankWidth} mm blank
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="w-8 h-1 rounded-full bg-sunken" />
-                  {mobileSheetState === 'full' ? (
-                    <ChevronDown className="w-4 h-4 text-ink-2" />
-                  ) : (
-                    <ChevronUp className="w-4 h-4 text-ink-2" />
-                  )}
-                </div>
-              </button>
-
-              {mobileSheetState === 'peek' ? (
-                <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 overflow-x-auto">
-                    {workingSegments.map((s, idx) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSegIndex(idx);
-                          setSelectedBendIndex(null);
-                        }}
-                        className={`min-h-10 px-2.5 rounded-lg font-mono text-xs font-bold tabular-nums shrink-0 cursor-pointer border ${
-                          selectedSegIndex === idx
-                            ? 'bg-cobalt border-cobalt text-white'
-                            : 'bg-surface border-line text-ink-2'
-                        }`}
-                      >
-                        L{idx + 1} {Math.round(getSegmentStartWidthMm(s))}
-                      </button>
-                    ))}
+            {panelOpen && (
+              <>
+                <div
+                  onClick={() => setMobileSheetState('peek')}
+                  className="absolute inset-0 z-20 bg-ink/35"
+                  aria-hidden="true"
+                />
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Flashing settings and presets"
+                  data-testid="flashing-designer-panel"
+                  onClick={(event) => event.stopPropagation()}
+                  className={`absolute inset-x-0 bottom-0 z-30 bg-paper border-t border-line rounded-t-2xl flex flex-col overflow-hidden transition-[height] pb-[env(safe-area-inset-bottom)] max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:min-w-11 max-lg:[&_textarea]:min-h-11 ${
+                    mobileSheetState === 'full'
+                      ? 'h-[86dvh]'
+                      : 'h-[68dvh] min-h-[260px]'
+                  }`}
+                >
+                  <div className="shrink-0 border-b border-line bg-surface px-3 py-1.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="font-bold text-xs text-ink">Flashing settings</span>
+                      <span className="font-mono text-[11px] text-muted tabular-nums truncate">
+                        {workingSegments.length} legs · {developedBlankWidth} mm blank
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheetState('peek')}
+                      aria-label="Close flashing settings"
+                      className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-raised shrink-0"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleSaveAndAddOrder}
-                    disabled={workingSegments.length === 0 || points.length < 2}
-                    className="min-h-10 px-3 rounded-lg bg-cobalt text-white font-bold text-xs shrink-0 cursor-pointer"
-                  >
-                    {assignmentContext ? 'Assign' : 'Save'}
-                  </button>
+                  {shortLandscape && (
+                    <p className="shrink-0 border-b border-line bg-surface px-3 py-1 text-[11px] leading-4 text-ink-2 truncate">
+                      <span className="font-semibold text-ink">Flashing designer.</span> Edit legs, check blank, then Save.
+                    </p>
+                  )}
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    {renderFieldPanel(true)}
+                  </div>
                 </div>
-              ) : (
-                <div className="flex-1 min-h-0 overflow-hidden">
-                  <FieldLegListPanel
-                    activeTemplateId={activeTemplateId}
-                    segments={workingSegments}
-                    selectedSegIndex={selectedSegIndex}
-                    onSelectSegment={(idx) => {
-                      setSelectedSegIndex(idx);
-                      setSelectedBendIndex(null);
-                    }}
-                    onSelectTemplate={handleLoadPreset}
-                    onOpenAllTemplates={() => setShowPresetsModal(true)}
-                    onSwitchToDraw={() => {
-                      drawBackupRef.current = {
-                        points: points.map((pt) => ({ ...pt })),
-                        segments: workingSegments.map((s) => ({ ...s }))
-                      };
-                      setViewMode('profile');
-                      setMode('draw');
-                    }}
-                    onOpenShopAdvanced={() => setShowInspector(true)}
-                    paintSide={paintSide}
-                    onChangePaintSide={(side) => {
-                      setPaintSide(side);
-                      updateSelectedSpecMetadata({ paintSide: side });
-                    }}
-                    materialKey={materialKey}
-                    onChangeMaterialKey={(key) => {
-                      setMaterialKey(key);
-                      updateSelectedSpecMetadata({ materialKey: key });
-                    }}
-                    colorName={colorName}
-                    onChangeColorName={(col) => {
-                      setColorName(col);
-                      updateSelectedSpecMetadata({ colorName: col });
-                    }}
-                    pieceLengthLm={pieceLengthLm}
-                    onChangePieceLengthLm={(val) => setPieceLengthLm(val)}
-                    pieceCount={pieceCount}
-                    onChangePieceCount={(val) => setPieceCount(val)}
-                    onChangeLegLength={handleChangeLegLength}
-                    onChangeLegKind={changeSegmentKind}
-                    onToggleLegLock={handleToggleLegLock}
-                    onChangeLegTaper={handleChangeLegTaper}
-                    onChangeBendAngle={handleChangeBendAngle}
-                    onFlipBendDirection={handleFlipBendDirection}
-                    onAddLeg={handleAddLeg}
-                    onDeleteLeg={(idx) => deleteEdgeAt(idx)}
-                    engineeringSummary={engineeringSummary}
-                    validationReport={validationReport}
-                    assignmentContext={
-                      assignmentContext
-                        ? {
-                            lineLabel: assignmentContext.lineLabel,
-                            flashingKindLabel: assignmentContext.flashingKindLabel
-                          }
-                        : undefined
-                    }
-                    onPrimarySubmit={handleSaveAndAddOrder}
-                    onSaveProfileOnly={handleSaveProfileOnly}
-                    canSubmit={workingSegments.length > 0 && points.length >= 2}
-                    isMobile
-                  />
-                </div>
-              )}
-            </div>
+              </>
+            )}
           </>
         ) : (
           <>
-            {/* Desktop: Compact Field Leg List Sidebar Side-by-Side with Maximised Live Viewport */}
-            <div className="w-[320px] xl:w-[350px] border-r border-line shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
-              <FieldLegListPanel
-                activeTemplateId={activeTemplateId}
-                segments={workingSegments}
-                selectedSegIndex={selectedSegIndex}
-                onSelectSegment={(idx) => {
-                  setSelectedSegIndex(idx);
-                  setSelectedBendIndex(null);
-                }}
-                onSelectTemplate={handleLoadPreset}
-                onOpenAllTemplates={() => setShowPresetsModal(true)}
-                onSwitchToDraw={() => {
-                  drawBackupRef.current = {
-                    points: points.map((pt) => ({ ...pt })),
-                    segments: workingSegments.map((s) => ({ ...s }))
-                  };
-                  setViewMode('profile');
-                  setMode('draw');
-                }}
-                onOpenShopAdvanced={() => setShowInspector(true)}
-                paintSide={paintSide}
-                onChangePaintSide={(side) => {
-                  setPaintSide(side);
-                  updateSelectedSpecMetadata({ paintSide: side });
-                }}
-                materialKey={materialKey}
-                onChangeMaterialKey={(key) => {
-                  setMaterialKey(key);
-                  updateSelectedSpecMetadata({ materialKey: key });
-                }}
-                colorName={colorName}
-                onChangeColorName={(col) => {
-                  setColorName(col);
-                  updateSelectedSpecMetadata({ colorName: col });
-                }}
-                pieceLengthLm={pieceLengthLm}
-                onChangePieceLengthLm={(val) => setPieceLengthLm(val)}
-                pieceCount={pieceCount}
-                onChangePieceCount={(val) => setPieceCount(val)}
-                onChangeLegLength={handleChangeLegLength}
-                onChangeLegKind={changeSegmentKind}
-                onToggleLegLock={handleToggleLegLock}
-                onChangeLegTaper={handleChangeLegTaper}
-                onChangeBendAngle={handleChangeBendAngle}
-                onFlipBendDirection={handleFlipBendDirection}
-                onAddLeg={handleAddLeg}
-                onDeleteLeg={(idx) => deleteEdgeAt(idx)}
-                engineeringSummary={engineeringSummary}
-                validationReport={validationReport}
-                assignmentContext={
-                  assignmentContext
-                    ? {
-                        lineLabel: assignmentContext.lineLabel,
-                        flashingKindLabel: assignmentContext.flashingKindLabel
-                      }
-                    : undefined
-                }
-                onPrimarySubmit={handleSaveAndAddOrder}
-                onSaveProfileOnly={handleSaveProfileOnly}
-                canSubmit={workingSegments.length > 0 && points.length >= 2}
-              />
+            <div className="w-[320px] xl:w-[380px] border-r border-line shrink-0 min-h-0 flex flex-col overflow-hidden z-10">
+              {renderFieldPanel(false)}
             </div>
-
             <div className="flex-1 min-w-0 h-full relative overflow-hidden">
               {renderViewport()}
             </div>

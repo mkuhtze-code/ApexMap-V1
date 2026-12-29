@@ -155,6 +155,8 @@ export interface FieldLegListPanelProps {
   onSaveProfileOnly?: () => void;
   canSubmit: boolean;
   isMobile?: boolean;
+  hidePrimarySubmit?: boolean;
+  onTaperValidationChange?: (hasErrors: boolean) => void;
 }
 
 export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
@@ -190,7 +192,9 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   onPrimarySubmit,
   onSaveProfileOnly,
   canSubmit,
-  isMobile = false
+  isMobile = false,
+  hidePrimarySubmit = false,
+  onTaperValidationChange
 }) => {
   const normalizedPaint = normalizePaintSide(paintSide);
   const paintHex = resolveColorsteelHex(colorName, '#2c2f2c');
@@ -199,8 +203,13 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   const [taperDrafts, setTaperDrafts] = useState<Record<string, TaperInputDraft>>({});
   const [taperOpenMap, setTaperOpenMap] = useState<Record<string, boolean>>({});
   const legRowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const didMountRef = useRef(false);
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     if (selectedSegIndex === null) return;
     const el = legRowRefs.current[selectedSegIndex];
     if (!el) return;
@@ -330,6 +339,11 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
   };
 
   const hasTaperValidationErrors = Object.values(taperDrafts).some((d) => Boolean(d?.error));
+
+  useEffect(() => {
+    onTaperValidationChange?.(hasTaperValidationErrors);
+  }, [hasTaperValidationErrors, onTaperValidationChange]);
+
   const totalRunLm = Math.round(Math.max(1, pieceCount) * Math.max(0.2, pieceLengthLm) * 100) / 100;
 
   return (
@@ -858,6 +872,7 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
       </div>
 
       {/* 4. SLEEK PERSISTENT BOTTOM ACTION BAR */}
+      {(!hidePrimarySubmit || (!assignmentContext && Boolean(onSaveProfileOnly))) && (
       <div
         className={`border-t border-line bg-paper px-2.5 sm:px-3 py-2 shrink-0 flex items-center gap-2 ${
           isMobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''
@@ -868,13 +883,14 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             type="button"
             onClick={onSaveProfileOnly}
             disabled={!canSubmit || hasTaperValidationErrors}
-            className="min-h-10 px-3 py-2 rounded-xl border border-line bg-surface hover:bg-raised disabled:opacity-45 text-ink font-bold text-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+            className="min-h-10 px-3 py-2 rounded-xl border border-line bg-surface hover:bg-raised disabled:opacity-45 text-ink font-bold text-xs cursor-pointer transition-colors whitespace-nowrap shrink-0 flex-1"
             title="Save profile to project library without adding an order line"
           >
             Save Library
           </button>
         )}
 
+        {!hidePrimarySubmit && (
         <button
           type="button"
           onClick={onPrimarySubmit}
@@ -893,7 +909,9 @@ export const FieldLegListPanel: React.FC<FieldLegListPanelProps> = ({
             </>
           )}
         </button>
+        )}
       </div>
+      )}
     </div>
   );
 };

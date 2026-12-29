@@ -3,10 +3,13 @@ import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
   ClipboardList,
+  Layers,
   Send,
   Smartphone,
-  Truck
+  Truck,
+  X
 } from 'lucide-react';
 import {
   Lead,
@@ -136,6 +139,7 @@ interface Props {
   onOpenOneDrive: () => void;
   onOpenSiteApprovals: () => void;
   onSwitchPersona: () => void;
+  onFlashingDesignerFocusChange?: (active: boolean) => void;
 }
 
 export const JobShell: React.FC<Props> = ({
@@ -176,7 +180,8 @@ export const JobShell: React.FC<Props> = ({
   onOpenLogTime,
   onOpenOneDrive,
   onOpenSiteApprovals,
-  onSwitchPersona
+  onSwitchPersona,
+  onFlashingDesignerFocusChange
 }) => {
   const reduced = useReducedMotion();
   const { supabaseUser, isLocalFallbackMode, activeRole, authorityOverrides } = useAuth();
@@ -184,6 +189,7 @@ export const JobShell: React.FC<Props> = ({
   const { crews, reload: reloadCrews } = useCrews();
   const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [stagesSheetOpen, setStagesSheetOpen] = useState(false);
   const canAssignJob = resolveAuthority(activeRole, authorityOverrides).manageTeam;
   const [measureIntakeOverride, setMeasureIntakeOverride] = useState<
     'aerial' | 'plan_triage' | null
@@ -205,6 +211,7 @@ export const JobShell: React.FC<Props> = ({
     return firstAssigned || null;
   });
   const [selectedFlashingLineId, setSelectedFlashingLineId] = useState<string | null>(null);
+  const designerFocus = activeStage === 'flashings' && flashingMode === 'designer' && isShellActive;
   const [installMode, setInstallMode] = useState<'progress' | 'field'>('progress');
   const [todayPlanText, setTodayPlanText] = useState('');
   const [sharePlanWithClient, setSharePlanWithClient] = useState(true);
@@ -215,6 +222,20 @@ export const JobShell: React.FC<Props> = ({
     setFlashingMode(initialFlashingMode);
     onClearInitialFlashingMode?.();
   }, [initialFlashingMode, onClearInitialFlashingMode]);
+
+  useEffect(() => {
+    onFlashingDesignerFocusChange?.(designerFocus);
+    return () => onFlashingDesignerFocusChange?.(false);
+  }, [designerFocus, onFlashingDesignerFocusChange]);
+
+  useEffect(() => {
+    if (!stagesSheetOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setStagesSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [stagesSheetOpen]);
 
   useEffect(() => {
     setSelectedFlashingLineId(null);
@@ -416,6 +437,53 @@ export const JobShell: React.FC<Props> = ({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-paper overflow-hidden">
+      {designerFocus ? (
+        <header
+          data-testid="flashing-designer-bar"
+          className="shrink-0 border-b border-line bg-surface max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11"
+        >
+          <div className="flex h-12 min-w-0 items-center gap-1.5 px-2">
+            <button
+              type="button"
+              onClick={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
+              aria-label="Back"
+              title="Back"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    jobSignal.severity === 'blocked'
+                      ? 'bg-danger'
+                      : jobSignal.severity === 'attention'
+                      ? 'bg-warning'
+                      : 'bg-success'
+                  }`}
+                />
+                <span className="truncate text-xs font-semibold text-ink">
+                  {project.projectNumber} · {(project.siteAddress || project.title || 'Job').split(',')[0].trim()}
+                </span>
+              </div>
+              <span className="block truncate text-[11px] leading-4 text-muted">
+                Flashings · Flashing designer
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStagesSheetOpen(true)}
+              aria-haspopup="dialog"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink"
+            >
+              <Layers className="h-4 w-4 shrink-0" />
+              <span>Stages</span>
+            </button>
+          </div>
+        </header>
+      ) : (
       <JobBar
         project={project}
         flowSteps={jobFlow.steps}
@@ -435,8 +503,10 @@ export const JobShell: React.FC<Props> = ({
         onOpenOneDrive={onOpenOneDrive}
         onSwitchPersona={onSwitchPersona}
       />
+      )}
 
       {/* One flat, permanent stage row owned by the job shell. */}
+      {!designerFocus && (
       <nav
         aria-label="Job stages"
         data-testid="job-stage-bar"
@@ -464,6 +534,140 @@ export const JobShell: React.FC<Props> = ({
           })}
         </div>
       </nav>
+      )}
+
+      {stagesSheetOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex items-end justify-center bg-ink/50 sm:items-center sm:p-4"
+          onClick={() => setStagesSheetOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Job stages and actions"
+            className="max-h-[86dvh] w-full overflow-y-auto rounded-t-2xl border border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:max-w-md sm:rounded-lg sm:pb-0 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-ink">Stages and job actions</h2>
+                <p className="mt-0.5 truncate font-mono text-xs text-muted">
+                  {project.projectNumber} · {(project.siteAddress || project.title || 'Job').split(',')[0].trim()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStagesSheetOpen(false)}
+                aria-label="Close stages and actions"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-4 p-3">
+              <section className="space-y-1.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted">Stages</h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {JOB_STAGES.map((stage) => {
+                    const active = activeStage === stage.id;
+                    return (
+                      <button
+                        key={stage.id}
+                        type="button"
+                        onClick={() => {
+                          setStagesSheetOpen(false);
+                          onSelectStage(stage.id);
+                        }}
+                        aria-current={active ? 'step' : undefined}
+                        className={`min-h-11 rounded-lg border px-2 text-left text-xs font-semibold ${
+                          active
+                            ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                            : 'border-line bg-paper text-ink-2 hover:bg-raised hover:text-ink'
+                        }`}
+                      >
+                        {stage.toolLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              <section className="space-y-1.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted">Flashing tools</h3>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'assign', label: 'Assign' },
+                      { id: 'designer', label: 'Design' },
+                      { id: 'workshop', label: 'Workshop' }
+                    ] as const
+                  ).map((tool) => (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => {
+                        setStagesSheetOpen(false);
+                        setFlashingMode(tool.id);
+                      }}
+                      className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${
+                        flashingMode === tool.id
+                          ? 'border-cobalt bg-cobalt-tint text-cobalt'
+                          : 'border-line bg-paper text-ink-2 hover:bg-raised hover:text-ink'
+                      }`}
+                    >
+                      {tool.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <Button
+                type="button"
+                variant="primary"
+                className="w-full min-h-11"
+                onClick={() => {
+                  setStagesSheetOpen(false);
+                  handleNextAction();
+                }}
+              >
+                <span className="truncate">{jobSignal.nextAction.label}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </Button>
+              <section className="space-y-1.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted">Job actions</h3>
+                <div className="divide-y divide-line rounded-lg border border-line bg-paper">
+                  {[
+                    { label: 'Back to Ops Field', onClick: onBackToOperation },
+                    { label: 'All jobs', onClick: onOpenAllJobs },
+                    { label: 'Client portal', onClick: () => onOpenClientPortal(project.id) },
+                    {
+                      label: `Site approvals${pendingApprovalsCount ? ` (${pendingApprovalsCount})` : ''}`,
+                      onClick: onOpenSiteApprovals
+                    },
+                    { label: 'Logistics and dates', onClick: openLogisticsSheet },
+                    ...(canAssignJob
+                      ? [{ label: 'Assign job', onClick: () => setAssignOpen(true) }]
+                      : []),
+                    { label: 'Log site hours', onClick: onOpenLogTime },
+                    { label: 'OneDrive sync', onClick: onOpenOneDrive },
+                    { label: 'Preview client view', onClick: onSwitchPersona }
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setStagesSheetOpen(false);
+                        item.onClick?.();
+                      }}
+                      className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-xs font-semibold text-ink hover:bg-raised"
+                    >
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
 
       {assignOpen && (
         <AssignJobSheet
@@ -546,6 +750,7 @@ export const JobShell: React.FC<Props> = ({
             className="flex-1 min-h-0 flex flex-col bg-paper overflow-hidden"
           >
             <FlashingsStreamShell
+              compact={designerFocus}
               project={project}
               projects={projects}
               activeMemberName={activeMemberName}

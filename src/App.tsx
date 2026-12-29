@@ -174,7 +174,7 @@ function mergeQuoteReplies(
 }
 
 export default function App() {
-  const { isMobile } = useDeviceDetection();
+  const { isMobile, viewportHeight } = useDeviceDetection();
   useEffect(() => {
     document.body.dataset.shell = isMobile ? 'phone' : 'desktop';
     return () => {
@@ -336,6 +336,7 @@ export default function App() {
   const [prefillQuoteLead, setPrefillQuoteLead] = useState<Lead | null>(null);
   const [exactRoofingInitialIntake, setExactRoofingInitialIntake] = useState<'aerial' | 'plan_triage' | null>(null);
   const [initialFlashingMode, setInitialFlashingMode] = useState<'assign' | 'designer' | 'workshop' | null>(null);
+  const [flashingDesignerFocus, setFlashingDesignerFocus] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
   const [opsFieldFilter, setOpsFieldFilter] = useState<OpsFieldFilter>('all');
   const [jobPickerOpenSignal, setJobPickerOpenSignal] = useState<number>(0);
@@ -2039,7 +2040,9 @@ export default function App() {
   const topBarLocation = isClientPortalMode
     ? undefined
     : inJobShell && activeProject
-    ? `${COMPANY_TAB_LABELS[jobBackOrigin] ?? 'Jobs'} / ${activeProject.projectNumber} / ${activeStageMeta?.label ?? 'Job'}`
+    ? flashingDesignerFocus
+      ? undefined
+      : `${COMPANY_TAB_LABELS[jobBackOrigin] ?? 'Jobs'} / ${activeProject.projectNumber} / ${activeStageMeta?.label ?? 'Job'}`
     : activeTab === 'operation' || activeTab === 'status_board'
     ? undefined
     : COMPANY_TAB_LABELS[activeTab];
@@ -2091,6 +2094,7 @@ export default function App() {
               </div>
             </div>
           )}
+        {!(flashingDesignerFocus && (isMobile || viewportHeight < 520)) && (
         <AppTopBar
           project={activeProject}
           location={topBarLocation}
@@ -2113,9 +2117,10 @@ export default function App() {
             setActiveTab('account');
           }}
         />
+        )}
 
         <div className="flex min-h-0 min-w-0 flex-1">
-          {!isMobile && (
+          {!isMobile && !(flashingDesignerFocus && viewportHeight < 520) && (
             <ToolRail
               activeTab={activeTab}
               activeStage={activeJobStage}
@@ -2225,6 +2230,7 @@ export default function App() {
                   onOpenOneDrive={() => setIsOneDriveModalOpen(true)}
                   onOpenSiteApprovals={() => setIsSiteApprovalsModalOpen(true)}
                   onSwitchPersona={() => handleSwitchPersona('client_pre')}
+                  onFlashingDesignerFocusChange={setFlashingDesignerFocus}
                 />
                 </ScreenBoundary>
                 </Suspense>

@@ -437,53 +437,7 @@ export const JobShell: React.FC<Props> = ({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full bg-paper overflow-hidden">
-      {designerFocus ? (
-        <header
-          data-testid="flashing-designer-bar"
-          className="shrink-0 border-b border-line bg-surface max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11"
-        >
-          <div className="flex h-12 min-w-0 items-center gap-1.5 px-2">
-            <button
-              type="button"
-              onClick={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-raised hover:text-ink"
-              aria-label="Back"
-              title="Back"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    jobSignal.severity === 'blocked'
-                      ? 'bg-danger'
-                      : jobSignal.severity === 'attention'
-                      ? 'bg-warning'
-                      : 'bg-success'
-                  }`}
-                />
-                <span className="truncate text-xs font-semibold text-ink">
-                  {project.projectNumber} · {(project.siteAddress || project.title || 'Job').split(',')[0].trim()}
-                </span>
-              </div>
-              <span className="block truncate text-[11px] leading-4 text-muted">
-                Flashings · Flashing designer
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStagesSheetOpen(true)}
-              aria-haspopup="dialog"
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink-2 hover:bg-raised hover:text-ink"
-            >
-              <Layers className="h-4 w-4 shrink-0" />
-              <span>Stages</span>
-            </button>
-          </div>
-        </header>
-      ) : (
+      {!designerFocus && (
       <JobBar
         project={project}
         flowSteps={jobFlow.steps}
@@ -751,6 +705,9 @@ export const JobShell: React.FC<Props> = ({
           >
             <FlashingsStreamShell
               compact={designerFocus}
+              designerFocus={designerFocus}
+              onBackToJob={() => (onBackToOperation ? onBackToOperation() : onOpenAllJobs())}
+              onOpenStages={() => setStagesSheetOpen(true)}
               project={project}
               projects={projects}
               activeMemberName={activeMemberName}

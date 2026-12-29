@@ -43,6 +43,8 @@ interface Props {
   svgRef: React.RefObject<SVGSVGElement | null>;
   mode: 'field' | 'draw';
   isMobile?: boolean;
+  compact?: boolean;
+  showAnnotations?: boolean;
   viewBox: { x: number; y: number; w: number; h: number };
   scaleMode: FlashingScaleMode;
   onChangeScaleMode: (mode: FlashingScaleMode) => void;
@@ -106,6 +108,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
   svgRef,
   mode,
   isMobile = false,
+  compact = false,
+  showAnnotations = true,
   viewBox,
   scaleMode,
   onChangeScaleMode,
@@ -258,8 +262,8 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         </div>
       )}
 
-      {/* SHOP TRUE SCALE SEGMENTED BAR (TOP-RIGHT) */}
-      {mode !== 'draw' && (
+      {/* SHOP TRUE SCALE SEGMENTED BAR (TOP-RIGHT) - compact mode uses the one view+scale menu */}
+      {mode !== 'draw' && !compact && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-surface border border-line rounded-lg p-0.5 shadow-none"
@@ -294,7 +298,9 @@ export const ProfileCanvas2D: React.FC<Props> = ({
 
       {/* TAPER DUAL-END LEGEND BADGE */}
       {isTapered && mode !== 'draw' && (
-        <div className="absolute top-2.5 left-2.5 z-20 pointer-events-none bg-paper border border-warning/30 px-2.5 py-1 rounded-lg text-xs sm:text-[11px] font-mono text-warning">
+        <div className={`absolute z-20 pointer-events-none bg-paper border border-warning/30 px-2.5 py-1 rounded-lg text-xs font-mono text-warning ${
+          compact ? 'top-14 left-1.5' : 'top-2.5 left-2.5'
+        }`}>
           Tapered: Solid = Start · Dashed = Far End
         </div>
       )}
@@ -531,7 +537,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         )}
 
         {/* COLLISION-TIGHTENED LEG DIMENSION ANNOTATIONS */}
-        {legDimensions.map((dim) => {
+        {showAnnotations && legDimensions.map((dim) => {
           const isSelected = selectedSegIndex === dim.segIndex;
           const isEditingThis = inlineLengthOverlay?.segIndex === dim.segIndex;
           const shouldShow =
@@ -652,7 +658,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         })}
 
         {/* BEND ANGLE ANNOTATIONS */}
-        {bendAngles.map((bend) => {
+        {showAnnotations && bendAngles.map((bend) => {
           const isSelected = selectedBendIndex === bend.bendIndex;
           if (!bend.visible && !isSelected) return null;
 
@@ -913,20 +919,23 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         </div>
       )}
 
-      {/* CALIBRATED SCALE BAR HUD (BOTTOM-LEFT) */}
+      {/* SMALL CALIBRATED SCALE READOUT TIED TO BOTTOM-LEFT CORNER */}
       <div
+        data-testid="flashing-scale-readout"
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2.5 left-2.5 z-20 pointer-events-none bg-surface border border-line px-2.5 py-1.5 rounded-lg shadow-none flex flex-col gap-1"
+        className={`absolute z-20 pointer-events-none bg-surface border border-line rounded-lg shadow-none flex flex-col gap-0.5 ${
+          compact ? 'bottom-1.5 left-1.5 px-1.5 py-1' : 'bottom-2.5 left-2.5 px-2.5 py-1.5 gap-1'
+        }`}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+        <div className="flex items-center gap-1 font-mono text-xs tabular-nums whitespace-nowrap">
           <span className="font-bold text-ink">{scaleBar.label}</span>
           <span className={scaleBar.isCalibratedFixed ? 'text-cobalt font-bold' : 'text-muted'}>
             {scaleBar.ratioLabel}
           </span>
         </div>
         <div
-          className="relative h-1.5 border-x border-b border-cobalt"
-          style={{ width: `${clampedBarWidthPx}px` }}
+          className="relative h-1 border-x border-b border-cobalt"
+          style={{ width: `${compact ? Math.min(56, clampedBarWidthPx) : clampedBarWidthPx}px` }}
         >
           <div
             className="absolute left-1/2 top-0 bottom-0 w-px bg-cobalt-tint"
@@ -935,10 +944,13 @@ export const ProfileCanvas2D: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* FLOATING VIEWPORT ZOOM / FIT HUD (BOTTOM-RIGHT) */}
+      {/* COMPACT FLOATING VIEWPORT ZOOM / FIT PILL (BOTTOM-RIGHT) */}
       <div
+        data-testid="flashing-zoom-pill"
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-0.5 bg-surface border border-line p-1 rounded-xl shadow-none"
+        className={`absolute z-20 flex items-center gap-0 bg-surface border border-line rounded-xl shadow-none ${
+          compact ? 'bottom-1.5 right-1.5 p-0.5' : 'bottom-2.5 right-2.5 gap-0.5 p-1'
+        }`}
       >
         <button
           type="button"
@@ -950,7 +962,7 @@ export const ProfileCanvas2D: React.FC<Props> = ({
           <ZoomOut className="w-4 h-4" />
         </button>
 
-        <span className="font-mono text-[11px] font-bold text-ink px-1 min-w-9 text-center tabular-nums">
+        <span className="font-mono text-xs font-bold text-ink px-1 min-w-9 text-center tabular-nums">
           {zoomPercent}%
         </span>
 
